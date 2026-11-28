@@ -2,7 +2,17 @@
 
 What changed from release to release. The newest is at the top.
 
-## 0.16.0
+## 0.17.0
+
+**Plan**
+- Planning is one of each agent's own modes, chosen in the model chip's menu or
+  with ⇧Tab in a chat, where its CLI puts it: after Accept Edits for Claude Code,
+  after Auto for Antigravity, last for Codex and Grok, and OpenCode's Plan agent.
+  Boltty's own Plan First and `/plan` are gone.
+- The plan card offers the answers its CLI offers (Claude Code's auto mode,
+  manual approval or keep planning; Codex's implement or stay in plan mode;
+  Grok's approve, request changes or quit; Antigravity's Proceed). Only an
+  approval leaves plan mode.
 
 **Lighter on the Mac**
 - An agent's process goes after 10 minutes at rest and comes back with the next
