@@ -6,8 +6,8 @@ final class AskBolttyOverlayController {
   static let pointerOffset = CGVector(dx: 30, dy: -30)
   static let followTime: CFTimeInterval = 0.06
   static let edgeMargin: CGFloat = 8
-  static var bubbleGap: CGFloat { live(14) }
-  static var bubbleMaxTextWidth: CGFloat { live(340) }
+  static var bubbleGap: CGFloat { 14 }
+  static var bubbleMaxTextWidth: CGFloat { 340 }
   static var bubblePadding: CGSize {
     CGSize(width: AgentPaletteMetrics.listeningWordsInset, height: AgentPaletteMetrics.listeningWordsBottomInset)
   }

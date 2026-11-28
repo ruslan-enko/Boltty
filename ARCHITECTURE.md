@@ -173,6 +173,5 @@ for the agent. While it runs, the foot of the screen says so and Escape stops it
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/`, `UI/AskBolttyOverlayController.swift` |
 | Computer Use | `Services/ComputerUse/`, `Chat/ComputerUseController.swift`, `Chat/Antigravity/AntigravityComputerUse.swift` |
 | The mascot | `Chat/UI/ConversationAvatar.swift`, `MascotRenderer.swift`, `MascotShaders.metal` |
-| Boltty Design, the design tool (its own app) | `apps/macos/Design/` |
 | Releases and updates | `scripts/release.sh`, `Services/AppUpdater.swift` |
 | Local voice models | `Services/LocalVoice/LocalModelStore.swift`, `scripts/pin-local-model.py` |

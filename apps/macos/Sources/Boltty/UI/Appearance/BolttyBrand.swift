@@ -4,13 +4,13 @@ import SwiftUI
 enum BolttyBrand {
   static var accent: NSColor { dynamic(light: accentOnPage, dark: accentOnGlass) }
 
-  static var accentOnPage: NSColor { live(NSColor(oklch: 0.845, 0.2, 82.7)) }
+  static var accentOnPage: NSColor { NSColor(oklch: 0.845, 0.2, 82.7) }
 
   static let onAccent = NSColor.black
 
-  static var accentOnGlass: NSColor { live(NSColor(oklch: 0.86, 0.203, 87.2)) }
+  static var accentOnGlass: NSColor { NSColor(oklch: 0.86, 0.203, 87.2) }
 
-  static var accentOnGlassHover: NSColor { live(NSColor(oklch: 0.9, 0.17, 87.2)) }
+  static var accentOnGlassHover: NSColor { NSColor(oklch: 0.9, 0.17, 87.2) }
 
   private static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
     NSColor(name: nil) { appearance in
