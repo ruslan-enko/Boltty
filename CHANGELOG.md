@@ -27,6 +27,13 @@ What changed from release to release. The newest is at the top.
 - Setup and the permissions window show an allowed permission the same way, with
   a check.
 
+**Chat list and limits**
+- Each agent's tab carries a badge with its unread or waiting chats, or a dot
+  while one of them works.
+- The limits capsule under the list says how much is used and when it comes back
+  ("33% · 22d 2h"); its help tag lists every window's reset. The tray's Limits
+  rows say when each window resets.
+
 ## 0.15.0
 
 **Permissions**
