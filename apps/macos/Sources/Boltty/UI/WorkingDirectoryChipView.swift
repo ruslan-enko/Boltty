@@ -197,9 +197,16 @@ enum UsagePillText {
   static func windowDetails(for usage: AgentUsage, now: Date = Date()) -> String {
     usage.windows.map { window in
       var line = String(localized: "\(window.title): \(window.usedPercent)% used")
-      if let reset = window.resetsAt { line += String(localized: ", resets \(when(reset, now: now))") }
+      if let reset = resetDetail(window, now: now) { line += ", " + reset }
       return line
     }.joined(separator: "\n")
+  }
+
+  static func resetDetail(_ window: AgentUsageWindow, now: Date = Date()) -> String? {
+    guard let reset = window.resetsAt else { return nil }
+    guard reset > now else { return String(localized: "resets \(when(reset, now: now))") }
+    let left = AgentUsageWindow.countdown(to: reset, now: now)
+    return String(localized: "resets \(when(reset, now: now)), in \(left)")
   }
 
   static func when(_ date: Date, now: Date) -> String {
