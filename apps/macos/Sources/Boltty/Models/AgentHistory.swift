@@ -23,6 +23,8 @@ enum AgentHistory {
   struct Tab: Equatable, Identifiable, Sendable {
     let agent: AgentId
     let count: Int
+    var attention = 0
+    var isWorking = false
     var id: AgentId { agent }
     var title: String { agent.shortDisplayName }
     var isEmpty: Bool { count == 0 }
@@ -36,8 +38,18 @@ enum AgentHistory {
 
   static func tabs(_ items: [BolttyAISessionItem], agents: [AgentId] = tabOrder) -> [Tab] {
     var counts: [AgentId: Int] = [:]
-    for item in items { counts[item.agent, default: 0] += 1 }
-    return agents.map { Tab(agent: $0, count: counts[$0] ?? 0) }
+    var attention: [AgentId: Int] = [:]
+    var working: Set<AgentId> = []
+    for item in items {
+      counts[item.agent, default: 0] += 1
+      if item.hasUnread || item.state == .blocked { attention[item.agent, default: 0] += 1 }
+      if item.state == .running { working.insert(item.agent) }
+    }
+    return agents.map {
+      Tab(
+        agent: $0, count: counts[$0] ?? 0,
+        attention: attention[$0] ?? 0, isWorking: working.contains($0))
+    }
   }
 
   static func sections(

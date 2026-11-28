@@ -20,14 +20,23 @@ enum HistoryLimitsReading {
     let heading = agent.map { String(localized: "\($0.displayName) plan limits") } ?? String(localized: "Plan limits")
     return "\(heading)\n\(UsagePillText.windowDetails(for: usage))"
   }
+
+  static func detail(everyone: [(agent: AgentId, usage: AgentUsage)]) -> String {
+    let shown = everyone.filter { !$0.usage.windows.isEmpty }
+    return ([String(localized: "Plan limits")] + shown.map {
+      "\($0.agent.displayName)\n\(UsagePillText.windowDetails(for: $0.usage))"
+    }).joined(separator: "\n\n")
+  }
 }
 
 @MainActor
 final class HistoryLimitsCapsule: NSView {
   let button = PaletteIconButton()
   private let bars = HistoryLimitsBars()
+  private lazy var width = widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.historyLimitsWidth)
   private(set) var usage: AgentUsage?
   private var agent: AgentId?
+  private var everyone: [AgentId: AgentUsage] = [:]
   var hasReading: Bool { !bars.windows.isEmpty }
 
   override init(frame frameRect: NSRect) {
@@ -61,7 +70,7 @@ final class HistoryLimitsCapsule: NSView {
       bars.trailingAnchor.constraint(equalTo: trailingAnchor),
       bars.topAnchor.constraint(equalTo: topAnchor),
       bars.bottomAnchor.constraint(equalTo: bottomAnchor),
-      widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.historyLimitsWidth),
+      width,
       heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewCloseDiameter),
     ])
   }
@@ -69,12 +78,19 @@ final class HistoryLimitsCapsule: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func apply(_ usage: AgentUsage?, agent: AgentId?) {
-    guard self.usage != usage || self.agent != agent else { return }
+  func apply(_ usage: AgentUsage?, agent: AgentId?, everyone: [(agent: AgentId, usage: AgentUsage)] = []) {
+    let byAgent = Dictionary(everyone.map { ($0.agent, $0.usage) }, uniquingKeysWith: { first, _ in first })
+    guard self.usage != usage || self.agent != agent || self.everyone != byAgent else { return }
     self.usage = usage
     self.agent = agent
+    self.everyone = byAgent
     bars.windows = HistoryLimitsReading.bars(usage)
-    let detail = usage.map { HistoryLimitsReading.detail($0, agent: agent) }
+    let wanted = bars.preferredWidth
+    if width.constant != wanted { width.constant = wanted }
+    let readings = everyone.filter { !$0.usage.windows.isEmpty }
+    let detail = usage == nil ? nil
+      : readings.count > 1 ? HistoryLimitsReading.detail(everyone: readings)
+      : usage.map { HistoryLimitsReading.detail($0, agent: agent) }
     button.toolTip = detail
     button.setAccessibilityValue(detail)
     if PaletteHelpPresenter.shared.isPinned(for: button) { showDetail() }
@@ -94,24 +110,55 @@ private final class HistoryLimitsBars: NSView {
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+  static func caption(_ window: AgentUsageWindow, now: Date = Date()) -> String {
+    let used = "\(min(100, max(0, window.usedPercent)))%"
+    guard let reset = window.resetsAt, reset > now else { return used }
+    return "\(used) · \(AgentUsageWindow.countdown(to: reset, now: now))"
+  }
+
+  private var font: NSFont {
+    roundedAppFont(size: AgentPaletteMetrics.historyLimitsFontSize, weight: .medium)
+  }
+
+  private func words(_ window: AgentUsageWindow) -> NSAttributedString {
+    NSAttributedString(string: Self.caption(window), attributes: [
+      .font: font, .foregroundColor: AgentPaletteMetrics.historyLimitsTextColor,
+    ])
+  }
+
+  var preferredWidth: CGFloat {
+    guard !windows.isEmpty else { return AgentPaletteMetrics.historyLimitsWidth }
+    let text = windows.map { ceil(words($0).size().width) }.max() ?? 0
+    let whole = 2 * AgentPaletteMetrics.historyLimitsPadding + AgentPaletteMetrics.historyLimitsBarWidth
+      + AgentPaletteMetrics.historyLimitsTextGap + text
+    return AgentPaletteMetrics.onPixelGrid(whole)
+  }
+
   override func draw(_ dirtyRect: NSRect) {
     guard !windows.isEmpty else { return }
     let width = AgentPaletteMetrics.historyLimitsBarWidth
     let height = AgentPaletteMetrics.historyLimitsBarHeight
-    let gap = AgentPaletteMetrics.historyLimitsBarGap
-    let whole = CGFloat(windows.count) * height + CGFloat(windows.count - 1) * gap
-    let x = AgentPaletteMetrics.onPixelGrid(bounds.midX - width / 2)
-    var y = AgentPaletteMetrics.onPixelGrid(bounds.midY - whole / 2)
+    let line = ceil(font.ascender - font.descender)
+    let gap = AgentPaletteMetrics.historyLimitsRowGap
+    let whole = CGFloat(windows.count) * line + CGFloat(windows.count - 1) * gap
+    let x = AgentPaletteMetrics.onPixelGrid(bounds.minX + AgentPaletteMetrics.historyLimitsPadding)
+    var y = bounds.midY - whole / 2
     let ordered = isFlipped ? windows : windows.reversed()
     for window in ordered {
+      let middle = y + line / 2
       SegmentedUsageMeter.draw(
-        in: NSRect(x: x, y: y, width: width, height: height),
+        in: NSRect(x: x, y: AgentPaletteMetrics.onPixelGrid(middle - height / 2), width: width, height: height),
         segments: UsageSegments.count(for: window.kind),
         used: Double(min(100, max(0, window.usedPercent))) / 100,
         fill: BolttyBrand.accentOnGlass,
         track: AgentPaletteMetrics.planRingTrack
       )
-      y += height + gap
+      let text = words(window)
+      let size = text.size()
+      text.draw(at: NSPoint(
+        x: x + width + AgentPaletteMetrics.historyLimitsTextGap,
+        y: AgentPaletteMetrics.onPixelGrid(middle - size.height / 2)))
+      y += line + gap
     }
   }
 }

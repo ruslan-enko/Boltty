@@ -301,9 +301,13 @@ enum AgentPaletteMetrics {
   }
   static var historyFootDiscInset: CGFloat { live(18) }
   static var historyLimitsWidth: CGFloat { live(80) }
-  static var historyLimitsBarWidth: CGFloat { live(60) }
+  static var historyLimitsBarWidth: CGFloat { live(48) }
   static var historyLimitsBarHeight: CGFloat { live(3) }
-  static var historyLimitsBarGap: CGFloat { live(4) }
+  static var historyLimitsPadding: CGFloat { live(16) }
+  static var historyLimitsTextGap: CGFloat { live(10) }
+  static var historyLimitsRowGap: CGFloat { live(1) }
+  static var historyLimitsFontSize: CGFloat { typeFootnote }
+  static var historyLimitsTextColor: NSColor { PaletteInk.secondary }
   static let historyLimitsMaxBars = 2
   static var historyFootHeight: CGFloat { historyFootDiscInset + previewCloseDiameter + previewContentVerticalPadding }
 
@@ -478,6 +482,11 @@ enum AgentPaletteMetrics {
     historyTabTopInset + historyTabTrackHeight + historyTabListSpacing - resultsVerticalInset
   }
   static var historyTabSlideResponse: CGFloat { CGFloat(Motion.standard) }
+  static var historyTabBadgeHeight: CGFloat { live(16) }
+  static var historyTabBadgePadding: CGFloat { live(5) }
+  static var historyTabBadgeFontSize: CGFloat { typeFootnote }
+  static var historyTabBadgeReach: CGFloat { live(4) }
+  static var historyTabWorkingDotSide: CGFloat { live(8) }
   static var historyTabHoverFill: NSColor { PaletteInk.tertiaryFill }
   static var historyRowSelectedFill: NSColor { live(NSColor.white.withAlphaComponent(0.14)) }
   static var historyRowHoverFill: NSColor { PaletteInk.secondaryFill }
