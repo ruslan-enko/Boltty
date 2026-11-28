@@ -47,8 +47,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.boltty.app
         PRODUCT_NAME: Boltty
-        MARKETING_VERSION: "0.16.0"
-        CURRENT_PROJECT_VERSION: "41"
+        MARKETING_VERSION: "0.17.0"
+        CURRENT_PROJECT_VERSION: "42"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Boltty
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
