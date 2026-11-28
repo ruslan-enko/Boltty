@@ -1,8 +1,8 @@
 import AppKit
 
 final class AskBolttyDrawingLayer: CALayer {
-  static var width: CGFloat { live(7) }
-  static var arrowHead: CGFloat { live(24) }
+  static var width: CGFloat { 7 }
+  static var arrowHead: CGFloat { 24 }
   static let cornerRadius: CGFloat = 12
   static let standOff: CGFloat = 8
   static let arrowBow: CGFloat = 0.14

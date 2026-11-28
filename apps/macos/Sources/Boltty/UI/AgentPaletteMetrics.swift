@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 enum AgentPaletteMetrics {
-  static var surfaceResponse: CGFloat { live(0.3) }
+  static var surfaceResponse: CGFloat { 0.3 }
   static var surfaceContentDuration: TimeInterval { Motion.standard }
 
   enum SurfaceShape {
@@ -14,7 +14,7 @@ enum AgentPaletteMetrics {
 
   static var cardCornerRadius: CGFloat { chatComposerRestingCornerRadius + shellContentInset }
 
-  static var shellContentInset: CGFloat { live(12) }
+  static var shellContentInset: CGFloat { 12 }
 
   static let chatComposerCornerRadius: CGFloat = fromMock(100)
 
@@ -51,11 +51,11 @@ enum AgentPaletteMetrics {
       return ceil(font.ascender - font.descender + font.leading)
     }()
   }
-  static var chatComposerInkInset: CGFloat { live(16) }
+  static var chatComposerInkInset: CGFloat { 16 }
   static var chatComposerLeadingPadding: CGFloat { chatComposerInkInset - 1 }
   static var chatComposerPadding: CGFloat { chatComposerInkInset - 3.5 }
   static var chatComposerControlsPadding: CGFloat { chatComposerInkInset }
-  static var chatComposerGap: CGFloat { live(16) }
+  static var chatComposerGap: CGFloat { 16 }
   static let chatComposerGrownTextInset: CGFloat = 2.5
   static var chatComposerGrownTextTop: CGFloat { chatComposerPadding - chatComposerGrownTextInset }
   static var chatComposerGrownControlsBand: CGFloat { chatComposerGap - chatComposerGrownTextInset + ComposerControlGroup.glyph + chatComposerControlsPadding }
@@ -74,7 +74,7 @@ enum AgentPaletteMetrics {
   static func onPixelGrid(_ value: CGFloat) -> CGFloat { (value * 2).rounded() / 2 }
 
   static let promptSize = CGSize(width: 540, height: 92)
-  static var promptGrownWidth: CGFloat { live(680) }
+  static var promptGrownWidth: CGFloat { 680 }
   static let promptMockHeight: CGFloat = (fromMock(56) * 2).rounded() / 2
   static let promptPaddingGrowth: CGFloat = 1.15
   static let chatSurfaceSize = CGSize(width: 584, height: 680)
@@ -113,7 +113,7 @@ enum AgentPaletteMetrics {
   }
   static let restingControlsInkInset = onPixelGrid(fromInitialPromptMock(40) * promptPaddingGrowth)
   static let iconSize: CGFloat = fromMock(25)
-  static var iconScale: CGFloat { live(1.15) }
+  static var iconScale: CGFloat { 1.15 }
   static func iconSide(_ size: CGFloat) -> CGFloat { (size * iconScale * 2).rounded() / 2 }
 
   static let mascotOversize: CGFloat = 1.15
@@ -126,13 +126,13 @@ enum AgentPaletteMetrics {
   static let safeAreaX: CGFloat = 50
   static let safeAreaY: CGFloat = 50
 
-  static var typePrimary: CGFloat { live(18) }
-  static var typeSecondary: CGFloat { live(15) }
-  static var typeChat: CGFloat { live(15) }
-  static var typeMeta: CGFloat { live(13) }
+  static var typePrimary: CGFloat { 18 }
+  static var typeSecondary: CGFloat { 15 }
+  static var typeChat: CGFloat { 15 }
+  static var typeMeta: CGFloat { 13 }
   static let typeFootnote: CGFloat = NSFont.systemFontSize(for: .small)
 
-  static var promptFontSize: CGFloat { live(20) }
+  static var promptFontSize: CGFloat { 20 }
 
   static let caretWidthPerPoint: CGFloat = 0.09
   static let caretReachPerPoint: CGFloat = 0.227
@@ -189,14 +189,14 @@ enum AgentPaletteMetrics {
 
   static let keyHintDelay: TimeInterval = 1
 
-  static var attachmentCardSide: CGFloat { live(100) }
-  static var attachmentCardGap: CGFloat { live(8) }
-  static var attachmentCardInset: CGFloat { live(11) }
+  static var attachmentCardSide: CGFloat { 100 }
+  static var attachmentCardGap: CGFloat { 8 }
+  static var attachmentCardInset: CGFloat { 11 }
   static let attachmentCardLines = 3
   static let attachmentCardLineHeight: CGFloat = 16
   static let attachmentCardPressedScale: CGFloat = 0.97
   static var attachmentThumbnailSide: CGFloat { attachmentCardSide * 2 }
-  static var attachmentTagHeight: CGFloat { live(18) }
+  static var attachmentTagHeight: CGFloat { 18 }
   static let attachmentTagPadding: CGFloat = 7
   static var attachmentTagFill: NSColor { PaletteInk.tertiaryFill }
   static let attachmentCloseOverhang: CGFloat = 8
@@ -290,8 +290,8 @@ enum AgentPaletteMetrics {
 
   static let restingAttachGlyphPointSize: CGFloat = 15
 
-  static var previewCloseDiameter: CGFloat { live(36) }
-  static var previewCloseGlyphPointSize: CGFloat { live(18) }
+  static var previewCloseDiameter: CGFloat { 36 }
+  static var previewCloseGlyphPointSize: CGFloat { 18 }
   static let discArrowGlyphPointSize: CGFloat = 15.5
   static let previewCloseGlyphNudge: CGFloat = 1.5
   static var previewCloseInset: CGFloat {
@@ -299,13 +299,13 @@ enum AgentPaletteMetrics {
     let fromArcCentre = cardCornerRadius - shellContentInset - radius
     return onPixelGrid(cardCornerRadius - fromArcCentre / 2.squareRoot() - radius)
   }
-  static var historyFootDiscInset: CGFloat { live(18) }
-  static var historyLimitsWidth: CGFloat { live(80) }
-  static var historyLimitsBarWidth: CGFloat { live(48) }
-  static var historyLimitsBarHeight: CGFloat { live(3) }
-  static var historyLimitsPadding: CGFloat { live(16) }
-  static var historyLimitsTextGap: CGFloat { live(10) }
-  static var historyLimitsRowGap: CGFloat { live(1) }
+  static var historyFootDiscInset: CGFloat { 18 }
+  static var historyLimitsWidth: CGFloat { 80 }
+  static var historyLimitsBarWidth: CGFloat { 48 }
+  static var historyLimitsBarHeight: CGFloat { 3 }
+  static var historyLimitsPadding: CGFloat { 16 }
+  static var historyLimitsTextGap: CGFloat { 10 }
+  static var historyLimitsRowGap: CGFloat { 1 }
   static var historyLimitsFontSize: CGFloat { typeFootnote }
   static var historyLimitsTextColor: NSColor { PaletteInk.secondary }
   static let historyLimitsMaxBars = 2
@@ -341,8 +341,8 @@ enum AgentPaletteMetrics {
 
   static let voiceSilenceSubmitDelay: TimeInterval = 2.4
 
-  static var listeningOrbDiameter: CGFloat { live(84) }
-  static var listeningFaceSize: CGFloat { live(48) }
+  static var listeningOrbDiameter: CGFloat { 84 }
+  static var listeningFaceSize: CGFloat { 48 }
   static let listeningFaceTopInset: CGFloat = 14
   static let listeningFaceWordsGap: CGFloat = 4
   static let listeningWordsBottomInset: CGFloat = 16
@@ -353,25 +353,25 @@ enum AgentPaletteMetrics {
       + CGFloat(max(1, lines)) * lineHeight + listeningWordsBottomInset
   }
   static let listeningFaceFlight: CFTimeInterval = 0.55
-  static var listeningWordsInset: CGFloat { live(30) }
+  static var listeningWordsInset: CGFloat { 30 }
   static var listeningWordsFontSize: CGFloat { typePrimary }
-  static var listeningMaxWidth: CGFloat { live(380) }
-  static var listeningWordArrival: CFTimeInterval { live(1.1) }
+  static var listeningMaxWidth: CGFloat { 380 }
+  static var listeningWordArrival: CFTimeInterval { 1.1 }
   static let listeningWordBlur: CGFloat = 9
   static let listeningWordRise: CGFloat = 4
   static let listeningWordStagger: CFTimeInterval = 0.09
   static let listeningWordGlide: CFTimeInterval = 0.14
 
-  static var controlPressedScale: CGFloat { live(0.95) }
-  static var rowPressedScale: CGFloat { live(0.985) }
+  static var controlPressedScale: CGFloat { 0.95 }
+  static var rowPressedScale: CGFloat { 0.985 }
   static var hoverFadeDuration: TimeInterval { Motion.quick }
-  static var helpTagDelay: TimeInterval { live(0.45) }
+  static var helpTagDelay: TimeInterval { 0.45 }
   static let helpTagWarmWindow: TimeInterval = 0.5
 
   static let panelFadeOutDuration: TimeInterval = 0.10
-  static var lockedTopGap: CGFloat { live(30) }
+  static var lockedTopGap: CGFloat { 30 }
 
-  static var dripInPace: CGFloat { live(0.65) }
+  static var dripInPace: CGFloat { 0.65 }
   static var dripInDuration: TimeInterval { TimeInterval(0.6 * dripInPace) }
   static let dripOutDuration: TimeInterval = 0.38
   static var dripFallResponse: CGFloat { 0.26 * dripInPace }
@@ -401,7 +401,7 @@ enum AgentPaletteMetrics {
   }
 
   static var resultsMascotSize: CGFloat { resultsIconFrameSize }
-  static var resultsIconFrameSize: CGFloat { live(32) }
+  static var resultsIconFrameSize: CGFloat { 32 }
   static let resultsEmptyMascotSize: CGFloat = fromMock(48.4)
   static let resultsEmptyMascotTextSpacing: CGFloat = fromMock(15)
   static let resultsEmptyVerticalPadding: CGFloat = fromMock(24)
@@ -428,9 +428,9 @@ enum AgentPaletteMetrics {
   static let resultsRowIconTextSpacing: CGFloat = 10.5
   static let resultsRowTextLeading: CGFloat = fromHistoryMock(20)
   static let resultsRowTextTrailing: CGFloat = fromHistoryMock(12)
-  static var resultsUnreadDotDiameter: CGFloat { live(8) }
+  static var resultsUnreadDotDiameter: CGFloat { 8 }
   static let resultsUnreadDotGap: CGFloat = 8
-  static var resultsUnreadDotFill: NSColor { live(NSColor(oklch: 0.624, 0.206, 255.5)) }
+  static var resultsUnreadDotFill: NSColor { NSColor(oklch: 0.624, 0.206, 255.5) }
   static var resultsRowFaceInset: CGFloat {
     onPixelGrid((resultsRowHeight - resultsRowInset * 2 - resultsMascotSize) / 2)
   }
@@ -447,7 +447,7 @@ enum AgentPaletteMetrics {
   static let historyHeaderHeight: CGFloat = fromHistoryMock(50)
   static var historyHeaderFontSize: CGFloat { typeMeta }
   static let historyHeaderTextColor = PaletteInk.secondary
-  static var historyHeaderBottomInset: CGFloat { live(10) }
+  static var historyHeaderBottomInset: CGFloat { 10 }
   static let historyHeaderSeparation: CGFloat = 8
   static func historyHeaderHeight(followsRows: Bool) -> CGFloat {
     historyHeaderHeight + (followsRows ? historyHeaderSeparation : 0)
@@ -458,13 +458,13 @@ enum AgentPaletteMetrics {
 
   static var historyTabTopInset: CGFloat { shellContentInset }
   static let historyTabTrackPadding: CGFloat = 0
-  static var historyTabPadding: CGFloat { live(10) }
+  static var historyTabPadding: CGFloat { 10 }
   static let historyTabMascotSize: CGFloat = fromHistoryMock(40)
   static let historyTabMascotTextSpacing: CGFloat = fromHistoryMock(4)
   static let historyTabLatestMascotSize: CGFloat = fromHistoryMock(28)
   static let historyTabLatestTextSpacing: CGFloat = fromHistoryMock(6)
   static var historyTabClusterSide: CGFloat { 2 * historyTabLatestMascotSize }
-  static var historyTabSegmentInset: CGFloat { live(6) }
+  static var historyTabSegmentInset: CGFloat { 6 }
   static var historyTabFontSize: CGFloat { typeSecondary }
   static var historyTabLabelHeight: CGFloat {
     let font = roundedAppFont(size: historyTabFontSize)
@@ -482,13 +482,13 @@ enum AgentPaletteMetrics {
     historyTabTopInset + historyTabTrackHeight + historyTabListSpacing - resultsVerticalInset
   }
   static var historyTabSlideResponse: CGFloat { CGFloat(Motion.standard) }
-  static var historyTabBadgeHeight: CGFloat { live(16) }
-  static var historyTabBadgePadding: CGFloat { live(5) }
+  static var historyTabBadgeHeight: CGFloat { 16 }
+  static var historyTabBadgePadding: CGFloat { 5 }
   static var historyTabBadgeFontSize: CGFloat { typeFootnote }
-  static var historyTabBadgeReach: CGFloat { live(4) }
-  static var historyTabWorkingDotSide: CGFloat { live(8) }
+  static var historyTabBadgeReach: CGFloat { 4 }
+  static var historyTabWorkingDotSide: CGFloat { 8 }
   static var historyTabHoverFill: NSColor { PaletteInk.tertiaryFill }
-  static var historyRowSelectedFill: NSColor { live(NSColor.white.withAlphaComponent(0.14)) }
+  static var historyRowSelectedFill: NSColor { NSColor.white.withAlphaComponent(0.14) }
   static var historyRowHoverFill: NSColor { PaletteInk.secondaryFill }
   static let historyTabActiveTextColor = PaletteInk.primary
   static let historyTabTextColor = PaletteInk.secondary
@@ -499,14 +499,14 @@ enum AgentPaletteMetrics {
   static var targetSwapFadeDuration: TimeInterval { Motion.quick }
 
   static var previewBodyFontSize: CGFloat { typeChat }
-  static var previewBodyLineHeight: CGFloat { live(18) }
-  static var previewAnswerLineHeight: CGFloat { live(24) }
+  static var previewBodyLineHeight: CGFloat { 18 }
+  static var previewAnswerLineHeight: CGFloat { 24 }
 
-  static var answerHeading1FontSize: CGFloat { live(21) }
+  static var answerHeading1FontSize: CGFloat { 21 }
   static let answerHeading1LineHeight: CGFloat = 28
   static var answerHeading2FontSize: CGFloat { typePrimary }
   static let answerHeading2LineHeight: CGFloat = 24.5
-  static var answerHeading3FontSize: CGFloat { live(16) }
+  static var answerHeading3FontSize: CGFloat { 16 }
   static let answerHeading1SpacingAfter: CGFloat = 7
   static let answerHeading2SpacingAfter: CGFloat = 3.5
 
@@ -515,20 +515,20 @@ enum AgentPaletteMetrics {
   static let answerTableCellTrailingPadding: CGFloat = 21
   static let answerTableRuleWidth: CGFloat = 1
   static var answerTableRule: NSColor { PaletteInk.secondaryFill }
-  static var answerParagraphSpacing: CGFloat { live(16) }
+  static var answerParagraphSpacing: CGFloat { 16 }
   static let answerListMarkerIndent: CGFloat = 8
-  static var answerListHeadIndent: CGFloat { live(21) }
+  static var answerListHeadIndent: CGFloat { 21 }
   static let answerListNumberGap: CGFloat = 5
   static let answerListNestIndent: CGFloat = 22
   static let answerListItemSpacing: CGFloat = 0
   static var answerCodeFontSize: CGFloat { typeMeta }
   static var answerInlineCodeFill: NSColor { PaletteInk.fill }
-  static var answerInlineCodeCornerRadius: CGFloat { live(6) }
+  static var answerInlineCodeCornerRadius: CGFloat { 6 }
   static let answerInlineCodeInset: CGFloat = 4
-  static var answerCodeBlockCornerRadius: CGFloat { live(10) }
+  static var answerCodeBlockCornerRadius: CGFloat { 10 }
   static var answerCodeBlockFill: NSColor { PaletteInk.secondaryFill }
-  static var answerCodeBlockVerticalPadding: CGFloat { live(14) }
-  static var answerCodeBlockLeadingPadding: CGFloat { live(16) }
+  static var answerCodeBlockVerticalPadding: CGFloat { 14 }
+  static var answerCodeBlockLeadingPadding: CGFloat { 16 }
   static let answerCodeBlockTrailingPadding: CGFloat = 40
   static let answerCodeBlockLineHeight: CGFloat = 19.5
   static let answerCodeBlockCopyInset: CGFloat = 8
@@ -563,17 +563,17 @@ enum AgentPaletteMetrics {
     return rows + previewOptionSpacing * CGFloat(options.count - 1) + previewOptionsTopSpacing
   }
 
-  static var previewBubbleMaxWidthFraction: CGFloat { live(0.78) }
+  static var previewBubbleMaxWidthFraction: CGFloat { 0.78 }
   static func previewBubbleMaxWidth(in column: CGFloat) -> CGFloat {
     onPixelGrid(column * previewBubbleMaxWidthFraction)
   }
-  static var previewUserBubbleFill: NSColor { live(NSColor.white.withAlphaComponent(0.94)) }
+  static var previewUserBubbleFill: NSColor { NSColor.white.withAlphaComponent(0.94) }
   static let previewUserBubbleInk = NSColor.black
-  static var previewUserBubbleHorizontalPadding: CGFloat { live(13) }
-  static var previewUserBubbleVerticalPadding: CGFloat { live(5.5) }
-  static var previewUserBubbleCornerRadius: CGFloat { live(18) }
+  static var previewUserBubbleHorizontalPadding: CGFloat { 13 }
+  static var previewUserBubbleVerticalPadding: CGFloat { 5.5 }
+  static var previewUserBubbleCornerRadius: CGFloat { 18 }
   static let previewMessageSpacing: CGFloat = 25.5
-  static var previewQuestionAnswerSpacing: CGFloat { live(28) }
+  static var previewQuestionAnswerSpacing: CGFloat { 28 }
 
   static let lightboxDim: CGFloat = 0.7
   static let lightboxMargin: CGFloat = 48
@@ -581,10 +581,10 @@ enum AgentPaletteMetrics {
   static let lightboxDuration: TimeInterval = 0.32
   static let lightboxMaxPixels = 6000
   static let lightboxDocumentSize = CGSize(width: 820, height: 1000)
-  static var previewTurnSpacing: CGFloat { live(40) }
+  static var previewTurnSpacing: CGFloat { 40 }
   static var previewAgentMessageSpacing: CGFloat { answerParagraphSpacing }
 
-  static var previewWorkPillHeight: CGFloat { live(28) }
+  static var previewWorkPillHeight: CGFloat { 28 }
   static let previewWorkPillChevronGap: CGFloat = 5
   static var previewWorkPillChevronWidth: CGFloat { iconSide(12) }
   static let previewWorkPillChevronPointSize: CGFloat = 13
@@ -599,13 +599,13 @@ enum AgentPaletteMetrics {
   static let previewWorkPillSpacingAbove: CGFloat = 14
   static let previewWorkPillSpacingBelow: CGFloat = 10
 
-  static var previewFileRowHeight: CGFloat { live(56) }
+  static var previewFileRowHeight: CGFloat { 56 }
   static let previewFileRowSpacing: CGFloat = 6
   static let previewFileRowsTopMargin: CGFloat = 8
   static let previewSentFilesGap: CGFloat = 6
   static let previewFileCardWidth: CGFloat = 300
-  static var previewFileCardInset: CGFloat { live(8) }
-  static var previewFileIconTileCornerRadius: CGFloat { live(8) }
+  static var previewFileCardInset: CGFloat { 8 }
+  static var previewFileIconTileCornerRadius: CGFloat { 8 }
   static var previewFileCardCornerRadius: CGFloat { previewFileIconTileCornerRadius + previewFileCardInset }
   static var previewFileCardFill: NSColor { PaletteInk.secondaryFill }
   static var previewFileCardHoverFill: NSColor { PaletteInk.fill }
@@ -617,7 +617,7 @@ enum AgentPaletteMetrics {
   static var previewFileNameFontSize: CGFloat { typeMeta }
   static let previewFileSizeFontSize: CGFloat = typeFootnote
 
-  static var previewActivityRowHeight: CGFloat { live(22) }
+  static var previewActivityRowHeight: CGFloat { 22 }
   static let previewActivityRowSpacing: CGFloat = 2
   static let previewActivityRowsTopMargin: CGFloat = 6
   static var previewActivityGlyphSize: CGFloat { iconSide(14) }
@@ -641,8 +641,8 @@ enum AgentPaletteMetrics {
 
   static let workingLineHeight: CGFloat = workingFaceDiameter
   static let workingLineLeadingInset: CGFloat = 2
-  static var workingLineFaceSize: CGFloat { live(24) }
-  static var workingLineFaceGap: CGFloat { live(10) }
+  static var workingLineFaceSize: CGFloat { 24 }
+  static var workingLineFaceGap: CGFloat { 10 }
   static let workingLineBreathDuration: CFTimeInterval = 1.3
   static let workingLineBreathLitLow: CGFloat = 0.15
   static let workingLineHaloBlur: CGFloat = 6
@@ -658,7 +658,7 @@ enum AgentPaletteMetrics {
   static let scrollEdgeBlurRadius: CGFloat = 8
   static var historyTabOverlap: CGFloat { onPixelGrid(historyTabHeight * 0.45) }
 
-  static var previewStreamingWordFade: TimeInterval { live(0.32) }
+  static var previewStreamingWordFade: TimeInterval { 0.32 }
   static var previewStreamingWordSettle: TimeInterval { Motion.standard * 6 }
   static let previewStreamingWordGap: TimeInterval = 0.03
   static let previewStreamingWordLag: TimeInterval = 0.35
@@ -667,7 +667,7 @@ enum AgentPaletteMetrics {
   static let previewRevealStagger: TimeInterval = 0.06
   static let previewRevealStaggerSteps = 4
 
-  static var previewSendFlightDuration: TimeInterval { live(0.45) }
+  static var previewSendFlightDuration: TimeInterval { 0.45 }
   static let sendWordsBubbleStartScale: CGFloat = 0.9
 
   static var revealDuration: TimeInterval { Motion.standard * 2 }
@@ -700,22 +700,22 @@ enum AgentPaletteMetrics {
   static let previewFooterFontSize: CGFloat = typeFootnote
   static let previewFooterTextColor = PaletteInk.secondary
 
-  static var failureCardCornerRadius: CGFloat { live(20) }
-  static var failureCardPadding: CGFloat { live(16) }
-  static var failureDetailsCornerRadius: CGFloat { live(12) }
+  static var failureCardCornerRadius: CGFloat { 20 }
+  static var failureCardPadding: CGFloat { 16 }
+  static var failureDetailsCornerRadius: CGFloat { 12 }
   static let failureDetailsPadding: CGFloat = 12
   static let failureDetailsCopyInset: CGFloat = 6
   static let failureDetailsCopyGap: CGFloat = 8
   static var failureCardFill: NSColor { PaletteInk.secondaryFill }
-  static var failureDetailsFill: NSColor { live(NSColor.black.withAlphaComponent(0.22)) }
+  static var failureDetailsFill: NSColor { NSColor.black.withAlphaComponent(0.22) }
   static let failureCardAccent = NSColor.systemOrange
 
   static var serviceEyebrowFontSize: CGFloat { typeMeta }
   static let serviceEyebrowGap: CGFloat = 4
-  static var serviceContentGap: CGFloat { live(12) }
+  static var serviceContentGap: CGFloat { 12 }
   static let serviceCaptionGap: CGFloat = 8
-  static var serviceActionsGap: CGFloat { live(16) }
-  static var serviceWellPadding: CGFloat { live(12) }
+  static var serviceActionsGap: CGFloat { 16 }
+  static var serviceWellPadding: CGFloat { 12 }
   static let serviceWellLabelFontSize: CGFloat = typeFootnote
   static let serviceWellLabelGap: CGFloat = 4
   static let serviceWellLinkGap: CGFloat = 8
@@ -736,8 +736,8 @@ enum AgentPaletteMetrics {
   static func labelHeight(_ font: NSFont) -> CGFloat {
     ceil(font.ascender - font.descender + font.leading)
   }
-  static var helpDensity: NSColor { live(NSColor.black.withAlphaComponent(0.55)) }
-  static var helpCornerRadius: CGFloat { live(10) }
+  static var helpDensity: NSColor { NSColor.black.withAlphaComponent(0.55) }
+  static var helpCornerRadius: CGFloat { 10 }
 
   static let mentionWidth: CGFloat = 400
   static let mentionInset: CGFloat = 6
@@ -749,17 +749,17 @@ enum AgentPaletteMetrics {
   static let mentionIconGap: CGFloat = 8
   static let mentionPlaceGap: CGFloat = 12
   static let mentionGap: CGFloat = 8
-  static var helpHorizontalPadding: CGFloat { live(10) }
-  static var helpVerticalPadding: CGFloat { live(6) }
+  static var helpHorizontalPadding: CGFloat { 10 }
+  static var helpVerticalPadding: CGFloat { 6 }
   static let helpLineSpacing: CGFloat = 2
   static let helpTextMaxWidth: CGFloat = 280
   static let helpKeysGap: CGFloat = 16
-  static var helpKeycapSize: CGFloat { live(18) }
+  static var helpKeycapSize: CGFloat { 18 }
   static let helpKeycapSpacing: CGFloat = 3
   static let helpKeyWordsGap: CGFloat = 6
   static let regionKeyHintsGap: CGFloat = 10
-  static var keyHintsCapInset: CGFloat { live(6) }
-  static var keyHintsWordsInset: CGFloat { live(14) }
+  static var keyHintsCapInset: CGFloat { 6 }
+  static var keyHintsWordsInset: CGFloat { 14 }
   static let keyHintsFillSoftness: CGFloat = 16
   static let keyHintsIgnoredPause: CGFloat = 0.2
   static let keyHintsFillTime: CFTimeInterval = 0.16
@@ -774,8 +774,8 @@ enum AgentPaletteMetrics {
   static var planRingTrack: NSColor { ComposerControlGroup.disabledInk }
   static let planRingWarningPercent = 80
   static var planRingInk: NSColor { ComposerControlGroup.restingInk }
-  static var planRingDiameter: CGFloat { live(20) }
-  static var planRingStroke: CGFloat { live(2.5) }
+  static var planRingDiameter: CGFloat { 20 }
+  static var planRingStroke: CGFloat { 2.5 }
   static let planRingStrokeRatio: CGFloat = 1.3 / 13.8
   static func planRingOuterDiameter(chat: Bool) -> CGFloat {
     iconSide(ComposerControlGroup.iconSize(chat: chat)) * 13.925 / 16
@@ -791,17 +791,17 @@ enum AgentPaletteMetrics {
   static func folderChipIconGap(chat: Bool) -> CGFloat { chat ? 5 : 6 }
   static func folderChipCornerRadius(chat: Bool) -> CGFloat { chat ? 6.5 : 7 }
   static func folderChipFontSize(chat: Bool) -> CGFloat { chat ? 14.5 : typeSecondary }
-  static var modelChipPadding: CGFloat { live(9) }
+  static var modelChipPadding: CGFloat { 9 }
   static let modelChipMaxWidth: CGFloat = 260
   static let modelChipLeadingGap: CGFloat = 4
-  static var folderChipMaxNameWidth: CGFloat { live(120) }
+  static var folderChipMaxNameWidth: CGFloat { 120 }
   static let folderChipSlotMargin: CGFloat = 2
   static var folderChipFill: NSColor { PaletteInk.tertiaryFill }
 
   static let errorTopSpacing: CGFloat = 6
-  static var noticeCornerRadius: CGFloat { live(18) }
-  static var noticeHorizontalPadding: CGFloat { live(14) }
-  static var noticeVerticalPadding: CGFloat { live(10) }
+  static var noticeCornerRadius: CGFloat { 18 }
+  static var noticeHorizontalPadding: CGFloat { 14 }
+  static var noticeVerticalPadding: CGFloat { 10 }
   static let noticeGlyphSpacing: CGFloat = 6
   static let noticeShellSpacing: CGFloat = 8
   static let noticeChatInset: CGFloat = 16
@@ -915,35 +915,35 @@ enum PaletteInk {
   static let secondary = NSColor.secondaryLabelColor
   static let tertiary = NSColor.tertiaryLabelColor
 
-  static var fill: NSColor { live(NSColor.white.withAlphaComponent(0.10)) }
-  static var secondaryFill: NSColor { live(NSColor.white.withAlphaComponent(0.08)) }
-  static var tertiaryFill: NSColor { live(NSColor.white.withAlphaComponent(0.05)) }
-  static var selectedFill: NSColor { live(NSColor.white.withAlphaComponent(0.20)) }
+  static var fill: NSColor { NSColor.white.withAlphaComponent(0.10) }
+  static var secondaryFill: NSColor { NSColor.white.withAlphaComponent(0.08) }
+  static var tertiaryFill: NSColor { NSColor.white.withAlphaComponent(0.05) }
+  static var selectedFill: NSColor { NSColor.white.withAlphaComponent(0.20) }
 }
 
 enum ComposerControlGroup {
-  static var glyph: CGFloat { live(16) }
-  static var promptGlyph: CGFloat { live(20) }
-  static var gap: CGFloat { live(10) }
-  static var promptGap: CGFloat { live(16) }
+  static var glyph: CGFloat { 16 }
+  static var promptGlyph: CGFloat { 20 }
+  static var gap: CGFloat { 10 }
+  static var promptGap: CGFloat { 16 }
   static var target: CGFloat { glyph + gap }
 
   static func glyph(chat: Bool) -> CGFloat { chat ? glyph : promptGlyph }
   static func gap(chat: Bool) -> CGFloat { chat ? gap : promptGap }
   static func target(chat: Bool) -> CGFloat { glyph(chat: chat) + gap(chat: chat) }
   static func iconSize(chat: Bool) -> CGFloat { glyph(chat: chat) + 1 }
-  static var restingInk: NSColor { live(NSColor.white.withAlphaComponent(0.5)) }
-  static var hoverInk: NSColor { live(NSColor.white) }
-  static var disabledInk: NSColor { live(NSColor.white.withAlphaComponent(0.2)) }
+  static var restingInk: NSColor { NSColor.white.withAlphaComponent(0.5) }
+  static var hoverInk: NSColor { NSColor.white }
+  static var disabledInk: NSColor { NSColor.white.withAlphaComponent(0.2) }
 
-  static var sendDisc: CGFloat { live(28) }
+  static var sendDisc: CGFloat { 28 }
   static var sendGap: CGFloat { gap / 2 }
-  static var sendIconSize: CGFloat { live(16) }
-  static var sendFill: NSColor { live(NSColor.white) }
-  static var sendHoverFill: NSColor { live(NSColor.white.withAlphaComponent(0.85)) }
-  static var sendInk: NSColor { live(NSColor.black) }
+  static var sendIconSize: CGFloat { 16 }
+  static var sendFill: NSColor { NSColor.white }
+  static var sendHoverFill: NSColor { NSColor.white.withAlphaComponent(0.85) }
+  static var sendInk: NSColor { NSColor.black }
   static var sendDisabledFill: NSColor { PaletteInk.fill }
-  static var sendDisabledInk: NSColor { live(NSColor.white.withAlphaComponent(0.35)) }
+  static var sendDisabledInk: NSColor { NSColor.white.withAlphaComponent(0.35) }
   static func sendIcon(_ icon: BolttyIcon, description: String) -> NSImage? {
     icon.image(size: AgentPaletteMetrics.iconSide(sendIconSize), description: description)
   }
