@@ -1072,8 +1072,10 @@ The loop that must keep working:
   a glass capsule of the discs' height holds the plan's thin bars
   (`HistoryLimitsCapsule`): the chosen tab's agent, on All the one a new chat
   goes to; one bar, its most pressing window, or one per group where windows
-  come in groups (Antigravity's two). Used, not left, in the accent; no words,
-  the windows on its help tag, pinned by a press. None without a reading. They stand inside
+  come in groups (Antigravity's two). Used, not left, in the accent, each bar
+  followed by what is used and the time until it resets ("33% · 22d 2h"), the
+  capsule as wide as its words; on its help tag every window with its reset
+  date, and on All every listed agent's, pinned by a press. None without a reading. They stand inside
   the corner resize grips, which give way on a disc; the rows dissolve under
   them, gone by the discs' middle (faded only to the foot, a day's heading read
   beside a disc, cut by it).

@@ -141,7 +141,12 @@ final class LimitsMenu: NSObject {
     for meter in meters.dropFirst() {
       meter.widthAnchor.constraint(equalTo: meters[0].widthAnchor).isActive = true
     }
-    let below = usage.notes.map { note($0, leading: meterLeading) }
+    let resets = usage.windows.sorted { $0.kind.order < $1.kind.order }.compactMap { window in
+      UsagePillText.resetDetail(window).map { "\(window.title) · \($0)" }
+    }
+    let nameLeading = Self.sideInset + Self.iconSize + Self.iconGap
+    let below = (resets.isEmpty ? [] : [note(resets.joined(separator: "\n"), leading: nameLeading)])
+      + usage.notes.map { note($0, leading: meterLeading) }
 
     let stack = NSStackView(views: [line] + below)
     stack.orientation = .vertical

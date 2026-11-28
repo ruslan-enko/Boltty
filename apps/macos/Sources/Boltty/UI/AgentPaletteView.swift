@@ -2034,7 +2034,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
 
   func syncHistoryLimits() {
     let agent = activeHistoryAgent ?? plannedAgent
-    historyLimits.apply(agent.flatMap { usageForAgent?($0) }, agent: agent)
+    let everyone: [(agent: AgentId, usage: AgentUsage)] = activeHistoryAgent != nil ? []
+      : listedAgents.compactMap { listed in usageForAgent?(listed).map { (listed, $0) } }
+    historyLimits.apply(agent.flatMap { usageForAgent?($0) }, agent: agent, everyone: everyone)
     historyLimits.isHidden = !showsHistoryFoot || !historyLimits.hasReading
   }
 

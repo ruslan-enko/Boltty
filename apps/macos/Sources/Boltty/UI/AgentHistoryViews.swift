@@ -81,6 +81,7 @@ enum AgentHistoryFaces {
 final class AgentHistoryTabView: NSView {
   let agent: AgentId?
   private let label = NSTextField(labelWithString: "")
+  private let badge = AgentHistoryTabBadge()
   private var faces: [NSImageView] = []
   private(set) var faceAgents: [AgentId]
   private var liveFaces: [MascotNSView] = []
@@ -116,6 +117,8 @@ final class AgentHistoryTabView: NSView {
     label.alignment = .center
     label.lineBreakMode = .byTruncatingTail
     addSubview(label)
+    badge.isHidden = true
+    addSubview(badge)
     syncFaceViews()
 
     setAccessibilityElement(true)
@@ -127,6 +130,19 @@ final class AgentHistoryTabView: NSView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override var allowsVibrancy: Bool { false }
+
+  var badgeForTesting: AgentHistoryTabBadge.Mark? { badge.isHidden ? nil : badge.mark }
+
+  func setBadge(attention: Int, isWorking: Bool) {
+    let mark: AgentHistoryTabBadge.Mark? =
+      attention > 0 ? .count(attention) : isWorking ? .working : nil
+    if let mark {
+      if badge.mark != mark { badge.mark = mark; needsLayout = true }
+      badge.isHidden = false
+    } else {
+      badge.isHidden = true
+    }
+  }
 
   func apply(title: String, isEmpty: Bool, isActive: Bool, reacts: Bool = false) {
     let isChosenNow = isActive && !self.isActive
@@ -344,6 +360,14 @@ final class AgentHistoryTabView: NSView {
       x: 0, y: top + block + spacing, width: bounds.width, height: labelHeight
     )
     if label.frame != labelFrame { label.frame = labelFrame }
+    let size = badge.fittingSize
+    let faceBox = NSRect(x: left, y: top, width: block, height: block)
+    let reach = AgentPaletteMetrics.historyTabBadgeReach
+    let badgeFrame = NSRect(
+      x: min(faceBox.maxX - size.width + reach, bounds.width - size.width),
+      y: max(faceBox.minY - reach, 0),
+      width: size.width, height: size.height)
+    if badge.frame != badgeFrame { badge.frame = badgeFrame }
   }
 
   private func applyAppearance() {
@@ -393,6 +417,74 @@ final class AgentHistoryTabView: NSView {
 
   override func mouseDown(with event: NSEvent) {
     onSelect?()
+  }
+}
+
+@MainActor
+final class AgentHistoryTabBadge: NSView {
+  enum Mark: Equatable {
+    case count(Int)
+    case working
+  }
+
+  private let label = NSTextField(labelWithString: "")
+
+  var mark: Mark = .working {
+    didSet { applyMark() }
+  }
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    wantsLayer = true
+    setAccessibilityElement(false)
+    label.font = roundedAppFont(size: AgentPaletteMetrics.historyTabBadgeFontSize, weight: .semibold)
+    label.textColor = .white
+    label.alignment = .center
+    addSubview(label)
+    applyMark()
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override var allowsVibrancy: Bool { false }
+  override var isFlipped: Bool { true }
+
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  override var fittingSize: NSSize {
+    switch mark {
+    case .working:
+      let side = AgentPaletteMetrics.historyTabWorkingDotSide
+      return NSSize(width: side, height: side)
+    case .count:
+      let height = AgentPaletteMetrics.historyTabBadgeHeight
+      let text = ceil(label.attributedStringValue.size().width)
+      let width = max(height, text + 2 * AgentPaletteMetrics.historyTabBadgePadding)
+      return NSSize(width: (width * 2).rounded() / 2, height: height)
+    }
+  }
+
+  private func applyMark() {
+    switch mark {
+    case .working:
+      label.isHidden = true
+      layer?.backgroundColor = NSColor.white.cgColor
+    case let .count(count):
+      label.isHidden = false
+      label.stringValue = count > 99 ? "99+" : count.formatted()
+      layer?.backgroundColor = AgentPaletteMetrics.resultsUnreadDotFill.cgColor
+    }
+    needsLayout = true
+  }
+
+  override func layout() {
+    super.layout()
+    layer?.cornerRadius = bounds.height / 2
+    let height = ceil(label.attributedStringValue.size().height)
+    let frame = NSRect(
+      x: 0, y: ((bounds.height - height) / 2).rounded(), width: bounds.width, height: height)
+    if label.frame != frame { label.frame = frame }
   }
 }
 
@@ -482,6 +574,8 @@ final class AgentHistoryTabStripView: NSView {
         title: entry.title, isEmpty: entry.isEmpty,
         isActive: entry.agent == activeAgent, reacts: choiceIsAClick
       )
+      let tab = tabs.first { $0.agent == entry.agent }
+      view.setBadge(attention: tab?.attention ?? 0, isWorking: tab?.isWorking ?? false)
     }
     let ordered = wanted.compactMap { agent in tabViews.first { $0.agent == agent } }
     if ordered.map(\.agent) != tabViews.map(\.agent) {
