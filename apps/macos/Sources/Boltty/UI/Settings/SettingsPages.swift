@@ -1187,16 +1187,8 @@ struct ChoiceStrip<Choices: View>: View {
   let identifier: String
   var chosen: String? = nil
   @ViewBuilder let choices: () -> Choices
-  @State private var more = Ends()
 
   private static var rowInset: CGFloat { SettingsStageMetrics.rowInset }
-  private static var fade: CGFloat { 28 }
-
-  struct Ends: Equatable {
-    var leading = false
-    var trailing = false
-  }
-
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       if let title { Text(title) }
@@ -1209,15 +1201,6 @@ struct ChoiceStrip<Choices: View>: View {
           .padding(.vertical, 6)
         }
         .scrollIndicators(.never)
-        .onScrollGeometryChange(for: Ends.self) { geometry in
-          let offset = geometry.contentOffset.x
-          return Ends(
-            leading: offset > 1,
-            trailing: offset + geometry.containerSize.width < geometry.contentSize.width - 1)
-        } action: { _, ends in
-          withAnimation(SettingsMotion.quick) { more = ends }
-        }
-        .mask { mask }
         .onAppear {
           guard let chosen else { return }
           reader.scrollTo(chosen, anchor: .center)
@@ -1227,16 +1210,6 @@ struct ChoiceStrip<Choices: View>: View {
       .accessibilityIdentifier(identifier)
     }
     .padding(.vertical, title == nil ? 0 : 8)
-  }
-
-  private var mask: some View {
-    HStack(spacing: 0) {
-      LinearGradient(colors: [.black.opacity(more.leading ? 0 : 1), .black], startPoint: .leading, endPoint: .trailing)
-        .frame(width: Self.fade)
-      Color.black
-      LinearGradient(colors: [.black, .black.opacity(more.trailing ? 0 : 1)], startPoint: .leading, endPoint: .trailing)
-        .frame(width: Self.fade)
-    }
   }
 }
 
