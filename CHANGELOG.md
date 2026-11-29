@@ -2,6 +2,29 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.18.0
+
+**App icon**
+- Settings › General › Appearance chooses Boltty's icon: its own, or any of the
+  five agents' faces, drawn by Boltty from the face chosen for that agent: happy,
+  leaning in from the corner. Light or dark follows the system's icon style, and
+  Finder and the Dock show it too.
+
+**Limits**
+- Limit meters grow to their reading as they appear, with a light run along them;
+  from 80% the end of the fill glows. The fill no longer fades out at its end.
+- A limit whose reset has passed reads empty at once and is read again, and a slow
+  agent no longer holds up the others' limits. The composer's ring keeps its place
+  while the first reading comes in, and the list's capsule counts down each minute.
+
+**Settings**
+- Updates are one row: Boltty's icon with a badge, the state in words, the version
+  and when it was last checked.
+
+**Composer**
+- A card's × sits on its corner's curve, and Backspace on the first screen no
+  longer takes a card.
+
 ## 0.17.0
 
 **Plan**
