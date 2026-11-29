@@ -732,10 +732,13 @@ private struct UsageLimitCard: View {
 
 private struct UpdateStatusRow: View {
   @ObservedObject var updater: AppUpdater
+  @ObservedObject private var appIcon = AppIconWearer.shared
   let version: String
 
   static let iconSide: CGFloat = 56
   static let badgeSide: CGFloat = 20
+  static let badgeShift: CGFloat = -1
+  static let badgeGlyphShare: CGFloat = 0.75
 
   var body: some View {
     HStack(spacing: 12) {
@@ -759,11 +762,11 @@ private struct UpdateStatusRow: View {
   }
 
   private var icon: some View {
-    Image(nsImage: NSApp.applicationIconImage)
+    Image(nsImage: appIcon.dockPicture ?? NSApp.applicationIconImage)
       .resizable()
       .frame(width: Self.iconSide, height: Self.iconSide)
       .overlay(alignment: .bottomTrailing) {
-        badge.offset(x: 3, y: 3)
+        badge.offset(x: Self.badgeShift, y: Self.badgeShift)
       }
   }
 
@@ -785,7 +788,7 @@ private struct UpdateStatusRow: View {
   private func disc(_ fill: Color, icon: BolttyIcon, ink: Color) -> some View {
     ZStack {
       Circle().fill(fill)
-      BolttyIconView(icon: icon, size: Self.badgeSide * 0.55)
+      BolttyIconView(icon: icon, size: Self.badgeSide * Self.badgeGlyphShare)
         .foregroundStyle(ink)
     }
     .frame(width: Self.badgeSide, height: Self.badgeSide)

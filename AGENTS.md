@@ -1543,8 +1543,8 @@ processes, so it is Boltty's to give.
   the person's desktop (`SettingsStage`), each showing every look its icon has, the
   squircles 40 and 4 apart: **Boltty** (`AppIcon.icon`, Icon Composer; light, dark and
   clear, so one tile wider), a rule, then all five agents (`AgentHistory.tabOrder`; light
-  and dark), named by their face's gradient (Ember, Lilac…; shape and gradient where two
-  agents share one), the agent's name on the help tag. An agent's icon is drawn by Boltty
+  and dark), named by their face's shape (Blossom, Spotty…; "shape · gradient" where a
+  name would come twice, Boltty's own among them), the agent's name on the help tag. An agent's icon is drawn by Boltty
   (`AgentAppIcon`): its own face (Settings › Agents), happy (eyes ^ ^), half again the
   squircle's size and leaning in from the lower left, so the icon's edge crops it, looking
   up and out, seen by a nearer camera than the face's own (`MascotRenderer.Frame.camera`,
@@ -1566,11 +1566,12 @@ processes, so it is Boltty's to give.
   the face or the look has changed. macOS has no alternate icons, so `AppIconWearer`
   sets `applicationIconImage` for the running Dock tile and writes the picture onto the
   bundle (`NSWorkspace.setIcon`, off the main thread) for Finder and a kept Dock tile;
-  Boltty's own takes it off. AppKit keeps the bundle's icon as it was at launch, so a
-  Boltty launched wearing an agent's wears Boltty's own from `Resources/AppIcons` in its
-  Dock tile until it is relaunched. The written file breaks the bundle's seal
-  (`codesign --verify` fails; the app still opens), so Debug builds and a second, read-only
-  Boltty skip it: Xcode's codesign refuses it on the next build. An update brings a clean
+  Boltty's own takes it off. AppKit keeps the first icon it read, which may be an agent's
+  just written onto the bundle, so the Dock is never handed `nil`: Boltty's own is read
+  afresh from the bundle (`NSWorkspace.icon(forFile:)`) once the file is gone, and the
+  update row in Settings shows the same picture (`dockPicture`). The written file breaks
+  the bundle's seal (`codesign --verify` fails; the app still opens), so Debug builds and
+  a second, read-only Boltty skip it: Xcode's codesign refuses it on the next build. An update brings a clean
   bundle and the choice is written again at launch. `scripts/render-app-icons.swift`
   (pass it `ictool`'s path) renders Boltty's looks and the squircle into
   `Resources/AppIcons`; the clear one is `ictool`'s `ClearLight`, a still stand-in for the
