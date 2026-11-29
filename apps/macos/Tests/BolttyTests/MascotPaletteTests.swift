@@ -130,10 +130,11 @@ final class MascotPaletteTests: XCTestCase {
     XCTAssertEqual(
       MascotPalette.standard.stops,
       [
-        OKLCH(0.583, 0.183, 263.5), OKLCH(0.735, 0.115, 259.9), OKLCH(0.955, 0.006, 264.5),
-        OKLCH(0.932, 0.118, 96.7), OKLCH(0.849, 0.146, 80.1), OKLCH(0.715, 0.178, 28)
+        OKLCH(0.55, 0.23, 265), OKLCH(0.72, 0.16, 258), OKLCH(0.95, 0.02, 250),
+        OKLCH(0.85, 0.2, 84), OKLCH(0.75, 0.21, 56), OKLCH(0.63, 0.25, 30)
       ]
     )
+    XCTAssertEqual(MascotPalette.standard.stopPlaces, [0, 0.3, 0.5, 0.72, 0.86, 1], "a wide join, so no line between sky and gold")
     let top = try XCTUnwrap(MascotPalette.standard.colors.first?.usingColorSpace(.sRGB))
     let bottom = try XCTUnwrap(MascotPalette.standard.colors.last?.usingColorSpace(.sRGB))
     XCTAssertGreaterThan(top.blueComponent, top.redComponent, "blue at the top")
