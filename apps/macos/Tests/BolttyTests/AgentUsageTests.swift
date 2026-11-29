@@ -240,10 +240,35 @@ final class AgentUsageEngineTests: XCTestCase {
     silent.usage = AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 99, resetsAt: nil)])
     let engine = ConversationEngine(store: store, registry: AgentRegistry(clients: [limited, silent]))
     await engine.refreshAvailability()
+    XCTAssertTrue(engine.awaitsUsage(providerID: "codex"))
+    XCTAssertFalse(engine.awaitsUsage(providerID: "claude"))
 
     await engine.refreshUsage(force: true)
     XCTAssertEqual(engine.usageByProvider["codex"]?.pressing?.usedPercent, 45)
     XCTAssertNil(engine.usageByProvider["claude"])
+    XCTAssertFalse(engine.awaitsUsage(providerID: "codex"))
+  }
+
+  func testAWindowPastItsResetReadsAsUnused() async throws {
+    let root = URL(fileURLWithPath: NSTemporaryDirectory())
+      .appendingPathComponent("boltty-usage-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ConversationStore(persistence: ConversationPersistence(root: root))
+    let client = FakeAgentClient()
+    client.provider = .codex
+    client.capabilities.insert(.usageLimits)
+    let later = Date().addingTimeInterval(86_400)
+    client.usage = AgentUsage(windows: [
+      AgentUsageWindow(kind: .session, usedPercent: 100, resetsAt: Date().addingTimeInterval(-60)),
+      AgentUsageWindow(kind: .weekly, usedPercent: 40, resetsAt: later),
+    ])
+    let engine = ConversationEngine(store: store, client: client)
+    await engine.refreshAvailability()
+    await engine.refreshUsage(force: true)
+
+    let windows = try XCTUnwrap(engine.usageByProvider["codex"]?.windows)
+    XCTAssertEqual(windows.map(\.usedPercent), [0, 40])
+    XCTAssertEqual(windows.map(\.resetsAt), [nil, later])
   }
 
   func testARefusalEndsRateLimitedWithTheResetThePlanKnows() async throws {
@@ -254,7 +279,7 @@ final class AgentUsageEngineTests: XCTestCase {
     let client = FakeAgentClient()
     client.provider = .codex
     client.capabilities.formUnion([.usageLimits, .contextUsage, .compaction])
-    let reset = Date(timeIntervalSince1970: 1_790_501_367)
+    let reset = Date().addingTimeInterval(86_400)
     client.usage = AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 100, resetsAt: reset)])
     client.context = AgentContextUsage(usedTokens: 180_000, limitTokens: 200_000)
     let engine = ConversationEngine(store: store, client: client)
@@ -326,6 +351,42 @@ final class AgentActivityHistoryTests: XCTestCase {
     XCTAssertEqual(AgentActivityHistory.compact(950), "950")
     XCTAssertEqual(AgentActivityHistory.compact(21_568), "21.6k")
     XCTAssertEqual(AgentActivityHistory.compact(6_498_905), "6.5M")
+  }
+}
+
+@MainActor
+final class MeterMotionTests: XCTestCase {
+  func testItGrowsFromNothingOnASpringAndSettlesOnTheReading() {
+    let motion = MeterMotion {}
+    motion.set(0.4)
+    XCTAssertEqual(motion.shown, 0.4, "unseen, it stands at the reading")
+    motion.appear(now: 0)
+    XCTAssertEqual(motion.shown, MotionPreferences.reduceMotion ? 0.4 : 0)
+    for _ in 0..<240 { motion.step(1.0 / 60.0) }
+    XCTAssertEqual(motion.shown, 0.4, accuracy: 0.001)
+    XCTAssertTrue(motion.isSettled)
+  }
+
+  func testTheLightSweepsTwiceAfterAppearingThenRests() throws {
+    try XCTSkipIf(MotionPreferences.reduceMotion)
+    let motion = MeterMotion {}
+    motion.set(0.5)
+    motion.appear(now: 0)
+    let start = MeterMotion.sweepDelay
+    XCTAssertNil(motion.sweep(at: start - 0.1))
+    XCTAssertNotNil(motion.sweep(at: start + MeterMotion.sweepDuration / 2))
+    XCTAssertNil(motion.sweep(at: start + MeterMotion.sweepDuration + MeterMotion.sweepPause / 2), "a pause between")
+    let lap = MeterMotion.sweepDuration + MeterMotion.sweepPause
+    XCTAssertNotNil(motion.sweep(at: start + lap + MeterMotion.sweepDuration / 2))
+    XCTAssertNil(motion.sweep(at: start + 2 * lap))
+  }
+
+  func testOnlyANearlySpentWindowGlows() {
+    let motion = MeterMotion {}
+    motion.set(0.79)
+    XCTAssertEqual(motion.glow(at: 1), 0)
+    motion.set(0.85)
+    XCTAssertGreaterThan(motion.glow(at: 1), 0)
   }
 }
 

@@ -783,8 +783,10 @@ The loop that must keep working:
   name always shows) over a tag saying what it is (`MP4`, `Folder`): video and
   PDF too, with no thumbnail. Pasted text says how it begins. The tag is a filled
   capsule, since borders are never stroked. The × comes with the pointer and
-  stands past the corner; a press is Quick Look; Backspace with nothing before
-  the caret takes the last card and ⌘Z brings it back. A link is not a card: it
+  stands centred on the corner's curve at 45° (`attachmentCloseOverhang(corner:)`): past the
+  frame's corner it floated off the first screen's rounder cards; a press is Quick Look; in a
+  chat Backspace with nothing before the caret takes the last card and ⌘Z brings it back,
+  and on the first screen it takes none. A link is not a card: it
   stays words, drawn as a link. Dropped anywhere on the panel it goes through
   `PasteboardIngest`: the field takes no drags of its own, or a file dropped on
   the words became its path in words.
@@ -1602,10 +1604,19 @@ processes, so it is Boltty's to give.
   the list's capsule, the composer's ring, cut into arcs by its most pressing window
   and whole for the chat's context): one segment per hour of a window shorter than a day, per day
   otherwise (5-hour 5, weekly 7, 30-day 30), each a capsule (a ring's arcs with round
-  ends), the fill running across them and fading out over its last 30% (48 pt at
-  most) on a smootherstep, across segment edges (`UsageSegments`, `SegmentedUsageMeter`, `UsageMeter(segments:)`).
+  ends), the fill running across them as one solid run with a round end, no fade (a fade
+  over the last 30% made 40% read as a tenth), across segment edges. Each meter moves
+  (`MeterMotion`, Core Graphics on a 60 Hz timer only while something moves): seen, it grows
+  from nothing to the reading on a spring (0.7 s) and a band of white light runs along the
+  fill twice, a pause between; a new reading moves it there. From 80% a white glow inside the
+  fill's end breathes (2.2 s, drawn at 30 fps), steady under Reduce Motion, which also drops
+  the growing and the sweep. The tray's meters grow only the first time the menu shows them (`UsageSegments`, `SegmentedUsageMeter`, `UsageMeter(segments:)`).
   Segments are equal capsules, at least twice as long as they are high and 3 pt, else one bar; a window of no length (OpenCode's
-  named ones, a budget) is one bar.
+  named ones, a budget) is one bar. A window whose reset has passed reads 0% at once and the
+  limits are read again (`ConversationEngine.watchForResets`); each agent's read has 15 s
+  (`usageReadDeadline`), so a slow one never holds the rest. The composer's ring keeps its
+  place while a ready agent's first read is out (`awaitsUsage`), and the list's capsule
+  counts down each minute.
 - **Usage**: plan windows per agent (each: how much is used and when it
   comes back, as the composer's ring counts it — never what is left; the bar
   4 high and flat in the accent, `UsageMeter`; in black it read as no brand at
@@ -2037,7 +2048,10 @@ processes, so it is Boltty's to give.
   shows the Standard backdrop on clear glass whatever this Mac chose). The PNGs go in
   as WebP: `cwebp -q 92 -m 6 -sharp_yuv -metadata icc`.
 - **Updates** (`AppUpdater`): `GET api.github.com/repos/ruslan-enko/boltty/releases/latest`
-  at launch and hourly when a day has passed, switchable in Settings. A newer
+  at launch and hourly when a day has passed, switchable in Settings. Settings › General
+  shows it as one row (`UpdateStatusRow`): Boltty's icon with a badge (a green check once
+  checked and current, the accent's arrow when one is out, a spinner while it checks or
+  installs), the state in words, the version and when it was last checked, and the button. A newer
   version turns *Check for Updates…* into *Install Boltty X…*; nothing is
   installed until the person says *Install and Relaunch*. `UpdateInstaller`
   takes only this repository's `Boltty.dmg` and `Boltty.dmg.sha256` assets,

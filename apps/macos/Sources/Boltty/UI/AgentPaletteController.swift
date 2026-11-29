@@ -1335,7 +1335,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       ?? panelView.agentForNewPrompt?.rawValue
       ?? conversations.plannedProviderID()
     let agent = providerID.flatMap(AgentId.init(rawValue:))
-    panelView.setUsage(providerID.flatMap(conversations.usage(providerID:)), agent: agent)
+    panelView.setUsage(
+      providerID.flatMap(conversations.usage(providerID:)), agent: agent,
+      awaiting: providerID.map(conversations.awaitsUsage(providerID:)) ?? false)
   }
 
   private func runOpenPanel(startingAt current: String) -> String? {

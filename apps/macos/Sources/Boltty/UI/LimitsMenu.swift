@@ -16,6 +16,7 @@ final class LimitsMenu: NSObject {
   private var subscription: AnyCancellable?
   private var ticker: Timer?
   private var reading: Task<Void, Never>?
+  private var metersHaveGrown = false
 
   static let width: CGFloat = 320
   static let sideInset: CGFloat = 14
@@ -35,6 +36,7 @@ final class LimitsMenu: NSObject {
   func open(in menu: NSMenu) {
     self.menu = menu
     shownItems = []
+    metersHaveGrown = false
     rebuild(force: true)
     watchChanges()
     let ticker = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
@@ -79,6 +81,9 @@ final class LimitsMenu: NSObject {
     shownRows = rows
     for item in shownItems where item.menu === menu { menu.removeItem(item) }
     shownItems = items(for: rows)
+    if rows.contains(where: { if case let .limits(usage) = $0.content { !usage.windows.isEmpty } else { false } }) {
+      metersHaveGrown = true
+    }
     for (index, item) in shownItems.enumerated() { menu.insertItem(item, at: index) }
   }
 
@@ -184,6 +189,7 @@ final class LimitsMenu: NSObject {
     let used = min(100, max(0, window.usedPercent))
     let meter = SegmentedUsageMeter()
     meter.segments = UsageSegments.count(for: window.kind)
+    meter.growsOnAppear = !metersHaveGrown
     meter.used = Double(used) / 100
     meter.translatesAutoresizingMaskIntoConstraints = false
     meter.heightAnchor.constraint(equalToConstant: Self.meterHeight).isActive = true

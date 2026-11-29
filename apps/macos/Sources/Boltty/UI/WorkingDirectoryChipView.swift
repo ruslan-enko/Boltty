@@ -225,12 +225,12 @@ enum PlanUsageRingReading {
     min(100, max(0, usage?.pressing?.usedPercent ?? 0))
   }
   static func detail(
-    usage: AgentUsage?, agent: AgentId?, context: AgentContextUsage?, chatIsOpen: Bool
+    usage: AgentUsage?, agent: AgentId?, context: AgentContextUsage?, chatIsOpen: Bool, isReading: Bool = false
   ) -> String {
     let heading = agent.map { String(localized: "\($0.displayName) plan limits") } ?? String(localized: "Plan limits")
     let plan = usage.flatMap { $0.windows.isEmpty ? nil : $0 }.map {
       UsagePillText.windowDetails(for: $0)
-    } ?? String(localized: "Usage is not available from this agent.")
+    } ?? (isReading ? UsageGlanceText.waiting(isReading: true) : String(localized: "Usage is not available from this agent."))
     let contextText = (chatIsOpen ? context : nil).map {
       let used = AgentCompaction.tokens($0.usedTokens), limit = AgentCompaction.tokens($0.limitTokens)
       return String(localized: "Chat context: \($0.percent)% used\n\(used) of \(limit) tokens")
@@ -255,8 +255,10 @@ final class PlanUsageRingView: PaletteIconButton {
     didSet { if ringOuterDiameter != oldValue { needsDisplay = true } }
   }
   var hasReading: Bool { !(usage?.windows.isEmpty ?? true) || context != nil }
+  var holdsSlot: Bool { hasReading || awaitsReading }
+  private(set) var awaitsReading = false
   private func syncWidth() {
-    let width = hasReading ? diameterConstraint.constant : 0
+    let width = holdsSlot ? diameterConstraint.constant : 0
     if widthConstraint.constant != width { widthConstraint.constant = width }
   }
   private(set) var usage: AgentUsage?
@@ -267,6 +269,7 @@ final class PlanUsageRingView: PaletteIconButton {
     didSet { if chatIsOpen != oldValue { refreshHelp() } }
   }
   var onCompact: (() -> Void)?
+  private lazy var motion = MeterMotion { [weak self] in self?.needsDisplay = true }
   var percentForTesting: Int { PlanUsageRingReading.percent(usage) }
   var showsContext: Bool { usage?.windows.isEmpty == true && context != nil }
   var shownPercent: Int {
@@ -304,10 +307,12 @@ final class PlanUsageRingView: PaletteIconButton {
     didSet { if contentTintColor != oldValue { needsDisplay = true } }
   }
 
-  func apply(_ usage: AgentUsage?, agent: AgentId?) {
-    guard self.usage != usage || self.agent != agent else { return }
+  func apply(_ usage: AgentUsage?, agent: AgentId?, awaiting: Bool = false) {
+    guard self.usage != usage || self.agent != agent || awaitsReading != awaiting else { return }
     self.usage = usage
     self.agent = agent
+    awaitsReading = awaiting
+    motion.set(Double(shownPercent) / 100)
     needsDisplay = true
     syncWidth()
     refreshHelp()
@@ -318,12 +323,14 @@ final class PlanUsageRingView: PaletteIconButton {
     self.context = context
     self.canCompact = canCompact
     self.cacheIsCold = cacheIsCold
+    motion.set(Double(shownPercent) / 100)
     needsDisplay = true
     syncWidth()
     refreshHelp()
   }
   private func refreshHelp() {
-    toolTip = PlanUsageRingReading.detail(usage: usage, agent: agent, context: context, chatIsOpen: chatIsOpen)
+    toolTip = PlanUsageRingReading.detail(
+      usage: usage, agent: agent, context: context, chatIsOpen: chatIsOpen, isReading: awaitsReading)
       + (cacheIsCold && offersCompactForTesting
         ? String(localized: "\n\nAway for over an hour, this chat's cache has expired: compacting first makes the next message cheaper.")
         : "")
@@ -345,6 +352,11 @@ final class PlanUsageRingView: PaletteIconButton {
     guard offersCompactForTesting else { return }
     onCompact?()
   }
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    motion.attach(to: window)
+  }
+
   override func draw(_ dirtyRect: NSRect) {
     let stroke = ringOuterDiameter * AgentPaletteMetrics.planRingStrokeRatio
     let diameter = ringOuterDiameter - stroke
@@ -354,9 +366,10 @@ final class PlanUsageRingView: PaletteIconButton {
     SegmentedUsageMeter.drawRing(
       center: center, radius: diameter / 2, stroke: stroke, flipped: isFlipped,
       segments: showsContext ? 1 : (usage?.pressing).map { UsageSegments.count(for: $0.kind) } ?? 1,
-      used: Double(percent) / 100,
+      used: motion.shown,
       fill: nearlySpent ? BolttyBrand.accentOnGlass : contentTintColor ?? tintForTesting,
-      track: AgentPaletteMetrics.planRingTrack
+      track: AgentPaletteMetrics.planRingTrack,
+      light: motion.light()
     )
   }
 }

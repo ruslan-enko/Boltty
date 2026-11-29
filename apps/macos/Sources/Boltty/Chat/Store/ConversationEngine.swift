@@ -14,8 +14,11 @@ final class ConversationEngine: ObservableObject {
   @Published private(set) var usageByProvider: [String: AgentUsage] = [:]
   @Published private(set) var historyByProvider: [String: AgentActivityHistory] = [:]
   @Published private(set) var contextByConversation: [UUID: AgentContextUsage] = [:]
+  @Published private(set) var usageAnswered: Set<String> = []
   private var usageReadAt: Date?
+  private var resetWatch: Task<Void, Never>?
   static let usageRefreshInterval: TimeInterval = 5 * 60
+  static let usageReadDeadline: TimeInterval = 15
   @Published private(set) var hasProbed = false
 
   private var eventTasks: [Task<Void, Never>] = []
@@ -315,11 +318,61 @@ final class ConversationEngine: ObservableObject {
     await withTaskGroup(of: (String, AgentUsage?).self) { group in
       for installation in registry.ready where installation.capabilities.contains(.usageLimits) {
         guard let client = registry.client(for: installation.provider) else { continue }
-        group.addTask { (client.providerID, await client.usageLimits()) }
+        group.addTask { (client.providerID, await Self.usageLimits(from: client, within: Self.usageReadDeadline)) }
       }
       for await (providerID, usage) in group {
         if let usage { usageByProvider[providerID] = usage }
+        usageAnswered.insert(providerID)
       }
+    }
+    clearPassedWindows()
+    watchForResets()
+  }
+
+  func awaitsUsage(providerID: String) -> Bool {
+    guard !usageAnswered.contains(providerID), usageByProvider[providerID] == nil,
+          let installation = registry.installations.first(where: { $0.provider.rawValue == providerID })
+    else { return false }
+    return installation.isReady && installation.capabilities.contains(.usageLimits)
+  }
+
+  nonisolated static func usageLimits(from client: AgentClient, within deadline: TimeInterval) async -> AgentUsage? {
+    let (answers, answer) = AsyncStream.makeStream(of: AgentUsage?.self)
+    let read = Task { answer.yield(await client.usageLimits()) }
+    let timer = Task {
+      try? await Task.sleep(nanoseconds: UInt64(deadline * 1_000_000_000))
+      answer.yield(nil)
+    }
+    var first = answers.makeAsyncIterator()
+    let usage = await first.next() ?? nil
+    answer.finish()
+    read.cancel()
+    timer.cancel()
+    return usage
+  }
+
+  func clearPassedWindows(now: Date = Date()) {
+    for (providerID, usage) in usageByProvider {
+      let windows = usage.windows.map { window in
+        guard let reset = window.resetsAt, reset <= now else { return window }
+        var cleared = window
+        cleared.usedPercent = 0
+        cleared.resetsAt = nil
+        return cleared
+      }
+      if windows != usage.windows { usageByProvider[providerID]?.windows = windows }
+    }
+  }
+
+  private func watchForResets(now: Date = Date()) {
+    resetWatch?.cancel()
+    guard let next = usageByProvider.values.flatMap(\.windows).compactMap(\.resetsAt).filter({ $0 > now }).min()
+    else { return }
+    resetWatch = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(max(next.timeIntervalSinceNow, 0) + 1))
+      guard !Task.isCancelled, let self else { return }
+      self.clearPassedWindows()
+      await self.refreshUsage(force: true)
     }
   }
 

@@ -199,7 +199,9 @@ enum AgentPaletteMetrics {
   static var attachmentTagHeight: CGFloat { 18 }
   static let attachmentTagPadding: CGFloat = 7
   static var attachmentTagFill: NSColor { PaletteInk.tertiaryFill }
-  static let attachmentCloseOverhang: CGFloat = 8
+  static func attachmentCloseOverhang(corner: CGFloat) -> CGFloat {
+    max(attachmentCloseDiameter / 2 - corner * (1 - 1 / 2.squareRoot()), 0)
+  }
   static let attachmentCloseDiameter: CGFloat = 22
   static let attachmentCloseGlyph: CGFloat = 11
   static let attachmentCardAppearDuration: TimeInterval = 0.16

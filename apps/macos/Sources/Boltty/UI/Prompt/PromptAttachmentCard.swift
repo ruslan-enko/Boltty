@@ -156,7 +156,11 @@ final class PromptAttachmentCard: NSView {
   var onUse: ((URL) -> Void)?
 
   var corner: CGFloat {
-    didSet { if corner != oldValue { needsLayout = true } }
+    didSet {
+      guard corner != oldValue else { return }
+      needsLayout = true
+      placeClose()
+    }
   }
 
   private let surface = CardSurface()
@@ -165,6 +169,15 @@ final class PromptAttachmentCard: NSView {
   private let tagBackground = NSView()
   private let tagLabel = NSTextField(labelWithString: "")
   private let closeButton: GlassCircleButton
+  private lazy var closeTop = closeButton.topAnchor.constraint(equalTo: topAnchor)
+  private lazy var closeTrailing = closeButton.trailingAnchor.constraint(equalTo: trailingAnchor)
+  private var closeOverhang: CGFloat { AgentPaletteMetrics.attachmentCloseOverhang(corner: corner) }
+
+  private func placeClose() {
+    closeTop.constant = -closeOverhang
+    closeTrailing.constant = closeOverhang
+    updateTrackingAreas()
+  }
   private var trackingArea: NSTrackingArea?
   private var isHovered = false
   private var isPressed = false
@@ -246,11 +259,8 @@ final class PromptAttachmentCard: NSView {
     closeButton.button.setAccessibilityLabel(String(localized: "Remove"))
     closeButton.isHidden = true
     addSubview(closeButton)
-    let overhang = AgentPaletteMetrics.attachmentCloseOverhang
-    NSLayoutConstraint.activate([
-      closeButton.topAnchor.constraint(equalTo: topAnchor, constant: -overhang),
-      closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: overhang),
-    ])
+    NSLayoutConstraint.activate([closeTop, closeTrailing])
+    placeClose()
 
     setAccessibilityElement(true)
     setAccessibilityRole(.button)
@@ -295,7 +305,7 @@ final class PromptAttachmentCard: NSView {
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
     if let trackingArea { removeTrackingArea(trackingArea) }
-    let overhang = onRemove == nil ? 0 : AgentPaletteMetrics.attachmentCloseOverhang
+    let overhang = onRemove == nil ? 0 : closeOverhang
     let area = NSTrackingArea(
       rect: NSRect(
         x: 0, y: -overhang, width: bounds.width + overhang, height: bounds.height + overhang),

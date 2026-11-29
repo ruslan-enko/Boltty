@@ -97,6 +97,7 @@ protocol BolttyAIConversations: AnyObject {
   func stopConversation(id: UUID) async
 
   func usage(providerID: String) -> AgentUsage?
+  func awaitsUsage(providerID: String) -> Bool
   func refreshUsage()
   func refreshModelsIfStale()
   func contextUsage(for id: UUID) -> AgentContextUsage?
@@ -113,6 +114,7 @@ extension BolttyAIConversations {
   func canDeleteChat(_ id: UUID) -> Bool { false }
   func deleteChat(id: UUID) async {}
   func usage(providerID: String) -> AgentUsage? { nil }
+  func awaitsUsage(providerID: String) -> Bool { false }
   func commands(providerID: String, folder: String) async -> [AgentCommand] { [] }
   func canFork(_ id: UUID) -> Bool { false }
   func fork(_ id: UUID, after messageID: String?) -> UUID? { nil }
@@ -287,6 +289,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   }
 
   func usage(providerID: String) -> AgentUsage? { engine.usageByProvider[providerID] }
+  func awaitsUsage(providerID: String) -> Bool { engine.awaitsUsage(providerID: providerID) }
 
   func refreshModelsIfStale() {
     engine.refreshModelsIfStale()
@@ -388,7 +391,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
 
   var usageChanged: AnyPublisher<Void, Never> {
     engine.$usageByProvider.map { _ in () }
-      .merge(with: engine.$contextByConversation.map { _ in () })
+      .merge(with: engine.$contextByConversation.map { _ in () }, engine.$usageAnswered.map { _ in () })
       .receive(on: RunLoop.main)
       .eraseToAnyPublisher()
   }

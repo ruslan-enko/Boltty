@@ -2408,15 +2408,13 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertFalse(view.currentDraft.isEffectivelyEmpty)
   }
 
-  func testBackspaceOnTheEmptyFieldTakesACard() {
+  func testBackspaceOnTheFirstScreenLeavesTheCards() {
     let view = makeView()
-    view.field.insertAttachments([fileCard()])
+    let card = fileCard()
+    view.field.insertAttachments([card])
 
-    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.deleteBackward(_:))))
-    XCTAssertTrue(view.currentDraft.attachments.isEmpty)
-    XCTAssertFalse(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.deleteBackward(_:))),
-      "with no card left, the key is the field's")
+    XCTAssertFalse(view.textView(view.field, doCommandBy: #selector(NSResponder.deleteBackward(_:))))
+    XCTAssertEqual(view.currentDraft.attachments, [card])
   }
 
   func testALineOfPlainTypeIsCentredInItsLine() {
