@@ -44,6 +44,7 @@ final class MascotRenderer {
     var overscan: CGFloat = 0
     var finish: MascotFinish = .velvet
     var ink: Ink = .standard
+    var camera: Double = 0
   }
 
   static let fill: CGFloat = 0.9
@@ -137,7 +138,7 @@ final class MascotRenderer {
       Float(frame.palette.style.shaderID.rawValue),
       Float(frame.palette.style.turn)
     )
-    u.build = simd_float4(Float(build.thickness), Float(build.profile), 0, 0)
+    u.build = simd_float4(Float(build.thickness), Float(build.profile), Float(frame.camera), 0)
     u.face = simd_float4(
       Float(build.eyeOffset.x), Float(build.eyeOffset.y), Float(build.eyeScale), Float(MascotSpec.eyeSize)
     )

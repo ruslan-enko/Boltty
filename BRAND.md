@@ -48,7 +48,8 @@ A soft hexagon in Boltty's yellow, flat and solid. It is defined in
   don't put a face in the hexagon, and don't set the icon on a yellow ground.
 - Leave at least a quarter of its width clear on every side.
 - Boltty has no mascot of its own. Each agent wears its own face, and those faces'
-  gradients are the agents' colours, not the brand's.
+  gradients are the agents' colours, not the brand's. The app icon can be worn as an
+  agent's face instead (Settings › General); that is the agent's, never the logo.
 
 ## Colour
 

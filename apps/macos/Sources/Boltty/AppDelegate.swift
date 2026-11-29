@@ -358,6 +358,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       self?.requirePalette()
       LaunchTrace.mark("deferred panel warmed")
       AgentHistoryFaces.warm()
+      AppIconWearer.shared.start(writesBundle: self?.chat?.store.isReadOnly == false)
+      #if DEBUG
+      if let folder = UserDefaults.standard.string(forKey: "boltty.dumpAppIcons") {
+        AgentAppIcon.dump(to: URL(fileURLWithPath: folder))
+      }
+      #endif
     }
   }
 

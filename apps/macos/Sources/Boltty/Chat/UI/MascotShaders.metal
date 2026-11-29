@@ -1206,7 +1206,7 @@ static MascotSample shade(float2 q, constant MascotUniforms &u, const device flo
   view.stretch = float3(u.body.x, u.body.y, 1.0);
   const float3 lift = float3(0.0, u.axisX.w, 0.0);
 
-  const float3 eyeW = float3(0.0, 0.0, kCameraDistance);
+  const float3 eyeW = float3(0.0, 0.0, u.build.z > 0.0 ? u.build.z : kCameraDistance);
   view.directionW = normalize(float3(q, build.thickness) - eyeW);
   const float3 origin = (view.inverse * (eyeW - lift)) / view.stretch;
   const float3 direction = normalize((view.inverse * view.directionW) / view.stretch);

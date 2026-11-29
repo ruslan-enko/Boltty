@@ -326,6 +326,14 @@ final class MascotNSView: NSView {
     if !overscan { frame.overscan = 0 }
     return MascotRenderer.shared?.image(of: MascotRenderer.uniforms(for: frame, rays: 4), scale: scale)
   }
+
+  func snapshot(_ pose: MascotMotionPose, camera: Double = 0, overscan: CGFloat = 0, scale: CGFloat) -> CGImage? {
+    guard !bounds.isEmpty else { return nil }
+    var frame = frame(for: pose, clock: phase, scale: scale)
+    frame.overscan = overscan
+    frame.camera = camera
+    return MascotRenderer.shared?.image(of: MascotRenderer.uniforms(for: frame, rays: 4), scale: scale)
+  }
 }
 
 extension MascotNSView {
