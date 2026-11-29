@@ -1186,19 +1186,21 @@ struct ChoiceStrip<Choices: View>: View {
   let title: String?
   let identifier: String
   var chosen: String? = nil
+  var spacing: CGFloat = 14
   @ViewBuilder let choices: () -> Choices
 
+  static var choiceInset: CGFloat { 6 }
   private static var rowInset: CGFloat { SettingsStageMetrics.rowInset }
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       if let title { Text(title) }
       ScrollViewReader { reader in
         ScrollView(.horizontal) {
-          HStack(alignment: .top, spacing: 14) {
+          HStack(alignment: .top, spacing: spacing) {
             choices()
           }
           .padding(.horizontal, Self.rowInset)
-          .padding(.vertical, 6)
+          .padding(.vertical, Self.choiceInset)
         }
         .scrollIndicators(.never)
         .onAppear {

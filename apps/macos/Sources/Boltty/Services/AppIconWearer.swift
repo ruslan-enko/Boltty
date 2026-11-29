@@ -1,0 +1,148 @@
+import AppKit
+
+@MainActor
+final class AppIconWearer: NSObject {
+  static let shared = AppIconWearer()
+
+  private static let settle: TimeInterval = 0.35
+
+  private var observers: [NSObjectProtocol] = []
+  private var observations: [NSKeyValueObservation] = []
+  private var look = AppIconLook.light
+  private var wanted: String?
+  private var worn: String?
+  private var picture: NSImage?
+  private var pending: DispatchWorkItem?
+  private var writesBundle = false
+  private var launchedWithOwnIcon = false
+  private let running = NSRunningApplication.current
+  private let bundlePath = Bundle.main.bundlePath
+  private var ownIconPath: String { bundlePath + "/Icon\r" }
+  private let writer = DispatchQueue(label: "com.boltty.app-icon", qos: .utility)
+
+  func start(writesBundle: Bool) {
+    self.writesBundle = writesBundle
+    launchedWithOwnIcon = FileManager.default.fileExists(atPath: ownIconPath)
+    look = SystemIconStyle.look
+    observations = [
+      NSApp.observe(\.effectiveAppearance) { _, _ in
+        Task { @MainActor in AppIconWearer.shared.styleChanged() }
+      },
+      running.observe(\.activationPolicy) { _, _ in
+        Task { @MainActor in AppIconWearer.shared.wearOnDock() }
+      },
+    ]
+    observers = [
+      NSWorkspace.shared.notificationCenter.addObserver(
+        forName: SystemIconStyle.workspaceChanged, object: nil, queue: .main
+      ) { _ in Task { @MainActor in AppIconWearer.shared.styleChanged() } },
+      NotificationCenter.default.addObserver(
+        forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+      ) { _ in Task { @MainActor in AppIconWearer.shared.choiceMayHaveChanged() } },
+    ]
+    DistributedNotificationCenter.default().addObserver(
+      self, selector: #selector(skyLightStyleChanged), name: SystemIconStyle.skyLightChanged, object: nil,
+      suspensionBehavior: .deliverImmediately)
+    wanted = key(for: AppIconChoice.chosen())
+    wear()
+  }
+
+  @objc private nonisolated func skyLightStyleChanged() {
+    Task { @MainActor in AppIconWearer.shared.styleChanged() }
+  }
+
+  private func styleChanged() {
+    let now = SystemIconStyle.look
+    guard now != look else { return }
+    look = now
+    scheduleWear()
+  }
+
+  private func choiceMayHaveChanged() {
+    let now = key(for: AppIconChoice.chosen())
+    guard now != wanted else { return }
+    wanted = now
+    scheduleWear()
+  }
+
+  private func key(for choice: AppIconChoice) -> String {
+    switch choice {
+    case .standard: launchedWithOwnIcon ? "standard/\(look.rawValue)" : "standard"
+    case let .agent(agent): AgentAppIcon.key(agent, look: look)
+    }
+  }
+
+  private func scheduleWear() {
+    pending?.cancel()
+    let work = DispatchWorkItem { MainActor.assumeIsolated { AppIconWearer.shared.wear() } }
+    pending = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle, execute: work)
+  }
+
+  private func wear() {
+    let choice = AppIconChoice.chosen()
+    let key = key(for: choice)
+    wanted = key
+    guard key != worn else { return }
+    worn = key
+    switch choice {
+    case .standard:
+      picture = launchedWithOwnIcon ? AppIconChoice.standardPicture(look).flatMap(NSImage.init(contentsOf:)) : nil
+      writeOntoBundle(nil)
+    case let .agent(agent):
+      picture = AgentAppIcon.image(agent, look: look)
+      writeOntoBundle(picture?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+    }
+    wearOnDock()
+  }
+
+  func wearOnDock() {
+    guard worn != nil else { return }
+    NSApp.applicationIconImage = picture
+  }
+
+  private func writeOntoBundle(_ image: CGImage?) {
+    #if !DEBUG
+    guard writesBundle else { return }
+    let bundlePath = bundlePath
+    let ownIconPath = ownIconPath
+    let icon = image.map(SendableImage.init)
+    writer.async {
+      guard icon != nil || FileManager.default.fileExists(atPath: ownIconPath) else { return }
+      let picture = icon.map { NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height)) }
+      NSWorkspace.shared.setIcon(picture, forFile: bundlePath, options: [])
+      NSWorkspace.shared.noteFileSystemChanged(bundlePath)
+    }
+    #endif
+  }
+}
+
+private struct SendableImage: @unchecked Sendable {
+  let image: CGImage
+}
+
+@MainActor
+enum SystemIconStyle {
+  static let workspaceChanged = Notification.Name("NSWorkspaceIconAppearanceConfigurationDidChangeNotification")
+  static let skyLightChanged = Notification.Name("kSLSCoordinatedIconAppearanceConfigurationChangeNotificationName")
+
+  static var look: AppIconLook {
+    switch appearanceTheme {
+    case 1: .light
+    case 2: .dark
+    default: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+    }
+  }
+
+  private static var appearanceTheme: Int? {
+    typealias Getter = @convention(c) (AnyObject, Selector) -> Int
+    let fetch = NSSelectorFromString("fetchCurrentIconAppearanceConfiguration")
+    let theme = NSSelectorFromString("appearanceTheme")
+    guard let type = NSClassFromString("SLSIconAppearanceConfiguration") as? NSObject.Type,
+          type.responds(to: fetch),
+          let configuration = type.perform(fetch)?.takeUnretainedValue() as? NSObject,
+          configuration.responds(to: theme)
+    else { return nil }
+    return unsafeBitCast(configuration.method(for: theme), to: Getter.self)(configuration, theme)
+  }
+}

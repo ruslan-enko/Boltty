@@ -9,7 +9,7 @@
     {
       "appearance" : "light",
       "value" : {
-        "solid" : "display-p3:1.00000,1.00000,1.00000,1.00000"
+        "solid" : "display-p3:0.99854,0.77539,0.12134,1.00000"
       }
     }
   ],
@@ -18,22 +18,12 @@
       "layers" : [
         {
           "blend-mode" : "normal",
-          "fill-specializations" : [
-            {
-              "value" : {
-                "solid" : "display-p3:1.00000,1.00000,1.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "light",
-              "value" : {
-                "solid" : "display-p3:1.00000,0.77255,0.00000,1.00000"
-              }
-            }
-          ],
+          "fill" : {
+            "solid" : "display-p3:1.00000,1.00000,1.00000,1.00000"
+          },
           "glass-specializations" : [
             {
-              "value" : false
+              "value" : true
             },
             {
               "appearance" : "dark",

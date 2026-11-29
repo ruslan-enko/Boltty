@@ -1535,10 +1535,48 @@ processes, so it is Boltty's to give.
   were too small to hold the panel. A slider and three large stages there made
   General three screens long. A switch of behaviour with nothing to see has
   none; New Chats and an agent's model had one and lost it.
-- **App icon**: one, `AppIcon.icon` (Icon Composer); `.github/icon.png` is it
-  rendered with Xcode's `ictool`. A choice of four was tried and removed: macOS has
-  no alternate icons, so it only ever showed while a Boltty window was open.
-  `boltty.appIcon` is a retired key, inert on disk.
+- **App icon**: Boltty's own or an agent's, chosen in Settings › General › Appearance
+  under the backdrop (`AppIconChoice`, `boltty.icon`: `standard` or an agent's id). One
+  sideways row (`ChoiceStrip`, the backdrop's gap) of tiles of the backdrop's height over
+  the person's desktop (`SettingsStage`), each showing every look its icon has, the
+  squircles 40 and 4 apart: **Boltty** (`AppIcon.icon`, Icon Composer; light, dark and
+  clear, so one tile wider), a rule, then all five agents (`AgentHistory.tabOrder`; light
+  and dark), named by their face's gradient (Ember, Lilac…; shape and gradient where two
+  agents share one), the agent's name on the help tag. An agent's icon is drawn by Boltty
+  (`AgentAppIcon`): its own face (Settings › Agents), happy (eyes ^ ^), half again the
+  squircle's size and leaning in from the lower left, so the icon's edge crops it, looking
+  up and out, seen by a nearer camera than the face's own (`MascotRenderer.Frame.camera`,
+  carried in `build.z`; 0 is the shader's 90) on a quiet ground: on light, white down to
+  a pale grey with no colour; on dark, deep and running down from its gradient's first
+  hue to its last. A centred face, a diagonal sweep of three hues with a light behind the
+  face, one tint, graphite, and the face's hues on the light ground were each tried and
+  refused. The fur's faint edge is cut away (`trimmed`: on a
+  dark ground the lit tips read as a glow), all inside Icon Composer's squircle, 824 in
+  1024 over a soft shadow. The look worn is the system's icon style, not dark mode and
+  not the person's
+  (`SystemIconStyle`): System Settings › Appearance › Icon & widget style is SkyLight's
+  (`SLSIconAppearanceConfiguration`'s `appearanceTheme`: 1 Light, 2 Dark, else dark
+  mode), and `AppleIconAppearanceTheme` stays unset however it is chosen (macOS 27,
+  measured). Its changes come as `kSLSCoordinatedIconAppearanceConfigurationChangeNotificationName`,
+  distributed, so heard with `.deliverImmediately` (an inactive app's are held back),
+  and `NSWorkspaceIconAppearanceConfigurationDidChangeNotification`. The icon is drawn
+  0.35 s after the choice, so a tile's spring is not held up, and only when the choice,
+  the face or the look has changed. macOS has no alternate icons, so `AppIconWearer`
+  sets `applicationIconImage` for the running Dock tile and writes the picture onto the
+  bundle (`NSWorkspace.setIcon`, off the main thread) for Finder and a kept Dock tile;
+  Boltty's own takes it off. AppKit keeps the bundle's icon as it was at launch, so a
+  Boltty launched wearing an agent's wears Boltty's own from `Resources/AppIcons` in its
+  Dock tile until it is relaunched. The written file breaks the bundle's seal
+  (`codesign --verify` fails; the app still opens), so Debug builds and a second, read-only
+  Boltty skip it: Xcode's codesign refuses it on the next build. An update brings a clean
+  bundle and the choice is written again at launch. `scripts/render-app-icons.swift`
+  (pass it `ictool`'s path) renders Boltty's looks and the squircle into
+  `Resources/AppIcons`; the clear one is `ictool`'s `ClearLight`, a still stand-in for the
+  glass. `-boltty.dumpAppIcons <dir>` (Debug) writes every agent's icon to look at. A
+  cluster of every agent on one icon, five drawn faces with a ground chosen light or
+  dark, and a choice of four worn only on the running app (it showed only while a
+  window was open) were tried and removed. `boltty.appIcon` is that last one's retired
+  key, inert on disk.
 - **Settings › Agents** opens on **New Chats** (two agents or more): a strip of
   bare faces, Automatic first (the enabled agents' faces gathered round one,
   `FaceCluster`) then each enabled agent (`NewChatsPicker`), and under it a line
@@ -1844,7 +1882,8 @@ processes, so it is Boltty's to give.
   the person's.
 - **No borders.** A surface is told by its fill or its glass, a chosen thing by
   a flat fill; nothing is finished with a stroke or a hairline round it. The
-  glass's own edge is the system's. Left on purpose: table rules, a quote's bar,
+  glass's own edge is the system's. Left on purpose: table rules, a quote's bar, the
+  rule between Boltty's icon and the agents' in Settings,
   the work thread, the screen selection's edge, the Ask pointer's white edge
   (it stands on any screen), and `RingedChoice`'s ring.
 - **Spacing**: numbers read off a mock go through `fromMock` / `fromHistoryMock`,
