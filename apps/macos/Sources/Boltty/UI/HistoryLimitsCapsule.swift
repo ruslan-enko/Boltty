@@ -37,6 +37,7 @@ final class HistoryLimitsCapsule: NSView {
   private(set) var usage: AgentUsage?
   private var agent: AgentId?
   private var everyone: [AgentId: AgentUsage] = [:]
+  private var ticker: Timer?
   var hasReading: Bool { !bars.windows.isEmpty }
 
   override init(frame frameRect: NSRect) {
@@ -78,6 +79,26 @@ final class HistoryLimitsCapsule: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    ticker?.invalidate()
+    ticker = nil
+    guard window != nil else { return }
+    let ticker = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.tick() }
+    }
+    ticker.tolerance = 5
+    RunLoop.main.add(ticker, forMode: .common)
+    self.ticker = ticker
+  }
+
+  private func tick() {
+    guard !isHidden, hasReading, window?.isVisible == true else { return }
+    bars.needsDisplay = true
+    let wanted = bars.preferredWidth
+    if width.constant != wanted { width.constant = wanted }
+  }
+
   func apply(_ usage: AgentUsage?, agent: AgentId?, everyone: [(agent: AgentId, usage: AgentUsage)] = []) {
     let byAgent = Dictionary(everyone.map { ($0.agent, $0.usage) }, uniquingKeysWith: { first, _ in first })
     guard self.usage != usage || self.agent != agent || self.everyone != byAgent else { return }
@@ -105,7 +126,25 @@ final class HistoryLimitsCapsule: NSView {
 @MainActor
 private final class HistoryLimitsBars: NSView {
   var windows: [AgentUsageWindow] = [] {
-    didSet { if windows != oldValue { needsDisplay = true } }
+    didSet {
+      guard windows != oldValue else { return }
+      if motions.count != windows.count {
+        motions = windows.map { _ in MeterMotion { [weak self] in self?.needsDisplay = true } }
+        for motion in motions { motion.attach(to: window) }
+      }
+      for (motion, shown) in zip(motions, windows) { motion.set(Self.used(shown)) }
+      needsDisplay = true
+    }
+  }
+  private var motions: [MeterMotion] = []
+
+  static func used(_ window: AgentUsageWindow) -> Double {
+    Double(min(100, max(0, window.usedPercent))) / 100
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    for motion in motions { motion.attach(to: window) }
   }
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -143,15 +182,17 @@ private final class HistoryLimitsBars: NSView {
     let whole = CGFloat(windows.count) * line + CGFloat(windows.count - 1) * gap
     let x = AgentPaletteMetrics.onPixelGrid(bounds.minX + AgentPaletteMetrics.historyLimitsPadding)
     var y = bounds.midY - whole / 2
-    let ordered = isFlipped ? windows : windows.reversed()
-    for window in ordered {
+    let paired = Array(zip(windows, motions))
+    let ordered = isFlipped ? paired : paired.reversed()
+    for (window, motion) in ordered {
       let middle = y + line / 2
       SegmentedUsageMeter.draw(
         in: NSRect(x: x, y: AgentPaletteMetrics.onPixelGrid(middle - height / 2), width: width, height: height),
         segments: UsageSegments.count(for: window.kind),
-        used: Double(min(100, max(0, window.usedPercent))) / 100,
+        used: motion.shown,
         fill: BolttyBrand.accentOnGlass,
-        track: AgentPaletteMetrics.planRingTrack
+        track: AgentPaletteMetrics.planRingTrack,
+        light: motion.light()
       )
       let text = words(window)
       let size = text.size()

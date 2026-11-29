@@ -6,9 +6,6 @@ struct UsageSegments: Equatable {
   static let minSegment: CGFloat = 3
   static let gapShare: CGFloat = 0.3
   static let minLength: CGFloat = 2
-  static let fadeShare: CGFloat = 0.3
-  static let maxFade: CGFloat = 48
-  static let fadeStops = 24
 
   static func count(for kind: AgentUsageWindow.Kind) -> Int {
     let count: Int = switch kind {
@@ -34,21 +31,6 @@ struct UsageSegments: Equatable {
     return (0..<count).map { index in
       CGRect(x: rect.minX + CGFloat(index) * (side + gap), y: rect.minY, width: side, height: rect.height)
     }
-  }
-
-  static func fade(reach: CGFloat, length: CGFloat) -> CGFloat {
-    guard reach > 0, reach < length else { return 0 }
-    return min(reach, length * fadeShare, maxFade)
-  }
-
-  static func opacity(at t: CGFloat) -> CGFloat {
-    let t = min(max(t, 0), 1)
-    let eased = t * t * t * (t * (6 * t - 15) + 10)
-    return 1 - eased
-  }
-
-  static var fadeLocations: [CGFloat] {
-    (0...fadeStops).map { CGFloat($0) / CGFloat(fadeStops) }
   }
 
   static func cornerRadius(of rect: CGRect) -> CGFloat {

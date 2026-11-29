@@ -1140,13 +1140,13 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     directoryChip.diameter = diameter
     planRing.diameter = diameter
     planRing.ringOuterDiameter = AgentPaletteMetrics.planRingOuterDiameter(chat: composerGlyphsAreChat)
-    trailingControls.setCustomSpacing(planRing.hasReading ? trailingControls.spacing : 0, after: planRing)
+    trailingControls.setCustomSpacing(planRing.holdsSlot ? trailingControls.spacing : 0, after: planRing)
     let folderWidth: CGFloat = workingDirectory == nil || asksAboutRegion ? 0 : directoryChip.slotWidth
     if directorySlotWidth.constant != folderWidth { directorySlotWidth.constant = folderWidth }
     let folderStack = composerGlyphsAreChat ? leadingControls : trailingControls
     folderStack.setCustomSpacing(folderWidth == 0 ? 0 : folderStack.spacing, after: directorySlot)
     syncModelChip()
-    let usageHidden = !composerIsUp || !planRing.hasReading || asksAboutRegion
+    let usageHidden = !composerIsUp || !planRing.holdsSlot || asksAboutRegion
     planRing.chatIsOpen = addressedPreview != nil
     if planRing.isHidden != usageHidden {
       planRing.isHidden = usageHidden
@@ -1212,8 +1212,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     setLatestPillShown(!latestHidden)
   }
 
-  func setUsage(_ usage: AgentUsage?, agent: AgentId?) {
-    planRing.apply(usage, agent: agent)
+  func setUsage(_ usage: AgentUsage?, agent: AgentId?, awaiting: Bool = false) {
+    planRing.apply(usage, agent: agent, awaiting: awaiting)
     syncDirectoryChipVisibility()
     needsLayout = true
   }
@@ -4677,7 +4677,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     let gap = AgentPaletteMetrics.restingControlsSpacing
     let target = composerControlDiameter
     let folder = chat || directorySlotWidth.constant == 0 ? 0 : directorySlotWidth.constant + gap
-    let plan = planRing.hasReading && !asksAboutRegion ? target + gap : 0
+    let plan = planRing.holdsSlot && !asksAboutRegion ? target + gap : 0
     let send = composerIsUp && composerGlyphsAreChat
       ? ComposerControlGroup.sendGap + ComposerControlGroup.sendDisc : 0
     let words = chat
@@ -4881,7 +4881,7 @@ extension AgentPaletteView: NSTextViewDelegate {
         closeSwitcher()
         return true
       }
-      return field.removeLastAttachmentFromFieldStart()
+      return !isFirstScreen && field.removeLastAttachmentFromFieldStart()
     }
     if commandSelector == #selector(insertNewline(_:))
         || commandSelector == #selector(insertNewlineIgnoringFieldEditor(_:)) {

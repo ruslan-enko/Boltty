@@ -139,29 +139,14 @@ struct GeneralSettingsPage: View {
       }
 
       Section {
+        if let updater = model.updater {
+          UpdateStatusRow(updater: updater, version: model.versionDescription)
+        }
         Toggle("Check for updates automatically", isOn: Binding(
           get: { model.checksForUpdates },
           set: { model.checksForUpdates = $0 }
         ))
         .accessibilityIdentifier("boltty.settings.checkForUpdates")
-
-        LabeledContent("Version") {
-          HStack(spacing: 8) {
-            if let updater = model.updater, updater.isChecking || updater.isInstalling {
-              ProgressView().controlSize(.small)
-            }
-            Text(model.versionDescription)
-              .foregroundStyle(.secondary)
-              .textSelection(.enabled)
-            if let updater = model.updater {
-              Button(updateButtonTitle(updater)) {
-                updater.checkForUpdates()
-              }
-              .disabled(updater.isChecking || updater.isInstalling)
-              .accessibilityIdentifier("boltty.settings.checkNow")
-            }
-          }
-        }
       } header: {
         SettingsSectionHeader(String(localized: "Updates"))
       } footer: {
@@ -187,12 +172,6 @@ struct GeneralSettingsPage: View {
         Button("Open Login Items") { model.loginItem.openSystemSettings() }
       }
     }
-  }
-
-  private func updateButtonTitle(_ updater: AppUpdater) -> String {
-    guard let release = updater.available else { return String(localized: "Check Now") }
-    if updater.isInstalling { return String(localized: "Installing Boltty \(release.version)…") }
-    return release.isInstallable ? String(localized: "Install Boltty \(release.version)…") : String(localized: "Download Boltty \(release.version)…")
   }
 
   private func updatesNote(_ updater: AppUpdater) -> String? {
@@ -751,6 +730,100 @@ private struct UsageLimitCard: View {
   }
 }
 
+private struct UpdateStatusRow: View {
+  @ObservedObject var updater: AppUpdater
+  let version: String
+
+  static let iconSide: CGFloat = 56
+  static let badgeSide: CGFloat = 20
+
+  var body: some View {
+    HStack(spacing: 12) {
+      icon
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+          .font(BolttyInterfaceTypography.headline)
+        Text(detail)
+          .font(BolttyInterfaceTypography.callout)
+          .foregroundStyle(.secondary)
+          .textSelection(.enabled)
+      }
+      Spacer(minLength: 12)
+      Button(buttonTitle) { updater.checkForUpdates() }
+        .controlSize(.large)
+        .disabled(updater.isChecking || updater.isInstalling)
+        .accessibilityIdentifier("boltty.settings.checkNow")
+    }
+    .padding(.vertical, 4)
+    .accessibilityElement(children: .contain)
+  }
+
+  private var icon: some View {
+    Image(nsImage: NSApp.applicationIconImage)
+      .resizable()
+      .frame(width: Self.iconSide, height: Self.iconSide)
+      .overlay(alignment: .bottomTrailing) {
+        badge.offset(x: 3, y: 3)
+      }
+  }
+
+  @ViewBuilder
+  private var badge: some View {
+    if updater.isChecking || updater.isInstalling {
+      ZStack {
+        Circle().fill(.background)
+        ProgressView().controlSize(.mini)
+      }
+      .frame(width: Self.badgeSide, height: Self.badgeSide)
+    } else if updater.available != nil {
+      disc(Color.bolttyAccent, icon: .arrowDown, ink: Color.bolttyOnAccent)
+    } else if updater.lastUpdateCheckDate != nil {
+      disc(.green, icon: .check, ink: .white)
+    }
+  }
+
+  private func disc(_ fill: Color, icon: BolttyIcon, ink: Color) -> some View {
+    ZStack {
+      Circle().fill(fill)
+      BolttyIconView(icon: icon, size: Self.badgeSide * 0.55)
+        .foregroundStyle(ink)
+    }
+    .frame(width: Self.badgeSide, height: Self.badgeSide)
+  }
+
+  private var title: String {
+    if updater.isChecking { return String(localized: "Checking for updates…") }
+    if let release = updater.available {
+      return updater.isInstalling
+        ? String(localized: "Installing Boltty \(release.version)…")
+        : String(localized: "Boltty \(release.version) is available")
+    }
+    return updater.lastUpdateCheckDate == nil
+      ? String(localized: "Boltty \(version)") : String(localized: "Boltty is up to date")
+  }
+
+  private var detail: String {
+    let checked = updater.lastUpdateCheckDate.map {
+      String(localized: "Last checked \(UpdateStatusRow.ago($0))")
+    } ?? String(localized: "Not checked yet")
+    if updater.available != nil { return String(localized: "You have \(version)") }
+    return updater.lastUpdateCheckDate == nil ? checked : String(localized: "Version \(version) · \(checked)")
+  }
+
+  private var buttonTitle: String {
+    guard let release = updater.available else { return String(localized: "Check Now") }
+    if updater.isInstalling { return String(localized: "Installing…") }
+    return release.isInstallable ? String(localized: "Install…") : String(localized: "Download…")
+  }
+
+  static func ago(_ date: Date, now: Date = Date()) -> String {
+    guard now.timeIntervalSince(date) >= 60 else { return String(localized: "just now") }
+    let formatter = RelativeDateTimeFormatter()
+    formatter.unitsStyle = .full
+    return formatter.localizedString(for: date, relativeTo: now)
+  }
+}
+
 struct UsageMeter: NSViewRepresentable {
   let fraction: Double
   var segments = 1
@@ -1245,10 +1318,6 @@ struct RingedChoice<Picture: View>: View {
             ring
               .opacity(isRinged && isChosen ? 1 : 0)
               .scaleEffect(isChosen ? 1 : 0.9)
-          )
-          .shadow(
-            color: .black.opacity(isRinged ? (isChosen ? 0.22 : 0.1) : 0),
-            radius: isChosen ? 8 : 3, y: isChosen ? 3 : 1
           )
           .scaleEffect(scale)
           .animation(.spring(duration: 0.35, bounce: 0.35), value: isChosen)
