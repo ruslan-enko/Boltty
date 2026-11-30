@@ -1680,6 +1680,7 @@ final class PaletteChatMessageView: NSView {
   var answerViewsForTesting: [PaletteAnswerTextView] { answerViews }
   var activityGroupsForTesting: [PaletteActivityGroupView] { groupViews }
   private var message: ConversationMessage
+  var shownMessage: ConversationMessage { message }
   private var rowHeight: NSLayoutConstraint!
   private let fileStack = NSStackView()
   private var fileRowsTop: NSLayoutConstraint!

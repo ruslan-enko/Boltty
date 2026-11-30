@@ -748,6 +748,14 @@ enum AgentPaletteMetrics {
   }
   static var helpCornerRadius: CGFloat { helpKeycapSize / 2 + helpVerticalPadding }
 
+  static let selectionBarInset: CGFloat = 4
+  static let selectionBarSpacing: CGFloat = 2
+  static var selectionBarFontSize: CGFloat { typeSecondary }
+  static var selectionBarButtonHeight: CGFloat { 2 * (helpCornerRadius - selectionBarInset) }
+  static var selectionBarButtonCorner: CGFloat { helpCornerRadius - selectionBarInset }
+  static let selectionBarWordPadding: CGFloat = 12
+  static let selectionBarGap: CGFloat = 8
+
   static let mentionWidth: CGFloat = 400
   static let mentionInset: CGFloat = 6
   static let mentionRowHeight: CGFloat = 30

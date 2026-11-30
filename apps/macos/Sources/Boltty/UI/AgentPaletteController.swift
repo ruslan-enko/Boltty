@@ -227,6 +227,18 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       guard let self, let id = self.panelView.addressedSessionID else { return }
       self.fork(id, after: message.id)
     }
+    panelView.offersSideChat = { [weak self] in
+      guard let self, let id = self.panelView.addressedSessionID else { return false }
+      return self.conversations?.canSideChat(id) == true
+    }
+    panelView.onSideChat = { [weak self] message, quote in
+      guard let self, let id = self.panelView.addressedSessionID,
+            let side = self.conversations?.sideChat(id, after: message.id, quoting: quote)
+      else { return }
+      self.panelView.leaveAddressing(animated: false)
+      self.beginAddressing(side)
+      self.panelView.focusField(caretAtEnd: true)
+    }
     panelView.onForkMessageInto = { [weak self] message, agent in
       guard let self, let id = self.panelView.addressedSessionID else { return }
       self.fork(id, after: message.id, into: agent)

@@ -594,8 +594,20 @@ final class PaletteBubbleField: NSTextField {
   }
 }
 
+@MainActor
+protocol AnswerSelectionHost: AnyObject {
+  func answerSelectionEnded(in text: PaletteAnswerTextView)
+}
+
 final class PaletteAnswerTextView: NSTextView {
   private var heightConstraint: NSLayoutConstraint!
+
+  override func mouseDown(with event: NSEvent) {
+    super.mouseDown(with: event)
+    var view = superview
+    while let current = view, !(current is AnswerSelectionHost) { view = current.superview }
+    (view as? AnswerSelectionHost)?.answerSelectionEnded(in: self)
+  }
 
   init() {
     let storage = NSTextStorage()

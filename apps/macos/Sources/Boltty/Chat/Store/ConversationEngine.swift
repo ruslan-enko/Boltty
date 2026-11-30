@@ -1037,9 +1037,7 @@ final class ConversationEngine: ObservableObject {
     guard canFork(conversationID), let source = store.conversation(id: conversationID) else { return nil }
     if let messageID,
        store.transcript(id: conversationID).messages.first(where: { $0.id == messageID })?.carriedFrom != nil {
-      return fork(
-        conversationID, after: messageID, into: source.providerID, model: source.model,
-        effort: source.reasoningEffort, permissionMode: source.permissionMode)?.id
+      return carry(conversationID, after: messageID)
     }
     let point = source.remoteSessionID.map { ForkPoint(sessionID: $0, messageID: messageID) }
       ?? source.forkedFrom.map { ForkPoint(sessionID: $0.sessionID, messageID: messageID ?? $0.messageID) }
@@ -1067,8 +1065,13 @@ final class ConversationEngine: ObservableObject {
     return store.transcript(id: conversationID).messages.contains { !$0.parts.isEmpty }
   }
 
-  /// The other agent cannot read this chat's session, so the messages go to it as words with
-  /// the first message (`carriesHistory`); a last request nobody answered is handed back instead.
+  func carry(_ conversationID: UUID, after messageID: String?) -> UUID? {
+    guard let source = store.conversation(id: conversationID) else { return nil }
+    return fork(
+      conversationID, after: messageID, into: source.providerID, model: source.model,
+      effort: source.reasoningEffort, permissionMode: source.permissionMode)?.id
+  }
+
   func fork(
     _ conversationID: UUID, after messageID: String?, into providerID: String,
     model: ModelSelection?, effort: String?, permissionMode: String?

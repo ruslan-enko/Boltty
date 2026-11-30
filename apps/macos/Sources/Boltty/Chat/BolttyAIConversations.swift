@@ -49,6 +49,8 @@ protocol BolttyAIConversations: AnyObject {
   func fork(_ id: UUID, after messageID: String?) -> UUID?
   func forkAgents(for id: UUID) -> [AgentId]
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID?
+  func canSideChat(_ id: UUID) -> Bool
+  func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID?
 
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error>
   func undoChanges(_ id: UUID, from questionID: String) async -> String?
@@ -129,6 +131,8 @@ extension BolttyAIConversations {
   func fork(_ id: UUID, after messageID: String?) -> UUID? { nil }
   func forkAgents(for id: UUID) -> [AgentId] { [] }
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID? { nil }
+  func canSideChat(_ id: UUID) -> Bool { false }
+  func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? { nil }
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error> {
     .failure(AgentClientError.sessionNotFound)
   }
@@ -524,6 +528,15 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
 
   func fork(_ id: UUID, after messageID: String?) -> UUID? {
     engine.fork(id, after: messageID)
+  }
+
+  func canSideChat(_ id: UUID) -> Bool { engine.canFork(id) || engine.canCarry(id) }
+
+  func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? {
+    guard let side = engine.canFork(id) ? engine.fork(id, after: messageID) : engine.carry(id, after: messageID)
+    else { return nil }
+    store.setPanelDraft(PromptDraft(quote), for: side)
+    return side
   }
 
   @discardableResult

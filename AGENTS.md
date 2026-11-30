@@ -938,6 +938,14 @@ The loop that must keep working:
   nothing selected. A selectable label loses its selection with the focus, so
   it keeps the focus until a key goes to the composer
   (`routeKeyFromReadingText`).
+- **Words selected in an answer get a bar over them** (`PaletteSelectionBar`, on
+  the help tags' glass, `syncSelectionBar`): **Start a Side Chat** forks the chat
+  from that answer with the words quoted in the new chat's composer
+  (`sideChat(_:after:quoting:)`; an agent without `.forking` carries the messages
+  to a new chat of its own), **Quote** puts them in this composer as a `>` quote,
+  and the microphone quotes them and starts dictating. It follows its words as the
+  transcript moves under them. A press elsewhere, a scroll or a key typed takes the
+  bar away, and Escape takes only the bar; the selection stays for ⌘C.
 - **Tool calls are rows, folded into one line per run of work**
   (`PaletteActivityGroupView`), said in one line ("Thought • Read 3 files •
   Edit config.ts") with a small chevron after its last word. No box: opened,

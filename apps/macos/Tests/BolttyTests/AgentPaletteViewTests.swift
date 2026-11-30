@@ -632,6 +632,10 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertFalse(view.isResultsExpandedForTesting)
   }
 
+  func testAQuoteMarksEveryLineAndLeavesRoomToReply() {
+    XCTAssertEqual(AgentPaletteView.quoting("First line\n\nSecond line"), "> First line\n>\n> Second line\n\n")
+  }
+
   func testUpArrowOnTheFirstScreenWalksWhatWasAskedThereAndDownGivesTheListBack() {
     let view = makeView()
     view.setSessions([.row("claude", .claude)], activeSessionID: nil)
