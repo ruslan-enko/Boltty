@@ -2347,10 +2347,17 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.field.string, "")
   }
 
+  func testThePlaceholderNamesTheAgentThatWouldAnswer() {
+    XCTAssertEqual(AgentPaletteView.promptPlaceholder(chosen: .codex, planned: .claude), "Ask Codex CLI")
+    XCTAssertEqual(
+      AgentPaletteView.promptPlaceholder(chosen: nil, planned: .opencode), "Ask OpenCode")
+    XCTAssertEqual(AgentPaletteView.promptPlaceholder(chosen: nil, planned: nil), "Describe a task or ask")
+  }
+
   func testPlaceholderSharesTheBaselineOfTypedText() throws {
     let view = makeScreenSizedView()
     view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.promptPlaceholderForTesting, "Describe a task or ask")
+    XCTAssertEqual(view.promptPlaceholderForTesting, "Ask OpenCode")
     let placeholder = view.placeholderBaselineInWindowForTesting
 
     view.field.setDraft(PromptDraft("j"))

@@ -255,6 +255,7 @@
 		A832F9DE763C55410C5500B7 /* send-2.wav in Resources */ = {isa = PBXBuildFile; fileRef = AFDABB83F7755C7223A36F1A /* send-2.wav */; };
 		AA55688D2169B3CEF4B83C1A /* AgentPaletteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0759A99CAA6A433378692370 /* AgentPaletteView.swift */; };
 		AB09CDEC6F6B0ADFA78D270E /* first-run.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 4E731ED39F454F543CCB5F7A /* first-run.mp4 */; };
+		95C34B5A69DB3E881B62B186 /* stage-wallpaper.webp in Resources */ = {isa = PBXBuildFile; fileRef = D30409889AA1E9F81FF495AC /* stage-wallpaper.webp */; };
 		AB1ADFB29FD2528D7BB8AA4A /* AgentInstallerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5DD2964F6DF183C0E423E68 /* AgentInstallerTests.swift */; };
 		AE6924139F699EF1A2E2EFAA /* GrokClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F3DFB4C9F5A768EEF725A2A /* GrokClient.swift */; };
 		AF900478F6A899999127497B /* AskBolttyBlips.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72D0624690E09A6E941D258 /* AskBolttyBlips.swift */; };
@@ -503,6 +504,7 @@
 		4CF662F4712F6629DDAEEB3D /* claude-background-wake.jsonl */ = {isa = PBXFileReference; path = "claude-background-wake.jsonl"; sourceTree = "<group>"; };
 		4D8AEA719AFE93CF8E30415A /* AntigravityClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityClientTests.swift; sourceTree = "<group>"; };
 		4E731ED39F454F543CCB5F7A /* first-run.mp4 */ = {isa = PBXFileReference; path = "first-run.mp4"; sourceTree = "<group>"; };
+		D30409889AA1E9F81FF495AC /* stage-wallpaper.webp */ = {isa = PBXFileReference; path = "stage-wallpaper.webp"; sourceTree = "<group>"; };
 		4E954DF2A6913EBED92FEF1B /* BolttyAISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BolttyAISettingsView.swift; sourceTree = "<group>"; };
 		50547EA27B759167A8F43387 /* AppIconWearer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconWearer.swift; sourceTree = "<group>"; };
 		50D7F3D499444D362B344BB6 /* ChatNaming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatNaming.swift; sourceTree = "<group>"; };
@@ -1270,6 +1272,7 @@
 				24568FB2D3EA339880D65CBF /* AgentIcons */,
 				C4A92FA5D0FE0A354844534E /* AppIcons */,
 				4E731ED39F454F543CCB5F7A /* first-run.mp4 */,
+				D30409889AA1E9F81FF495AC /* stage-wallpaper.webp */,
 				B19B08993C3FDFCF15F7E902 /* Icons */,
 				E64AFB356EAF7A7D44C36ED0 /* InfoPlist.xcstrings */,
 				0224DA3A411A7EA646B01F6F /* Localizable.xcstrings */,
@@ -1526,6 +1529,7 @@
 				58F9EE4BF92A5A1237D5CCC6 /* attention.wav in Resources */,
 				46D57951B056BEB82244C59D /* done.wav in Resources */,
 				AB09CDEC6F6B0ADFA78D270E /* first-run.mp4 in Resources */,
+				95C34B5A69DB3E881B62B186 /* stage-wallpaper.webp in Resources */,
 				A552B47AC21809235379BC7E /* hum-1.wav in Resources */,
 				256D9ED6B7E2DC4B85FA6E57 /* hum-2.wav in Resources */,
 				A23EC100D6ECDD3F22886BAF /* hum-3.wav in Resources */,

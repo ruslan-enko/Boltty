@@ -2545,6 +2545,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     return true
   }
 
+  static func promptPlaceholder(chosen: AgentId?, planned: AgentId?) -> String {
+    guard let agent = chosen ?? planned else { return String(localized: "Describe a task or ask") }
+    return String(localized: "Ask \(agent.displayName)")
+  }
+
   private func renderPromptMark(animated: Bool) {
     if animated { beginTargetSwap() }
     defer {
@@ -2552,7 +2557,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       syncSelectionOverlay()
     }
 
-    hintLabel.stringValue = chosenAgent.map { String(localized: "Ask \($0.displayName)") } ?? String(localized: "Describe a task or ask")
+    hintLabel.stringValue = Self.promptPlaceholder(chosen: chosenAgent, planned: plannedAgent)
     selectedAgentImage.showMascot(
       conversationID: pendingConversationID,
       emotion: isVoiceListening ? .listening : .curious,

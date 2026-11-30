@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import SwiftUI
 
@@ -7,7 +6,7 @@ struct SettingsStage<Content: View>: View {
   var height: CGFloat = SettingsStageMetrics.size.height
   var corner: CGFloat = 16
   @ViewBuilder let content: () -> Content
-  @State private var wallpaper = DesktopPicture.cached
+  private let wallpaper = StageWallpaper.shown
 
   var body: some View {
     ZStack {
@@ -20,7 +19,6 @@ struct SettingsStage<Content: View>: View {
           .frame(width: width, height: height)
           .frame(maxWidth: width == nil ? .infinity : nil)
           .clipped()
-          .transition(.opacity)
       }
       content()
     }
@@ -28,18 +26,6 @@ struct SettingsStage<Content: View>: View {
     .frame(maxWidth: width == nil ? .infinity : nil)
     .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
     .accessibilityHidden(true)
-    .task {
-      let sources = DesktopPicture.sources()
-      if let cached = DesktopPicture.cached, cached.source == sources.first {
-        wallpaper = cached
-        return
-      }
-      let found = await Task.detached(priority: .utility) {
-        await DesktopPicture.load(from: sources, maxPixels: 960)
-      }.value
-      DesktopPicture.cached = found
-      withAnimation(SettingsMotion.quick) { wallpaper = found }
-    }
   }
 }
 
@@ -585,95 +571,16 @@ final class AskAnswerSampleView: NSView {
   }
 }
 
-struct DesktopPicture: @unchecked Sendable {
+struct StageWallpaper: @unchecked Sendable {
   let image: CGImage
-  var source: URL?
 
-  @MainActor static var cached: DesktopPicture?
+  @MainActor static var shown: StageWallpaper? = bundled()
 
-  private static let fallback = URL(
-    fileURLWithPath: "/System/Library/Desktop Pictures/.thumbnails/Sonoma.heic")
-
-  @MainActor
-  static func sources() -> [URL] {
-    var urls = aerialSources()
-    if let screen = NSScreen.main, let url = NSWorkspace.shared.desktopImageURL(for: screen) {
-      if url.pathExtension == "madesktop" {
-        urls += madesktopSources(url)
-      } else {
-        urls.append(url)
-      }
-    }
-    urls.append(fallback)
-    return urls
-  }
-
-  // A system wallpaper is a .madesktop stub: the picture is a mobile asset,
-  // downloaded only once chosen, beside a small thumbnail that always ships.
-  private static func madesktopSources(_ url: URL) -> [URL] {
-    guard
-      let data = try? Data(contentsOf: url),
-      let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-    else { return [] }
-    var urls: [URL] = []
-    if let id = plist["mobileAssetID"] as? String,
-       let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-    {
-      urls.append(support.appendingPathComponent("com.apple.mobileAssetDesktop/\(id).heic"))
-    }
-    if let thumbnail = plist["thumbnailPath"] as? String {
-      urls.append(URL(fileURLWithPath: thumbnail))
-    }
-    return urls
-  }
-
-  // An aerial wallpaper is not what `desktopImageURL` names (it keeps naming
-  // the last still): the wallpaper store names its asset, a video beside a thumbnail.
-  private static func aerialSources() -> [URL] {
-    let home = FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent("Library/Application Support/com.apple.wallpaper")
-    guard
-      let data = try? Data(contentsOf: home.appendingPathComponent("Store/Index.plist")),
-      let index = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-      let all = index["AllSpacesAndDisplays"] as? [String: Any],
-      // "Linked" while the desktop and the screen saver share one choice.
-      let desktop = (all["Desktop"] ?? all["Linked"]) as? [String: Any],
-      let content = desktop["Content"] as? [String: Any],
-      let choice = (content["Choices"] as? [[String: Any]])?.first,
-      choice["Provider"] as? String == "com.apple.wallpaper.choice.aerials",
-      let configuration = choice["Configuration"] as? Data,
-      let decoded = try? PropertyListSerialization.propertyList(from: configuration, format: nil) as? [String: Any],
-      let id = decoded["assetID"] as? String
-    else { return [] }
-    let aerials = home.appendingPathComponent("aerials")
-    return [
-      aerials.appendingPathComponent("videos/\(id).mov"),
-      aerials.appendingPathComponent("thumbnails/\(id).png"),
-    ]
-  }
-
-  static func load(from urls: [URL], maxPixels: CGFloat) async -> DesktopPicture? {
-    let options: [CFString: Any] = [
-      kCGImageSourceCreateThumbnailFromImageAlways: true,
-      kCGImageSourceCreateThumbnailWithTransform: true,
-      kCGImageSourceThumbnailMaxPixelSize: maxPixels,
-    ]
-    for url in urls {
-      if url.pathExtension == "mov" {
-        guard FileManager.default.fileExists(atPath: url.path) else { continue }
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-        generator.maximumSize = CGSize(width: maxPixels, height: maxPixels)
-        if let frame = try? await generator.image(at: .zero).image {
-          return DesktopPicture(image: frame, source: urls.first)
-        }
-        continue
-      }
-      guard
-        let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-        let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-      else { continue }
-      return DesktopPicture(image: image, source: urls.first)
-    }
-    return nil
+  private static func bundled() -> StageWallpaper? {
+    guard let url = Bundle.main.url(forResource: "stage-wallpaper", withExtension: "webp"),
+      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    else { return nil }
+    return StageWallpaper(image: image)
   }
 }

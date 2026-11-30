@@ -868,10 +868,7 @@ The loop that must keep working:
   1 to 0.5; Settings › General › Appearance › Panel glass
   (`boltty.panel.clearGlass`, on) puts it back on regular glass, same ramp,
   chosen as the system's Liquid Glass setting is: the shell itself over the
-  desktop's own wallpaper (a system one's `.madesktop` names its downloaded
-  asset and a thumbnail; an aerial is named only in the wallpaper store's
-  `Index.plist`, under `Desktop`, or `Linked` while the screen saver shares the
-  choice (macOS 27), and its video's first frame is used; `DesktopPicture`), as a
+  stage's wallpaper (`StageWallpaper`), as a
   Clear and a Frosted tile (`AppearancePicker`, `GlassSwatch`). Regular glass adds a neutral grey to what is behind it (about +30
   sRGB over a dark wallpaper), so bare at the foot it read as grey, and darkened
   to hide that it read as too black. The glass lights its own rim, strongest
@@ -904,7 +901,8 @@ The loop that must keep working:
   below the bubble, in room kept for it.
   A question stands nearer its answer (`previewQuestionAnswerSpacing`) than
   the turn before it (`previewTurnSpacing`), so each pair reads as one. An open
-  chat's empty composer says "Reply…"; the first screen's says what it can do.
+  chat's empty composer says "Reply…"; the first screen's names who answers
+  ("Ask OpenCode"; "Describe a task or ask" only with no agent).
 - **Selecting never takes the keyboard from the composer.** A press in an
   answer gives focus back as it ends, the words staying selected
   (`returnFocusAfterReadingPress`), and ⌘C copies them while the composer has
@@ -1550,8 +1548,9 @@ processes, so it is Boltty's to give.
   lets through). Notes explaining what a switch obviously does were everywhere and were
   removed: they read as written by a machine.
 - **A setting that changes what is seen shows it** (`SettingsStage`): the thing
-  itself, a real view of the product in an `NSViewRepresentable`, over the
-  person's own desktop (`DesktopPicture`, read once), changing as the control
+  itself, a real view of the product in an `NSViewRepresentable`, over one
+  wallpaper of Boltty's (`StageWallpaper`, `Resources/stage-wallpaper.webp`,
+  1280 px, 40 KB), changing as the control
   does: built of the parts the product draws with (its glass host, faces,
   backdrop renderer, attachment card, listening words), never a picture of them.
   Either it opens its group, the row's whole width an even 8 from the group's
@@ -1568,7 +1567,7 @@ processes, so it is Boltty's to give.
 - **App icon**: Boltty's own or an agent's, chosen in Settings › General › Appearance
   under the backdrop (`AppIconChoice`, `boltty.icon`: `standard` or an agent's id). One
   sideways row (`ChoiceStrip`, the backdrop's gap) of tiles of the backdrop's height over
-  the person's desktop (`SettingsStage`), each showing every look its icon has, the
+  the stage's wallpaper (`SettingsStage`), each showing every look its icon has, the
   squircles 40 and 4 apart: **Boltty** (`AppIcon.icon`, Icon Composer; light, dark and
   clear, so one tile wider), a rule, then all five agents (`AgentHistory.tabOrder`; light
   and dark), named by their face's shape (Blossom, Spotty…; "shape · gradient" where a
@@ -1816,7 +1815,7 @@ processes, so it is Boltty's to give.
   `boltty.chatBackdrop.<agent>` is retired, inert. Matrix was removed; a stored
   `matrix` reads as Standard. Standard is the default, and nothing stores
   another for the person. Settings chooses it on tiles in the row under the
-  panel's glass, each an open chat in small over the person's desktop wearing that
+  panel's glass, each an open chat in small over the stage's wallpaper wearing that
   backdrop (`BackdropSwatch`): the backdrop's own renderer, not a mock-up. It
   was `GlassSegments` over a large live chat (a
   dark capsule with one thumb of the system's glass, untinted, stretching toward
@@ -1975,7 +1974,8 @@ processes, so it is Boltty's to give.
   popovers and menus are glass; a flat `#202020` read as a grey patch on the
   shell.
 - **A key is drawn one way** (`PaletteKeycapView`, `Keycap` in SwiftUI): a round
-  cap of the system's glass, a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥, at any size —
+  cap of the system's glass, a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ as tall as a letter's
+  capitals (full-height icons stood larger than the O beside them), at any size —
   help tags, the key hints capsule and the first run's keys alike.
 - **Copy shows a check for 1.2 s** wherever it stands (`CopyConfirmation`); a
   pill that says it in words says "Copied" for as long.

@@ -739,7 +739,7 @@ enum AgentPaletteMetrics {
     ceil(font.ascender - font.descender + font.leading)
   }
   static var helpDensity: NSColor { NSColor.black.withAlphaComponent(0.55) }
-  static var helpCornerRadius: CGFloat { 10 }
+  static var helpCornerRadius: CGFloat { helpKeycapSize / 2 + helpVerticalPadding }
 
   static let mentionWidth: CGFloat = 400
   static let mentionInset: CGFloat = 6
@@ -751,12 +751,13 @@ enum AgentPaletteMetrics {
   static let mentionIconGap: CGFloat = 8
   static let mentionPlaceGap: CGFloat = 12
   static let mentionGap: CGFloat = 8
-  static var helpHorizontalPadding: CGFloat { 10 }
-  static var helpVerticalPadding: CGFloat { 6 }
+  static var helpHorizontalPadding: CGFloat { 14 }
+  static var helpVerticalPadding: CGFloat { 8 }
   static let helpLineSpacing: CGFloat = 2
   static let helpTextMaxWidth: CGFloat = 280
   static let helpKeysGap: CGFloat = 16
-  static var helpKeycapSize: CGFloat { 18 }
+  static var helpKeycapSize: CGFloat { 22 }
+  static let keycapScaleReference: CGFloat = 18
   static let helpKeycapSpacing: CGFloat = 3
   static let helpKeyWordsGap: CGFloat = 6
   static let regionKeyHintsGap: CGFloat = 10
