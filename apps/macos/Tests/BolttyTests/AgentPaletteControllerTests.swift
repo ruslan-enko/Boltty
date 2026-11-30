@@ -1311,7 +1311,7 @@ final class BolttyAIWorkingDirectoryTests: XCTestCase {
     conversations.deletableChats = [own]
 
     XCTAssertEqual(try XCTUnwrap(controller.sessionMenu(for: own)).items.map(\.title),
-                   ["Open Chat", "Show in Finder", "", "Delete Chat…"])
+                   ["Open Chat", "Show in Finder", "", "Delete Chat"])
     XCTAssertEqual(try XCTUnwrap(controller.sessionMenu(for: bare)).items.map(\.title),
                    ["Open Chat"])
   }

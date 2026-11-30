@@ -140,6 +140,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     size: AgentPaletteMetrics.previewCloseGlyphPointSize
   )
   private let historyLimits = HistoryLimitsCapsule()
+  private let undoDeleteButton = GlassPillButton.titled(String(localized: "Undo Delete"))
+  private var onUndoDelete: (() -> Void)?
   var usageForAgent: ((AgentId) -> AgentUsage?)?
   private var showsHistoryFoot: Bool { !historyNewChatButton.isHidden }
   private var acceptsAttachments = false
@@ -2014,7 +2016,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
 
   private func isOnHistoryFoot(_ pointInWindow: NSPoint) -> Bool {
     guard showsHistoryFoot else { return false }
-    return [historyNewChatButton, historySettingsButton, historyLimits].contains {
+    return [historyNewChatButton, historySettingsButton, historyLimits, undoDeleteButton].contains {
       $0.bounds.contains($0.convert(pointInWindow, from: nil))
     }
   }
@@ -2024,6 +2026,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     guard visible != showsHistoryFoot else { return }
     historyNewChatButton.isHidden = !visible
     historySettingsButton.isHidden = !visible
+    undoDeleteButton.isHidden = !visible || onUndoDelete == nil
     syncHistoryLimits()
     var insets = resultsStack.edgeInsets
     insets.bottom = AgentPaletteMetrics.resultsVerticalInset
@@ -2037,8 +2040,27 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     let everyone: [(agent: AgentId, usage: AgentUsage)] = activeHistoryAgent != nil ? []
       : listedAgents.compactMap { listed in usageForAgent?(listed).map { (listed, $0) } }
     historyLimits.apply(agent.flatMap { usageForAgent?($0) }, agent: agent, everyone: everyone)
-    historyLimits.isHidden = !showsHistoryFoot || !historyLimits.hasReading
+    historyLimits.isHidden = !showsHistoryFoot || !historyLimits.hasReading || !undoDeleteButton.isHidden
   }
+
+  func showUndoDelete(_ undo: @escaping () -> Void) {
+    onUndoDelete = undo
+    undoDeleteButton.isHidden = !showsHistoryFoot
+    syncHistoryLimits()
+    NSAccessibility.post(
+      element: undoDeleteButton, notification: .announcementRequested,
+      userInfo: [.announcement: String(localized: "Chat moved to the Trash")])
+  }
+
+  func hideUndoDelete() {
+    onUndoDelete = nil
+    undoDeleteButton.isHidden = true
+    syncHistoryLimits()
+  }
+
+  var undoDeleteIsShownForTesting: Bool { !undoDeleteButton.isHidden }
+
+  @objc private func undoDelete() { onUndoDelete?() }
 
   var historyLimitsForTesting: HistoryLimitsCapsule { historyLimits }
 
@@ -2930,9 +2952,18 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     historyLimits.setAccessibilityIdentifier("boltty.ask.history.limits")
     historyLimits.isHidden = true
     resultsForeground.addSubview(historyLimits)
+    undoDeleteButton.button.height = AgentPaletteMetrics.previewCloseDiameter
+    undoDeleteButton.button.target = self
+    undoDeleteButton.button.action = #selector(undoDelete)
+    undoDeleteButton.setAccessibilityIdentifier("boltty.ask.history.undoDelete")
+    undoDeleteButton.isHidden = true
+    resultsForeground.addSubview(undoDeleteButton)
     NSLayoutConstraint.activate([
       historyLimits.centerXAnchor.constraint(equalTo: resultsForeground.centerXAnchor),
       historyLimits.bottomAnchor.constraint(
+        equalTo: resultsForeground.bottomAnchor, constant: -footInset),
+      undoDeleteButton.centerXAnchor.constraint(equalTo: resultsForeground.centerXAnchor),
+      undoDeleteButton.bottomAnchor.constraint(
         equalTo: resultsForeground.bottomAnchor, constant: -footInset),
     ])
     NSLayoutConstraint.activate([
@@ -3615,20 +3646,45 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       width: bounds.width - AgentPaletteMetrics.safeAreaX * 2,
       height: bounds.height - surfaceTopInset - AgentPaletteMetrics.safeAreaY
     )
-    func clamp(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
-      AgentPaletteMetrics.onPixelGrid(min(max(value, low), max(low, high)))
-    }
     var size = drag.size
     if drag.edges.contains(.right) { size.width += dx * 2 }
     if drag.edges.contains(.left) { size.width -= dx * 2 }
     if drag.edges.contains(.bottom) { size.height -= dy }
-    size.width = clamp(size.width, minimum.width, room.width)
-    size.height = clamp(size.height, minimum.height, room.height)
-    switch drag.shell {
+    let width = Self.resisting(size.width, minimum.width, room.width)
+    let height = Self.resisting(size.height, minimum.height, room.height)
+    let atLimit = width.isPast || height.isPast
+    if atLimit, !resizeIsAtLimit {
+      NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+    resizeIsAtLimit = atLimit
+    resizeLimits = (minimum, room)
+    setSurfaceSize(CGSize(width: width.value, height: height.value), of: drag.shell)
+  }
+
+  private var resizeIsAtLimit = false
+  private var resizeLimits: (minimum: CGSize, room: CGSize)?
+
+  private func setSurfaceSize(_ size: CGSize, of shell: ResizableShell) {
+    switch shell {
     case .chat: surfaceSizes.chat = size
     case .history: surfaceSizes.history = size
     }
     layoutSubtreeIfNeeded()
+  }
+
+  static func resisting(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> (value: CGFloat, isPast: Bool) {
+    let high = max(low, high)
+    let reach = AgentPaletteMetrics.surfaceResizeGive
+    func give(_ over: CGFloat) -> CGFloat { over * reach / (reach + over) }
+    let resisted: CGFloat
+    if value < low {
+      resisted = low - give(low - value)
+    } else if value > high {
+      resisted = high + give(value - high)
+    } else {
+      return (AgentPaletteMetrics.onPixelGrid(value), false)
+    }
+    return (AgentPaletteMetrics.onPixelGrid(resisted), true)
   }
 
   override func mouseUp(with event: NSEvent) {
@@ -3636,6 +3692,15 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       super.mouseUp(with: event)
       return
     }
+    if let drag = resizeDrag, let limits = resizeLimits, resizeIsAtLimit {
+      let current = drag.shell == .chat ? surfaceSizes.chat : surfaceSizes.history
+      setSurfaceSize(CGSize(
+        width: min(max(current.width, limits.minimum.width), max(limits.minimum.width, limits.room.width)),
+        height: min(max(current.height, limits.minimum.height), max(limits.minimum.height, limits.room.height))
+      ), of: drag.shell)
+    }
+    resizeIsAtLimit = false
+    resizeLimits = nil
     resizeDrag = nil
     resizeGrabber.isEngaged = false
     onSurfaceSizesChange?(surfaceSizes)

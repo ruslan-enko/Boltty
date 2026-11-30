@@ -676,7 +676,7 @@ final class PaletteGlassHost: NSView {
   }
 
   static var prefersReducedTransparency: Bool {
-    NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    MotionPreferences.reduceTransparency || MotionPreferences.increaseContrast
   }
 
   func apply(surfaceStyle: PaletteSurfaceStyle) {

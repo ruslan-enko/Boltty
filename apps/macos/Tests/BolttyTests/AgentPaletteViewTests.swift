@@ -2347,6 +2347,18 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.field.string, "")
   }
 
+  func testResizingPastALimitGivesALittleAndResistsMore() {
+    XCTAssertEqual(AgentPaletteView.resisting(500, 400, 800).value, 500)
+    XCTAssertFalse(AgentPaletteView.resisting(500, 400, 800).isPast)
+    let near = AgentPaletteView.resisting(820, 400, 800)
+    let far = AgentPaletteView.resisting(1200, 400, 800)
+    XCTAssertTrue(near.isPast)
+    XCTAssertGreaterThan(near.value, 800)
+    XCTAssertLessThan(far.value - 800, AgentPaletteMetrics.surfaceResizeGive)
+    XCTAssertLessThan(far.value - near.value, 1200 - 820)
+    XCTAssertLessThan(AgentPaletteView.resisting(300, 400, 800).value, 400)
+  }
+
   func testThePlaceholderNamesTheAgentThatWouldAnswer() {
     XCTAssertEqual(AgentPaletteView.promptPlaceholder(chosen: .codex, planned: .claude), "Ask Codex CLI")
     XCTAssertEqual(

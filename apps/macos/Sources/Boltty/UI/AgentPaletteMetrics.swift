@@ -293,6 +293,7 @@ enum AgentPaletteMetrics {
   static let restingAttachGlyphPointSize: CGFloat = 15
 
   static var previewCloseDiameter: CGFloat { 36 }
+  static let previewHeaderTitleGap: CGFloat = 12
   static var previewCloseGlyphPointSize: CGFloat { 18 }
   static let discArrowGlyphPointSize: CGFloat = 15.5
   static let previewCloseGlyphNudge: CGFloat = 1.5
@@ -738,7 +739,9 @@ enum AgentPaletteMetrics {
   static func labelHeight(_ font: NSFont) -> CGFloat {
     ceil(font.ascender - font.descender + font.leading)
   }
-  static var helpDensity: NSColor { NSColor.black.withAlphaComponent(0.55) }
+  static var helpDensity: NSColor {
+    NSColor.black.withAlphaComponent(MotionPreferences.increaseContrast ? 0.75 : 0.55)
+  }
   static var helpCornerRadius: CGFloat { helpKeycapSize / 2 + helpVerticalPadding }
 
   static let mentionWidth: CGFloat = 400
@@ -776,6 +779,7 @@ enum AgentPaletteMetrics {
   static let helpActionHeight: CGFloat = 26
   static var planRingTrack: NSColor { ComposerControlGroup.disabledInk }
   static let planRingWarningPercent = 80
+  static let surfaceResizeGive: CGFloat = 40
   static var planRingInk: NSColor { ComposerControlGroup.restingInk }
   static var planRingDiameter: CGFloat { 20 }
   static var planRingStroke: CGFloat { 2.5 }
@@ -918,10 +922,14 @@ enum PaletteInk {
   static let secondary = NSColor.secondaryLabelColor
   static let tertiary = NSColor.tertiaryLabelColor
 
-  static var fill: NSColor { NSColor.white.withAlphaComponent(0.10) }
-  static var secondaryFill: NSColor { NSColor.white.withAlphaComponent(0.08) }
-  static var tertiaryFill: NSColor { NSColor.white.withAlphaComponent(0.05) }
-  static var selectedFill: NSColor { NSColor.white.withAlphaComponent(0.20) }
+  static var fill: NSColor { NSColor.white.withAlphaComponent(contrasted(0.10)) }
+  static var secondaryFill: NSColor { NSColor.white.withAlphaComponent(contrasted(0.08)) }
+  static var tertiaryFill: NSColor { NSColor.white.withAlphaComponent(contrasted(0.05)) }
+  static var selectedFill: NSColor { NSColor.white.withAlphaComponent(contrasted(0.20)) }
+
+  static func contrasted(_ alpha: CGFloat) -> CGFloat {
+    MotionPreferences.increaseContrast ? min(1, alpha * 1.8) : alpha
+  }
 }
 
 enum ComposerControlGroup {
@@ -935,9 +943,9 @@ enum ComposerControlGroup {
   static func gap(chat: Bool) -> CGFloat { chat ? gap : promptGap }
   static func target(chat: Bool) -> CGFloat { glyph(chat: chat) + gap(chat: chat) }
   static func iconSize(chat: Bool) -> CGFloat { glyph(chat: chat) + 1 }
-  static var restingInk: NSColor { NSColor.white.withAlphaComponent(0.5) }
+  static var restingInk: NSColor { NSColor.white.withAlphaComponent(MotionPreferences.increaseContrast ? 0.8 : 0.5) }
   static var hoverInk: NSColor { NSColor.white }
-  static var disabledInk: NSColor { NSColor.white.withAlphaComponent(0.2) }
+  static var disabledInk: NSColor { NSColor.white.withAlphaComponent(MotionPreferences.increaseContrast ? 0.35 : 0.2) }
 
   static var sendDisc: CGFloat { 28 }
   static var sendGap: CGFloat { gap / 2 }

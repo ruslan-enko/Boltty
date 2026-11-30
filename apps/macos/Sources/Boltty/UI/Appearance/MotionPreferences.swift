@@ -28,8 +28,29 @@ enum MotionPreferences {
   static func refreshReduceMotion() -> Bool {
     let value = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     cachedReduceMotion = value
+    cachedIncreaseContrast = nil
+    cachedReduceTransparency = nil
     return value
   }
+
+  static var increaseContrast: Bool {
+    if let cached = cachedIncreaseContrast { return cached }
+    let value = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    cachedIncreaseContrast = value
+    startObservingAccessibilityChanges()
+    return value
+  }
+
+  static var reduceTransparency: Bool {
+    if let cached = cachedReduceTransparency { return cached }
+    let value = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    cachedReduceTransparency = value
+    startObservingAccessibilityChanges()
+    return value
+  }
+
+  private nonisolated(unsafe) static var cachedIncreaseContrast: Bool?
+  private nonisolated(unsafe) static var cachedReduceTransparency: Bool?
 
   static let highFrameRateRange = CAFrameRateRange(
     minimum: 80,

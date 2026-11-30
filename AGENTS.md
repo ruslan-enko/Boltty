@@ -758,6 +758,9 @@ The loop that must keep working:
   centre stays put. The cursor reaches the screen from a non-activating panel
   through `BackgroundCursor` (private `CGSSetConnectionProperty`, looked up with
   `dlsym`). Sizes are kept in `BolttyAISurfaceSizes`.
+- **Resizing gives a little past its limits** (`resisting`, `surfaceResizeGive`):
+  the further it is pulled the less it follows, the trackpad ticks once as a limit
+  is reached (`NSHapticFeedbackManager` `.alignment`), and it springs back on release.
 - **Sizes:** first screen 540 × 92 capsule; once the draft wraps or holds a
   card it widens to 680 (until emptied) and grows up to five lines, with the
   cards' band over them; list five rows; chat 584 × 680 default. They reserve their space; short content does
@@ -899,6 +902,8 @@ The loop that must keep working:
   turn's last answer always has Copy and, where it can be read, the speaker
   under it; a question's row (status, time, Copy) shows under the pointer, 6
   below the bubble, in room kept for it.
+  The open chat's header names it, centred between the back disc and its mirror
+  (`headerTitle`, 13 semibold).
   A question stands nearer its answer (`previewQuestionAnswerSpacing`) than
   the turn before it (`previewTurnSpacing`), so each pair reads as one. An open
   chat's empty composer says "Reply…"; the first screen's names who answers
@@ -1105,9 +1110,11 @@ The loop that must keep working:
   the corner resize grips, which give way on a disc; the rows dissolve under
   them, gone by the discs' middle (faded only to the foot, a day's heading read
   beside a disc, cut by it).
-- Right click: Open Chat, Fork Chat, Fork Chat In, Show in Finder, Delete Chat…
-  (Boltty's own; to the Trash, after asking, no Return on the destructive button).
-  No pin.
+- Right click: Open Chat, Fork Chat, Fork Chat In, Show in Finder, Delete Chat
+  (Boltty's own, to the Trash). It asks nothing: the row goes at once and an Undo
+  Delete pill stands in the limits capsule's place for 6 s (`undoDeleteDelay`); the
+  chat is trashed when it goes, or when the panel hides. An alert for a thing the
+  Trash keeps anyway trained the hand to click through. No pin.
 - Typing after ↓ searches. `/` and `@` are plain text there, with no list of their own.
 
 ### Selecting the screen
@@ -1922,6 +1929,11 @@ processes, so it is Boltty's to give.
   `typeChat`), 13, 11; the first screen's 20 is the exception (key hints
   take the typed size), and so are the notch badge's digit at 9 and a chat's folder
   and model chips at 14.5 (`folderChipFontSize`). Whole points only, SF Pro Rounded everywhere, no `.kern`.
+- **Increase Contrast** (`MotionPreferences.increaseContrast`) raises the panel's own
+  fills and inks (`PaletteInk.contrasted`, the composer's resting and disabled inks,
+  the help tags' density) and frosts the shell as Reduce Transparency does; the
+  system's glass and label colours follow it themselves. With Differentiate Without
+  Colour a nearly spent plan ring also wears a dot in its middle.
 - **Colour**: `PaletteInk` — system label colours (dynamic) and fills written as
   values (they end up as `CGColor`). Pure white only for primary-action fills.
   **A colour with a hue is written in OKLCH** (`OKLCH(l, c, h)`, `Models/OKLCH.swift`),

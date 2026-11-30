@@ -136,6 +136,8 @@ final class BolttyAIPreviewCard: NSView {
     size: AgentPaletteMetrics.discArrowGlyphPointSize
   )
   var closeButtonUsesSystemGlassForTesting: Bool { closeButton.usesSystemGlass }
+  private let headerTitle = NSTextField(labelWithString: "")
+  var headerTitleForTesting: String { headerTitle.stringValue }
   var isCloseVisibleForTesting: Bool { !closeButton.isHidden }
   private var messageRows: [String: PaletteChatMessageView] = [:]
   private var turnHeaders: [String: PaletteTurnHeaderView] = [:]
@@ -323,7 +325,23 @@ final class BolttyAIPreviewCard: NSView {
     closeButton.button.action = #selector(closeChat)
     closeButton.button.setAccessibilityIdentifier("boltty.ask.chat.close")
     addSubview(closeButton)
+    headerTitle.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .semibold)
+    headerTitle.textColor = PaletteInk.primary
+    headerTitle.alignment = .center
+    headerTitle.lineBreakMode = .byTruncatingTail
+    headerTitle.maximumNumberOfLines = 1
+    headerTitle.isSelectable = false
+    headerTitle.setAccessibilityElement(false)
+    headerTitle.translatesAutoresizingMaskIntoConstraints = false
+    headerTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    addSubview(headerTitle)
+    let titleRoom = AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter
+      + AgentPaletteMetrics.previewHeaderTitleGap
     NSLayoutConstraint.activate([
+      headerTitle.centerXAnchor.constraint(equalTo: centerXAnchor),
+      headerTitle.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
+      headerTitle.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: titleRoom),
+      headerTitle.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -titleRoom),
       closeButton.leadingAnchor.constraint(
         equalTo: leadingAnchor,
         constant: AgentPaletteMetrics.previewCloseInset
@@ -1031,8 +1049,9 @@ final class BolttyAIPreviewCard: NSView {
     let bottomWhole = max(topWhole, height - edge - soft)
     let bottomGone = min(height, max(bottomWhole, height - edge + soft))
 
+    let titleHalf = headerTitle.stringValue.isEmpty ? 0 : ceil(headerTitle.intrinsicContentSize.height / 2)
     let topGone = min(
-      topWhole, AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter / 2)
+      topWhole, AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter / 2 + titleHalf)
     let curve = ScrollEdgeBlur.smoothstep
     var stops: [(y: CGFloat, alpha: CGFloat)] = [(0, 0)]
     stops += curve.map { (topGone + (topWhole - topGone) * $0.t, $0.s) }
@@ -1144,6 +1163,10 @@ final class BolttyAIPreviewCard: NSView {
       launch(sent, from: scrollPosition)
     }
     setAccessibilityLabel("\(preview.agent.displayName), \(preview.title), \(preview.statusLabel)")
+    if headerTitle.stringValue != preview.title {
+      headerTitle.stringValue = preview.title
+      updateScrollEdge()
+    }
   }
 
   static func lastTurnSaidNothing(_ messages: [ConversationMessage]) -> Bool {

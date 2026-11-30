@@ -451,8 +451,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func syncSessionsToPanel() {
+    let deleting = pendingDeletion?.id
     panelView.setSessions(
-      conversations?.switcherItems() ?? [],
+      (conversations?.switcherItems() ?? []).filter { $0.id != deleting },
       transcripts: conversations?.sessionTranscripts() ?? [:]
     )
   }
@@ -709,6 +710,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   func hide() {
     PaletteHelpPresenter.shared.dismiss()
     guard isShowing else { return }
+    commitPendingDeletion()
     if isHandingRegionOver {
       handRegionOver()
       return
@@ -1131,7 +1133,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
   static let openChatTitle = String(localized: "Open Chat")
   static let forkChatTitle = String(localized: "Fork Chat")
-  static let deleteChatTitle = String(localized: "Delete Chat…")
+  static let deleteChatTitle = String(localized: "Delete Chat")
 
   private func showSessionMenu(for id: UUID, with event: NSEvent, from row: NSView) {
     guard let menu = sessionMenu(for: id) else { return }
@@ -1169,7 +1171,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if conversations.canDeleteChat(id) {
       menu.addItem(.separator())
       menu.addItem(WorkingDirectoryMenuItem(title: Self.deleteChatTitle) { [weak self] in
-        self?.confirmDeleteChat(id)
+        self?.deleteChat(id)
       })
     }
     return menu
@@ -1254,30 +1256,34 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     return response
   }
 
-  private func confirmDeleteChat(_ id: UUID) {
-    guard let conversations, let conversation = conversations.conversation(id: id) else { return }
-    let title = conversation.title.trimmingCharacters(in: .whitespacesAndNewlines)
-    let agent = AgentId(rawValue: conversation.providerID)?.displayName
-    let alert = NSAlert()
-    alert.alertStyle = .warning
-    alert.messageText = title.isEmpty ? String(localized: "Move this chat to the Trash?") : String(localized: "Move “\(title)” to the Trash?")
-    alert.informativeText = conversation.remoteSessionID != nil && agent != nil
-      ? String(localized: "Boltty forgets it, and keeps its transcript in the Trash until you empty it. The session in \(agent!) is not deleted.")
-      : String(localized: "Boltty forgets it, and keeps its transcript in the Trash until you empty it.")
-    alert.addButton(withTitle: String(localized: "Move to Trash"))
-    alert.addButton(withTitle: String(localized: "Cancel"))
-    alert.buttons.first?.hasDestructiveAction = true
+  private var pendingDeletion: (id: UUID, commit: DispatchWorkItem)?
+  static let undoDeleteDelay: TimeInterval = 6
 
-    suppressResignHideWorkItem?.cancel()
-    suppressResignHide = true
-    NSApp.activate(ignoringOtherApps: true)
-    PickerPanelPresentation.attach(alert.window, above: window)
-    let response = alert.runModal()
-    PickerPanelPresentation.detach(alert.window, from: window)
-    suppressResignHide = false
-    window?.makeKeyAndOrderFront(nil)
-    guard response == .alertFirstButtonReturn else { return }
-    Task { [weak conversations] in await conversations?.deleteChat(id: id) }
+  private func deleteChat(_ id: UUID) {
+    commitPendingDeletion()
+    let commit = DispatchWorkItem { [weak self] in
+      MainActor.assumeIsolated { self?.commitPendingDeletion() }
+    }
+    pendingDeletion = (id, commit)
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoDeleteDelay, execute: commit)
+    syncSessionsToPanel()
+    panelView.showUndoDelete { [weak self] in self?.undoDeletion() }
+  }
+
+  private func commitPendingDeletion() {
+    guard let pending = pendingDeletion else { return }
+    pendingDeletion = nil
+    pending.commit.cancel()
+    panelView.hideUndoDelete()
+    Task { [weak conversations] in await conversations?.deleteChat(id: pending.id) }
+  }
+
+  private func undoDeletion() {
+    guard let pending = pendingDeletion else { return }
+    pendingDeletion = nil
+    pending.commit.cancel()
+    panelView.hideUndoDelete()
+    syncSessionsToPanel()
   }
 
   private func showWorkingDirectoryMenu() {
