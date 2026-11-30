@@ -1001,11 +1001,11 @@ final class AgentPaletteControllerTests: XCTestCase {
     controller.show()
     defer { controller.hide() }
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-    settle()
+    settle(until: { view.workingDirectoryChipForTesting.chip?.path == "/tmp/from-finder" })
 
     view.field.setDraft(PromptDraft("organise this"))
     view.confirmCurrentDraft()
-    settle()
+    settle(until: { !conversations.startedDirectories.isEmpty })
 
     XCTAssertEqual(conversations.startedDirectories.last, "/tmp/from-finder")
   }
