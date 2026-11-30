@@ -12,13 +12,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   var onCancel: (() -> Void)?
   var onDraftChange: (() -> Void)?
   private var isRestoringChatDraft = false
-  var earlierRequests: ((_ limit: Int) -> [String])?
+  var earlierRequests: (() -> [String])?
   private var recall: Recall? {
     didSet { syncRecallLook() }
   }
   private struct Recall {
     var requests: [String]
-    var limit: Int
     var shown: Int?
     let draft: PromptDraft
   }
@@ -4843,8 +4842,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
 }
 
 extension AgentPaletteView {
-  private static let recallPage = 20
-
   var isRecallingForTesting: Bool { recall != nil }
 
   var keptDraft: PromptDraft { recall?.draft ?? field.draft }
@@ -4855,16 +4852,16 @@ extension AgentPaletteView {
       && (addressedPreview == nil || previewCard.pendingQuestion == nil)
   }
 
-  private func recallable(limit: Int) -> [String] {
-    guard let preview = addressedPreview else { return earlierRequests?(limit) ?? [] }
-    return EarlierRequests.newestFirst(EarlierRequests.requests(in: preview.messages))
+  private var recallable: [String] {
+    guard let preview = addressedPreview else { return earlierRequests?() ?? [] }
+    return EarlierRequests.newestFirst(in: preview.messages)
   }
 
   private func beginRecall() -> Bool {
     guard mayRecall else { return false }
-    let requests = recallable(limit: Self.recallPage)
+    let requests = recallable
     guard !requests.isEmpty else { return false }
-    recall = Recall(requests: requests, limit: Self.recallPage, shown: nil, draft: field.draft)
+    recall = Recall(requests: requests, shown: nil, draft: field.draft)
     return stepRecall(by: 1)
   }
 
@@ -4874,10 +4871,6 @@ extension AgentPaletteView {
     guard next >= 0 else {
       letRecallGo()
       return true
-    }
-    if next >= walk.requests.count, addressedPreview == nil, walk.requests.count == walk.limit {
-      walk.limit += Self.recallPage
-      walk.requests = recallable(limit: walk.limit)
     }
     if next < walk.requests.count {
       walk.shown = next

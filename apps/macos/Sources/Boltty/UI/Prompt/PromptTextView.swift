@@ -96,8 +96,7 @@ final class PromptTextView: NSTextView {
     let line = layoutManager.lineFragmentRect(forGlyphAt: last, effectiveRange: nil)
     let glyph = layoutManager.boundingRect(
       forGlyphRange: NSRange(location: last, length: 1), in: textContainer)
-    let baseline = line.maxY - layoutManager.typesetter.baselineOffset(
-      in: layoutManager, glyphIndex: last)
+    let baseline = Self.baseline(of: line, at: last, in: layoutManager)
     let font = trailingHintFont
     let origin = textContainerOrigin
     let room = origin.x + textContainer.size.width - textContainer.lineFragmentPadding
@@ -190,6 +189,10 @@ final class PromptTextView: NSTextView {
     }
   }
 
+  private static func baseline(of line: NSRect, at glyph: Int, in layoutManager: NSLayoutManager) -> CGFloat {
+    line.maxY - layoutManager.typesetter.baselineOffset(in: layoutManager, glyphIndex: glyph)
+  }
+
   /// The sentence's face, never `font`, which answers with the first character's.
   private var caretFont: NSFont { isChatComposer ? Self.chatComposerFont : Self.promptFont }
 
@@ -230,8 +233,7 @@ final class PromptTextView: NSTextView {
       let glyph = layoutManager.glyphIndexForCharacter(at: min(index, storage.length - 1))
       let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
       let location = layoutManager.location(forGlyphAt: glyph)
-      baseline = line.maxY - layoutManager.typesetter.baselineOffset(
-        in: layoutManager, glyphIndex: glyph)
+      baseline = Self.baseline(of: line, at: glyph, in: layoutManager)
       x = index < storage.length
         ? line.minX + location.x
         : layoutManager.boundingRect(
@@ -367,8 +369,7 @@ final class PromptTextView: NSTextView {
       let words = layoutManager.boundingRect(
         forGlyphRange: layoutManager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil),
         in: textContainer)
-      let baseline = fragment.maxY - layoutManager.typesetter.baselineOffset(
-        in: layoutManager, glyphIndex: glyphs.location)
+      let baseline = Self.baseline(of: fragment, at: glyphs.location, in: layoutManager)
       grounds.append(NSRect(
         x: words.minX - padding, y: baseline - font.xHeight / 2 - height / 2,
         width: words.width + padding * 2, height: height))

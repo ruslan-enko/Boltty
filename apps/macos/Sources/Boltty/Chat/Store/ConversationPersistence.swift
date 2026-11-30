@@ -210,7 +210,8 @@ final class ConversationPersistence {
 
   func loadSentRequests() -> [String] {
     guard let data = try? Data(contentsOf: sentRequestsURL),
-          let file = try? decoder.decode(SentRequestsFile.self, from: data)
+          let file = try? decoder.decode(SentRequestsFile.self, from: data),
+          file.version <= Self.formatVersion
     else { return [] }
     return file.requests
   }

@@ -205,12 +205,14 @@ final class ConversationStore: ObservableObject {
     persistence.saveSentRequests(sentRequests)
   }
 
+  func forgetSentRequests() {
+    guard !sentRequests.isEmpty else { return }
+    sentRequests = []
+    persistence.saveSentRequests([])
+  }
+
   @discardableResult
   func deleteAllConversations() -> Int {
-    if !sentRequests.isEmpty {
-      sentRequests = []
-      persistence.saveSentRequests([])
-    }
     let cleared = conversations
     guard !cleared.isEmpty else { return 0 }
     flushPendingSaves()
