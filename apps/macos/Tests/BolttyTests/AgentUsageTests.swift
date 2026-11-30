@@ -249,6 +249,31 @@ final class AgentUsageEngineTests: XCTestCase {
     XCTAssertFalse(engine.awaitsUsage(providerID: "codex"))
   }
 
+  func testLimitsThatWereNotReadAgainStayAndSaySo() async throws {
+    let root = URL(fileURLWithPath: NSTemporaryDirectory())
+      .appendingPathComponent("boltty-usage-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ConversationStore(persistence: ConversationPersistence(root: root))
+    let client = FakeAgentClient()
+    client.provider = .codex
+    client.capabilities.insert(.usageLimits)
+    client.usage = AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 41, resetsAt: nil)])
+    let engine = ConversationEngine(store: store, client: client)
+    await engine.refreshAvailability()
+    await engine.refreshUsage(force: true)
+    let chat = ChatWorkspaceCoordinator(store: store, engine: engine)
+    XCTAssertEqual(chat.usageGlanceRow(for: .codex).isStale, false)
+    let readAt = try XCTUnwrap(chat.usageGlanceRow(for: .codex).readAt)
+
+    client.usage = nil
+    await engine.refreshUsage(force: true)
+
+    let row = chat.usageGlanceRow(for: .codex)
+    XCTAssertEqual(row.content, .limits(AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 41, resetsAt: nil)])))
+    XCTAssertTrue(row.isStale)
+    XCTAssertEqual(row.readAt, readAt)
+  }
+
   func testAWindowPastItsResetReadsAsUnused() async throws {
     let root = URL(fileURLWithPath: NSTemporaryDirectory())
       .appendingPathComponent("boltty-usage-\(UUID().uuidString)")

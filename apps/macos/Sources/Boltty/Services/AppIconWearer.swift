@@ -1,10 +1,13 @@
 import AppKit
 
 @MainActor
-final class AppIconWearer: NSObject {
+final class AppIconWearer: NSObject, ObservableObject {
   static let shared = AppIconWearer()
 
+  @Published private(set) var dockPicture: NSImage?
+
   private static let settle: TimeInterval = 0.35
+  private static let largestIcon = NSSize(width: 512, height: 512)
 
   private var observers: [NSObjectProtocol] = []
   private var observations: [NSKeyValueObservation] = []
@@ -14,7 +17,7 @@ final class AppIconWearer: NSObject {
   private var picture: NSImage?
   private var pending: DispatchWorkItem?
   private var writesBundle = false
-  private var launchedWithOwnIcon = false
+  private var bundleWoreAnother = false
   private let running = NSRunningApplication.current
   private let bundlePath = Bundle.main.bundlePath
   private var ownIconPath: String { bundlePath + "/Icon\r" }
@@ -22,7 +25,7 @@ final class AppIconWearer: NSObject {
 
   func start(writesBundle: Bool) {
     self.writesBundle = writesBundle
-    launchedWithOwnIcon = FileManager.default.fileExists(atPath: ownIconPath)
+    bundleWoreAnother = FileManager.default.fileExists(atPath: ownIconPath)
     look = SystemIconStyle.look
     observations = [
       NSApp.observe(\.effectiveAppearance) { _, _ in
@@ -67,7 +70,7 @@ final class AppIconWearer: NSObject {
 
   private func key(for choice: AppIconChoice) -> String {
     switch choice {
-    case .standard: launchedWithOwnIcon ? "standard/\(look.rawValue)" : "standard"
+    case .standard: bundleWoreAnother ? "standard/\(look.rawValue)" : "standard"
     case let .agent(agent): AgentAppIcon.key(agent, look: look)
     }
   }
@@ -87,31 +90,47 @@ final class AppIconWearer: NSObject {
     worn = key
     switch choice {
     case .standard:
-      picture = launchedWithOwnIcon ? AppIconChoice.standardPicture(look).flatMap(NSImage.init(contentsOf:)) : nil
-      writeOntoBundle(nil)
+      writeOntoBundle(nil) {
+        let wearer = AppIconWearer.shared
+        guard wearer.worn == key else { return }
+        wearer.picture = wearer.bundleWoreAnother ? wearer.bundlePicture() : nil
+        wearer.wearOnDock()
+      }
     case let .agent(agent):
       picture = AgentAppIcon.image(agent, look: look)
-      writeOntoBundle(picture?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+      wearOnDock()
+      writeOntoBundle(picture?.cgImage(forProposedRect: nil, context: nil, hints: nil)) {}
     }
-    wearOnDock()
   }
 
   func wearOnDock() {
     guard worn != nil else { return }
     NSApp.applicationIconImage = picture
+    dockPicture = picture
   }
 
-  private func writeOntoBundle(_ image: CGImage?) {
-    #if !DEBUG
-    guard writesBundle else { return }
+  private func bundlePicture() -> NSImage {
+    let icon = NSWorkspace.shared.icon(forFile: bundlePath)
+    icon.size = Self.largestIcon
+    return icon
+  }
+
+  private func writeOntoBundle(_ image: CGImage?, then done: @escaping @MainActor @Sendable () -> Void) {
+    #if DEBUG
+    done()
+    #else
+    guard writesBundle else { return done() }
+    if image != nil { bundleWoreAnother = true }
     let bundlePath = bundlePath
     let ownIconPath = ownIconPath
     let icon = image.map(SendableImage.init)
     writer.async {
-      guard icon != nil || FileManager.default.fileExists(atPath: ownIconPath) else { return }
-      let picture = icon.map { NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height)) }
-      NSWorkspace.shared.setIcon(picture, forFile: bundlePath, options: [])
-      NSWorkspace.shared.noteFileSystemChanged(bundlePath)
+      if icon != nil || FileManager.default.fileExists(atPath: ownIconPath) {
+        let picture = icon.map { NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height)) }
+        NSWorkspace.shared.setIcon(picture, forFile: bundlePath, options: [])
+        NSWorkspace.shared.noteFileSystemChanged(bundlePath)
+      }
+      Task { @MainActor in done() }
     }
     #endif
   }

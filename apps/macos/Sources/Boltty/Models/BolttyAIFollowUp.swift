@@ -22,7 +22,7 @@ enum BolttyAIFollowUp {
 
   enum QueuedSend: Equatable, Sendable {
     case queued
-    case replaced
+    case added
     case steered
   }
 
@@ -30,8 +30,8 @@ enum BolttyAIFollowUp {
     switch outcome {
     case .queued:
       return String(localized: "Waiting for this turn to finish — this sends next.")
-    case .replaced:
-      return String(localized: "Replaced the message that was waiting — this sends next.")
+    case .added:
+      return String(localized: "Added to the message that was waiting — both send next.")
     case .steered:
       return String(localized: "Added to the turn that's running.")
     }
@@ -94,6 +94,7 @@ struct BolttyAISessionPreview: Equatable, Sendable {
   var retryPrompt: String? = nil
   var queuedPrompt: String? = nil
   var canFork = false
+  var forkAgents: [AgentId] = []
   var canUndo = false
   var statusLabel: String { BolttyAIFollowUp.statusLabel(reported: state) }
   var isBusy: Bool { BolttyAIFollowUp.isBusy(reported: state) }

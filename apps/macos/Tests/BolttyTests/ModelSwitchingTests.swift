@@ -163,6 +163,23 @@ final class ModelSwitchingTests: XCTestCase {
     XCTAssertTrue(report.details.contains("strata/gone"))
   }
 
+  func testAFreeModelsSpentAllowanceOffersAnotherModelAndSaysSoOnce() throws {
+    let failure = MessageFailure(
+      name: "provider.free-limit",
+      message: "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.")
+    var first = ConversationMessage(id: "a", role: .agent, createdAt: Date(), completedAt: Date())
+    first.failure = failure
+    var second = ConversationMessage(id: "b", role: .agent, createdAt: Date(), completedAt: Date())
+    second.failure = failure
+    let report = try XCTUnwrap(AgentFailureReport.make(from: BolttyAISessionPreview(
+      id: UUID(), title: "t", agent: .opencode, state: .failed, body: "", messages: [first, second],
+      modelChip: BolttyAIModelChip(name: "DeepSeek V4.1 Flash Free", help: ""))))
+    XCTAssertEqual(report.sentence, AgentFailureReport.freeLimitSentence)
+    XCTAssertTrue(report.offersModelChoice)
+    XCTAssertEqual(report.details.components(separatedBy: "provider.free-limit").count, 2,
+                   "the same failure twice is said once")
+  }
+
   func testOtherFailuresKeepTheOneSentence() throws {
     var message = ConversationMessage(id: "m", role: .agent, createdAt: Date(), completedAt: Date())
     message.failure = MessageFailure(name: "APIError", message: "Overloaded")

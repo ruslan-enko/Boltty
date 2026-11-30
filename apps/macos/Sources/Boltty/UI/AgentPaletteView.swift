@@ -12,14 +12,30 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   var onCancel: (() -> Void)?
   var onDraftChange: (() -> Void)?
   private var isRestoringChatDraft = false
+  var earlierRequests: ((_ limit: Int) -> [String])?
+  private var recall: Recall? {
+    didSet { syncRecallLook() }
+  }
+  private struct Recall {
+    var requests: [String]
+    var limit: Int
+    var shown: Int?
+    let draft: PromptDraft
+  }
   var onStop: (() -> Void)?
   var onSpeakMessage: ((ConversationMessage) -> Void)?
   var onForkMessage: ((ConversationMessage) -> Void)?
+  var onForkMessageInto: ((ConversationMessage, AgentId) -> Void)?
   var onUndoFromMessage: ((ConversationMessage) -> Void)?
 
   func setSpeakingMessage(_ id: String?) { previewCard.speakingMessageID = id }
 
   func setChatDraft(_ draft: PromptDraft) {
+    recall = nil
+    putDraft(draft)
+  }
+
+  private func putDraft(_ draft: PromptDraft) {
     isRestoringChatDraft = true
     defer { isRestoringChatDraft = false }
     field.setDraft(draft)
@@ -47,7 +63,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
 
   var onAnswerQuestion: ((UUID, AgentQuestion, [String]) -> Void)?
   var onRetryPrompt: ((UUID, String) -> Void)?
-  var onCancelQueuedPrompt: ((UUID) -> Void)?
+  var onCancelQueuedPrompt: ((UUID) -> PromptDraft?)?
   var onOpenSettings: (() -> Void)?
   var onChooseAttachments: (() -> Void)?
   var onScreenSelectionBegan: (() -> Void)?
@@ -139,6 +155,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     size: AgentPaletteMetrics.previewCloseGlyphPointSize
   )
   private let historyLimits = HistoryLimitsCapsule()
+  private let undoDeleteButton = GlassPillButton.titled(String(localized: "Undo Delete"))
+  private var onUndoDelete: (() -> Void)?
   var usageForAgent: ((AgentId) -> AgentUsage?)?
   private var showsHistoryFoot: Bool { !historyNewChatButton.isHidden }
   private var acceptsAttachments = false
@@ -1441,6 +1459,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   }
 
   func prepareForPresentation(resumingChat: Bool = false) {
+    letRecallGo()
     mentionPicker.reset()
     commandPicker.reset()
     commandList = nil
@@ -1577,6 +1596,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       announce(line)
     }
     addressedPreview = preview
+    if preview.question != nil { letRecallGo() }
     syncModelChip()
     stopIsAvailable = preview.isBusy && preview.canStop
     applyStopAffordance(preview)
@@ -1643,6 +1663,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       hidePreview(animated: false)
       return
     }
+    letRecallGo()
     addressedPreview = nil
     syncModelChip()
     onLeaveAddressing?(left)
@@ -1666,6 +1687,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       previewCard.onClose = { [weak self] in self?.goBack() }
       previewCard.onSpeak = { [weak self] in self?.onSpeakMessage?($0) }
       previewCard.onFork = { [weak self] in self?.onForkMessage?($0) }
+      previewCard.onForkInto = { [weak self] in self?.onForkMessageInto?($0, $1) }
       previewCard.onUndo = { [weak self] in self?.onUndoFromMessage?($0) }
       previewCard.onOffersLatestChange = { [weak self] offers in
         self?.offersLatest = offers
@@ -1699,11 +1721,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       previewCard.onCancelQueued = { [weak self] prompt in
         guard let self, let id = self.addressedPreview?.id else { return }
         var draft = self.currentDraft
-        if !draft.isEffectivelyEmpty { draft.append(text: "\n") }
-        draft.append(text: prompt)
+        draft.append(self.onCancelQueuedPrompt?(id) ?? PromptDraft(prompt))
         self.setChatDraft(draft)
         self.onDraftChange?()
-        self.onCancelQueuedPrompt?(id)
         _ = self.focusField()
       }
       previewCard.onAnswer = { [weak self] question, answers in
@@ -2014,7 +2034,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
 
   private func isOnHistoryFoot(_ pointInWindow: NSPoint) -> Bool {
     guard showsHistoryFoot else { return false }
-    return [historyNewChatButton, historySettingsButton, historyLimits].contains {
+    return [historyNewChatButton, historySettingsButton, historyLimits, undoDeleteButton].contains {
       $0.bounds.contains($0.convert(pointInWindow, from: nil))
     }
   }
@@ -2024,6 +2044,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     guard visible != showsHistoryFoot else { return }
     historyNewChatButton.isHidden = !visible
     historySettingsButton.isHidden = !visible
+    undoDeleteButton.isHidden = !visible || onUndoDelete == nil
     syncHistoryLimits()
     var insets = resultsStack.edgeInsets
     insets.bottom = AgentPaletteMetrics.resultsVerticalInset
@@ -2037,8 +2058,27 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     let everyone: [(agent: AgentId, usage: AgentUsage)] = activeHistoryAgent != nil ? []
       : listedAgents.compactMap { listed in usageForAgent?(listed).map { (listed, $0) } }
     historyLimits.apply(agent.flatMap { usageForAgent?($0) }, agent: agent, everyone: everyone)
-    historyLimits.isHidden = !showsHistoryFoot || !historyLimits.hasReading
+    historyLimits.isHidden = !showsHistoryFoot || !historyLimits.hasReading || !undoDeleteButton.isHidden
   }
+
+  func showUndoDelete(_ undo: @escaping () -> Void) {
+    onUndoDelete = undo
+    undoDeleteButton.isHidden = !showsHistoryFoot
+    syncHistoryLimits()
+    NSAccessibility.post(
+      element: undoDeleteButton, notification: .announcementRequested,
+      userInfo: [.announcement: String(localized: "Chat moved to the Trash")])
+  }
+
+  func hideUndoDelete() {
+    onUndoDelete = nil
+    undoDeleteButton.isHidden = true
+    syncHistoryLimits()
+  }
+
+  var undoDeleteIsShownForTesting: Bool { !undoDeleteButton.isHidden }
+
+  @objc private func undoDelete() { onUndoDelete?() }
 
   var historyLimitsForTesting: HistoryLimitsCapsule { historyLimits }
 
@@ -2545,6 +2585,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     return true
   }
 
+  static func promptPlaceholder(chosen: AgentId?, planned: AgentId?) -> String {
+    guard let agent = chosen ?? planned else { return String(localized: "Describe a task or ask") }
+    return String(localized: "Ask \(agent.displayName)")
+  }
+
   private func renderPromptMark(animated: Bool) {
     if animated { beginTargetSwap() }
     defer {
@@ -2552,7 +2597,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       syncSelectionOverlay()
     }
 
-    hintLabel.stringValue = chosenAgent.map { String(localized: "Ask \($0.displayName)") } ?? String(localized: "Describe a task or ask")
+    hintLabel.stringValue = Self.promptPlaceholder(chosen: chosenAgent, planned: plannedAgent)
     selectedAgentImage.showMascot(
       conversationID: pendingConversationID,
       emotion: isVoiceListening ? .listening : .curious,
@@ -2925,9 +2970,18 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     historyLimits.setAccessibilityIdentifier("boltty.ask.history.limits")
     historyLimits.isHidden = true
     resultsForeground.addSubview(historyLimits)
+    undoDeleteButton.button.height = AgentPaletteMetrics.previewCloseDiameter
+    undoDeleteButton.button.target = self
+    undoDeleteButton.button.action = #selector(undoDelete)
+    undoDeleteButton.setAccessibilityIdentifier("boltty.ask.history.undoDelete")
+    undoDeleteButton.isHidden = true
+    resultsForeground.addSubview(undoDeleteButton)
     NSLayoutConstraint.activate([
       historyLimits.centerXAnchor.constraint(equalTo: resultsForeground.centerXAnchor),
       historyLimits.bottomAnchor.constraint(
+        equalTo: resultsForeground.bottomAnchor, constant: -footInset),
+      undoDeleteButton.centerXAnchor.constraint(equalTo: resultsForeground.centerXAnchor),
+      undoDeleteButton.bottomAnchor.constraint(
         equalTo: resultsForeground.bottomAnchor, constant: -footInset),
     ])
     NSLayoutConstraint.activate([
@@ -3610,20 +3664,45 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       width: bounds.width - AgentPaletteMetrics.safeAreaX * 2,
       height: bounds.height - surfaceTopInset - AgentPaletteMetrics.safeAreaY
     )
-    func clamp(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
-      AgentPaletteMetrics.onPixelGrid(min(max(value, low), max(low, high)))
-    }
     var size = drag.size
     if drag.edges.contains(.right) { size.width += dx * 2 }
     if drag.edges.contains(.left) { size.width -= dx * 2 }
     if drag.edges.contains(.bottom) { size.height -= dy }
-    size.width = clamp(size.width, minimum.width, room.width)
-    size.height = clamp(size.height, minimum.height, room.height)
-    switch drag.shell {
+    let width = Self.resisting(size.width, minimum.width, room.width)
+    let height = Self.resisting(size.height, minimum.height, room.height)
+    let atLimit = width.isPast || height.isPast
+    if atLimit, !resizeIsAtLimit {
+      NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+    resizeIsAtLimit = atLimit
+    resizeLimits = (minimum, room)
+    setSurfaceSize(CGSize(width: width.value, height: height.value), of: drag.shell)
+  }
+
+  private var resizeIsAtLimit = false
+  private var resizeLimits: (minimum: CGSize, room: CGSize)?
+
+  private func setSurfaceSize(_ size: CGSize, of shell: ResizableShell) {
+    switch shell {
     case .chat: surfaceSizes.chat = size
     case .history: surfaceSizes.history = size
     }
     layoutSubtreeIfNeeded()
+  }
+
+  static func resisting(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> (value: CGFloat, isPast: Bool) {
+    let high = max(low, high)
+    let reach = AgentPaletteMetrics.surfaceResizeGive
+    func give(_ over: CGFloat) -> CGFloat { over * reach / (reach + over) }
+    let resisted: CGFloat
+    if value < low {
+      resisted = low - give(low - value)
+    } else if value > high {
+      resisted = high + give(value - high)
+    } else {
+      return (AgentPaletteMetrics.onPixelGrid(value), false)
+    }
+    return (AgentPaletteMetrics.onPixelGrid(resisted), true)
   }
 
   override func mouseUp(with event: NSEvent) {
@@ -3631,6 +3710,15 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       super.mouseUp(with: event)
       return
     }
+    if let drag = resizeDrag, let limits = resizeLimits, resizeIsAtLimit {
+      let current = drag.shell == .chat ? surfaceSizes.chat : surfaceSizes.history
+      setSurfaceSize(CGSize(
+        width: min(max(current.width, limits.minimum.width), max(limits.minimum.width, limits.room.width)),
+        height: min(max(current.height, limits.minimum.height), max(limits.minimum.height, limits.room.height))
+      ), of: drag.shell)
+    }
+    resizeIsAtLimit = false
+    resizeLimits = nil
     resizeDrag = nil
     resizeGrabber.isEngaged = false
     onSurfaceSizesChange?(surfaceSizes)
@@ -4754,6 +4842,66 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   }
 }
 
+extension AgentPaletteView {
+  private static let recallPage = 20
+
+  var isRecallingForTesting: Bool { recall != nil }
+
+  var keptDraft: PromptDraft { recall?.draft ?? field.draft }
+
+  private var mayRecall: Bool {
+    mode == .prompt && !isResultsExpanded && screenSelectionPhase == .idle
+      && !isVoiceListening && !isVoiceProcessing && field.isEmptyPrompt
+      && (addressedPreview == nil || previewCard.pendingQuestion == nil)
+  }
+
+  private func recallable(limit: Int) -> [String] {
+    guard let preview = addressedPreview else { return earlierRequests?(limit) ?? [] }
+    return EarlierRequests.newestFirst(EarlierRequests.requests(in: preview.messages))
+  }
+
+  private func beginRecall() -> Bool {
+    guard mayRecall else { return false }
+    let requests = recallable(limit: Self.recallPage)
+    guard !requests.isEmpty else { return false }
+    recall = Recall(requests: requests, limit: Self.recallPage, shown: nil, draft: field.draft)
+    return stepRecall(by: 1)
+  }
+
+  private func stepRecall(by step: Int) -> Bool {
+    guard var walk = recall else { return false }
+    let next = (walk.shown ?? -1) + step
+    guard next >= 0 else {
+      letRecallGo()
+      return true
+    }
+    if next >= walk.requests.count, addressedPreview == nil, walk.requests.count == walk.limit {
+      walk.limit += Self.recallPage
+      walk.requests = recallable(limit: walk.limit)
+    }
+    if next < walk.requests.count {
+      walk.shown = next
+      var draft = PromptDraft(walk.requests[next])
+      field.attachments.forEach { draft.append($0) }
+      putDraft(draft)
+      field.setSelectedRange(NSRange(location: 0, length: (field.string as NSString).length))
+    }
+    recall = walk
+    return true
+  }
+
+  func letRecallGo() {
+    guard let walk = recall else { return }
+    recall = nil
+    putDraft(walk.draft)
+  }
+
+  private func syncRecallLook() {
+    let whole = NSRange(location: 0, length: (field.string as NSString).length)
+    field.showsSoftSelection = recall != nil && whole.length > 0 && field.selectedRange() == whole
+  }
+}
+
 extension AgentPaletteView: NSTextViewDelegate {
   func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange,
                 replacementString: String?) -> Bool {
@@ -4824,6 +4972,7 @@ extension AgentPaletteView: NSTextViewDelegate {
       }
     }
     if commandSelector == #selector(moveDown(_:)) {
+      if recall != nil { return field.isSelectionEndOnLastLine && stepRecall(by: -1) }
       if addressedPreview != nil, previewCard.isAnswering,
          previewCard.moveOptionFocus(by: 1) { return true }
       if addressedPreview != nil { return false }
@@ -4836,15 +4985,13 @@ extension AgentPaletteView: NSTextViewDelegate {
       return true
     }
     if commandSelector == #selector(moveUp(_:)) {
+      if recall != nil { return field.isCaretOnFirstLine && stepRecall(by: 1) }
       if addressedPreview != nil {
         if previewCard.isAnswering, previewCard.focusedOptionIndex > 0 {
           previewCard.moveOptionFocus(by: -1)
           return true
         }
-        guard field.isCaretOnFirstLine else { return false }
-        leaveAddressing(animated: true)
-        openSwitcher()
-        return true
+        return beginRecall()
       }
       if isResultsExpanded {
         if selectedResultIndex <= 0 {
@@ -4858,7 +5005,7 @@ extension AgentPaletteView: NSTextViewDelegate {
         }
         return true
       }
-      return false
+      return beginRecall()
     }
     if isTab || isBacktab, addressedPreview == nil, isResultsExpanded { return true }
     if isTab {
@@ -4907,6 +5054,10 @@ extension AgentPaletteView: NSTextViewDelegate {
         letGoOfRegion()
         return true
       }
+      if recall != nil {
+        letRecallGo()
+        return true
+      }
       if addressedPreview != nil {
         goBack()
         return true
@@ -4922,6 +5073,7 @@ extension AgentPaletteView: NSTextViewDelegate {
   }
 
   func textDidChange(_ notification: Notification) {
+    if !isRestoringChatDraft { recall = nil }
     needsLayout = true
     syncSendButton()
     syncScreenOutlines()
@@ -4950,6 +5102,7 @@ extension AgentPaletteView: NSTextViewDelegate {
   }
 
   func textViewDidChangeSelection(_ notification: Notification) {
+    syncRecallLook()
     syncComposerLists()
   }
 

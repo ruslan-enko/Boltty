@@ -99,4 +99,9 @@ final class SettingsWindowController: NSWindowController {
     get { formModel.onReviewAccess }
     set { formModel.onReviewAccess = newValue }
   }
+
+  var usageRow: (AgentId) -> UsageGlanceRow? {
+    get { formModel.usageRow }
+    set { formModel.usageRow = newValue }
+  }
 }

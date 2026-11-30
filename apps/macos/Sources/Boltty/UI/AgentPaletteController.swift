@@ -73,6 +73,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   var onSelectSession: ((UUID) -> Void)?
   private var observingPreviewID: UUID?
   private var newPromptDraft = PromptDraft()
+  private var queuedDrafts: [UUID: (draft: PromptDraft, prompt: String)] = [:]
   private var pendingWorkingDirectory: String?
   private var finderFolder: String?
   var directoryPicker: (@MainActor (_ current: String) -> String?)?
@@ -127,6 +128,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panel.onKeyDown = { [weak panelView] in panelView?.routeKeyFromReadingText($0) ?? false }
     panel.onPressEnded = { [weak panelView] in panelView?.returnFocusAfterReadingPress() }
     panelView.searchTranscript = { [weak self] in self?.conversations?.transcriptForSearch($0) }
+    panelView.earlierRequests = { [weak self] limit in
+      guard let self else { return [] }
+      return self.conversations?.earlierRequests(limit: limit, skipping: self.pendingDeletion?.id) ?? []
+    }
     Motion.applyTimeScale(to: panel)
     BackgroundCursor.enable()
 
@@ -147,9 +152,12 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       self?.answer(question, with: answers, in: sessionID)
     }
     panelView.onCancelQueuedPrompt = { [weak self] sessionID in
-      guard let self else { return }
-      self.conversations?.cancelQueuedFollowUp(for: sessionID)
+      guard let self else { return nil }
+      let words = self.conversations?.cancelQueuedFollowUp(for: sessionID)
+      let queued = self.queuedDrafts.removeValue(forKey: sessionID)
       self.refreshAddressedPreview(sessionID)
+      guard let words else { return nil }
+      return queued?.prompt == words ? queued?.draft : PromptDraft(words)
     }
     panelView.onRetryPrompt = { [weak self] sessionID, prompt in
       guard let self, self.isShowing, !self.isSubmitting else { return }
@@ -221,6 +229,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.onForkMessage = { [weak self] message in
       guard let self, let id = self.panelView.addressedSessionID else { return }
       self.fork(id, after: message.id)
+    }
+    panelView.onForkMessageInto = { [weak self] message, agent in
+      guard let self, let id = self.panelView.addressedSessionID else { return }
+      self.fork(id, after: message.id, into: agent)
     }
     panelView.onStop = { [weak self] in
       guard let self, let id = self.panelView.addressedSessionID else { return }
@@ -443,8 +455,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func syncSessionsToPanel() {
+    let deleting = pendingDeletion?.id
     panelView.setSessions(
-      conversations?.switcherItems() ?? [],
+      (conversations?.switcherItems() ?? []).filter { $0.id != deleting },
       transcripts: conversations?.sessionTranscripts() ?? [:]
     )
   }
@@ -701,6 +714,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   func hide() {
     PaletteHelpPresenter.shared.dismiss()
     guard isShowing else { return }
+    commitPendingDeletion()
     if isHandingRegionOver {
       handRegionOver()
       return
@@ -959,6 +973,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func beginScreenSelection(wearing: Bool = true) {
+    panelView.letRecallGo()
     if wearing { wearRegionAgent() }
     let isFirstRegion = frozenScreen == nil && freezeTask == nil
     if isFirstRegion { draftBeforeRegion = panelView.currentDraft }
@@ -1123,7 +1138,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
   static let openChatTitle = String(localized: "Open Chat")
   static let forkChatTitle = String(localized: "Fork Chat")
-  static let deleteChatTitle = String(localized: "Delete Chat…")
+  static let deleteChatTitle = String(localized: "Delete Chat")
 
   private func showSessionMenu(for id: UUID, with event: NSEvent, from row: NSView) {
     guard let menu = sessionMenu(for: id) else { return }
@@ -1146,6 +1161,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         self?.fork(id, after: nil)
       })
     }
+    if let forkIn = ForkInMenu.item(fromHere: false, agents: conversations.forkAgents(for: id), choose: {
+      [weak self] agent in self?.fork(id, after: nil, into: agent)
+    }) {
+      menu.addItem(forkIn)
+    }
     if let location = conversations.finderLocation(forRow: id) {
       let finder = WorkingDirectoryMenuItem(title: WorkingDirectoryMenu.showInFinderTitle) {
         NSWorkspace.shared.activateFileViewerSelecting([location])
@@ -1156,14 +1176,20 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if conversations.canDeleteChat(id) {
       menu.addItem(.separator())
       menu.addItem(WorkingDirectoryMenuItem(title: Self.deleteChatTitle) { [weak self] in
-        self?.confirmDeleteChat(id)
+        self?.deleteChat(id)
       })
     }
     return menu
   }
 
-  private func fork(_ id: UUID, after messageID: String?) {
-    guard let conversations, let forked = conversations.fork(id, after: messageID) else { return }
+  private func fork(_ id: UUID, after messageID: String?, into agent: AgentId? = nil) {
+    guard let conversations else { return }
+    let forked = if let agent {
+      conversations.fork(id, after: messageID, into: agent.rawValue)
+    } else {
+      conversations.fork(id, after: messageID)
+    }
+    guard let forked else { return }
     if panelView.addressedSessionID != nil { panelView.leaveAddressing(animated: false) }
     beginAddressing(forked)
   }
@@ -1235,30 +1261,34 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     return response
   }
 
-  private func confirmDeleteChat(_ id: UUID) {
-    guard let conversations, let conversation = conversations.conversation(id: id) else { return }
-    let title = conversation.title.trimmingCharacters(in: .whitespacesAndNewlines)
-    let agent = AgentId(rawValue: conversation.providerID)?.displayName
-    let alert = NSAlert()
-    alert.alertStyle = .warning
-    alert.messageText = title.isEmpty ? String(localized: "Move this chat to the Trash?") : String(localized: "Move “\(title)” to the Trash?")
-    alert.informativeText = conversation.remoteSessionID != nil && agent != nil
-      ? String(localized: "Boltty forgets it, and keeps its transcript in the Trash until you empty it. The session in \(agent!) is not deleted.")
-      : String(localized: "Boltty forgets it, and keeps its transcript in the Trash until you empty it.")
-    alert.addButton(withTitle: String(localized: "Move to Trash"))
-    alert.addButton(withTitle: String(localized: "Cancel"))
-    alert.buttons.first?.hasDestructiveAction = true
+  private var pendingDeletion: (id: UUID, commit: DispatchWorkItem)?
+  static let undoDeleteDelay: TimeInterval = 6
 
-    suppressResignHideWorkItem?.cancel()
-    suppressResignHide = true
-    NSApp.activate(ignoringOtherApps: true)
-    PickerPanelPresentation.attach(alert.window, above: window)
-    let response = alert.runModal()
-    PickerPanelPresentation.detach(alert.window, from: window)
-    suppressResignHide = false
-    window?.makeKeyAndOrderFront(nil)
-    guard response == .alertFirstButtonReturn else { return }
-    Task { [weak conversations] in await conversations?.deleteChat(id: id) }
+  private func deleteChat(_ id: UUID) {
+    commitPendingDeletion()
+    let commit = DispatchWorkItem { [weak self] in
+      MainActor.assumeIsolated { self?.commitPendingDeletion() }
+    }
+    pendingDeletion = (id, commit)
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoDeleteDelay, execute: commit)
+    syncSessionsToPanel()
+    panelView.showUndoDelete { [weak self] in self?.undoDeletion() }
+  }
+
+  private func commitPendingDeletion() {
+    guard let pending = pendingDeletion else { return }
+    pendingDeletion = nil
+    pending.commit.cancel()
+    panelView.hideUndoDelete()
+    Task { [weak conversations] in await conversations?.deleteChat(id: pending.id) }
+  }
+
+  private func undoDeletion() {
+    guard let pending = pendingDeletion else { return }
+    pendingDeletion = nil
+    pending.commit.cancel()
+    panelView.hideUndoDelete()
+    syncSessionsToPanel()
   }
 
   private func showWorkingDirectoryMenu() {
@@ -1588,7 +1618,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         onPromptRefused?()
         return
       case let .send(addressedID):
-        sendFollowUp(prompt, files: files, to: addressedID, steering: steering)
+        sendFollowUp(prompt, files: files, draft: sendingDraft, to: addressedID, steering: steering)
         return
       case .launchNew:
         break
@@ -1651,6 +1681,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func beginAddressing(_ sessionID: UUID) {
+    panelView.letRecallGo()
     saveCurrentDraft()
     guard let preview = conversations?.preview(for: sessionID) else { return }
     if panelView.addressedSessionID == nil { newPromptDraft = panelView.currentDraft }
@@ -1707,8 +1738,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func sendFollowUp(
-    _ prompt: String, files: [(attachment: UUID, file: SentFile)] = [], to sessionID: UUID,
-    steering: Bool = false
+    _ prompt: String, files: [(attachment: UUID, file: SentFile)] = [], draft: PromptDraft? = nil,
+    to sessionID: UUID, steering: Bool = false
   ) {
     let preview = conversations?.preview(for: sessionID)
     if let preview, let question = preview.question, !question.isLate {
@@ -1722,9 +1753,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if !files.isEmpty { conversations?.recordSentFiles(files.map(\.file), in: sessionID) }
     if let preview, preview.isBusy, let conversations {
       isSubmitting = false
+      let pictures = files.compactMap(\.file.picture)
       let outcome = steering
-        ? conversations.steerFollowUp(prompt, to: sessionID)
-        : conversations.queueFollowUp(prompt, to: sessionID)
+        ? conversations.steerFollowUp(prompt, pictures: pictures, to: sessionID)
+        : conversations.queueFollowUp(prompt, pictures: pictures, to: sessionID)
+      rememberQueued(draft ?? PromptDraft(prompt), prompt: prompt, outcome: outcome, in: sessionID)
       promptSent(to: sessionID)
       conversations.saveDraft(PromptDraft(), for: sessionID)
       panelView.setChatDraft(PromptDraft())
@@ -1749,6 +1782,22 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     beginAddressing(sessionID)
   }
 
+  private func rememberQueued(
+    _ draft: PromptDraft, prompt: String, outcome: BolttyAIFollowUp.QueuedSend, in sessionID: UUID
+  ) {
+    switch outcome {
+    case .queued:
+      queuedDrafts[sessionID] = (draft, prompt)
+    case .added:
+      guard var queued = queuedDrafts[sessionID] else { return }
+      queued.draft.append(draft)
+      queued.prompt += "\n\n" + prompt
+      queuedDrafts[sessionID] = queued
+    case .steered:
+      break
+    }
+  }
+
   private func promptSent(to conversation: UUID) {
     let byVoice = draftIsDictated
     draftIsDictated = false
@@ -1764,9 +1813,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
   private func saveCurrentDraft() {
     if let id = panelView.addressedSessionID {
-      conversations?.saveDraft(panelView.currentDraft, for: id)
+      conversations?.saveDraft(panelView.keptDraft, for: id)
     } else {
-      newPromptDraft = panelView.isSearchingChats ? PromptDraft("") : panelView.currentDraft
+      newPromptDraft = panelView.isSearchingChats ? PromptDraft("") : panelView.keptDraft
     }
   }
 

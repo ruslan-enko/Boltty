@@ -4,7 +4,6 @@ import Combine
 enum SettingsPage: String, CaseIterable, Identifiable {
   case general
   case agents
-  case usage
   case voice
   case askBoltty = "talk"
   case shortcuts
@@ -15,7 +14,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     switch self {
     case .general: String(localized: "General")
     case .agents: String(localized: "Agents")
-    case .usage: String(localized: "Usage")
     case .voice: String(localized: "Voice")
     case .askBoltty: String(localized: "Ask Boltty")
     case .shortcuts: String(localized: "Shortcuts")
@@ -26,7 +24,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     switch self {
     case .general: .settings
     case .agents: .terminal
-    case .usage: .chart
     case .voice: .mic
     case .askBoltty: .speakingPerson
     case .shortcuts: .keyboard

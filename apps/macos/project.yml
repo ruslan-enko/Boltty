@@ -42,6 +42,8 @@ targets:
         buildPhase: resources
       - path: Resources/first-run.mp4
         buildPhase: resources
+      - path: Resources/stage-wallpaper.webp
+        buildPhase: resources
       - path: ../../LICENSE
         buildPhase: resources
       - path: ../../THIRD_PARTY_NOTICES.md

@@ -1311,7 +1311,7 @@ final class BolttyAIWorkingDirectoryTests: XCTestCase {
     conversations.deletableChats = [own]
 
     XCTAssertEqual(try XCTUnwrap(controller.sessionMenu(for: own)).items.map(\.title),
-                   ["Open Chat", "Show in Finder", "", "Delete Chat…"])
+                   ["Open Chat", "Show in Finder", "", "Delete Chat"])
     XCTAssertEqual(try XCTUnwrap(controller.sessionMenu(for: bare)).items.map(\.title),
                    ["Open Chat"])
   }
@@ -1515,7 +1515,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     XCTAssertTrue(panel.currentDraft.isEffectivelyEmpty, "the composer handed it over")
   }
 
-  func testASecondEnterReplacesTheWaitingMessage() throws {
+  func testASecondEnterJoinsTheWaitingMessage() throws {
     let (controller, conversations) = makeController()
     let id = try busyChat(conversations, controller)
     defer { controller.hide() }
@@ -1526,7 +1526,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     panel.field.setDraft(PromptDraft("Actually, this instead"))
     _ = panel.textView(panel.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
 
-    XCTAssertEqual(conversations.queued[id], "Actually, this instead")
+    XCTAssertEqual(conversations.queued[id], "First thought\n\nActually, this instead")
   }
 
   func testTheWaitingMessageIsOnScreen() throws {

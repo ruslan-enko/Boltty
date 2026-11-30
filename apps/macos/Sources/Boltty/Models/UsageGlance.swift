@@ -11,6 +11,8 @@ struct UsageGlanceRow: Equatable {
   let agent: AgentId
   let content: Content
   var takesNextChat = false
+  var readAt: Date?
+  var isStale = false
 }
 
 enum UsageGlanceText {
@@ -31,6 +33,4 @@ enum UsageGlanceText {
   static func waiting(isReading: Bool) -> String {
     isReading ? String(localized: "Reading limits…") : String(localized: "No limits reported yet")
   }
-
-  static let noPlanLimit = String(localized: "Reports no plan limit")
 }

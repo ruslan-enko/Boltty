@@ -276,6 +276,11 @@ final class ConversationStore: ObservableObject {
     update(id) { $0.forkedFrom = point }
   }
 
+  func setCarriesHistory(_ carries: Bool, for id: UUID) {
+    guard let conversation = conversation(id: id), conversation.carriesHistory != carries else { return }
+    update(id) { $0.carriesHistory = carries }
+  }
+
   func setPlanMode(_ enabled: Bool, for id: UUID) {
     update(id) { $0.planMode = enabled }
   }
@@ -449,7 +454,7 @@ final class ConversationStore: ObservableObject {
       transcript.messages[index] = merged
     } else {
       transcript.messages.append(message)
-      transcript.messages.sort { $0.createdAt < $1.createdAt }
+      transcript.messages.sort(by: ConversationMessage.precedes)
     }
     setTranscript(transcript, for: conversationID)
     touch(conversationID)
@@ -466,9 +471,13 @@ final class ConversationStore: ObservableObject {
       return kept
     }
     var transcript = transcript(id: conversationID)
-    var byID = Dictionary(transcript.messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let carrying = messages.filter { $0.carriedFrom != nil }
+    let carried = carrying.isEmpty ? transcript.messages.filter { $0.carriedFrom != nil } : carrying
+    var byID = Dictionary(
+      transcript.messages.lazy.filter { $0.carriedFrom == nil }.map { ($0.id, $0) },
+      uniquingKeysWith: { first, _ in first })
     var merged: [ConversationMessage] = []
-    for message in messages {
+    for message in messages where message.carriedFrom == nil {
       if var existing = byID.removeValue(forKey: message.id) {
         existing.role = message.role
         existing.completedAt = message.completedAt
@@ -482,7 +491,7 @@ final class ConversationStore: ObservableObject {
     let straggling = byID.values.filter { $0.completedAt == nil }
     merged.append(contentsOf: straggling)
     merged.sort { $0.createdAt < $1.createdAt }
-    transcript.messages = merged
+    transcript.messages = carried + merged
 
     let openIDs = Set(openInteractions.map(\.id))
     for index in transcript.interactions.indices where transcript.interactions[index].isOpen {
@@ -749,7 +758,7 @@ final class ConversationStore: ObservableObject {
       body(&message)
       message.keepOnlyWhatIsShown()
       warmTranscripts[conversationID]!.messages.append(message)
-      warmTranscripts[conversationID]!.messages.sort { $0.createdAt < $1.createdAt }
+      warmTranscripts[conversationID]!.messages.sort(by: ConversationMessage.precedes)
     }
     touch(conversationID)
   }

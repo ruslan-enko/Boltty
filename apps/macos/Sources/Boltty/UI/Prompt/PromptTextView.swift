@@ -327,6 +327,90 @@ final class PromptTextView: NSTextView {
   ) {
     super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
     syncCaret(restartBlink: true)
+    syncSoftSelection()
+  }
+
+  var showsSoftSelection = false {
+    didSet {
+      guard showsSoftSelection != oldValue else { return }
+      selectedTextAttributes = showsSoftSelection ? [.backgroundColor: NSColor.clear] : systemSelection
+      syncSoftSelection()
+    }
+  }
+  private var systemSelection: [NSAttributedString.Key: Any] = [:]
+  private let softSelectionHost = PromptOverlayView()
+  private var softSelectionScroll: NSObjectProtocol?
+  var softSelectionFramesForTesting: [NSRect] { softSelectionHost.subviews.map(\.frame) }
+
+  private func syncSoftSelection() {
+    guard showsSoftSelection, let layoutManager, let textContainer, let storage = textStorage,
+          let scroll = enclosingScrollView, let host = scroll.superview
+    else { return showSoftSelection([], corner: 0) }
+    layoutManager.ensureLayout(for: textContainer)
+    let text = storage.string as NSString
+    let size = caretFont.pointSize
+    let padding = AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionPaddingPerPoint)
+    let trim = AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionTrimPerPoint)
+    let selected = layoutManager.glyphRange(forCharacterRange: selectedRange(), actualCharacterRange: nil)
+    var grounds: [NSRect] = []
+    layoutManager.enumerateLineFragments(forGlyphRange: selected) { _, used, _, line, _ in
+      var characters = layoutManager.characterRange(
+        forGlyphRange: NSIntersectionRange(line, selected), actualGlyphRange: nil)
+      while characters.length > 0,
+            Unicode.Scalar(text.character(at: NSMaxRange(characters) - 1))
+              .map(CharacterSet.whitespacesAndNewlines.contains) == true {
+        characters.length -= 1
+      }
+      guard characters.length > 0 else { return }
+      let ink = layoutManager.boundingRect(
+        forGlyphRange: layoutManager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil),
+        in: textContainer)
+      let line = NSRect(x: ink.minX, y: used.minY, width: ink.width, height: used.height)
+        .offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y)
+      grounds.append(self.frameInOverlay(line, of: scroll).insetBy(dx: -padding, dy: trim))
+    }
+    placeSoftSelectionHost(under: scroll, in: host)
+    let height = scroll.bounds.height
+    showSoftSelection(grounds.compactMap { ground in
+      let top = max(ground.minY, 0)
+      let bottom = min(ground.maxY, height)
+      return bottom > top ? NSRect(x: ground.minX, y: top, width: ground.width, height: bottom - top) : nil
+    }, corner: AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionCornerPerPoint))
+  }
+
+  private func showSoftSelection(_ grounds: [NSRect], corner: CGFloat) {
+    let host = softSelectionHost
+    while host.subviews.count > grounds.count { host.subviews.last?.removeFromSuperview() }
+    while host.subviews.count < grounds.count {
+      let ground = NSView()
+      ground.wantsLayer = true
+      host.addSubview(ground)
+    }
+    for (ground, frame) in zip(host.subviews, grounds) {
+      ground.frame = frame
+      ground.layer?.backgroundColor = PaletteInk.tertiaryFill.cgColor
+      ground.layer?.applyPaletteCorner(radius: corner)
+    }
+  }
+
+  private func placeSoftSelectionHost(under scroll: NSScrollView, in host: NSView) {
+    guard softSelectionHost.superview !== host else { return }
+    softSelectionHost.removeFromSuperview()
+    softSelectionHost.translatesAutoresizingMaskIntoConstraints = false
+    host.addSubview(softSelectionHost, positioned: .below, relativeTo: scroll)
+    NSLayoutConstraint.activate([
+      softSelectionHost.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+      softSelectionHost.topAnchor.constraint(equalTo: scroll.topAnchor),
+      softSelectionHost.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+      softSelectionHost.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
+    ])
+    scroll.contentView.postsBoundsChangedNotifications = true
+    softSelectionScroll.map(NotificationCenter.default.removeObserver)
+    softSelectionScroll = NotificationCenter.default.addObserver(
+      forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.syncSoftSelection() }
+    }
   }
 
   override func becomeFirstResponder() -> Bool {
@@ -383,10 +467,12 @@ final class PromptTextView: NSTextView {
     return abs(caretLine.minY - firstLine.minY) < 0.5
   }
 
-  var isCaretOnLastLine: Bool {
+  var isCaretOnLastLine: Bool { isOnLastLine(selectedRange().location) }
+  var isSelectionEndOnLastLine: Bool { isOnLastLine(NSMaxRange(selectedRange())) }
+
+  private func isOnLastLine(_ caret: Int) -> Bool {
     guard let layoutManager, let storage = textStorage, storage.length > 0 else { return true }
     if let textContainer { layoutManager.ensureLayout(for: textContainer) }
-    let caret = selectedRange().location
     guard caret < storage.length else { return true }
     let caretGlyph = layoutManager.glyphIndexForCharacter(at: caret)
     let caretLine = layoutManager.lineFragmentRect(forGlyphAt: caretGlyph, effectiveRange: nil)
@@ -454,6 +540,7 @@ final class PromptTextView: NSTextView {
     }
     syncTrailingHintView()
     syncCaret()
+    syncSoftSelection()
   }
 
   override func layout() {
@@ -787,6 +874,7 @@ final class PromptTextView: NSTextView {
     textColor = AgentPaletteView.promptTypingTextColor
     insertionPointColor = AgentPaletteView.promptTypingTextColor
     typingAttributes = defaultTypingAttributes
+    systemSelection = selectedTextAttributes
     setAccessibilityIdentifier("boltty.ask.input")
   }
 }

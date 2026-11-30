@@ -219,7 +219,7 @@ final class MascotRendererTests: XCTestCase {
     let positions = withUnsafeBytes(of: uniforms.stops) { raw in
       Array(raw.bindMemory(to: simd_float4.self)).map(\.w)
     }
-    XCTAssertEqual(positions, MascotPalette.stopPositions.map(Float.init))
+    XCTAssertEqual(positions, frame.palette.stopPlaces.map(Float.init))
   }
 
   func testRecolouringKeepsTheFaceWhereItWas() throws {
