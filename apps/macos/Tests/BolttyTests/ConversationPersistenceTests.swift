@@ -40,7 +40,7 @@ final class ConversationPersistenceTests: XCTestCase {
     let output = (1...60).map { "line \($0)" }.joined(separator: "\n")
     var message = ConversationMessage(id: "a", role: .agent, createdAt: Date())
     message.parts = [
-      .reasoning(TextPart(id: "r", kind: .reasoning, text: String(repeating: "thinking ", count: 200))),
+      .reasoning(TextPart(id: "r", kind: .reasoning, text: String(repeating: "thinking ", count: 600))),
       .activity(AgentActivity(id: "t", name: "Bash", detail: output)),
     ]
 

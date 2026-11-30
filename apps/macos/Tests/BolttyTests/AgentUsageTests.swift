@@ -189,6 +189,14 @@ final class AgentContextTests: XCTestCase {
     XCTAssertFalse(RateLimitHit.isCodexLimit(["httpConnectionFailed": [:]]))
   }
 
+  func testACodexThoughtKeepsItsSummariesOnceItEnds() {
+    guard case let .reasoning(thought)? = CodexMapper.part(
+      from: object(#"{"type":"reasoning","id":"r1","summary":["**Reading**\n\nThe dock.","**Fixing**"],"content":[]}"#),
+      completed: true)
+    else { return XCTFail("a reasoning item should map to a thought") }
+    XCTAssertEqual(thought.text, "**Reading**\n\nThe dock.\n\n**Fixing**")
+  }
+
   func testACodexCompactionIsARowInTheTranscript() {
     guard case let .activity(row)? = CodexMapper.part(
       from: object(#"{"type":"contextCompaction","id":"c1"}"#), completed: true)

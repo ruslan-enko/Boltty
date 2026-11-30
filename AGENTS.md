@@ -209,7 +209,7 @@ no adapter; never offer a toggle for them.
 | Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › General › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting or open in the panel stays. Only chats touched in the last 3 days,
 or working, waiting or chosen, are read at launch (`ConversationStore.warmAge`); the
 rest are read from disk when asked for and let go when the panel hides
-(`letColdTranscriptsGo`). A transcript keeps only what is shown: 80 characters of
+(`letColdTranscriptsGo`). A transcript keeps only what is shown: 4 000 characters of
 reasoning, a tool's output to 40 lines and 16 000 characters, the rest counted, and no
 carried `<earlier-conversation>` in a request
 (`keepOnlyWhatIsShown`, `AgentActivity.hiddenLines`); the CLI's record has it all.
@@ -220,7 +220,7 @@ changes send `objectWillChange`). Pasted files (`Boltty/Pasteboard`) go a week a
 | Dock click | Brings Settings forward, never the panel |
 | Launch order | Hotkey, menu, tray, `.accessory` — then load conversations, so ⌥Space works from the first moment |
 | Execution states | `idle`, `working`, `waiting`, `failed`, `interrupted`, `rateLimited` |
-| Progress words | `Working`, `Thinking`, `<verb> <object>` for tool events, `Needs your approval`, `Needs your answer`, `Listening`. Reasoning traces are never shown |
+| Progress words | `Working`, `Thinking`, `<verb> <object>` for tool events, `Needs your approval`, `Needs your answer`, `Listening`; while the agent thinks, its reasoning's title (*The transcript*) |
 | Permissions | Each agent's own modes, in its CLI's words and order (`PermissionMode.ladder`), and nothing of Boltty's: Claude Code Ask · Accept Edits · Auto · Bypass Permissions; Codex Ask for Approval · Approve for Me · Full Access (its app's own presets); Grok Ask · Auto-review · Always Approve; Antigravity Default · Accept Edits · Auto · Skip Permissions; OpenCode none (Build does what its config says). The first asks and is the default; chosen on each agent's page in Settings › Agents, copied into each new chat, switched per chat in the model chip's menu or by ⇧Tab in an open chat. Everything-without-asking is a mode like any other: chosen, it is chosen. A read-only chat runs none of them. Plan is among them in the chat, not in Settings (*Plan is a mode*) |
 | History | Boltty's own conversations only. CLI sessions started in a terminal are not listed or adopted |
 | Settings holds only what exists | A stored value with no control is removed. Removed keys stay inert on disk: never rewritten, never deleted |
@@ -428,6 +428,9 @@ implementation first. Versions say what was measured.
   `## My request for Codex:`; `CodexRolloutTranscript.request(in:)` unwraps it
   *after* dropping scaffolding (the reviewer's wrapper carries the heading too).
 - Read-only chats use `sandbox: read-only`.
+- A `reasoning` item's `summary` and `content` are arrays of strings (0.172); the
+  rollout keeps the summary as `summary_text` parts, empty unless summaries were asked
+  for. Read as one string, a finished thought wiped the words it had streamed.
 - With its in-app browser Codex closes the browser's work with a commentary message
   that is only `::browser-complete{title="…"}`, meant for its own app; both readers
   take the line out (`InjectedText.codexDirectives`), else it stood in the answer.
@@ -964,6 +967,11 @@ The loop that must keep working:
   "Running npm test", else "Thinking"; `liveWork`, `liveWords`), and joins the
   transcript as its folded line once the agent speaks again or the turn ends:
   a line of work over a "Thinking" line read as two statuses.
+- **What the agent thinks is a row of its work** (`AgentActivityGroup.thought(id:text:)`,
+  `reasoning`), as Codex's app shows it: titled by the reasoning's bold heading (Codex's
+  summaries) or its first line, opened to the rest in the well, in prose rather than mono. A
+  run of thinking with no tool is a folded "Thought" line of its own. While it thinks
+  and no tool has run since, the working line says that title in place of "Thinking".
 - Streaming prose: the paragraph still growing (`PaletteStreamingTailView`) is
   drawn as the answer draws it, markdown and all, in the same text view, so it
   does not move or change when it closes and joins the reply. Its words fade in

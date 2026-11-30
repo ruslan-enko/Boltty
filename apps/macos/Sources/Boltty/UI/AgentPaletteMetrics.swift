@@ -635,6 +635,7 @@ enum AgentPaletteMetrics {
   /// Pinned: the measure ceils a bounding box while the label uses the font's
   /// leading, which clipped the last line of monospaced output.
   static let previewActivityDetailLineHeight: CGFloat = 14
+  static let previewActivityThoughtLineHeight: CGFloat = 18
   static let previewActivityDetailTopMargin: CGFloat = 4
   static let previewActivityDetailWellInset: CGFloat = 8
   static let previewActivityDetailWellCornerRadius: CGFloat = 8

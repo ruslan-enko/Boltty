@@ -92,6 +92,22 @@ enum CodexRolloutTranscript {
           openCalls[callID] = (messages.count - 1, id)
         }
 
+      case "reasoning":
+        let summary = (payload["summary"] as? [[String: Any]] ?? [])
+          .compactMap { $0["text"] as? String }
+          .joined(separator: "\n\n")
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !summary.isEmpty else { return true }
+        let id = payload["id"] as? String ?? "reasoning-\(stamp.timeIntervalSince1970)"
+        let part = ConversationPart.reasoning(TextPart(id: id, kind: .reasoning, text: summary))
+        if let index = messages.indices.last, messages[index].role == .agent {
+          messages[index].parts.append(part)
+        } else {
+          messages.append(
+            ConversationMessage(id: id, role: .agent, createdAt: stamp, completedAt: stamp, parts: [part])
+          )
+        }
+
       case "custom_tool_call_output", "function_call_output":
         guard let callID = payload["call_id"] as? String,
               let open = openCalls.removeValue(forKey: callID)

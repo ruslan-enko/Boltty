@@ -97,7 +97,9 @@ extension ConversationMessage {
     func closeWork() {
       work += thoughts
       thoughts = []
-      if work.contains(where: { !$0.isThought }) { segments.append(.group(work)) }
+      guard !work.isEmpty else { return }
+      closeText()
+      segments.append(.group(work))
       work = []
     }
     for (index, block) in paletteBlocks.enumerated() {
@@ -111,10 +113,10 @@ extension ConversationMessage {
         }
         work += thoughts + [activity]
         thoughts = []
-      case .reasoning:
-        thoughts.append(AgentActivityGroup.thought(id: "\(id)#thought\(index)"))
+      case let .reasoning(reasoning):
+        thoughts.append(AgentActivityGroup.thought(id: "\(id)#thought\(index)", text: reasoning))
       case .prose, .attachment, .failure:
-        if work.isEmpty { thoughts = [] } else { closeWork() }
+        closeWork()
         text.append(block)
       }
     }

@@ -43,8 +43,10 @@ enum CodexMapper {
       return .text(TextPart(id: id, kind: .text, text: item.string("text") ?? ""))
 
     case "reasoning":
-      let text = item.string("summary")
-        ?? item.array("content").compactMap { $0.string("text") }.joined(separator: "\n")
+      let summary = item.strings("summary")
+      let text = summary.isEmpty
+        ? item.strings("content").joined(separator: "\n")
+        : summary.joined(separator: "\n\n")
       return .reasoning(TextPart(id: id, kind: .reasoning, text: text))
 
     case "commandExecution":
