@@ -129,8 +129,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panel.onPressEnded = { [weak panelView] in panelView?.returnFocusAfterReadingPress() }
     panelView.searchTranscript = { [weak self] in self?.conversations?.transcriptForSearch($0) }
     panelView.earlierRequests = { [weak self] limit in
-      guard let self else { return [] }
-      return self.conversations?.earlierRequests(limit: limit, skipping: self.pendingDeletion?.id) ?? []
+      self?.conversations?.earlierRequests(limit: limit) ?? []
     }
     Motion.applyTimeScale(to: panel)
     BackgroundCursor.enable()
@@ -1647,6 +1646,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         return
       }
       conversations.recordSentFiles(files.map(\.file), in: conversationID)
+      conversations.rememberSentRequest(sendingDraft.separated.words)
       promptSent(to: conversationID)
       newPromptDraft = PromptDraft()
       panelView.setChatDraft(PromptDraft())

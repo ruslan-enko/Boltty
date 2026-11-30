@@ -21,6 +21,10 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   var plannedProvider: String? = AgentId.opencode.rawValue
   private(set) var queued: [UUID: String] = [:]
   private(set) var queuedPictures: [UUID: [ConversationAttachment]] = [:]
+  private(set) var sentRequests: [String] = []
+
+  func rememberSentRequest(_ words: String) { sentRequests.insert(words, at: 0) }
+  func earlierRequests(limit: Int) -> [String] { Array(sentRequests.prefix(limit)) }
 
   var rows: [BolttyAISessionItem] = []
   var conversationsByID: [UUID: Conversation] = [:]

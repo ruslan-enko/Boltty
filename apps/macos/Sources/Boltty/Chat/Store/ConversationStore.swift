@@ -11,6 +11,8 @@ final class ConversationStore: ObservableObject {
   var transcripts: [UUID: ConversationTranscript] { warmTranscripts }
   @Published var selectedConversationID: UUID?
   @Published private(set) var damagedConversationIDs: Set<UUID> = []
+  private(set) var sentRequests: [String] = []
+  static let sentRequestLimit = 100
 
   private let persistence: ConversationPersistence
   private let clock: () -> Date
@@ -36,6 +38,7 @@ final class ConversationStore: ObservableObject {
     warmTranscripts = loaded.transcripts
     selectedConversationID = loaded.selectedConversationID
     damagedConversationIDs = Set(loaded.damaged)
+    sentRequests = persistence.loadSentRequests()
     for index in conversations.indices where conversations[index].lastKnownState.blocksSending {
       conversations[index].lastKnownState = .interrupted
       let id = conversations[index].id
@@ -195,8 +198,19 @@ final class ConversationStore: ObservableObject {
     persistence.existingDirectory(of: id)
   }
 
+  func rememberSentRequest(_ words: String) {
+    let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !words.isEmpty else { return }
+    sentRequests = Array(([words] + sentRequests.filter { $0 != words }).prefix(Self.sentRequestLimit))
+    persistence.saveSentRequests(sentRequests)
+  }
+
   @discardableResult
   func deleteAllConversations() -> Int {
+    if !sentRequests.isEmpty {
+      sentRequests = []
+      persistence.saveSentRequests([])
+    }
     let cleared = conversations
     guard !cleared.isEmpty else { return 0 }
     flushPendingSaves()
