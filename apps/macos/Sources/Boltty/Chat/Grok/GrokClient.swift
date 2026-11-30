@@ -314,6 +314,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       throw AgentClientError.transport(String(describing: error))
     }
     if let disk = found {
+      let turn = lock.withLock { (live?.messages ?? [], live?.pendingMessageID) }
       return RemoteSessionSnapshot(
         info: RemoteSessionInfo(
           id: id,
@@ -321,7 +322,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
           directory: live?.directory ?? disk.directory ?? NSHomeDirectory(),
           model: live?.model
         ),
-        messages: disk.messages,
+        messages: Self.record(disk.messages, joinedWith: turn.0, running: turn.1),
         state: state,
         openInteractions: []
       )
@@ -342,6 +343,35 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       state: state,
       openInteractions: []
     )
+  }
+
+  /// chat_history.jsonl keeps no times and is written behind the stream, so a request sent
+  /// here keeps its own time and a running turn is the live one.
+  static func record(
+    _ record: [ConversationMessage], joinedWith live: [ConversationMessage], running pending: String?
+  ) -> [ConversationMessage] {
+    var messages = record
+    let sent = live.filter { $0.role == .user }
+    var recorded = messages.indices.filter { messages[$0].role == .user }
+    var dated = sent
+    while let index = recorded.last, let request = dated.last,
+          Self.sameWords(messages[index], request) {
+      messages[index].createdAt = request.createdAt
+      recorded.removeLast()
+      dated.removeLast()
+    }
+    guard let pending, let start = live.firstIndex(where: { $0.id == pending }) else { return messages }
+    if let last = messages.lastIndex(where: { $0.role == .user }), Self.sameWords(messages[last], live[start]) {
+      messages.removeSubrange(last...)
+    }
+    return messages + live[start...]
+  }
+
+  private static func sameWords(_ one: ConversationMessage, _ other: ConversationMessage) -> Bool {
+    func words(_ message: ConversationMessage) -> String {
+      message.plainText.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+    return words(one) == words(other)
   }
 
   private func ensureLoaded(_ id: String) async throws {
@@ -1024,6 +1054,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
         for case let .activity(activity) in parts where activity.id == id { return activity }
         return nil
       }
+      if known == nil { lock.withLock { sessions[sessionID]?.textSegment += 1 } }
       let activity = AgentActivity(
         id: id,
         name: update.string("title") ?? known?.name ?? update.string("kind") ?? "tool",

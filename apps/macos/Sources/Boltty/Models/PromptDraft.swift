@@ -91,6 +91,16 @@ struct PromptDraft: Sendable, Equatable, Codable {
       elements.append(.text(text))
     }
   }
+
+  mutating func append(_ other: PromptDraft) {
+    if !isEffectivelyEmpty, !other.isEffectivelyEmpty { append(text: "\n") }
+    for element in other.elements {
+      switch element {
+      case let .text(text): append(text: text)
+      case let .attachment(attachment): append(attachment)
+      }
+    }
+  }
 }
 
 enum PromptExpansionError: Error, LocalizedError, Equatable {

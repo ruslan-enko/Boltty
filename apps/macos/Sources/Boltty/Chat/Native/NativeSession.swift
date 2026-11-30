@@ -149,6 +149,23 @@ enum InjectedText {
     return name
   }
 
+  static let codexDirectives = ["browser-complete"]
+
+  static func withoutCodexDirectives(_ text: String) -> String {
+    guard text.contains("::") else { return text }
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+    let kept = lines.filter { line in
+      let trimmed = line.trimmingCharacters(in: .whitespaces)
+      return !codexDirectives.contains { name in
+        trimmed.hasPrefix("::\(name){") && trimmed.hasSuffix("}")
+      }
+    }
+    guard kept.count != lines.count else { return text }
+    return kept.joined(separator: "\n")
+      .replacingOccurrences(of: "\n\n\n+", with: "\n\n", options: .regularExpression)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
   static let claudeTags = [
     "task-notification", "command-name", "command-message", "command-args",
     "local-command-caveat", "local-command-stdout", "local-command-stderr",

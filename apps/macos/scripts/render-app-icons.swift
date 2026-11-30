@@ -82,3 +82,70 @@ mask.draw(CGImage(
   decode: nil, shouldInterpolate: false, intent: .defaultIntent)!,
   in: CGRect(x: 0, y: 0, width: canvas, height: canvas))
 write(mask.makeImage()!, to: "squircle")
+
+func samples(_ image: CGImage) -> [UInt8] {
+  let bitmap = CGContext(
+    data: nil, width: canvas, height: canvas, bitsPerComponent: 8, bytesPerRow: canvas * 4,
+    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+  bitmap.draw(image, in: CGRect(x: 0, y: 0, width: canvas, height: canvas))
+  return Array(UnsafeBufferPointer(start: bitmap.data!.assumingMemoryBound(to: UInt8.self), count: canvas * canvas * 4))
+}
+
+let grey = work.appendingPathComponent("grey.icon")
+try FileManager.default.createDirectory(at: grey, withIntermediateDirectories: true)
+try Data("""
+{
+  "fill" : { "solid" : "srgb:0.50196,0.50196,0.50196,1.00000" },
+  "groups" : [ ],
+  "supported-platforms" : { "squares" : "shared" }
+}
+""".utf8).write(to: grey.appendingPathComponent("icon.json"))
+
+// The edge light the system lays over a whole icon, as what it adds (red) and takes away (green)
+// from a grey fill; Dark fills with its own gradient, so its plain value is fitted down the middle.
+for (look, rendition) in [("light", "Default"), ("dark", "Dark")] {
+  let pixels = samples(try render(grey, rendition: rendition))
+  func value(_ x: Int, _ y: Int) -> Double {
+    let index = (y * canvas + x) * 4
+    let alpha = Double(pixels[index + 3])
+    return alpha == 0 ? 0 : (Double(pixels[index]) + Double(pixels[index + 1]) + Double(pixels[index + 2])) / 3 / alpha * 255
+  }
+  let rows = Array(canvas / 5..<canvas * 4 / 5)
+  let middle = rows.map { y in (-2...2).map { value(canvas / 2 + $0 * 40, y) }.reduce(0, +) / 5 }
+  let meanRow = Double(rows.reduce(0, +)) / Double(rows.count)
+  let meanValue = middle.reduce(0, +) / Double(middle.count)
+  var covariance = 0.0
+  var spread = 0.0
+  for (row, shade) in zip(rows, middle) {
+    let offset = Double(row) - meanRow
+    covariance += offset * (shade - meanValue)
+    spread += offset * offset
+  }
+  let slope = covariance / spread
+  var edge = [UInt8](repeating: 0, count: canvas * canvas * 4)
+  for y in 0..<canvas {
+    let plain = meanValue + slope * (Double(y) - meanRow)
+    for x in 0..<canvas {
+      let index = (y * canvas + x) * 4
+      edge[index + 3] = 255
+      guard pixels[index + 3] != 0 else { continue }
+      let change = value(x, y) - plain
+      guard abs(change) > 1.5 else { continue }
+      edge[index + (change > 0 ? 0 : 1)] = UInt8(min(255, abs(change).rounded()))
+    }
+  }
+  let full = CGImage(
+    width: canvas, height: canvas, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: canvas * 4,
+    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+    provider: CGDataProvider(data: Data(edge) as CFData)!, decode: nil, shouldInterpolate: true,
+    intent: .defaultIntent)!
+  let placedEdge = CGContext(
+    data: nil, width: canvas, height: canvas, bitsPerComponent: 8, bytesPerRow: 0,
+    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+  placedEdge.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+  placedEdge.fill(CGRect(x: 0, y: 0, width: canvas, height: canvas))
+  placedEdge.interpolationQuality = .high
+  placedEdge.draw(full, in: placed)
+  write(placedEdge.makeImage()!, to: "edge-\(look)")
+}

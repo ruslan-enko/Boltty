@@ -69,7 +69,6 @@ struct BolttyAISettingsView: View {
     switch navigation.current {
     case .general: GeneralSettingsPage(model: model)
     case .agents: AgentsSettingsPage(model: model, navigation: navigation)
-    case .usage: UsageSettingsPage(model: model)
     case .voice: VoiceSettingsPage(model: model)
     case .askBoltty: AskBolttySettingsPage(model: model)
     case .shortcuts: ShortcutsSettingsPage(model: model)

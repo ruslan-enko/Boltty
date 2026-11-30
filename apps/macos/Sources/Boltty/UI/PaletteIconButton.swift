@@ -477,8 +477,9 @@ final class PaletteHelpBackdrop: NSView {
     super.layout()
     glass.frame = bounds
     density.frame = bounds
-    glass.cornerRadius = AgentPaletteMetrics.helpCornerRadius
-    density.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.helpCornerRadius)
+    let corner = min(AgentPaletteMetrics.helpCornerRadius, bounds.height / 2)
+    glass.cornerRadius = corner
+    density.layer?.applyPaletteCorner(radius: corner)
   }
 }
 
@@ -488,6 +489,7 @@ private final class PaletteHelpTag: NSView {
 
   init(text: String, shortcut: String?, actionTitle: String?, action: (() -> Void)?) {
     self.action = action
+    let showsKeys = shortcut?.isEmpty == false
     super.init(frame: .zero)
     wantsLayer = true
     PaletteHelpBackdrop.install(in: self)
@@ -516,7 +518,8 @@ private final class PaletteHelpTag: NSView {
     column.translatesAutoresizingMaskIntoConstraints = false
     let rest = lines.dropFirst().joined(separator: "\n")
     if !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      column.addArrangedSubview(Self.label(rest, ink: PaletteInk.secondary, maxWidth: maxWidth))
+      let body = Self.label(rest, ink: PaletteInk.secondary, maxWidth: maxWidth)
+      column.addArrangedSubview(showsKeys ? Self.keepingTextInset(body) : body)
     }
     if let actionTitle, action != nil {
       let button = GlassPillButton.titled(actionTitle)
@@ -537,13 +540,21 @@ private final class PaletteHelpTag: NSView {
     let vertical = AgentPaletteMetrics.helpVerticalPadding
     NSLayoutConstraint.activate([
       column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: horizontal),
-      column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -horizontal),
+      column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: showsKeys ? -vertical : -horizontal),
       column.topAnchor.constraint(equalTo: topAnchor, constant: vertical),
       column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -vertical),
       titleRow.widthAnchor.constraint(equalTo: column.widthAnchor),
     ])
     setAccessibilityRole(.group)
     setAccessibilityLabel(text)
+  }
+
+  // The keys sit concentric in the corner, nearer the edge than words do.
+  private static func keepingTextInset(_ view: NSView) -> NSView {
+    let inset = AgentPaletteMetrics.helpHorizontalPadding - AgentPaletteMetrics.helpVerticalPadding
+    let wrap = NSStackView(views: [view])
+    wrap.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: inset)
+    return wrap
   }
 
   private static func label(_ text: String, ink: NSColor, maxWidth: CGFloat) -> NSTextField {
@@ -583,7 +594,7 @@ final class PaletteKeycapView: NSView {
       addSubview(glass)
     }
     let inkColour = ink ?? (isOnLight ? AgentPaletteMetrics.keyHintsFilledInk : PaletteInk.secondary)
-    let scale = side / AgentPaletteMetrics.helpKeycapSize
+    let scale = side / AgentPaletteMetrics.keycapScaleReference
     let font = roundedAppFont(size: (AgentPaletteMetrics.typeFootnote * scale).rounded())
     let size = side
     var constraints = [
@@ -595,7 +606,7 @@ final class PaletteKeycapView: NSView {
         return snug
       }(),
     ]
-    if let image = Self.icons[key]?.image(size: font.pointSize + (2 * scale).rounded(), description: key) {
+    if let image = Self.icons[key]?.image(size: (font.capHeight + 2 * scale).rounded(), description: key) {
       let mark = NSImageView(image: image)
       mark.contentTintColor = inkColour
       mark.translatesAutoresizingMaskIntoConstraints = false

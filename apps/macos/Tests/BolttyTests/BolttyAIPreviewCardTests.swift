@@ -273,6 +273,25 @@ final class BolttyAIRevealGateTests: XCTestCase {
     show("Перший абзац.\n\nДругий.", done: true)
     XCTAssertNil(card.streamingTailTextForTesting, "the turn is over: the whole answer is rows")
   }
+
+  func testTheWorkingLineKeepsItsGapOnceTheParagraphCloses() throws {
+    let card = BolttyAIPreviewCard()
+    card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 520)
+    func gap(under id: String) throws -> CGFloat {
+      card.layoutSubtreeIfNeeded()
+      let line = card.workingLineForTesting
+      let row = try XCTUnwrap(card.messageRowForTesting(id))
+      return line.frame.minY - row.convert(row.bounds, to: line.superview).maxY
+    }
+    card.apply(preview(state: .running, messages: [msg("u", .user, "Питання")]))
+    let beforeAnything = try gap(under: "u")
+
+    card.apply(preview(state: .running, messages: [msg("u", .user, "Питання"), msg("a", .agent, "Перш", done: false)]))
+    card.layoutSubtreeIfNeeded()
+    card.apply(preview(state: .running, messages: [msg("u", .user, "Питання"), msg("a", .agent, "Перший абзац.")]))
+
+    XCTAssertEqual(try gap(under: "a"), beforeAnything, accuracy: 0.5, "the growing paragraph's gap stayed behind")
+  }
 }
 
 @MainActor
@@ -1465,6 +1484,27 @@ final class BolttyAIFailureCardTests: XCTestCase {
 
     XCTAssertFalse(card.isFailureCardVisibleForTesting)
     XCTAssertEqual(card.statusTextForTesting, "Finished without a text response.")
+  }
+
+  func testATurnThatSpokeAndThenWorkedSaysNothingAboutHavingNoAnswer() {
+    let user = ConversationMessage(
+      id: "u", role: .user, createdAt: Date(), completedAt: Date(),
+      parts: [.text(TextPart(id: "ut", kind: .text, text: "Type 30 to 50"))]
+    )
+    let said = ConversationMessage(
+      id: "a", role: .agent, createdAt: Date(), completedAt: Date(),
+      parts: [.text(TextPart(id: "at", kind: .text, text: "Works. Continuing with 31–50."))]
+    )
+    let worked = ConversationMessage(
+      id: "b", role: .agent, createdAt: Date(), completedAt: Date(),
+      parts: [.activity(AgentActivity(id: "t", name: "type_text", state: .completed))]
+    )
+    let card = card(BolttyAISessionPreview(
+      id: UUID(), title: "Chat", agent: .claude, state: .finished, body: "",
+      messages: [user, said, worked]
+    ))
+
+    XCTAssertNil(card.statusTextForTesting)
   }
 }
 

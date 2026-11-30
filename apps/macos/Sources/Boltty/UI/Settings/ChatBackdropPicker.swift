@@ -119,11 +119,14 @@ struct AppearancePicker: View {
     }
   }
 
+  private static let standardTitle = "Boltty"
+
   private func title(of icon: AppIconChoice) -> String {
-    guard case let .agent(agent) = icon else { return "Boltty" }
+    guard case let .agent(agent) = icon else { return Self.standardTitle }
     let face = MascotLook.face(for: agent)
-    let sharing = AgentHistory.tabOrder.filter { MascotLook.face(for: $0).palette.id == face.palette.id }
-    return sharing.count > 1 ? "\(face.shape.displayName) \(face.palette.displayName)" : face.palette.displayName
+    let name = face.shape.displayName
+    let names = AgentHistory.tabOrder.map { MascotLook.face(for: $0).shape.displayName } + [Self.standardTitle]
+    return names.filter { $0 == name }.count > 1 ? "\(name) · \(face.palette.displayName)" : name
   }
 
   private func cluster<Choices: View>(

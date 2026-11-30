@@ -42,6 +42,10 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "Space presses the one chosen; a letter goes back to the words")
         ),
         BuiltInKey(id: "list", title: String(localized: "Open the chat list"), keys: "↓", detail: nil),
+        BuiltInKey(
+          id: "earlier", title: String(localized: "Earlier requests"), keys: "↑ ↓",
+          detail: String(localized: "↑ with the field empty")
+        ),
         BuiltInKey(id: "dictate", title: String(localized: "Dictate"), keys: "⌘D", detail: nil),
         BuiltInKey(id: "folder", title: String(localized: "Choose the folder"), keys: "⌘O", detail: nil),
         BuiltInKey(
@@ -94,6 +98,10 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "Where the agent takes words mid-turn")
         ),
         BuiltInKey(id: "stop", title: String(localized: "Stop the running turn"), keys: "⌘.", detail: nil),
+        BuiltInKey(
+          id: "chatEarlier", title: String(localized: "Earlier requests in this chat"), keys: "↑ ↓",
+          detail: String(localized: "↑ with the field empty")
+        ),
         BuiltInKey(
           id: "computerStop", title: String(localized: "Stop an agent using apps"), keys: "Esc",
           detail: String(localized: "While the foot of the screen says it is using one, and the panel is closed")

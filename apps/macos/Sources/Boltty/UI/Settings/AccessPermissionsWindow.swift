@@ -76,12 +76,13 @@ final class AccessPermissionsModel: ObservableObject {
 
 struct AccessPermissionsView: View {
   @ObservedObject var model: AccessPermissionsModel
+  @ObservedObject private var appIcon = AppIconWearer.shared
   var onDone: () -> Void
 
   var body: some View {
     VStack(spacing: 20) {
       VStack(spacing: 6) {
-        Image(nsImage: NSApp.applicationIconImage)
+        Image(nsImage: appIcon.dockPicture ?? NSApp.applicationIconImage)
           .resizable()
           .frame(width: 64, height: 64)
         Text("Give Boltty AI access")

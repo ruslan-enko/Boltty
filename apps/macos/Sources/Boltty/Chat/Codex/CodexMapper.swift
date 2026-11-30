@@ -35,7 +35,11 @@ enum CodexMapper {
     case "contextCompaction":
       return .activity(AgentCompaction.activity(id: id))
 
-    case "agentMessage", "plan":
+    case "agentMessage":
+      return .text(TextPart(
+        id: id, kind: .text, text: InjectedText.withoutCodexDirectives(item.string("text") ?? "")))
+
+    case "plan":
       return .text(TextPart(id: id, kind: .text, text: item.string("text") ?? ""))
 
     case "reasoning":

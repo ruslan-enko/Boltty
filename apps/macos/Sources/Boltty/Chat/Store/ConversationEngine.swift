@@ -12,9 +12,10 @@ final class ConversationEngine: ObservableObject {
   @Published private(set) var notices: [UUID: EngineNotice] = [:]
   @Published private(set) var modelsByProvider: [String: [AgentModelOption]] = [:]
   @Published private(set) var usageByProvider: [String: AgentUsage] = [:]
-  @Published private(set) var historyByProvider: [String: AgentActivityHistory] = [:]
   @Published private(set) var contextByConversation: [UUID: AgentContextUsage] = [:]
   @Published private(set) var usageAnswered: Set<String> = []
+  @Published private(set) var usageReadAtByProvider: [String: Date] = [:]
+  @Published private(set) var usageMissed: Set<String> = []
   private var usageReadAt: Date?
   private var resetWatch: Task<Void, Never>?
   static let usageRefreshInterval: TimeInterval = 5 * 60
@@ -314,6 +315,8 @@ final class ConversationEngine: ObservableObject {
     for installation in registry.installations
     where !installation.isReady && usageByProvider[installation.provider.rawValue] != nil {
       usageByProvider.removeValue(forKey: installation.provider.rawValue)
+      usageReadAtByProvider.removeValue(forKey: installation.provider.rawValue)
+      usageMissed.remove(installation.provider.rawValue)
     }
     await withTaskGroup(of: (String, AgentUsage?).self) { group in
       for installation in registry.ready where installation.capabilities.contains(.usageLimits) {
@@ -321,7 +324,13 @@ final class ConversationEngine: ObservableObject {
         group.addTask { (client.providerID, await Self.usageLimits(from: client, within: Self.usageReadDeadline)) }
       }
       for await (providerID, usage) in group {
-        if let usage { usageByProvider[providerID] = usage }
+        if let usage {
+          usageByProvider[providerID] = usage
+          usageReadAtByProvider[providerID] = Date()
+          usageMissed.remove(providerID)
+        } else {
+          usageMissed.insert(providerID)
+        }
         usageAnswered.insert(providerID)
       }
     }
@@ -504,19 +513,6 @@ final class ConversationEngine: ObservableObject {
     }
   }
 
-  func refreshActivityHistory() async {
-    await withTaskGroup(of: (String, AgentActivityHistory?).self) { group in
-      for installation in registry.ready where installation.capabilities.contains(.activityHistory) {
-        guard let client = registry.client(for: installation.provider) else { continue }
-        group.addTask { (client.providerID, await client.activityHistory()) }
-      }
-      for await (providerID, history) in group {
-        if let history { historyByProvider[providerID] = history }
-      }
-    }
-    await refreshUsage(force: true)
-  }
-
   func refreshContext(conversationID: UUID) async {
     guard let conversation = store.conversation(id: conversationID),
           let remote = conversation.remoteSessionID,
@@ -671,7 +667,10 @@ final class ConversationEngine: ObservableObject {
       in: conversationID,
       mayStartNewSession: true
     )
-    if delivered { store.letGoOfQuestions(in: conversationID) }
+    if delivered {
+      store.letGoOfQuestions(in: conversationID)
+      store.setCarriesHistory(false, for: conversationID)
+    }
     return delivered
   }
 
@@ -754,7 +753,7 @@ final class ConversationEngine: ObservableObject {
       }
       try await client.send(
         messageID: messageID,
-        text: trimmed,
+        text: request(trimmed, in: conversationID),
         attachments: outgoing,
         to: remote
       )
@@ -813,6 +812,12 @@ final class ConversationEngine: ObservableObject {
       )
       return false
     }
+  }
+
+  private func request(_ words: String, in conversationID: UUID) -> String {
+    guard store.conversation(id: conversationID)?.carriesHistory == true else { return words }
+    let carried = store.transcript(id: conversationID).messages.filter { $0.carriedFrom != nil }
+    return CarriedHistory.request(words, carrying: carried)
   }
 
   static func folderIsGone(_ path: String) -> Bool {
@@ -977,7 +982,7 @@ final class ConversationEngine: ObservableObject {
   /// record counts them: ids differ between a live chat and a re-read one.
   private func questionIndex(of questionID: String, in conversationID: UUID) -> Int? {
     store.transcript(id: conversationID).messages
-      .filter { $0.role == .user }
+      .filter { $0.role == .user && $0.carriedFrom == nil }
       .firstIndex { $0.id == questionID }
   }
 
@@ -1030,6 +1035,12 @@ final class ConversationEngine: ObservableObject {
 
   func fork(_ conversationID: UUID, after messageID: String?) -> UUID? {
     guard canFork(conversationID), let source = store.conversation(id: conversationID) else { return nil }
+    if let messageID,
+       store.transcript(id: conversationID).messages.first(where: { $0.id == messageID })?.carriedFrom != nil {
+      return fork(
+        conversationID, after: messageID, into: source.providerID, model: source.model,
+        effort: source.reasoningEffort, permissionMode: source.permissionMode)?.id
+    }
     let point = source.remoteSessionID.map { ForkPoint(sessionID: $0, messageID: messageID) }
       ?? source.forkedFrom.map { ForkPoint(sessionID: $0.sessionID, messageID: messageID ?? $0.messageID) }
     guard let point else { return nil }
@@ -1043,9 +1054,66 @@ final class ConversationEngine: ObservableObject {
       permissionMode: source.permissionMode
     )
     store.setForkedFrom(point, for: copy.id)
+    store.setCarriesHistory(source.carriesHistory, for: copy.id)
     store.recordSentFiles(source.sentFiles, for: copy.id)
     store.replaceMessages(messages, in: copy.id, openInteractions: [])
     return copy.id
+  }
+
+  func canCarry(_ conversationID: UUID) -> Bool {
+    guard let conversation = store.conversation(id: conversationID),
+          !conversation.isAskBoltty, !store.isReadOnly
+    else { return false }
+    return store.transcript(id: conversationID).messages.contains { !$0.parts.isEmpty }
+  }
+
+  /// The other agent cannot read this chat's session, so the messages go to it as words with
+  /// the first message (`carriesHistory`); a last request nobody answered is handed back instead.
+  func fork(
+    _ conversationID: UUID, after messageID: String?, into providerID: String,
+    model: ModelSelection?, effort: String?, permissionMode: String?
+  ) -> (id: UUID, request: ConversationMessage?)? {
+    guard canCarry(conversationID), registry.client(forProviderID: providerID) != nil,
+          let source = store.conversation(id: conversationID)
+    else { return nil }
+    var messages = Self.messages(store.transcript(id: conversationID).messages, throughTurnOf: messageID)
+      .compactMap { Self.carried($0, from: source) }
+    let request = messages.last?.role == .user ? messages.removeLast() : nil
+    guard !messages.isEmpty || request != nil else { return nil }
+    let copy = store.createConversation(
+      title: source.title,
+      workingDirectory: source.workingDirectory,
+      providerID: providerID,
+      model: model,
+      reasoningEffort: effort,
+      permissionMode: permissionMode
+    )
+    store.recordSentFiles(source.sentFiles, for: copy.id)
+    if !messages.isEmpty {
+      store.replaceMessages(messages, in: copy.id, openInteractions: [])
+      store.setCarriesHistory(true, for: copy.id)
+    }
+    return (copy.id, request)
+  }
+
+  private static func carried(_ message: ConversationMessage, from source: Conversation) -> ConversationMessage? {
+    let parts = message.parts.map { part -> ConversationPart in
+      guard case var .activity(activity) = part, activity.state == .running || activity.state == .pending
+      else { return part }
+      activity.state = .interrupted
+      return .activity(activity)
+    }
+    guard !parts.isEmpty else { return nil }
+    let isCarried = message.carriedFrom != nil
+    var carried = ConversationMessage(
+      id: isCarried ? message.id : "\(source.id.uuidString)/\(message.id)",
+      role: message.role,
+      createdAt: message.createdAt,
+      completedAt: message.completedAt ?? message.createdAt,
+      parts: parts
+    )
+    carried.carriedFrom = message.carriedFrom ?? source.providerID
+    return carried
   }
 
   static func messages(

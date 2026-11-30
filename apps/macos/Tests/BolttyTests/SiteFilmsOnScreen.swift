@@ -14,12 +14,10 @@ final class SiteFilmsOnScreen: XCTestCase {
       throw XCTSkip("set TEST_RUNNER_BOLTTY_SITE_FILMS=<dir> to film the website's samples")
     }
     self.directory = directory
-    // The desktop as the person has it: an Aerials video has no picture to read,
-    // so a still of it is handed in and stands for the wallpaper.
     if let path = ProcessInfo.processInfo.environment["BOLTTY_SITE_WALLPAPER"],
        let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
        let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
-      DesktopPicture.cached = DesktopPicture(image: image, source: DesktopPicture.sources().first)
+      StageWallpaper.shown = StageWallpaper(image: image)
     }
   }
 

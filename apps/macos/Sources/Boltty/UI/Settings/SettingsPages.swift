@@ -260,10 +260,10 @@ struct AgentsSettingsPage: View {
           busyTitle: String(localized: "Scanning for Agents"),
           help: String(localized: "Look for installed agents again"),
           busyHelp: String(localized: "Looking for installed agents…"),
-          isBusy: model.isLoadingModels,
+          isBusy: model.isLoadingModels || model.isRefreshingUsage,
           identifier: "boltty.settings.scanAgents"
         ) {
-          Task { await model.refreshAgents() }
+          Task { await model.refreshUsage() }
         }
       }
     }
@@ -410,7 +410,7 @@ private struct AgentSettingsListRow: View {
       .buttonStyle(SettingsRowPressStyle())
       .accessibilityLabel(row.agent.displayName)
       .accessibilityValue(row.summary)
-      .accessibilityHint("Opens its model, permissions and face")
+      .accessibilityHint("Opens its model, permissions, limits and face")
       .accessibilityIdentifier("boltty.settings.agent.\(row.agent.rawValue).open")
 
       AgentPresence(model: model, row: row)
@@ -441,6 +441,7 @@ private struct AgentSettingsListRow: View {
 private struct AgentSettingsDetail: View {
   @ObservedObject var model: BolttyAISettingsModel
   let row: AgentSettingsRow
+  @Environment(\.controlActiveState) private var activeState
 
   var body: some View {
     Form {
@@ -457,6 +458,10 @@ private struct AgentSettingsDetail: View {
         }
       }
 
+      if row.enabled, row.isReady, let usage = model.usageRow(row.agent) {
+        AgentLimitsSection(usage: usage, isReading: model.isRefreshingUsage || model.awaitsUsage(row.agent))
+      }
+
       Section {
         MascotChoiceRows(model: model, agent: row.agent)
       } header: {
@@ -471,6 +476,11 @@ private struct AgentSettingsDetail: View {
       }
     }
     .settingsGroupedPage()
+    .task { await model.refreshUsageIfStale() }
+    .onChange(of: activeState) { _, state in
+      guard state == .key else { return }
+      Task { await model.refreshUsageIfStale() }
+    }
   }
 
   private var header: some View {
@@ -487,6 +497,11 @@ private struct AgentSettingsDetail: View {
           .textSelection(.enabled)
       }
       Spacer(minLength: 12)
+      if row.needsLogin, let command = row.agent.signInCommand {
+        CopyCommandButton(command: command)
+          .help("Copy “\(command)”")
+          .accessibilityIdentifier("boltty.settings.agent.\(row.agent.rawValue).copySignIn")
+      }
       AgentPresence(model: model, row: row)
     }
     .padding(.vertical, 4)
@@ -608,134 +623,139 @@ private struct SettingsRowPressStyle: ButtonStyle {
   }
 }
 
-struct UsageSettingsPage: View {
-  @ObservedObject var model: BolttyAISettingsModel
-  @Environment(\.controlActiveState) private var activeState
+private struct AgentLimitsSection: View {
+  let usage: UsageGlanceRow
+  let isReading: Bool
 
   var body: some View {
-    let rows = model.usageRows
-    Group {
-      if rows.isEmpty {
-        ContentUnavailableView {
-          Label {
-            Text("No usage yet")
-          } icon: {
-            BolttyIconView(icon: SettingsPage.usage.icon, size: 40)
+    switch usage.content {
+    case let .limits(limits):
+      Section {
+        if limits.windows.isEmpty {
+          ForEach(limits.notes, id: \.self) { note in
+            Text((try? AttributedString(markdown: note)) ?? AttributedString(note))
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+        } else {
+          ForEach(limits.windows.sorted { $0.kind.order < $1.kind.order }, id: \.title) { window in
+            UsageWindowLine(window: window, isStale: usage.isStale)
           }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else {
-        Form {
-          ForEach(rows) { row in
-            Section {
-              usageRow(row)
-            }
+      } header: {
+        HStack(spacing: 6) {
+          SettingsSectionHeader(String(localized: "Limits"))
+          if limits.pressing?.severity == .exhausted {
+            UsageChip(text: String(localized: "Limit reached"))
           }
         }
-        .settingsGroupedPage()
+      } footer: {
+        UsageReadLine(usage: usage)
       }
-    }
-    .task { await model.refreshUsageIfStale() }
-    .onChange(of: activeState) { _, state in
-      guard state == .key else { return }
-      Task { await model.refreshUsageIfStale() }
-    }
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        SettingsRefreshButton(
-          title: String(localized: "Refresh"),
-          busyTitle: String(localized: "Refreshing"),
-          help: String(localized: "Check every agent's sign-in and read its usage again"),
-          busyHelp: String(localized: "Reading every agent's sign-in and usage…"),
-          isBusy: model.isRefreshingUsage,
-          identifier: "boltty.settings.refreshUsage"
-        ) {
-          Task { await model.refreshUsage() }
-        }
+    case .waiting:
+      Section {
+        Text(UsageGlanceText.waiting(isReading: isReading))
+          .foregroundStyle(.secondary)
+      } header: {
+        SettingsSectionHeader(String(localized: "Limits"))
       }
+    case .signedOut, .noPlanLimit:
+      EmptyView()
     }
   }
-
-  private func usageRow(_ row: BolttyAISettingsModel.UsageRow) -> some View {
-    return VStack(alignment: .leading, spacing: 20) {
-      if row.isSignedOut {
-        signedOutTitle(row.agent)
-      } else {
-        SettingsAgentTitle(model: model, agent: row.agent)
-      }
-      if let usage = row.usage {
-        ForEach(usage.windows, id: \.title) { window in
-          UsageLimitCard(window: window)
-        }
-        ForEach(usage.notes, id: \.self) { note in
-          Text(note)
-            .font(BolttyInterfaceTypography.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }
-    }
-    .padding(.vertical, 6)
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("boltty.settings.usage.\(row.agent.rawValue)")
-  }
-
-  private func signedOutTitle(_ agent: AgentId) -> some View {
-    let command = agent.signInCommand ?? agent.program
-    return HStack(alignment: .center) {
-      SettingsAgentTitle(
-        model: model, agent: agent,
-        subtitle: String(localized: "Signed out. Run `\(command)` in a terminal, then refresh.")
-      )
-      Spacer()
-      CopyCommandButton(command: command)
-        .help("Copy “\(command)”")
-      .accessibilityIdentifier("boltty.settings.usage.\(agent.rawValue).copySignIn")
-    }
-  }
-
 }
 
-private struct UsageLimitCard: View {
+private struct UsageWindowLine: View {
   let window: AgentUsageWindow
+  let isStale: Bool
 
-  private var used: Int { min(100, max(0, window.usedPercent)) }
+  static let meter: CGFloat = 150
+  static let percent: CGFloat = 40
+  static let time: CGFloat = 76
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(title)
-        .font(BolttyInterfaceTypography.headline)
-      HStack(alignment: .firstTextBaseline) {
-        if let reset = window.resetsAt, reset > Date() {
-          Text("Resets in \(AgentUsageWindow.countdown(to: reset))")
-            .foregroundStyle(.secondary)
-            .help("Resets \(AgentUsageWindow.resetPhrase(reset))")
-        }
-        Spacer(minLength: 8)
-        Text("\(used)% used")
-          .foregroundStyle(.secondary)
-      }
-      .font(BolttyInterfaceTypography.callout)
-      .monospacedDigit()
-      UsageMeter(fraction: Double(used) / 100, segments: UsageSegments.count(for: window.kind))
+    HStack(spacing: 10) {
+      Text(window.title)
+        .lineLimit(1)
+      Spacer(minLength: 8)
+      UsageMeter(fraction: Double(window.clampedPercent) / 100, segments: UsageSegments.count(for: window.kind))
+        .frame(width: Self.meter)
+        .opacity(isStale ? 0.4 : 1)
+      Text(verbatim: "\(window.clampedPercent)%")
+        .fontWeight(.medium)
+        .foregroundStyle(window.severity == .exhausted ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+        .frame(width: Self.percent, alignment: .trailing)
+      Text(countdown ?? "")
+        .font(BolttyInterfaceTypography.callout)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .frame(width: Self.time, alignment: .trailing)
     }
+    .monospacedDigit()
+    .help(UsagePillText.windowDetails(for: AgentUsage(windows: [window])))
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(title)
-    .accessibilityValue("\(used) percent used")
+    .accessibilityLabel(window.title)
+    .accessibilityValue(UsagePillText.windowDetails(for: AgentUsage(windows: [window])))
   }
 
-  private var title: String {
-    let limit = String(localized: "\(window.kind.title) usage limit")
-    return window.label.map { "\($0) · \(limit)" } ?? limit
+  private var countdown: String? {
+    guard let reset = window.resetsAt, reset > Date() else { return nil }
+    return AgentUsageWindow.countdown(to: reset)
   }
+}
+
+private struct UsageChip: View {
+  let text: String
+
+  var body: some View {
+    Text(text)
+      .font(BolttyInterfaceTypography.fixed(size: 11, weight: .semibold))
+      .lineLimit(1)
+      .fixedSize()
+      .padding(.horizontal, 7)
+      .padding(.vertical, 2)
+      .foregroundStyle(.red)
+      .background(Capsule().fill(.red.opacity(0.14)))
+  }
+}
+
+private struct UsageReadLine: View {
+  let usage: UsageGlanceRow
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 30)) { context in
+      if let line = line(now: context.date) {
+        Text(line.text)
+          .font(BolttyInterfaceTypography.callout)
+          .foregroundStyle(line.warns ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+          .frame(maxWidth: .infinity, alignment: .trailing)
+      }
+    }
+  }
+
+  private func line(now: Date) -> (text: String, warns: Bool)? {
+    guard let readAt = usage.readAt else { return nil }
+    let ago = UpdateStatusRow.ago(readAt, now: now)
+    if usage.isStale {
+      return (String(localized: "Couldn’t read \(usage.agent.displayName) · showing limits from \(ago)"), true)
+    }
+    return (String(localized: "Read \(ago)"), false)
+  }
+}
+
+private extension AgentUsageWindow {
+  var clampedPercent: Int { min(100, max(0, usedPercent)) }
 }
 
 private struct UpdateStatusRow: View {
   @ObservedObject var updater: AppUpdater
+  @ObservedObject private var appIcon = AppIconWearer.shared
   let version: String
 
   static let iconSide: CGFloat = 56
   static let badgeSide: CGFloat = 20
+  static let badgeShift: CGFloat = -1
+  static let badgeGlyphShare: CGFloat = 0.75
 
   var body: some View {
     HStack(spacing: 12) {
@@ -759,11 +779,11 @@ private struct UpdateStatusRow: View {
   }
 
   private var icon: some View {
-    Image(nsImage: NSApp.applicationIconImage)
+    Image(nsImage: appIcon.dockPicture ?? NSApp.applicationIconImage)
       .resizable()
       .frame(width: Self.iconSide, height: Self.iconSide)
       .overlay(alignment: .bottomTrailing) {
-        badge.offset(x: 3, y: 3)
+        badge.offset(x: Self.badgeShift, y: Self.badgeShift)
       }
   }
 
@@ -785,7 +805,7 @@ private struct UpdateStatusRow: View {
   private func disc(_ fill: Color, icon: BolttyIcon, ink: Color) -> some View {
     ZStack {
       Circle().fill(fill)
-      BolttyIconView(icon: icon, size: Self.badgeSide * 0.55)
+      BolttyIconView(icon: icon, size: Self.badgeSide * Self.badgeGlyphShare)
         .foregroundStyle(ink)
     }
     .frame(width: Self.badgeSide, height: Self.badgeSide)

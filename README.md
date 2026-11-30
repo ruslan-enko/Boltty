@@ -133,6 +133,7 @@ installs it only when you say so.
 | Ask more after an answer | `⌥Space` while the face is still there |
 | Switch the agent | `⇧Tab` |
 | Recent chats | `↓`, then type to search |
+| What you asked before | `↑` in an empty field (in a chat, that chat's) |
 | Stop the agent | `⌘.` |
 | Let the agent use apps | `@computer` in a request; `Escape` stops it |
 | Add to what it's doing / queue for later | `⌘Return` / `Return` |

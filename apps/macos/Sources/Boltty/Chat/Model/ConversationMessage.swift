@@ -12,6 +12,7 @@ struct ConversationMessage: Identifiable, Codable, Equatable, Sendable {
   var completedAt: Date?
   var parts: [ConversationPart]
   var failure: MessageFailure?
+  var carriedFrom: String?
 
   init(
     id: String,
@@ -74,7 +75,16 @@ struct ConversationMessage: Identifiable, Codable, Equatable, Sendable {
 
   static let keptReasoning = 80
 
+  static func precedes(_ first: ConversationMessage, _ second: ConversationMessage) -> Bool {
+    switch (first.carriedFrom != nil, second.carriedFrom != nil) {
+    case (false, true): return false
+    case (true, false): return true
+    case (true, true), (false, false): return first.createdAt < second.createdAt
+    }
+  }
+
   mutating func keepOnlyWhatIsShown() {
+    if role == .user { leaveOutCarriedHistory() }
     for index in parts.indices {
       switch parts[index] {
       case var .reasoning(part) where part.text.count > Self.keptReasoning:
@@ -91,6 +101,18 @@ struct ConversationMessage: Identifiable, Codable, Equatable, Sendable {
 
   mutating func removePart(id partID: String) {
     parts.removeAll { $0.id == partID }
+  }
+
+  private mutating func leaveOutCarriedHistory() {
+    guard parts.contains(where: { part in
+      if case let .text(text) = part { return CarriedHistory.isIn(text.text) }
+      return false
+    }) else { return }
+    parts = parts.compactMap { part in
+      guard case var .text(text) = part, CarriedHistory.isIn(text.text) else { return part }
+      text.text = CarriedHistory.without(text.text)
+      return text.text.isEmpty ? nil : .text(text)
+    }
   }
 }
 

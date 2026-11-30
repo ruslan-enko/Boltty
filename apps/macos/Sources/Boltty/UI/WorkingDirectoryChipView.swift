@@ -371,5 +371,9 @@ final class PlanUsageRingView: PaletteIconButton {
       track: AgentPaletteMetrics.planRingTrack,
       light: motion.light()
     )
+    guard nearlySpent, NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor else { return }
+    let dot = stroke * 1.8
+    BolttyBrand.accentOnGlass.setFill()
+    NSBezierPath(ovalIn: NSRect(x: center.x - dot / 2, y: center.y - dot / 2, width: dot, height: dot)).fill()
   }
 }

@@ -181,13 +181,13 @@ final class PermissionCardTextTests: XCTestCase {
 }
 
 final class QueuedFollowUpTests: XCTestCase {
-  func testTheFirstOneQueuesAndTheNextReplacesIt() {
+  func testTheFirstOneQueuesAndTheNextJoinsIt() {
     XCTAssertEqual(
       BolttyAIFollowUp.queuedMessage(.queued, agent: .opencode),
       "Waiting for this turn to finish — this sends next."
     )
     XCTAssertTrue(
-      BolttyAIFollowUp.queuedMessage(.replaced, agent: .opencode).contains("Replaced")
+      BolttyAIFollowUp.queuedMessage(.added, agent: .opencode).contains("Added")
     )
   }
 
