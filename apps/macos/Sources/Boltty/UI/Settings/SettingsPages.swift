@@ -108,7 +108,7 @@ struct GeneralSettingsPage: View {
             }
             .accessibilityIdentifier("boltty.settings.revealConversations")
             Button("Clear History…", role: .destructive) { confirmClearHistory() }
-              .disabled(model.conversationCount == 0)
+              .disabled(model.conversationCount == 0 && !model.keepsEarlierRequests)
               .accessibilityIdentifier("boltty.settings.clearHistory")
           }
         } label: {
@@ -226,12 +226,18 @@ struct GeneralSettingsPage: View {
     let count = model.conversationCount
     let alert = NSAlert()
     alert.alertStyle = .warning
-    alert.messageText = count == 1
-      ? String(localized: "Move the one saved conversation to the Trash?")
-      : String(localized: "Move all \(count) saved conversations to the Trash?")
-    alert.informativeText =
-      String(localized: "Boltty forgets them. Until you empty the Trash, their transcripts are kept there in a “Boltty History” folder.")
-    alert.addButton(withTitle: String(localized: "Move to Trash"))
+    if count == 0 {
+      alert.messageText = String(localized: "Forget earlier requests?")
+      alert.informativeText = String(localized: "↑ will no longer bring back what you asked before.")
+      alert.addButton(withTitle: String(localized: "Forget"))
+    } else {
+      alert.messageText = count == 1
+        ? String(localized: "Move the one saved conversation to the Trash?")
+        : String(localized: "Move all \(count) saved conversations to the Trash?")
+      alert.informativeText =
+        String(localized: "Boltty forgets them. Until you empty the Trash, their transcripts are kept there in a “Boltty History” folder.")
+      alert.addButton(withTitle: String(localized: "Move to Trash"))
+    }
     alert.addButton(withTitle: String(localized: "Cancel"))
     alert.buttons.first?.hasDestructiveAction = true
     guard alert.runModal() == .alertFirstButtonReturn else { return }

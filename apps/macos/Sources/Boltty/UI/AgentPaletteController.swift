@@ -128,9 +128,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panel.onKeyDown = { [weak panelView] in panelView?.routeKeyFromReadingText($0) ?? false }
     panel.onPressEnded = { [weak panelView] in panelView?.returnFocusAfterReadingPress() }
     panelView.searchTranscript = { [weak self] in self?.conversations?.transcriptForSearch($0) }
-    panelView.earlierRequests = { [weak self] limit in
-      self?.conversations?.earlierRequests(limit: limit) ?? []
-    }
+    panelView.earlierRequests = { [weak self] in self?.conversations?.earlierRequests() ?? [] }
     Motion.applyTimeScale(to: panel)
     BackgroundCursor.enable()
 

@@ -188,12 +188,13 @@ final class ConversationStoreTests: XCTestCase {
     XCTAssertEqual(store.sentRequests.last, "request 6")
   }
 
-  func testClearingHistoryForgetsWhatTheFirstScreenSent() {
-    _ = store.createConversation(title: "Trip", workingDirectory: "/tmp")
+  func testForgettingWhatTheFirstScreenSentLeavesTheChats() {
+    let chat = store.createConversation(title: "Trip", workingDirectory: "/tmp")
     store.rememberSentRequest("plan the trip")
-    store.deleteAllConversations()
+    store.forgetSentRequests()
     store.flush()
     XCTAssertEqual(store.sentRequests, [])
+    XCTAssertNotNil(store.conversation(id: chat.id))
     let reopened = ConversationStore(persistence: ConversationPersistence(root: root, claimingOwnership: false))
     XCTAssertEqual(reopened.sentRequests, [])
   }

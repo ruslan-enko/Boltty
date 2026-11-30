@@ -13,7 +13,6 @@ final class EarlierRequestsTests: XCTestCase {
       message("fix the build", at: 1), message("Fixed.", at: 2, .agent), message("  ", at: 3),
       message("again", at: 4), message("fix the build", at: 5), message("again", at: 6),
     ]
-    XCTAssertEqual(
-      EarlierRequests.newestFirst(EarlierRequests.requests(in: messages)), ["again", "fix the build"])
+    XCTAssertEqual(EarlierRequests.newestFirst(in: messages), ["again", "fix the build"])
   }
 }

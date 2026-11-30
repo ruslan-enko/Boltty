@@ -9,7 +9,7 @@ protocol BolttyAIConversations: AnyObject {
 
   func transcriptForSearch(_ id: UUID) -> ConversationTranscript?
 
-  func earlierRequests(limit: Int) -> [String]
+  func earlierRequests() -> [String]
   func rememberSentRequest(_ words: String)
 
   func panelDidHide()
@@ -143,7 +143,7 @@ extension BolttyAIConversations {
 
   func sessionTranscripts() -> [UUID: ConversationTranscript] { [:] }
   func transcriptForSearch(_ id: UUID) -> ConversationTranscript? { nil }
-  func earlierRequests(limit: Int) -> [String] { [] }
+  func earlierRequests() -> [String] { [] }
   func rememberSentRequest(_ words: String) {}
   func panelDidHide() {}
 
@@ -213,7 +213,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     store.transcript(id: id)
   }
 
-  func earlierRequests(limit: Int) -> [String] { Array(store.sentRequests.prefix(limit)) }
+  func earlierRequests() -> [String] { store.sentRequests }
 
   func rememberSentRequest(_ words: String) { store.rememberSentRequest(words) }
 

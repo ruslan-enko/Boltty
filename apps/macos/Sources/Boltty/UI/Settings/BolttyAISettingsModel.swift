@@ -403,9 +403,13 @@ final class BolttyAISettingsModel: ObservableObject {
 
   var conversationCount: Int { engine.store.conversations.count }
 
+  var keepsEarlierRequests: Bool { !engine.store.sentRequests.isEmpty }
+
   @discardableResult
   func clearHistory() -> Int {
-    engine.store.deleteAllConversations()
+    objectWillChange.send()
+    engine.store.forgetSentRequests()
+    return engine.store.deleteAllConversations()
   }
 
   var conversationsDirectory: URL { ConversationPersistence.defaultRoot() }

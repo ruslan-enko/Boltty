@@ -24,7 +24,7 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   private(set) var sentRequests: [String] = []
 
   func rememberSentRequest(_ words: String) { sentRequests.insert(words, at: 0) }
-  func earlierRequests(limit: Int) -> [String] { Array(sentRequests.prefix(limit)) }
+  func earlierRequests() -> [String] { sentRequests }
 
   var rows: [BolttyAISessionItem] = []
   var conversationsByID: [UUID: Conversation] = [:]
