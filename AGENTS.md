@@ -736,7 +736,7 @@ The loop that must keep working:
   → type or dictate, Return → conversation starts in the background
   → the shell morphs into the open chat
   → follow up in the same composer; ↓ lists saved chats (from a draft's last line:
-    above it ↓ walks the lines)
+    above it ↓ walks the lines); ↑ in an empty field brings back what was asked
   → Escape: chat → (list if it came from there) → first screen → hidden
   → a click outside or the hotkey hides it without stopping work
   → reopened within a minute it returns to the chat it left
@@ -770,6 +770,24 @@ The loop that must keep working:
   it, and Edit Message puts its cards back in the composer, not their paths.
   **⌘Return** steers where the agent declares `.steering`. **⌘.** stops where it
   declares `.interrupt` or `.terminableTurn`; the Send slot turns into Stop.
+- **↑ in an empty field brings back what was asked**, as Spotlight does
+  (`EarlierRequests`, `AgentPaletteView.beginRecall`): on the first screen every
+  listed agent's chats but Ask Boltty's, by when each request was sent; in a chat,
+  that chat's own. Words as its bubble shows them, each once; the cards in the
+  field stay as they are. A request stands selected, so Return sends it again and
+  a keystroke replaces it, and while all of it is, the selection is Spotlight's and
+  Siri's: each line on a ground of `PaletteInk.tertiaryFill` (white at 5%) with
+  round corners, under the words and a little past them (`showsSoftSelection`),
+  not the system's colour. ↑ goes further back from the first line, ↓ comes
+  forward from the last, and past the newest the field is as it was (↓ is then
+  the list again). An edit makes the words a draft like any other; untouched,
+  Escape, leaving the chat, a region or a card that asks puts the field back, and
+  hiding keeps the field as it was (`keptDraft`), put back as the panel next
+  opens, so the shell does not change shape on its way out. Not over typed words,
+  a question or permission card, the microphone, a region or the list. A chat's
+  record is read only once the walk gets back to its last update
+  (`ChatWorkspaceCoordinator.earlierRequests`). ↑ on a chat's first line used to
+  open the list.
 - **A composer button has its own key**, shown as glass keycaps on its help tag:
   ⌘D the microphone, ⌘O the folder, ⇧⌘A attach, ⇧⌘M the model (`ComposerChord`, through
   the field's `performKeyEquivalent`). A hidden or disabled button's key does
@@ -1950,7 +1968,7 @@ processes, so it is Boltty's to give.
   was brown and was refused. `.tint` goes on the control (`BolttySwitchStyle`,
   `.bolttyProminentButton()`), never a page: on Settings' root it turned every
   button's and menu's words yellow on white. Focus rings and text selection stay
-  the person's.
+  the person's, but for a recalled request's (*The panel*).
 - **No borders.** A surface is told by its fill or its glass, a chosen thing by
   a flat fill; nothing is finished with a stroke or a hairline round it. The
   glass's own edge is the system's. Left on purpose: table rules, a quote's bar, the

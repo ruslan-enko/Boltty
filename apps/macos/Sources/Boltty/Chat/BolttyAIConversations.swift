@@ -9,6 +9,8 @@ protocol BolttyAIConversations: AnyObject {
 
   func transcriptForSearch(_ id: UUID) -> ConversationTranscript?
 
+  func earlierRequests(limit: Int, skipping: UUID?) -> [String]
+
   func panelDidHide()
 
   var conversationsChanged: AnyPublisher<Void, Never> { get }
@@ -140,6 +142,7 @@ extension BolttyAIConversations {
 
   func sessionTranscripts() -> [UUID: ConversationTranscript] { [:] }
   func transcriptForSearch(_ id: UUID) -> ConversationTranscript? { nil }
+  func earlierRequests(limit: Int, skipping: UUID?) -> [String] { [] }
   func panelDidHide() {}
 
   func listedProviderIDs() -> [String] { [] }
@@ -206,6 +209,30 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
 
   func transcriptForSearch(_ id: UUID) -> ConversationTranscript? {
     store.transcript(id: id)
+  }
+
+  func earlierRequests(limit: Int, skipping: UUID?) -> [String] {
+    let listed = Set(listedProviderIDs())
+    let hidden = listed.isEmpty ? [] : Set(AgentHistory.tabOrder.map(\.rawValue)).subtracting(listed)
+    let chats = store.orderedConversations.compactMap { conversation -> EarlierRequests.Chat? in
+      guard !conversation.isAskBoltty, conversation.id != skipping,
+            !hidden.contains(conversation.providerID) else { return nil }
+      return EarlierRequests.Chat(updatedAt: conversation.updatedAt) { [weak self] in
+        self.map { EarlierRequests.requests(in: $0.requestsSent(in: conversation)) } ?? []
+      }
+    }
+    return EarlierRequests.newestFirst(across: chats, limit: limit)
+  }
+
+  private func requestsSent(in conversation: Conversation) -> [ConversationMessage] {
+    let messages = store.transcript(id: conversation.id).messages
+    var sent = messages.filter { $0.role == .user && $0.carriedFrom == nil }
+    if let pending = pendingPanelPrompts[conversation.id], messages.count == pending.messageCount {
+      sent.append(ConversationMessage(
+        id: "pending-\(conversation.id)", role: .user, createdAt: pending.sentAt,
+        parts: [.text(TextPart(id: "prompt", kind: .text, text: pending.text))]))
+    }
+    return sent.map { SentFile.lift($0, files: conversation.sentFiles) }
   }
 
   func panelDidHide() {

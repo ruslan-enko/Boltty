@@ -595,24 +595,104 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(view.isAddressingForTesting)
   }
 
-  func testUpArrowLeavesTheCardForTheSwitcher() {
+  func testUpArrowInAChatWalksThatChatsEarlierRequests() {
     let view = makeScreenSizedView()
     view.setSessions([.row("claude", .claude)], activeSessionID: nil)
-    view.enterAddressing(
-      BolttyAISessionPreview(
-        id: UUID(),
-        title: "fix login",
-        agent: .claude,
-        state: .blocked,
-        body: "Found 3 issues"
-      )
-    )
+    view.earlierRequests = { _ in ["from another chat"] }
+    func message(_ id: String, _ role: ConversationMessage.Role, _ text: String) -> ConversationMessage {
+      ConversationMessage(
+        id: id, role: role, createdAt: Date(),
+        parts: [.text(TextPart(id: "text-\(id)", kind: .text, text: text))])
+    }
+    view.enterAddressing(BolttyAISessionPreview(
+      id: UUID(), title: "fix login", agent: .claude, state: .finished, body: "Done.",
+      messages: [
+        message("q1", .user, "fix the login"), message("a1", .agent, "Fixed."),
+        message("q2", .user, "and the tests"), message("a2", .agent, "Done."),
+      ]))
+    func key(_ selector: Selector) -> Bool { view.textView(view.field, doCommandBy: selector) }
 
-    XCTAssertTrue(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.moveUp(_:)))
-    )
-    XCTAssertFalse(view.isAddressingForTesting)
-    XCTAssertTrue(view.isResultsExpandedForTesting)
+    XCTAssertTrue(key(#selector(NSResponder.moveUp(_:))))
+    XCTAssertEqual(view.field.string, "and the tests")
+    XCTAssertEqual(view.field.selectedRange(), NSRange(location: 0, length: 13), "selected, as Spotlight shows it")
+    XCTAssertTrue(view.field.showsSoftSelection, "on a faint ground, not the system's selection colour")
+    XCTAssertFalse(view.field.softSelectionFramesForTesting.isEmpty)
+    XCTAssertTrue(key(#selector(NSResponder.moveUp(_:))))
+    XCTAssertEqual(view.field.string, "fix the login")
+    XCTAssertTrue(key(#selector(NSResponder.moveUp(_:))))
+    XCTAssertEqual(view.field.string, "fix the login", "the oldest holds")
+    XCTAssertTrue(key(#selector(NSResponder.moveDown(_:))))
+    XCTAssertEqual(view.field.string, "and the tests")
+    XCTAssertTrue(key(#selector(NSResponder.moveDown(_:))))
+    XCTAssertEqual(view.field.string, "", "past the newest the field is as it was")
+    XCTAssertFalse(view.isRecallingForTesting)
+    XCTAssertFalse(view.field.showsSoftSelection)
+    XCTAssertTrue(view.field.softSelectionFramesForTesting.isEmpty)
+    XCTAssertTrue(view.isAddressingForTesting)
+    XCTAssertFalse(view.isResultsExpandedForTesting)
+  }
+
+  func testUpArrowOnTheFirstScreenWalksEveryChatsRequestsAndDownGivesTheListBack() {
+    let view = makeView()
+    view.setSessions([.row("claude", .claude)], activeSessionID: nil)
+    view.earlierRequests = { _ in ["newest", "older"] }
+    func key(_ selector: Selector) -> Bool { view.textView(view.field, doCommandBy: selector) }
+
+    XCTAssertTrue(key(#selector(NSResponder.moveUp(_:))))
+    XCTAssertEqual(view.field.string, "newest")
+    XCTAssertTrue(key(#selector(NSResponder.moveUp(_:))))
+    XCTAssertEqual(view.field.string, "older")
+    XCTAssertTrue(key(#selector(NSResponder.moveDown(_:))))
+    XCTAssertTrue(key(#selector(NSResponder.moveDown(_:))))
+    XCTAssertEqual(view.field.string, "")
+    XCTAssertFalse(view.isResultsExpandedForTesting)
+
+    XCTAssertTrue(key(#selector(NSResponder.moveDown(_:))))
+    XCTAssertTrue(view.isResultsExpandedForTesting, "the walk over, ↓ opens the list")
+  }
+
+  func testTheFirstScreenAsksForOlderRequestsOnlyAtTheEndOfWhatItHas() {
+    let view = makeView()
+    let requests = (1...20).map { "request \($0)" }
+    var asked: [Int] = []
+    view.earlierRequests = { limit in
+      asked.append(limit)
+      return Array(requests.prefix(limit))
+    }
+    for _ in 0..<25 {
+      _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveUp(_:)))
+    }
+    XCTAssertEqual(view.field.string, "request 20")
+    XCTAssertEqual(asked, [20, 40], "once past the first page, and not again when there is no more")
+  }
+
+  func testEscapeLetsARecalledRequestGoAndTypingKeepsIt() {
+    let view = makeView()
+    view.earlierRequests = { _ in ["summarize my notes"] }
+    func key(_ selector: Selector) -> Bool { view.textView(view.field, doCommandBy: selector) }
+
+    XCTAssertTrue(key(#selector(NSResponder.moveUp(_:))))
+    XCTAssertTrue(key(#selector(NSResponder.cancelOperation(_:))))
+    XCTAssertEqual(view.field.string, "", "Escape takes the recalled words away, not the panel")
+
+    XCTAssertTrue(key(#selector(NSResponder.moveUp(_:))))
+    view.field.setSelectedRange(NSRange(location: view.field.string.utf16.count, length: 0))
+    XCTAssertFalse(view.field.showsSoftSelection, "the ground goes with the selection")
+    view.field.insertPlainText(" from today")
+    XCTAssertFalse(view.isRecallingForTesting)
+    view.letRecallGo()
+    XCTAssertEqual(view.field.string, "summarize my notes from today", "edited, it is the person's own draft")
+  }
+
+  func testUpArrowRecallsNothingOverTypedWords() {
+    let view = makeView()
+    view.earlierRequests = { _ in ["earlier"] }
+    view.field.insertPlainText("new words")
+
+    XCTAssertFalse(view.textView(view.field, doCommandBy: #selector(NSResponder.moveUp(_:))))
+    XCTAssertEqual(view.field.string, "new words")
+    view.field.selectAll(nil)
+    XCTAssertFalse(view.field.showsSoftSelection, "the person's own selection keeps the system's colour")
   }
 
   func testASlashInAReplyStaysAReply() {

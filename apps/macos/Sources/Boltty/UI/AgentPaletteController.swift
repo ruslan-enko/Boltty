@@ -128,6 +128,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panel.onKeyDown = { [weak panelView] in panelView?.routeKeyFromReadingText($0) ?? false }
     panel.onPressEnded = { [weak panelView] in panelView?.returnFocusAfterReadingPress() }
     panelView.searchTranscript = { [weak self] in self?.conversations?.transcriptForSearch($0) }
+    panelView.earlierRequests = { [weak self] limit in
+      guard let self else { return [] }
+      return self.conversations?.earlierRequests(limit: limit, skipping: self.pendingDeletion?.id) ?? []
+    }
     Motion.applyTimeScale(to: panel)
     BackgroundCursor.enable()
 
@@ -969,6 +973,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func beginScreenSelection(wearing: Bool = true) {
+    panelView.letRecallGo()
     if wearing { wearRegionAgent() }
     let isFirstRegion = frozenScreen == nil && freezeTask == nil
     if isFirstRegion { draftBeforeRegion = panelView.currentDraft }
@@ -1676,6 +1681,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func beginAddressing(_ sessionID: UUID) {
+    panelView.letRecallGo()
     saveCurrentDraft()
     guard let preview = conversations?.preview(for: sessionID) else { return }
     if panelView.addressedSessionID == nil { newPromptDraft = panelView.currentDraft }
@@ -1807,9 +1813,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
   private func saveCurrentDraft() {
     if let id = panelView.addressedSessionID {
-      conversations?.saveDraft(panelView.currentDraft, for: id)
+      conversations?.saveDraft(panelView.keptDraft, for: id)
     } else {
-      newPromptDraft = panelView.isSearchingChats ? PromptDraft("") : panelView.currentDraft
+      newPromptDraft = panelView.isSearchingChats ? PromptDraft("") : panelView.keptDraft
     }
   }
 

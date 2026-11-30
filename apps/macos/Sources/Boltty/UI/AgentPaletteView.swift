@@ -12,6 +12,16 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   var onCancel: (() -> Void)?
   var onDraftChange: (() -> Void)?
   private var isRestoringChatDraft = false
+  var earlierRequests: ((_ limit: Int) -> [String])?
+  private var recall: Recall? {
+    didSet { syncRecallLook() }
+  }
+  private struct Recall {
+    var requests: [String]
+    var limit: Int
+    var shown: Int?
+    let draft: PromptDraft
+  }
   var onStop: (() -> Void)?
   var onSpeakMessage: ((ConversationMessage) -> Void)?
   var onForkMessage: ((ConversationMessage) -> Void)?
@@ -21,6 +31,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   func setSpeakingMessage(_ id: String?) { previewCard.speakingMessageID = id }
 
   func setChatDraft(_ draft: PromptDraft) {
+    recall = nil
+    putDraft(draft)
+  }
+
+  private func putDraft(_ draft: PromptDraft) {
     isRestoringChatDraft = true
     defer { isRestoringChatDraft = false }
     field.setDraft(draft)
@@ -1444,6 +1459,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   }
 
   func prepareForPresentation(resumingChat: Bool = false) {
+    letRecallGo()
     mentionPicker.reset()
     commandPicker.reset()
     commandList = nil
@@ -1580,6 +1596,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       announce(line)
     }
     addressedPreview = preview
+    if preview.question != nil { letRecallGo() }
     syncModelChip()
     stopIsAvailable = preview.isBusy && preview.canStop
     applyStopAffordance(preview)
@@ -1646,6 +1663,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       hidePreview(animated: false)
       return
     }
+    letRecallGo()
     addressedPreview = nil
     syncModelChip()
     onLeaveAddressing?(left)
@@ -4824,6 +4842,66 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   }
 }
 
+extension AgentPaletteView {
+  private static let recallPage = 20
+
+  var isRecallingForTesting: Bool { recall != nil }
+
+  var keptDraft: PromptDraft { recall?.draft ?? field.draft }
+
+  private var mayRecall: Bool {
+    mode == .prompt && !isResultsExpanded && screenSelectionPhase == .idle
+      && !isVoiceListening && !isVoiceProcessing && field.isEmptyPrompt
+      && (addressedPreview == nil || previewCard.pendingQuestion == nil)
+  }
+
+  private func recallable(limit: Int) -> [String] {
+    guard let preview = addressedPreview else { return earlierRequests?(limit) ?? [] }
+    return EarlierRequests.newestFirst(EarlierRequests.requests(in: preview.messages))
+  }
+
+  private func beginRecall() -> Bool {
+    guard mayRecall else { return false }
+    let requests = recallable(limit: Self.recallPage)
+    guard !requests.isEmpty else { return false }
+    recall = Recall(requests: requests, limit: Self.recallPage, shown: nil, draft: field.draft)
+    return stepRecall(by: 1)
+  }
+
+  private func stepRecall(by step: Int) -> Bool {
+    guard var walk = recall else { return false }
+    let next = (walk.shown ?? -1) + step
+    guard next >= 0 else {
+      letRecallGo()
+      return true
+    }
+    if next >= walk.requests.count, addressedPreview == nil, walk.requests.count == walk.limit {
+      walk.limit += Self.recallPage
+      walk.requests = recallable(limit: walk.limit)
+    }
+    if next < walk.requests.count {
+      walk.shown = next
+      var draft = PromptDraft(walk.requests[next])
+      field.attachments.forEach { draft.append($0) }
+      putDraft(draft)
+      field.setSelectedRange(NSRange(location: 0, length: (field.string as NSString).length))
+    }
+    recall = walk
+    return true
+  }
+
+  func letRecallGo() {
+    guard let walk = recall else { return }
+    recall = nil
+    putDraft(walk.draft)
+  }
+
+  private func syncRecallLook() {
+    let whole = NSRange(location: 0, length: (field.string as NSString).length)
+    field.showsSoftSelection = recall != nil && whole.length > 0 && field.selectedRange() == whole
+  }
+}
+
 extension AgentPaletteView: NSTextViewDelegate {
   func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange,
                 replacementString: String?) -> Bool {
@@ -4894,6 +4972,7 @@ extension AgentPaletteView: NSTextViewDelegate {
       }
     }
     if commandSelector == #selector(moveDown(_:)) {
+      if recall != nil { return field.isSelectionEndOnLastLine && stepRecall(by: -1) }
       if addressedPreview != nil, previewCard.isAnswering,
          previewCard.moveOptionFocus(by: 1) { return true }
       if addressedPreview != nil { return false }
@@ -4906,15 +4985,13 @@ extension AgentPaletteView: NSTextViewDelegate {
       return true
     }
     if commandSelector == #selector(moveUp(_:)) {
+      if recall != nil { return field.isCaretOnFirstLine && stepRecall(by: 1) }
       if addressedPreview != nil {
         if previewCard.isAnswering, previewCard.focusedOptionIndex > 0 {
           previewCard.moveOptionFocus(by: -1)
           return true
         }
-        guard field.isCaretOnFirstLine else { return false }
-        leaveAddressing(animated: true)
-        openSwitcher()
-        return true
+        return beginRecall()
       }
       if isResultsExpanded {
         if selectedResultIndex <= 0 {
@@ -4928,7 +5005,7 @@ extension AgentPaletteView: NSTextViewDelegate {
         }
         return true
       }
-      return false
+      return beginRecall()
     }
     if isTab || isBacktab, addressedPreview == nil, isResultsExpanded { return true }
     if isTab {
@@ -4977,6 +5054,10 @@ extension AgentPaletteView: NSTextViewDelegate {
         letGoOfRegion()
         return true
       }
+      if recall != nil {
+        letRecallGo()
+        return true
+      }
       if addressedPreview != nil {
         goBack()
         return true
@@ -4992,6 +5073,7 @@ extension AgentPaletteView: NSTextViewDelegate {
   }
 
   func textDidChange(_ notification: Notification) {
+    if !isRestoringChatDraft { recall = nil }
     needsLayout = true
     syncSendButton()
     syncScreenOutlines()
@@ -5020,6 +5102,7 @@ extension AgentPaletteView: NSTextViewDelegate {
   }
 
   func textViewDidChangeSelection(_ notification: Notification) {
+    syncRecallLook()
     syncComposerLists()
   }
 

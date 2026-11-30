@@ -142,6 +142,9 @@ enum AgentPaletteMetrics {
   static let caretGlowAlpha: CGFloat = 0.68
   static let caretBlinkDelay: TimeInterval = 0.5
   static let caretBlinkPeriod: TimeInterval = 1.0
+  static let softSelectionPaddingPerPoint: CGFloat = 0.2
+  static let softSelectionTrimPerPoint: CGFloat = 0.05
+  static let softSelectionCornerPerPoint: CGFloat = 0.25
   static let expandedPromptMaximumHeight: CGFloat = fromMock(148)
   static let promptLeadingInset =
     restingControlsInkInset + promptMascotInkOutset - promptMascotOpticalInset
