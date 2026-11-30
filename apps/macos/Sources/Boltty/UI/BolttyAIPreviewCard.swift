@@ -1040,21 +1040,28 @@ final class BolttyAIPreviewCard: NSView {
     let height = scroll.bounds.height
     guard height > 0 else { return }
     let soft = AgentPaletteMetrics.previewScrollEdgeSoftness
+    let titled = !headerTitle.stringValue.isEmpty
     let topWhole = min(
       height,
-      AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter + soft
+      titled
+        ? AgentPaletteMetrics.previewHeaderHeight
+        : AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter + soft
     )
     let band = chipBottomInset + composerBottomInset
     let edge = band > 0 ? max(0, band - AgentPaletteMetrics.surfaceStackSpacing) : 0
     let bottomWhole = max(topWhole, height - edge - soft)
     let bottomGone = min(height, max(bottomWhole, height - edge + soft))
 
-    let titleHalf = headerTitle.stringValue.isEmpty ? 0 : ceil(headerTitle.intrinsicContentSize.height / 2)
+    let titleHalf = titled ? ceil(headerTitle.intrinsicContentSize.height / 2) : 0
     let topGone = min(
       topWhole, AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter / 2 + titleHalf)
     let curve = ScrollEdgeBlur.smoothstep
+    let gentle = (0...12).map { step -> (t: CGFloat, s: CGFloat) in
+      let t = CGFloat(step) / 12
+      return (t, t * t * (3 - 2 * t))
+    }
     var stops: [(y: CGFloat, alpha: CGFloat)] = [(0, 0)]
-    stops += curve.map { (topGone + (topWhole - topGone) * $0.t, $0.s) }
+    stops += gentle.map { (topGone + (topWhole - topGone) * $0.t, $0.s) }
     stops += curve.map { (bottomWhole + (bottomGone - bottomWhole) * $0.t, 1 - $0.s) }
     stops.append((height, 0))
 
