@@ -632,7 +632,7 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertFalse(view.isResultsExpandedForTesting)
   }
 
-  func testUpArrowOnTheFirstScreenWalksEveryChatsRequestsAndDownGivesTheListBack() {
+  func testUpArrowOnTheFirstScreenWalksWhatWasAskedThereAndDownGivesTheListBack() {
     let view = makeView()
     view.setSessions([.row("claude", .claude)], activeSessionID: nil)
     view.earlierRequests = { _ in ["newest", "older"] }

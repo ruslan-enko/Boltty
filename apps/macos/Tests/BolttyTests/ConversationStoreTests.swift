@@ -168,6 +168,36 @@ final class ConversationStoreTests: XCTestCase {
     )
   }
 
+  func testWhatTheFirstScreenSentComesBackNewestFirstOnceEachAndOutlivesItsChat() {
+    let chat = store.createConversation(title: "Trip", workingDirectory: "/tmp")
+    store.rememberSentRequest("plan the trip")
+    store.rememberSentRequest("  fix the build \n")
+    store.rememberSentRequest("plan the trip")
+    store.rememberSentRequest("   ")
+    store.deleteConversation(id: chat.id)
+    XCTAssertEqual(store.sentRequests, ["plan the trip", "fix the build"])
+    store.flush()
+    let reopened = ConversationStore(persistence: ConversationPersistence(root: root, claimingOwnership: false))
+    XCTAssertEqual(reopened.sentRequests, ["plan the trip", "fix the build"])
+  }
+
+  func testTheFirstScreenKeepsItsNewestRequests() {
+    for number in 1...(ConversationStore.sentRequestLimit + 5) { store.rememberSentRequest("request \(number)") }
+    XCTAssertEqual(store.sentRequests.count, ConversationStore.sentRequestLimit)
+    XCTAssertEqual(store.sentRequests.first, "request \(ConversationStore.sentRequestLimit + 5)")
+    XCTAssertEqual(store.sentRequests.last, "request 6")
+  }
+
+  func testClearingHistoryForgetsWhatTheFirstScreenSent() {
+    _ = store.createConversation(title: "Trip", workingDirectory: "/tmp")
+    store.rememberSentRequest("plan the trip")
+    store.deleteAllConversations()
+    store.flush()
+    XCTAssertEqual(store.sentRequests, [])
+    let reopened = ConversationStore(persistence: ConversationPersistence(root: root, claimingOwnership: false))
+    XCTAssertEqual(reopened.sentRequests, [])
+  }
+
   func testClearingHistoryMovesEverythingToTheTrash() throws {
     let kept = makeConversation(remote: "ses_keep")
     let other = makeConversation(remote: "ses_other")

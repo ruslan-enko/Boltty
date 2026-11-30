@@ -331,6 +331,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(conversations.startedIdentities.count, 1)
     XCTAssertEqual(conversations.startedIdentities.first?.id, view.addressedSessionIDForTesting)
     XCTAssertEqual(conversations.startedIdentities.first?.providerID, AgentId.opencode.rawValue)
+    XCTAssertEqual(conversations.sentRequests, ["test"], "the first screen keeps what it sent")
   }
 
   func testReturnOnAnEmptyFirstScreenStartsNothing() throws {
@@ -470,6 +471,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(conversations.followUps.last?.id, agent.id)
     XCTAssertEqual(conversations.followUps.last?.prompt, "Fix only the first issue.")
     XCTAssertTrue(conversations.startedPrompts.isEmpty)
+    XCTAssertTrue(conversations.sentRequests.isEmpty, "a chat's words stay the chat's")
   }
 
   func testEnterOnABusyAgentQueuesInsteadOfSending() throws {
