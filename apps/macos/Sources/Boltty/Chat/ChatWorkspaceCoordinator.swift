@@ -75,7 +75,9 @@ final class ChatWorkspaceCoordinator {
         isStale: engine.usageMissed.contains(agent.rawValue))
     }
     let reports = engine.registry.capabilities(forProviderID: agent.rawValue).contains(.usageLimits)
-    return UsageGlanceRow(agent: agent, content: reports ? .waiting : .noPlanLimit)
+    return UsageGlanceRow(
+      agent: agent, content: reports ? .waiting : .noPlanLimit,
+      awaitsReading: engine.awaitsUsage(providerID: agent.rawValue))
   }
 
   func refreshUsageForGlance() async {

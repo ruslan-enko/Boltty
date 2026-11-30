@@ -1559,12 +1559,18 @@ processes, so it is Boltty's to give.
   stands still. Moves of its own, blinks and glances, were tried and removed; work is
   the notch face's to show. Any click opens one system menu (`StatusBarController`):
   **Limits** first (`LimitsMenu`, rows from `ChatWorkspaceCoordinator.usageGlanceRows`),
-  each listed agent one line: its face (a still, `MascotSnapshotCache`), its name (semibold for the agent a new chat
-  would go to on the automatic route, "Next chat" on its help tag) and a segmented
-  meter with the percent used per plan window (title and reset on its help tag),
-  read again as it opens and redrawn while open; an agent with no plan window to
-  show (signed out, none reported, OpenCode's free models) is left out, and with
-  none the Limits heading goes too; then Agents in Settings, and below
+  each listed agent its name (semibold for the agent a new chat would go to on the
+  automatic route, "Next chat" on its help tag), then per plan window a short meter
+  (40) and the percent used in a column "100%" fits, and under the name each window's
+  title and when it resets ("5-hour · resets in 26m"; the date on its help tag). No
+  faces: they took width and said nothing the name did not. The menu is as wide as
+  its longest name and most meters need, never under 240
+  (`LimitsMenu.width(names:slots:)`). Read again as it opens and redrawn while open;
+  an agent whose first reading has not come stands as an empty meter over "Reading
+  limits…" and fills as it comes (`UsageGlanceRow.showsBeforeReading`), but OpenCode,
+  which has limits only on a Go or Console plan. An agent with no plan window to show
+  (signed out, none reported, OpenCode's free models) is left out, and with none the
+  Limits heading goes too; then Agents in Settings, and below
   them Boltty AI, working chats, unread, updates, Settings and Quit. A panel of its
   own on panel glass with the menu behind a More disc was there and was removed:
   two layers to reach Quit.

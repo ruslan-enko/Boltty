@@ -15,28 +15,50 @@ final class LimitsMenu: NSObject {
   private var shownRows: [UsageGlanceRow]?
   private var subscription: AnyCancellable?
   private var ticker: Timer?
+  private var waitingPoll: Timer?
   private var reading: Task<Void, Never>?
-  private var metersHaveGrown = false
+  private var grown: Set<AgentId> = []
 
-  static let width: CGFloat = 320
-  static let sideInset: CGFloat = 14
-  static let iconSize: CGFloat = 16
-  static let iconGap: CGFloat = 6
-  static let lineGap: CGFloat = 4
-  static let columnGap: CGFloat = 8
-  static let nameWidth: CGFloat = 76
-  static let percentWidth: CGFloat = 24
-  static let percentSize: CGFloat = 9.5
+  static let minimumWidth: CGFloat = 240
+  static let sideInset: CGFloat = 15
+  static let lineGap: CGFloat = 2
+  static let columnGap: CGFloat = 12
+  static let slotGap: CGFloat = 10
+  static let meterWidth: CGFloat = 40
   static let meterHeight: CGFloat = 4
+  static let meterGap: CGFloat = 6
   static let nameSize: CGFloat = 13
+  static let percentSize: CGFloat = 11
   static let detailSize: CGFloat = 11
 
-  private var meterLeading: CGFloat { Self.sideInset + Self.iconSize + Self.iconGap + Self.nameWidth + Self.columnGap }
+  static var percentWidth: CGFloat {
+    let font = NSFont.menuFont(ofSize: percentSize).withMonospacedDigits
+    return ceil(("100%" as NSString).size(withAttributes: [.font: font]).width)
+  }
+
+  static var slotWidth: CGFloat { meterWidth + meterGap + percentWidth }
+
+  static func width(names: [String], slots: Int) -> CGFloat {
+    let font = NSFontManager.shared.convert(NSFont.menuFont(ofSize: nameSize), toHaveTrait: .boldFontMask)
+    let name = names.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
+    let meters = CGFloat(max(slots, 1)) * slotWidth + CGFloat(max(slots - 1, 0)) * slotGap
+    return max(minimumWidth, ceil(sideInset * 2 + name + columnGap + meters))
+  }
+
+  static func isShown(_ row: UsageGlanceRow) -> Bool {
+    switch row.content {
+    case let .limits(usage): !usage.windows.isEmpty
+    case .waiting: row.showsBeforeReading
+    case .signedOut, .noPlanLimit: false
+    }
+  }
+
+  private var width = minimumWidth
 
   func open(in menu: NSMenu) {
     self.menu = menu
     shownItems = []
-    metersHaveGrown = false
+    grown = []
     rebuild(force: true)
     watchChanges()
     let ticker = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
@@ -51,6 +73,8 @@ final class LimitsMenu: NSObject {
     subscription = nil
     ticker?.invalidate()
     ticker = nil
+    waitingPoll?.invalidate()
+    waitingPoll = nil
     if let menu {
       for item in shownItems where item.menu === menu { menu.removeItem(item) }
     }
@@ -69,7 +93,6 @@ final class LimitsMenu: NSObject {
     }
   }
 
-
   private func watchChanges() {
     subscription = changes?.sink { [weak self] in self?.rebuild(force: false) }
   }
@@ -81,16 +104,29 @@ final class LimitsMenu: NSObject {
     shownRows = rows
     for item in shownItems where item.menu === menu { menu.removeItem(item) }
     shownItems = items(for: rows)
-    if rows.contains(where: { if case let .limits(usage) = $0.content { !usage.windows.isEmpty } else { false } }) {
-      metersHaveGrown = true
-    }
     for (index, item) in shownItems.enumerated() { menu.insertItem(item, at: index) }
+    pollWhileReading(rows)
+  }
+
+  // An open menu holds the run loop in its tracking mode, where the changes publisher does not deliver.
+  private func pollWhileReading(_ rows: [UsageGlanceRow]) {
+    let waits = rows.contains { row in
+      if case .waiting = row.content { Self.isShown(row) } else { false }
+    }
+    guard waits != (waitingPoll != nil) else { return }
+    waitingPoll?.invalidate()
+    waitingPoll = nil
+    guard waits else { return }
+    let poll = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+      Task { @MainActor in self?.rebuild(force: false) }
+    }
+    RunLoop.main.add(poll, forMode: .common)
+    waitingPoll = poll
   }
 
   private func items(for rows: [UsageGlanceRow]) -> [NSMenuItem] {
-    let shown = rows.filter {
-      if case let .limits(usage) = $0.content { !usage.windows.isEmpty } else { false }
-    }
+    let shown = rows.filter(Self.isShown)
+    width = Self.width(names: shown.map(\.agent.shortDisplayName), slots: shown.map(Self.slots).max() ?? 1)
     var items: [NSMenuItem] = []
     if !shown.isEmpty { items.append(.sectionHeader(title: String(localized: "Limits"))) }
     for row in shown {
@@ -101,6 +137,7 @@ final class LimitsMenu: NSObject {
       item.view?.setAccessibilityIdentifier("boltty.limits.\(row.agent.rawValue)")
       items.append(item)
     }
+    for row in shown { if case .limits = row.content { grown.insert(row.agent) } }
     let agents = NSMenuItem(
       title: String(localized: "Agents in Settings"), action: #selector(openAgents), keyEquivalent: "")
     agents.target = self
@@ -108,6 +145,10 @@ final class LimitsMenu: NSObject {
     items.append(agents)
     items.append(.separator())
     return items
+  }
+
+  private static func slots(_ row: UsageGlanceRow) -> Int {
+    if case let .limits(usage) = row.content { usage.windows.count } else { 1 }
   }
 
   @objc private func openAgents() { onOpenAgents?() }
@@ -121,10 +162,10 @@ final class LimitsMenu: NSObject {
       content.trailingAnchor.constraint(equalTo: container.trailingAnchor),
       content.topAnchor.constraint(equalTo: container.topAnchor, constant: 3),
       content.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -5),
-      container.widthAnchor.constraint(equalToConstant: Self.width),
+      container.widthAnchor.constraint(equalToConstant: width),
     ])
     container.layoutSubtreeIfNeeded()
-    container.frame = NSRect(x: 0, y: 0, width: Self.width, height: container.fittingSize.height.rounded(.up))
+    container.frame = NSRect(x: 0, y: 0, width: width, height: container.fittingSize.height.rounded(.up))
     let item = NSMenuItem()
     item.view = container
     item.isEnabled = false
@@ -132,26 +173,31 @@ final class LimitsMenu: NSObject {
   }
 
   private func agentView(for row: UsageGlanceRow) -> NSView {
-    let line = NSStackView(views: [icon(of: row.agent), name(of: row)])
+    let name = Self.label(
+      row.agent.shortDisplayName, size: Self.nameSize, ink: .labelColor,
+      weight: row.takesNextChat ? .semibold : .regular)
+    name.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    let line = NSStackView(views: [name])
     line.orientation = .horizontal
     line.alignment = .centerY
-    line.spacing = Self.iconGap
+    line.spacing = Self.slotGap
     line.edgeInsets = NSEdgeInsets(top: 0, left: Self.sideInset, bottom: 0, right: Self.sideInset)
     line.toolTip = row.takesNextChat ? UsageGlanceText.takesNextChat : nil
+    line.setCustomSpacing(Self.columnGap, after: name)
 
-    line.setCustomSpacing(Self.columnGap, after: line.arrangedSubviews[1])
-    guard case let .limits(usage) = row.content else { return line }
-    let meters = usage.windows.sorted { $0.kind.order < $1.kind.order }.map(meter(for:))
-    for meter in meters { line.addArrangedSubview(meter) }
-    for meter in meters.dropFirst() {
-      meter.widthAnchor.constraint(equalTo: meters[0].widthAnchor).isActive = true
+    let below: [NSView]
+    if case let .limits(usage) = row.content {
+      let windows = usage.windows.sorted { $0.kind.order < $1.kind.order }
+      let grows = !grown.contains(row.agent)
+      for window in windows { line.addArrangedSubview(meter(for: window, grows: grows)) }
+      let resets = windows.compactMap { window in
+        UsageGlanceText.reset(window).map { "\(window.title) · \($0)" }
+      }
+      below = (resets.isEmpty ? [] : [note(resets.joined(separator: "\n"))]) + usage.notes.map { note($0) }
+    } else {
+      line.addArrangedSubview(emptyMeter())
+      below = [note(UsageGlanceText.waiting(isReading: true))]
     }
-    let resets = usage.windows.sorted { $0.kind.order < $1.kind.order }.compactMap { window in
-      UsagePillText.resetDetail(window).map { "\(window.title) · \($0)" }
-    }
-    let nameLeading = Self.sideInset + Self.iconSize + Self.iconGap
-    let below = (resets.isEmpty ? [] : [note(resets.joined(separator: "\n"), leading: nameLeading)])
-      + usage.notes.map { note($0, leading: meterLeading) }
 
     let stack = NSStackView(views: [line] + below)
     stack.orientation = .vertical
@@ -163,45 +209,11 @@ final class LimitsMenu: NSObject {
     return stack
   }
 
-  private func icon(of agent: AgentId) -> NSView {
-    let icon = NSImageView()
-    if let face = MascotSnapshotCache.image(MascotLook.face(for: agent), size: Self.iconSize, scale: 2) {
-      icon.image = NSImage(cgImage: face, size: NSSize(width: Self.iconSize, height: Self.iconSize))
-    }
-    icon.imageScaling = .scaleProportionallyUpOrDown
-    icon.translatesAutoresizingMaskIntoConstraints = false
-    NSLayoutConstraint.activate([
-      icon.widthAnchor.constraint(equalToConstant: Self.iconSize),
-      icon.heightAnchor.constraint(equalToConstant: Self.iconSize),
-    ])
-    return icon
-  }
-
-  private func name(of row: UsageGlanceRow) -> NSView {
-    let name = Self.label(
-      row.agent.shortDisplayName, size: Self.nameSize, ink: .labelColor,
-      weight: row.takesNextChat ? .semibold : .regular)
-    name.widthAnchor.constraint(equalToConstant: Self.nameWidth).isActive = true
-    return name
-  }
-
-  private func meter(for window: AgentUsageWindow) -> NSView {
+  private func meter(for window: AgentUsageWindow, grows: Bool) -> NSView {
     let used = min(100, max(0, window.usedPercent))
-    let meter = SegmentedUsageMeter()
-    meter.segments = UsageSegments.count(for: window.kind)
-    meter.growsOnAppear = !metersHaveGrown
-    meter.used = Double(used) / 100
-    meter.translatesAutoresizingMaskIntoConstraints = false
-    meter.heightAnchor.constraint(equalToConstant: Self.meterHeight).isActive = true
-    let percent = Self.label("\(used)%", size: Self.percentSize, ink: .secondaryLabelColor, digits: true)
-    percent.alignment = .right
-    percent.widthAnchor.constraint(equalToConstant: Self.percentWidth).isActive = true
-    let pair = NSStackView(views: [meter, percent])
-    pair.orientation = .horizontal
-    pair.alignment = .centerY
-    pair.spacing = 3
-    meter.setContentHuggingPriority(.defaultLow, for: .horizontal)
-    let phrase = [UsageGlanceText.used(window), UsageGlanceText.reset(window)].compactMap { $0 }.joined(separator: ", ")
+    let pair = slot(segments: UsageSegments.count(for: window.kind), used: used, grows: grows)
+    let phrase = [UsageGlanceText.used(window), UsagePillText.resetDetail(window)]
+      .compactMap { $0 }.joined(separator: ", ")
     pair.toolTip = "\(window.title): \(phrase)"
     pair.setAccessibilityElement(true)
     pair.setAccessibilityLabel(window.title)
@@ -209,7 +221,37 @@ final class LimitsMenu: NSObject {
     return pair
   }
 
-  private func note(_ text: String, leading: CGFloat) -> NSView {
+  private func emptyMeter() -> NSView {
+    let pair = slot(segments: 1, used: nil, grows: false)
+    pair.setAccessibilityElement(true)
+    pair.setAccessibilityLabel(UsageGlanceText.waiting(isReading: true))
+    return pair
+  }
+
+  private func slot(segments: Int, used: Int?, grows: Bool) -> NSStackView {
+    let meter = SegmentedUsageMeter()
+    meter.segments = segments
+    meter.growsOnAppear = grows
+    meter.used = Double(used ?? 0) / 100
+    meter.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([
+      meter.widthAnchor.constraint(equalToConstant: Self.meterWidth),
+      meter.heightAnchor.constraint(equalToConstant: Self.meterHeight),
+    ])
+    let percent = Self.label(used.map { "\($0)%" } ?? "", size: Self.percentSize, ink: .secondaryLabelColor, digits: true)
+    percent.alignment = .right
+    percent.widthAnchor.constraint(equalToConstant: Self.percentWidth).isActive = true
+    percent.setContentCompressionResistancePriority(.required, for: .horizontal)
+    let pair = NSStackView(views: [meter, percent])
+    pair.orientation = .horizontal
+    pair.alignment = .centerY
+    pair.spacing = Self.meterGap
+    pair.setContentHuggingPriority(.required, for: .horizontal)
+    return pair
+  }
+
+  private func note(_ text: String) -> NSView {
+    let leading = Self.sideInset
     let trailing = Self.sideInset
     let words = NSAttributedString(
       string: text,
@@ -219,7 +261,7 @@ final class LimitsMenu: NSObject {
     label.isSelectable = false
     label.maximumNumberOfLines = 0
     label.lineBreakMode = .byWordWrapping
-    label.preferredMaxLayoutWidth = Self.width - leading - trailing
+    label.preferredMaxLayoutWidth = width - leading - trailing
     let holder = NSView()
     label.translatesAutoresizingMaskIntoConstraints = false
     holder.addSubview(label)

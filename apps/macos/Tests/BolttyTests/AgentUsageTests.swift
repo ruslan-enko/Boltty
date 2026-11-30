@@ -233,6 +233,24 @@ final class AgentContextTests: XCTestCase {
 }
 
 @MainActor
+final class LimitsMenuTests: XCTestCase {
+  func testAnAgentStillBeingReadStandsInTheMenuButOpenCode() {
+    XCTAssertTrue(LimitsMenu.isShown(UsageGlanceRow(agent: .claude, content: .waiting, awaitsReading: true)))
+    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .opencode, content: .waiting, awaitsReading: true)),
+                   "OpenCode's limits come only with a plan")
+    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .claude, content: .waiting)))
+    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .codex, content: .limits(AgentUsage(windows: [])))))
+    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .grok, content: .signedOut(command: "grok login"))))
+  }
+
+  func testTheMenuIsAsWideAsItsWordsAndMetersNeed() {
+    XCTAssertEqual(LimitsMenu.width(names: ["Grok"], slots: 1), LimitsMenu.minimumWidth, "never narrower")
+    XCTAssertGreaterThan(LimitsMenu.width(names: ["Antigravity"], slots: 3),
+                         LimitsMenu.width(names: ["Antigravity"], slots: 2))
+  }
+}
+
+@MainActor
 final class AgentUsageEngineTests: XCTestCase {
   func testTheEngineAsksOnlyAgentsThatDeclareIt() async throws {
     let root = URL(fileURLWithPath: NSTemporaryDirectory())
