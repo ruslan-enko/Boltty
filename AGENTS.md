@@ -144,6 +144,19 @@ at once with the messages it goes on from, copied in Boltty
 its first message (`AgentSessionOptions.forkFrom`), so a fork never written to
 leaves nothing in the CLI's history.
 
+**Fork Chat In** and **Fork from Here In** go on in another agent: each ready,
+enabled agent but the chat's own, for any agent's chat (`forkAgents`, `ForkInMenu`:
+a submenu of faces, one item when there is one agent). No CLI reads another's
+session, so the messages are copied as carried (`ConversationMessage.carriedFrom`,
+first through every re-read) and go to the new agent as words with its first
+message, once (`Conversation.carriesHistory`, `CarriedHistory`: an
+`<earlier-conversation>` block before the words, after them when the words open
+with a command, the latest 60 000 characters). The new chat is the agent's own
+model, effort and mode, in the same folder. A last request nobody answered goes to
+its composer, not into the history: a spent plan is the usual reason to move. Undo
+counts only the chat's own questions; Fork from Here on a carried answer carries
+again, in the same agent too.
+
 **Undo Changes from Here…** (a question's right click, where the agent declares
 `.fileUndo`: Claude Code, OpenCode) puts the agent's changes to files back as they
 were before that question, after an alert that says what changes back
@@ -197,7 +210,8 @@ no adapter; never offer a toggle for them.
 or working, waiting or chosen, are read at launch (`ConversationStore.warmAge`); the
 rest are read from disk when asked for and let go when the panel hides
 (`letColdTranscriptsGo`). A transcript keeps only what is shown: 80 characters of
-reasoning, a tool's output to 40 lines and 16 000 characters, the rest counted
+reasoning, a tool's output to 40 lines and 16 000 characters, the rest counted, and no
+carried `<earlier-conversation>` in a request
 (`keepOnlyWhatIsShown`, `AgentActivity.hiddenLines`); the CLI's record has it all.
 Streamed deltas change the transcript in place (`warmTranscripts` is not `@Published`;
 changes send `objectWillChange`). Pasted files (`Boltty/Pasteboard`) go a week after no stored chat shows them (`ConversationStore.filesInUse`). A chat stored mid-turn (working or waiting) comes back `interrupted`, not `idle`, with its open permissions and plans expired and its questions late (*The permission card*) |
@@ -414,6 +428,9 @@ implementation first. Versions say what was measured.
   `## My request for Codex:`; `CodexRolloutTranscript.request(in:)` unwraps it
   *after* dropping scaffolding (the reviewer's wrapper carries the heading too).
 - Read-only chats use `sandbox: read-only`.
+- With its in-app browser Codex closes the browser's work with a commentary message
+  that is only `::browser-complete{title="…"}`, meant for its own app; both readers
+  take the line out (`InjectedText.codexDirectives`), else it stood in the answer.
 - Plan mode is experimental (0.169): `initialize` opts in with
   `capabilities.experimentalApi`, and `turn/start` takes `collaborationMode {mode:
   plan|default, settings: {model, reasoning_effort, developer_instructions: null}}`,
@@ -453,6 +470,12 @@ implementation first. Versions say what was measured.
   has not seen (`ensureLoaded`). **`session/load` requires `cwd`** (1.0.77: "missing
   field `cwd`"); without it every chat after a relaunch read as forgotten and went on
   in a new session.
+- `chat_history.jsonl` keeps no times and is written behind the stream. While a turn
+  runs here, a read is the record up to its request and then the live turn; a request
+  sent here keeps the time it was sent (`ACPClient.record(_:joinedWith:running:)`).
+  Read alone, the live reply stood above its question and its words came twice.
+- Text after a tool call starts a new part (`textSegment`): one part ran the turn's
+  sentences together ("…in the hole.Low is hollow…").
 - `session/set_model` and `session/set_config_option` work on a loaded session; the
   session keeps its model across a load (`summary.json`'s `current_model_id`).
 - A session cannot change folder: `session/load` with another `cwd` answers
@@ -633,7 +656,8 @@ OpenCode 2.0 renamed much of its API; one build of Boltty speaks both 2.0 and
 - **The free tier refuses a session whose id is not in OpenCode's own
   spelling** (`FreeTierError`, measured 2.0.12–2.0.27; on 2.2.5 it is a 429
   `provider.free-limit`, "Free usage limit reached", which reads as a spent
-  plan but is not). So the server names every session: any chat can be switched
+  plan but is not; its card says the free model's limit is used up and offers Choose
+  Model, `saysFreeLimitIsUsed`). So the server names every session: any chat can be switched
   onto a free model later. A chat from before that, on a Boltty id, still fails the
   same way on a free model. Do not report this upstream on the person's behalf.
 - `POST /api/session/{id}/move` `{directory}` moves a session to another folder
@@ -738,7 +762,9 @@ The loop that must keep working:
   card it widens to 680 (until emptied) and grows up to five lines, with the
   cards' band over them; list five rows; chat 584 × 680 default. They reserve their space; short content does
   not shrink them.
-- **Return while a turn runs queues** (one slot, shown, cancellable).
+- **Return while a turn runs queues** (one slot, shown, cancellable); a second
+  Return adds to it, a blank line between, never in its place. Pictures wait with
+  it, and Edit Message puts its cards back in the composer, not their paths.
   **⌘Return** steers where the agent declares `.steering`. **⌘.** stops where it
   declares `.interrupt` or `.terminableTurn`; the Send slot turns into Stop.
 - **A composer button has its own key**, shown as glass keycaps on its help tag:
@@ -958,7 +984,8 @@ The loop that must keep working:
   interrupted", since the turn's "Stopped" says it.
 - A failure belongs to the turn that produced it; once the agent speaks again
   it draws no card. A failure is never a bubble. One sentence serves every failure,
-  but for a used-up plan and a model that has gone (`saysModelIsGone`): that card
+  but for a used-up plan, a free model's spent allowance (`saysFreeLimitIsUsed`) and a
+  model that has gone (`saysModelIsGone`): that card
   offers Choose Model, its Retry sends the request again, and the chip wears the
   failure's accent. A turn that failed before any reply keeps its words on an empty
   agent message.
@@ -1019,7 +1046,7 @@ The loop that must keep working:
   coded as Latest) then one per agent that is switched on and on this Mac
   (`AgentHistory.listed`; signed out still counts). With one there is no All, and
   its tab stands alone at its own size in the middle. An agent not listed is gone
-  from the tabs, the rows and the search, and from Usage, until it is switched on
+  from the tabs, the rows and the search, and from Limits, until it is switched on
   again; its chats stay on disk, and one still working is reached from the tray
   and the notch. Settings › Agents lists every agent, since that is where one is
   switched on. All wears the faces of enabled agents gathered round the last of them,
@@ -1030,7 +1057,7 @@ The loop that must keep working:
   (`BolttyAISessionItem.askedRegionPath`), so one is told at a glance. A list of
   their own behind a foot capsule, and a tab of their own, were tried and removed.
 - **Nothing offers a choice with nothing to choose among.** With one agent there is
-  no All, no agent menu on Usage, no ⇧Tab or ←/→ in Settings › Shortcuts and none
+  no All, no ⇧Tab or ←/→ in Settings › Shortcuts and none
   suggested when it is not ready, no New Chats strip in Settings › Agents, and the first
   run's list and its walk do the same. Any number from two to five is All and that
   many tabs, sharing the strip.
@@ -1048,7 +1075,7 @@ The loop that must keep working:
   so it is asked of the smallest model they list, in a folder of its own, at a
   small cost to the plan (5.5 s; `--no-session-persistence`, nothing left on
   disk). `agy` cannot keep no record: each name leaves one conversation, which is
-  left alone and counts in Usage. No name is no failure: the request stays, and
+  left alone. No name is no failure: the request stays, and
   the next turn tries again. Ask Boltty chats are not named, and what the
   person typed is still found by search, off the transcript. A row's title is regular; unread rows have a blue dot and a semibold title. **A row is
   one line, the title**: a second line of preview or step was there and was
@@ -1080,8 +1107,9 @@ The loop that must keep working:
   the corner resize grips, which give way on a disc; the rows dissolve under
   them, gone by the discs' middle (faded only to the foot, a day's heading read
   beside a disc, cut by it).
-- Right click: Open Chat, Show in Finder, Delete Chat… (Boltty's own; to the
-  Trash, after asking, no Return on the destructive button). No pin.
+- Right click: Open Chat, Fork Chat, Fork Chat In, Show in Finder, Delete Chat…
+  (Boltty's own; to the Trash, after asking, no Return on the destructive button).
+  No pin.
 - Typing after ↓ searches. `/` and `@` are plain text there, with no list of their own.
 
 ### Selecting the screen
@@ -1491,11 +1519,11 @@ processes, so it is Boltty's to give.
   meter with the percent used per plan window (title and reset on its help tag),
   read again as it opens and redrawn while open; an agent with no plan window to
   show (signed out, none reported, OpenCode's free models) is left out, and with
-  none the Limits heading goes too; then Usage in Settings, and below
+  none the Limits heading goes too; then Agents in Settings, and below
   them Boltty AI, working chats, unread, updates, Settings and Quit. A panel of its
   own on panel glass with the menu behind a More disc was there and was removed:
   two layers to reach Quit.
-- **Settings**: a sidebar of pages (General, Agents, Usage, Voice, Ask Boltty,
+- **Settings**: a sidebar of pages (General, Agents, Voice, Ask Boltty,
   Shortcuts), standard parts but for what is selected: the sidebar's rows and
   the segments are drawn here, since a `List`'s selection and a segmented
   `Picker` take the person's accent. The sidebar wears the page's grey: the
@@ -1554,7 +1582,14 @@ processes, so it is Boltty's to give.
   face, one tint, graphite, and the face's hues on the light ground were each tried and
   refused. The fur's faint edge is cut away (`trimmed`: on a
   dark ground the lit tips read as a glow), all inside Icon Composer's squircle, 824 in
-  1024 over a soft shadow. The look worn is the system's icon style, not dark mode and
+  1024 over a soft shadow, cut to it once (`cut`: ground and face each clipped let the
+  white ground through the edge's soft pixels). Under the face, a light glow of its own
+  colours (`glow`: the face blurred, 16 lower, at 0.35), as Icon Composer's coloured shadow
+  falls under a layer; Core Image's blur is the linter's, so it is Accelerate's tent filter. The system lights the edge of an icon made
+  in Icon Composer, light along the top and foot and shade down the sides, over its layers
+  too, but not of a picture handed to it, so that light is laid on here: added to the
+  colours as ictool adds it to a grey fill (half a level off on yellow and purple), from
+  `edge-light` and `edge-dark`. The look worn is the system's icon style, not dark mode and
   not the person's
   (`SystemIconStyle`): System Settings › Appearance › Icon & widget style is SkyLight's
   (`SLSIconAppearanceConfiguration`'s `appearanceTheme`: 1 Light, 2 Dark, else dark
@@ -1566,14 +1601,18 @@ processes, so it is Boltty's to give.
   the face or the look has changed. macOS has no alternate icons, so `AppIconWearer`
   sets `applicationIconImage` for the running Dock tile and writes the picture onto the
   bundle (`NSWorkspace.setIcon`, off the main thread) for Finder and a kept Dock tile;
-  Boltty's own takes it off. AppKit keeps the first icon it read, which may be an agent's
-  just written onto the bundle, so the Dock is never handed `nil`: Boltty's own is read
-  afresh from the bundle (`NSWorkspace.icon(forFile:)`) once the file is gone, and the
-  update row in Settings shows the same picture (`dockPicture`). The written file breaks
+  Boltty's own takes it off. Boltty's own is `nil` on the Dock, which then draws the
+  bundle's icon itself, glass and every icon style; a picture handed over is flat. But
+  AppKit keeps the first icon it read, which may be an agent's written onto the bundle,
+  so once one has been there this run Boltty's own is read afresh from the bundle
+  (`NSWorkspace.icon(forFile:)`) after the file is gone, at 512 points: it comes at 32,
+  64 pixels, and the Dock blurred it. The update row in Settings shows the same picture
+  (`dockPicture`, else `applicationIconImage`). The written file breaks
   the bundle's seal (`codesign --verify` fails; the app still opens), so Debug builds and
   a second, read-only Boltty skip it: Xcode's codesign refuses it on the next build. An update brings a clean
   bundle and the choice is written again at launch. `scripts/render-app-icons.swift`
-  (pass it `ictool`'s path) renders Boltty's looks and the squircle into
+  (pass it `ictool`'s path) renders Boltty's looks, the squircle and the edge light
+  (what it adds in red, takes away in green; Dark's own gradient fitted out) into
   `Resources/AppIcons`; the clear one is `ictool`'s `ClearLight`, a still stand-in for the
   glass. `-boltty.dumpAppIcons <dir>` (Debug) writes every agent's icon to look at. A
   cluster of every agent on one icon, five drawn faces with a ground chosen light or
@@ -1590,8 +1629,8 @@ processes, so it is Boltty's to give.
   one line of what a new chat would use (or why it can't), its switch.
   A row opens the agent's own page (`SettingsLocation`, in the back/forward
   history; only the page is stored): the agent and its switch,
-  model, reasoning, permissions (the chosen mode's words when it is not the first), and
-  the face's shape, gradient and finish as rows. Never expand every agent on
+  model, reasoning, permissions (the chosen mode's words when it is not the first), its
+  limits (*Limits in Settings*), and the face's shape, gradient and finish as rows. Never expand every agent on
   the list again. `-boltty.settings.agent claude` opens an agent's page.
 - **Installing an agent** (`AgentInstaller`): one not here has Install in place of
   its switch (setup's first step, Settings › Agents). A press downloads the maker's
@@ -1601,8 +1640,8 @@ processes, so it is Boltty's to give.
   (2026-11). It runs on the person's own PATH, since the installers add their folder
   to the shell's profile only when PATH lacks it. `opencode.ai/install` is
   OpenCode 1; Boltty takes `/v2/install`. Signing in stays the person's, in a terminal.
-- **A plan window's meter is segmented** wherever it stands (the tray menu, Usage,
-  the list's capsule, the composer's ring, cut into arcs by its most pressing window
+- **A plan window's meter is segmented** wherever it stands (the tray menu, an agent's
+  page in Settings, the list's capsule, the composer's ring, cut into arcs by its most pressing window
   and whole for the chat's context): one segment per hour of a window shorter than a day, per day
   otherwise (5-hour 5, weekly 7, 30-day 30), each a capsule (a ring's arcs with round
   ends), the fill running across them as one solid run with a round end, no fade (a fade
@@ -1618,19 +1657,28 @@ processes, so it is Boltty's to give.
   (`usageReadDeadline`), so a slow one never holds the rest. The composer's ring keeps its
   place while a ready agent's first read is out (`awaitsUsage`), and the list's capsule
   counts down each minute.
-- **Usage**: plan windows per agent (each: how much is used and when it
-  comes back, as the composer's ring counts it — never what is left; the bar
-  4 high and flat in the accent, `UsageMeter`; in black it read as no brand at
-  all; never summed across agents' different units). Nothing else: an overview of every CLI's history on the Mac
-  (`AgentStatisticsReader`), then Activity, a week of Boltty's own chats as faces
-  and then as a streak, were each there and were removed: they said nothing the
-  person acted on. `Application Support/Boltty/Usage/statistics.json` is the first
-  one's cache, inert on disk. Signing in happens in a terminal, so the page asks
-  every CLI again whether it is signed in before reading limits: when shown,
-  when its window comes forward (at most every 30 s), and on Refresh. A
-  signed-out agent's row is its face, name and `AgentId.signInCommand`
-  (`claude auth login`, `codex login`, `grok login`); its old limits are
-  dropped.
+- **Limits in Settings** stand on each agent's own page, under its model and
+  permissions, while it is switched on and ready (`AgentLimitsSection`, from
+  `ChatWorkspaceCoordinator.usageGlanceRow(for:)`): a row per plan window — its name,
+  its meter, how much is used and when it comes back (as the composer's ring counts it
+  — never what is left; never summed across agents' different units), the meters,
+  percentages and times each in one column. Every window is shown at once. A spent
+  agent's heading says "Limit reached". The foot says when the limits were read
+  (`usageReadAtByProvider`), or that the read did not come and they are that old
+  (`usageMissed`; the meters dim). An agent that has reported none says so. A signed-out
+  agent's page has Copy Command beside its switch (`AgentId.signInCommand`:
+  `claude auth login`, `codex login`) and no limits: its old ones are dropped. Signing in
+  happens in a terminal, so the page asks every CLI again whether it is signed in before
+  reading limits: when shown, when its window comes forward (at most every 30 s), and on
+  Scan for Agents. The list keeps one line per agent. A Usage page of its own, every
+  agent's windows in one list in the order new chats go to them, was there and was folded
+  into the agents' pages; a stored `boltty.settings.page` of `usage` opens General. Before
+  it, a card per agent with a heading over each window took two screens for five agents,
+  and an overview of every CLI's history on the Mac (`AgentStatisticsReader`), then
+  Activity, a week of Boltty's own chats as faces and then as a streak, were each there
+  and were removed: they said nothing the person acted on.
+  `Application Support/Boltty/Usage/statistics.json` is the first one's cache, inert on
+  disk.
 - **Reading aloud** (`SpeechOutput`) is Supertonic's (below) or nothing:
   the Mac's own voices are never used. In Boltty's process they are the
   compact ones (Siri's are spoken only for Apple's apps, as compact Samantha
@@ -1770,7 +1818,7 @@ processes, so it is Boltty's to give.
   another for the person. Settings chooses it on tiles in the row under the
   panel's glass, each an open chat in small over the person's desktop wearing that
   backdrop (`BackdropSwatch`): the backdrop's own renderer, not a mock-up. It
-  was `GlassSegments` over a large live chat; the segments are Usage's now (a
+  was `GlassSegments` over a large live chat (a
   dark capsule with one thumb of the system's glass, untinted, stretching toward
   the choice and swelling while pressed; the system's segmented `Picker` drew the
   person's blue, and `NSSegmentedControl` has no glass thumb outside a toolbar). Over the glass, under the

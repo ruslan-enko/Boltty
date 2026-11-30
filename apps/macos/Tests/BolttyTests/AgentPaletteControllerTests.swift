@@ -1515,7 +1515,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     XCTAssertTrue(panel.currentDraft.isEffectivelyEmpty, "the composer handed it over")
   }
 
-  func testASecondEnterReplacesTheWaitingMessage() throws {
+  func testASecondEnterJoinsTheWaitingMessage() throws {
     let (controller, conversations) = makeController()
     let id = try busyChat(conversations, controller)
     defer { controller.hide() }
@@ -1526,7 +1526,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     panel.field.setDraft(PromptDraft("Actually, this instead"))
     _ = panel.textView(panel.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
 
-    XCTAssertEqual(conversations.queued[id], "Actually, this instead")
+    XCTAssertEqual(conversations.queued[id], "First thought\n\nActually, this instead")
   }
 
   func testTheWaitingMessageIsOnScreen() throws {

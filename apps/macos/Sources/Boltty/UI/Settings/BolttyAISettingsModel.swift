@@ -89,12 +89,10 @@ final class BolttyAISettingsModel: ObservableObject {
       .store(in: &cancellables)
   }
 
-  struct UsageRow: Identifiable, Equatable {
-    let agent: AgentId
-    let usage: AgentUsage?
-    let history: AgentActivityHistory?
-    var isSignedOut = false
-    var id: AgentId { agent }
+  var usageRow: (AgentId) -> UsageGlanceRow? = { _ in nil }
+
+  func awaitsUsage(_ agent: AgentId) -> Bool {
+    engine.awaitsUsage(providerID: agent.rawValue)
   }
 
   var listedAgents: [AgentId] {
@@ -102,17 +100,6 @@ final class BolttyAISettingsModel: ObservableObject {
       ? Set(engine.registry.installations.filter(\.availability.isInstalled).map(\.provider.rawValue))
       : nil
     return AgentHistory.listed(enabled: appModel.settings.enabledProviderIDs, installed: installed)
-  }
-
-  var usageRows: [UsageRow] {
-    listedAgents.compactMap { agent in
-      let usage = engine.usageByProvider[agent.rawValue]
-      let history = engine.historyByProvider[agent.rawValue]
-      let isSignedOut = appModel.settings.isProviderEnabled(agent.rawValue)
-        && engine.registry.installation(for: agent)?.availability.isSignedOut == true
-      guard usage != nil || history != nil || isSignedOut else { return nil }
-      return UsageRow(agent: agent, usage: usage, history: history, isSignedOut: isSignedOut)
-    }
   }
 
   var mascotRoster: MascotRoster {
@@ -147,7 +134,7 @@ final class BolttyAISettingsModel: ObservableObject {
       usageReadAt = Date()
     }
     await refreshAgents()
-    await engine.refreshActivityHistory()
+    await engine.refreshUsage(force: true)
   }
 
   func refreshUsageIfStale() async {

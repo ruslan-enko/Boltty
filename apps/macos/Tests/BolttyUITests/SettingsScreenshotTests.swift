@@ -59,7 +59,7 @@ final class SettingsScreenshotTests: XCTestCase {
   func testCaptureEverySettingsPage() throws {
     XCTAssertTrue(waitForApp(timeout: 10))
     XCTAssertTrue(settingsWindow.waitForExistence(timeout: 5))
-    for page in ["general", "agents", "usage", "voice", "shortcuts"] {
+    for page in ["general", "agents", "voice", "shortcuts"] {
       let row = settingsWindow.descendants(matching: .any)["boltty.settings.page.\(page)"]
       XCTAssertTrue(row.waitForExistence(timeout: 5), "no sidebar row for \(page)")
       row.click()

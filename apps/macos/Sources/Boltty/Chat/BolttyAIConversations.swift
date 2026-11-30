@@ -44,6 +44,8 @@ protocol BolttyAIConversations: AnyObject {
 
   func canFork(_ id: UUID) -> Bool
   func fork(_ id: UUID, after messageID: String?) -> UUID?
+  func forkAgents(for id: UUID) -> [AgentId]
+  func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID?
 
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error>
   func undoChanges(_ id: UUID, from questionID: String) async -> String?
@@ -53,10 +55,14 @@ protocol BolttyAIConversations: AnyObject {
   func sendFollowUp(_ prompt: String, pictures: [ConversationAttachment], to id: UUID) -> Bool
 
   @discardableResult
-  func queueFollowUp(_ prompt: String, to id: UUID) -> BolttyAIFollowUp.QueuedSend
+  func queueFollowUp(
+    _ prompt: String, pictures: [ConversationAttachment], to id: UUID
+  ) -> BolttyAIFollowUp.QueuedSend
 
   @discardableResult
-  func steerFollowUp(_ prompt: String, to id: UUID) -> BolttyAIFollowUp.QueuedSend
+  func steerFollowUp(
+    _ prompt: String, pictures: [ConversationAttachment], to id: UUID
+  ) -> BolttyAIFollowUp.QueuedSend
 
   func canSteer(_ id: UUID) -> Bool
 
@@ -118,6 +124,8 @@ extension BolttyAIConversations {
   func commands(providerID: String, folder: String) async -> [AgentCommand] { [] }
   func canFork(_ id: UUID) -> Bool { false }
   func fork(_ id: UUID, after messageID: String?) -> UUID? { nil }
+  func forkAgents(for id: UUID) -> [AgentId] { [] }
+  func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID? { nil }
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error> {
     .failure(AgentClientError.sessionNotFound)
   }
@@ -141,8 +149,10 @@ extension BolttyAIConversations {
   func recentWorkingDirectories() -> [String] { [] }
 
   @discardableResult
-  func steerFollowUp(_ prompt: String, to id: UUID) -> BolttyAIFollowUp.QueuedSend {
-    queueFollowUp(prompt, to: id)
+  func steerFollowUp(
+    _ prompt: String, pictures: [ConversationAttachment], to id: UUID
+  ) -> BolttyAIFollowUp.QueuedSend {
+    queueFollowUp(prompt, pictures: pictures, to: id)
   }
   func canSteer(_ id: UUID) -> Bool { false }
   func setPermissionMode(_ mode: String?, for id: UUID) {}
@@ -361,7 +371,8 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   private func requestToRetryOnAnotherModel(in id: UUID) -> String? {
     let messages = store.transcript(id: id).messages
     guard store.conversation(id: id)?.lastKnownState == .failed,
-          messages.last?.failure.map(AgentFailureReport.saysModelIsGone) == true
+          let failure = messages.last?.failure,
+          AgentFailureReport.saysModelIsGone(failure) || AgentFailureReport.saysFreeLimitIsUsed(failure)
     else { return nil }
     return messages.last { $0.role == .user }?.plainText
   }
@@ -487,6 +498,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
         ?? requestToRetryOnAnotherModel(in: id),
       queuedPrompt: queuedPanelPrompts[id],
       canFork: engine.canFork(id),
+      forkAgents: forkAgents(for: id),
       canUndo: engine.canUndoChanges(id)
     )
   }

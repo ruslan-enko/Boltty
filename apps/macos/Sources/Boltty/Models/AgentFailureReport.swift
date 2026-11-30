@@ -15,6 +15,8 @@ struct AgentFailureReport: Equatable, Sendable {
 
   static let modelGoneSentence = String(localized: "This model isn't available any more. Choose another, then try again.")
 
+  static let freeLimitSentence = String(localized: "This free model's limit is used up for now. Choose another model, then try again.")
+
   static let folderGoneSentence = String(localized: "This chat's folder is gone. Choose another, then try again.")
 
   static let folderGoneFixedSentence = String(localized: "This chat's folder is gone. Put it back to go on here.")
@@ -24,6 +26,11 @@ struct AgentFailureReport: Equatable, Sendable {
     let words = "\(failure.name) \(failure.message)".lowercased()
     return ["model unavailable", "model_not_found", "model not found", "unknown model", "invalid model"]
       .contains { words.contains($0) }
+  }
+
+  static func saysFreeLimitIsUsed(_ failure: MessageFailure) -> Bool {
+    failure.name == "provider.free-limit"
+      || failure.message.lowercased().contains("free usage limit reached")
   }
 
   static func rateLimitSentence(_ hit: RateLimitHit, now: Date = Date()) -> String {
@@ -51,13 +58,15 @@ struct AgentFailureReport: Equatable, Sendable {
     }
     for message in preview.messages {
       guard let failure = message.failure, !failure.isAbort else { continue }
-      evidence.append(describe(failure))
+      let line = describe(failure)
+      if !evidence.contains(line) { evidence.append(line) }
     }
 
     guard failedState || !evidence.isEmpty else { return nil }
     let latest = preview.messages.last(where: { $0.failure != nil })?.failure
     let latestHit = latest?.rateLimit
     let modelGone = preview.modelChip?.isGone == true || latest.map(saysModelIsGone) == true
+    let freeLimit = latest.map(saysFreeLimitIsUsed) == true
 
     if preview.folderIsGone {
       return AgentFailureReport(
@@ -68,13 +77,13 @@ struct AgentFailureReport: Equatable, Sendable {
       )
     }
     return AgentFailureReport(
-      sentence: latestHit.map { rateLimitSentence($0) }
-        ?? (modelGone ? modelGoneSentence : universalSentence),
+      sentence: freeLimit ? freeLimitSentence
+        : latestHit.map { rateLimitSentence($0) } ?? (modelGone ? modelGoneSentence : universalSentence),
       details: evidence.isEmpty
         ? String(localized: "The agent reported a failure without saying anything about it.")
         : evidence.joined(separator: "\n\n"),
       retryPrompt: preview.retryPrompt,
-      offersModelChoice: modelGone && preview.modelChip != nil
+      offersModelChoice: (modelGone || freeLimit) && preview.modelChip != nil
     )
   }
 

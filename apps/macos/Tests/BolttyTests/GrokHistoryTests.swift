@@ -455,3 +455,61 @@ final class GrokPlanTests: XCTestCase {
                  'agentCapabilities': {'loadSession': True}}})
     """#
 }
+
+@MainActor
+final class ACPRecordJoinTests: XCTestCase {
+  private func said(_ id: String, _ role: ConversationMessage.Role, _ text: String, at seconds: TimeInterval) -> ConversationMessage {
+    ConversationMessage(
+      id: id, role: role, createdAt: Date(timeIntervalSince1970: seconds), completedAt: nil,
+      parts: [.text(TextPart(id: id + "-text", kind: .text, text: text))])
+  }
+
+  func testARunningTurnIsTheLiveOneAndTheRecordStopsBeforeIt() {
+    let record = [
+      said("grok-1", .user, "first", at: 900), said("grok-2", .agent, "done", at: 900),
+      said("grok-3", .user, "make  it\nsolid", at: 900), said("grok-4", .agent, "Low is hollow.", at: 900),
+    ]
+    let live = [
+      said("msg", .user, "make it solid", at: 100), said("msg-reply", .agent, "Low is hollow. Filling it.", at: 101),
+    ]
+    let joined = ACPClient.record(record, joinedWith: live, running: "msg")
+    XCTAssertEqual(joined.map(\.id), ["grok-1", "grok-2", "msg", "msg-reply"],
+                   "the turn shows once, in the order it was asked")
+  }
+
+  func testAFinishedTurnIsTheRecordWithTheRequestAtItsOwnTime() {
+    let record = [said("grok-3", .user, "make it solid", at: 900), said("grok-4", .agent, "Done.", at: 900)]
+    let live = [said("msg", .user, "make it solid", at: 100), said("msg-reply", .agent, "Done.", at: 101)]
+    let joined = ACPClient.record(record, joinedWith: live, running: nil)
+    XCTAssertEqual(joined.map(\.id), ["grok-3", "grok-4"])
+    XCTAssertEqual(joined[0].createdAt, Date(timeIntervalSince1970: 100), "sent then, not when the record was read")
+  }
+
+  func testARequestTheRecordHasNotWrittenYetIsNotLost() {
+    let record = [said("grok-1", .user, "first", at: 900), said("grok-2", .agent, "done", at: 900)]
+    let live = [said("msg", .user, "second", at: 100)]
+    let joined = ACPClient.record(record, joinedWith: live, running: "msg")
+    XCTAssertEqual(joined.map(\.id), ["grok-1", "grok-2", "msg"])
+  }
+}
+
+@MainActor
+final class CodexDirectiveTests: XCTestCase {
+  func testTheInAppBrowsersClosingLineIsNotPartOfTheAnswer() {
+    let text = """
+    Found the difference.
+
+    ::browser-complete{title="Inspected socket support geometry"}
+
+    The variants are not made yet.
+    """
+    XCTAssertEqual(InjectedText.withoutCodexDirectives(text),
+                   "Found the difference.\n\nThe variants are not made yet.")
+    XCTAssertEqual(InjectedText.withoutCodexDirectives(#"::browser-complete{title="Stopped browser work"}"#), "")
+  }
+
+  func testWordsThatOnlyMentionADirectiveStay() {
+    let text = "Codex closes it with `::browser-complete{}` on its own line."
+    XCTAssertEqual(InjectedText.withoutCodexDirectives(text), text)
+  }
+}

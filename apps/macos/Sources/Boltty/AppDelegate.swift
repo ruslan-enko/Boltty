@@ -340,6 +340,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     settingsWindowController = controller
     controller.onReviewAccess = { [weak self] in self?.showAccess() }
+    controller.usageRow = { [weak self] in self?.chat?.usageGlanceRow(for: $0) }
     if let window = controller.window {
       NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: window)
         .sink { [weak self] _ in
@@ -467,7 +468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     statusBar.onSettings = { [weak self] in self?.showSettings() }
     statusBar.onQuit = { [weak self] in self?.requestQuit() }
-    limits.onOpenUsage = { [weak self] in self?.showSettings(page: .usage) }
+    limits.onOpenAgents = { [weak self] in self?.showSettings(page: .agents) }
     statusBar.limits = limits
     statusBar.install()
     self.statusBar = statusBar

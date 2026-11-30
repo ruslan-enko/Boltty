@@ -73,6 +73,8 @@ final class BolttyAIPreviewCard: NSView {
   var onSpeak: ((ConversationMessage) -> Void)?
   var onFork: ((ConversationMessage) -> Void)?
   private var canFork = false
+  var onForkInto: ((ConversationMessage, AgentId) -> Void)?
+  private var forkAgents: [AgentId] = []
   var onUndo: ((ConversationMessage) -> Void)?
   private var canUndo = false
   var speakingMessageID: String? {
@@ -889,6 +891,7 @@ final class BolttyAIPreviewCard: NSView {
     guard let tail = preview.streamingTail else {
       streamingTail.isHidden = true
       streamingTail.clear()
+      content.setCustomSpacing(NSStackView.useDefaultSpacing, after: messages)
       return
     }
     streamedMessageID = preview.messages.last { $0.role == .agent && $0.completedAt == nil }
@@ -975,7 +978,8 @@ final class BolttyAIPreviewCard: NSView {
       transcriptHeight
         + questionHeight
         + streamingTailHeight(preview, width: width)
-        + (preview.isBusy ? 44 : 0)
+        + (preview.isBusy && preview.question == nil
+          ? AgentPaletteMetrics.workingLineHeight + AgentPaletteMetrics.previewOptionsTopSpacing : 0)
         + statusHeight
         + failureHeight
         + recoverHeight
@@ -1052,6 +1056,7 @@ final class BolttyAIPreviewCard: NSView {
 
   func apply(_ preview: BolttyAISessionPreview) {
     canFork = preview.canFork
+    forkAgents = preview.forkAgents
     canUndo = preview.canUndo
     guard displayedPreview != preview else {
       applyWorkingLine(preview)
@@ -1114,8 +1119,9 @@ final class BolttyAIPreviewCard: NSView {
 
     var status = ""
     if report == nil, !preview.isBusy, preview.question == nil, isTranscript,
-       Self.bodyMessage(for: preview) == nil,
-       preview.messages.last?.role != .agent || preview.messages.last?.plainText.isEmpty == true { status = String(localized: "Finished without a text response.") }
+       Self.bodyMessage(for: preview) == nil, Self.lastTurnSaidNothing(preview.messages) {
+      status = String(localized: "Finished without a text response.")
+    }
     if report == nil, !preview.isBusy, preview.question == nil, !isTranscript {
       status = String(localized: "No output yet.")
     }
@@ -1138,6 +1144,13 @@ final class BolttyAIPreviewCard: NSView {
       launch(sent, from: scrollPosition)
     }
     setAccessibilityLabel("\(preview.agent.displayName), \(preview.title), \(preview.statusLabel)")
+  }
+
+  static func lastTurnSaidNothing(_ messages: [ConversationMessage]) -> Bool {
+    !messages.reversed().prefix { $0.role != .user }.contains { message in
+      message.role == .agent
+        && !message.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
   }
 
   private func transcriptItems(for preview: BolttyAISessionPreview) -> [PaletteTranscriptItem] {
@@ -1267,6 +1280,8 @@ final class BolttyAIPreviewCard: NSView {
           made.onSpeak = { [weak self] in self?.onSpeak?($0) }
           made.onFork = { [weak self] message in self?.onFork?(message) }
           made.forks = { [weak self] in self?.canFork == true && self?.onFork != nil }
+          made.onForkInto = { [weak self] message, agent in self?.onForkInto?(message, agent) }
+          made.forkAgents = { [weak self] in self?.onForkInto == nil ? [] : self?.forkAgents ?? [] }
           made.onUndo = { [weak self] message in self?.onUndo?(message) }
           made.undoes = { [weak self] in self?.canUndo == true && self?.onUndo != nil }
           if revealsArrivals, message.id != sentID { arrived.append(made) }
@@ -1699,13 +1714,15 @@ final class PaletteChatMessageView: NSView {
   }
   var onFork: ((ConversationMessage) -> Void)?
   var forks: (() -> Bool)?
+  var onForkInto: ((ConversationMessage, AgentId) -> Void)?
+  var forkAgents: (() -> [AgentId])?
   var onUndo: ((ConversationMessage) -> Void)?
   var undoes: (() -> Bool)?
 
   static let undoTitle = String(localized: "Undo Changes from Here…")
 
   private func undoMenuItems() -> [NSMenuItem] {
-    guard message.role == .user, undoes?() == true else { return [] }
+    guard message.role == .user, message.carriedFrom == nil, undoes?() == true else { return [] }
     return [WorkingDirectoryMenuItem(title: Self.undoTitle) { [weak self] in
       guard let self else { return }
       self.onUndo?(self.message)
@@ -1715,11 +1732,20 @@ final class PaletteChatMessageView: NSView {
   static let forkTitle = String(localized: "Fork from Here")
 
   private func forkMenuItems() -> [NSMenuItem] {
-    guard message.role == .agent, forks?() == true else { return [] }
-    return [WorkingDirectoryMenuItem(title: Self.forkTitle) { [weak self] in
+    guard message.role == .agent else { return [] }
+    var items: [NSMenuItem] = []
+    if forks?() == true {
+      items.append(WorkingDirectoryMenuItem(title: Self.forkTitle) { [weak self] in
+        guard let self else { return }
+        self.onFork?(self.message)
+      })
+    }
+    let into = ForkInMenu.item(fromHere: true, agents: forkAgents?() ?? []) { [weak self] agent in
       guard let self else { return }
-      self.onFork?(self.message)
-    }]
+      self.onForkInto?(self.message, agent)
+    }
+    if let into { items.append(into) }
+    return items
   }
   private var isHovered = false
   var isSpeaking = false {

@@ -195,15 +195,28 @@ final class SteeringTests: XCTestCase {
     XCTAssertNil(coordinator.preview(for: id)?.queuedPrompt)
     XCTAssertTrue(client.steered.isEmpty)
   }
-  func testReplacingTheSingleQueuedMessageAndTakingItBack() async throws {
+  func testASecondQueuedMessageJoinsTheFirstAndBothComeBack() async throws {
     let (id, _) = try await runningConversation()
     let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
     XCTAssertEqual(coordinator.queueFollowUp("first", to: id), .queued)
-    XCTAssertEqual(coordinator.queueFollowUp("second", to: id), .replaced)
-    XCTAssertEqual(coordinator.preview(for: id)?.queuedPrompt, "second")
-    XCTAssertEqual(coordinator.cancelQueuedFollowUp(for: id), "second")
+    XCTAssertEqual(coordinator.queueFollowUp("second", to: id), .added)
+    XCTAssertEqual(coordinator.preview(for: id)?.queuedPrompt, "first\n\nsecond")
+    XCTAssertEqual(coordinator.cancelQueuedFollowUp(for: id), "first\n\nsecond")
     XCTAssertNil(coordinator.preview(for: id)?.queuedPrompt)
     XCTAssertTrue(client.steered.isEmpty)
+  }
+
+  func testAQueuedMessageKeepsItsPicturesUntilTakenBack() async throws {
+    let (id, _) = try await runningConversation()
+    let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
+    let picture = ConversationAttachment(
+      id: "shot", displayName: "shot.png", url: URL(fileURLWithPath: "/tmp/shot.png"),
+      mimeType: "image/png")
+    XCTAssertEqual(coordinator.steerFollowUp("look at this", pictures: [picture], to: id), .queued,
+                   "a picture cannot join a running turn, so it waits")
+    XCTAssertEqual(coordinator.queuedPanelPictures[id], [picture])
+    _ = coordinator.cancelQueuedFollowUp(for: id)
+    XCTAssertNil(coordinator.queuedPanelPictures[id])
   }
 
   func testAnAgentThatCannotSteerQueuesAsBefore() async throws {

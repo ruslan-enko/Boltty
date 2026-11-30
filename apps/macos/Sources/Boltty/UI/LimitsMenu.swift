@@ -8,7 +8,7 @@ final class LimitsMenu: NSObject {
   var changes: AnyPublisher<Void, Never>? {
     didSet { if menu != nil { watchChanges() } }
   }
-  var onOpenUsage: (() -> Void)?
+  var onOpenAgents: (() -> Void)?
 
   private weak var menu: NSMenu?
   private var shownItems: [NSMenuItem] = []
@@ -101,16 +101,16 @@ final class LimitsMenu: NSObject {
       item.view?.setAccessibilityIdentifier("boltty.limits.\(row.agent.rawValue)")
       items.append(item)
     }
-    let usage = NSMenuItem(
-      title: String(localized: "Usage in Settings"), action: #selector(openUsage), keyEquivalent: "")
-    usage.target = self
-    usage.image = BolttyIcon.chart.image(size: 16)
-    items.append(usage)
+    let agents = NSMenuItem(
+      title: String(localized: "Agents in Settings"), action: #selector(openAgents), keyEquivalent: "")
+    agents.target = self
+    agents.image = SettingsPage.agents.icon.image(size: 16)
+    items.append(agents)
     items.append(.separator())
     return items
   }
 
-  @objc private func openUsage() { onOpenUsage?() }
+  @objc private func openAgents() { onOpenAgents?() }
 
   private func viewItem(_ content: NSView) -> NSMenuItem {
     let container = NSView()

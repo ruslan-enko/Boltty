@@ -15,6 +15,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   var onStop: (() -> Void)?
   var onSpeakMessage: ((ConversationMessage) -> Void)?
   var onForkMessage: ((ConversationMessage) -> Void)?
+  var onForkMessageInto: ((ConversationMessage, AgentId) -> Void)?
   var onUndoFromMessage: ((ConversationMessage) -> Void)?
 
   func setSpeakingMessage(_ id: String?) { previewCard.speakingMessageID = id }
@@ -47,7 +48,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
 
   var onAnswerQuestion: ((UUID, AgentQuestion, [String]) -> Void)?
   var onRetryPrompt: ((UUID, String) -> Void)?
-  var onCancelQueuedPrompt: ((UUID) -> Void)?
+  var onCancelQueuedPrompt: ((UUID) -> PromptDraft?)?
   var onOpenSettings: (() -> Void)?
   var onChooseAttachments: (() -> Void)?
   var onScreenSelectionBegan: (() -> Void)?
@@ -1666,6 +1667,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       previewCard.onClose = { [weak self] in self?.goBack() }
       previewCard.onSpeak = { [weak self] in self?.onSpeakMessage?($0) }
       previewCard.onFork = { [weak self] in self?.onForkMessage?($0) }
+      previewCard.onForkInto = { [weak self] in self?.onForkMessageInto?($0, $1) }
       previewCard.onUndo = { [weak self] in self?.onUndoFromMessage?($0) }
       previewCard.onOffersLatestChange = { [weak self] offers in
         self?.offersLatest = offers
@@ -1699,11 +1701,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       previewCard.onCancelQueued = { [weak self] prompt in
         guard let self, let id = self.addressedPreview?.id else { return }
         var draft = self.currentDraft
-        if !draft.isEffectivelyEmpty { draft.append(text: "\n") }
-        draft.append(text: prompt)
+        draft.append(self.onCancelQueuedPrompt?(id) ?? PromptDraft(prompt))
         self.setChatDraft(draft)
         self.onDraftChange?()
-        self.onCancelQueuedPrompt?(id)
         _ = self.focusField()
       }
       previewCard.onAnswer = { [weak self] question, answers in

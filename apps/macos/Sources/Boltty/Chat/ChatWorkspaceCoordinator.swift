@@ -10,6 +10,7 @@ final class ChatWorkspaceCoordinator {
   private var panelSendTasks: [UUID: Task<Void, Never>] = [:]
   var failedPanelPrompts: [UUID: String] = [:]
   var queuedPanelPrompts: [UUID: String] = [:]
+  var queuedPanelPictures: [UUID: [ConversationAttachment]] = [:]
   var questionAnswers: [UUID: [String: [[String]]]] = [:]
 
   private var cancellables: Set<AnyCancellable> = []
@@ -63,12 +64,15 @@ final class ChatWorkspaceCoordinator {
     }
   }
 
-  private func usageGlanceRow(for agent: AgentId) -> UsageGlanceRow {
+  func usageGlanceRow(for agent: AgentId) -> UsageGlanceRow {
     if engine.registry.installation(for: agent)?.availability.isSignedOut == true {
       return UsageGlanceRow(agent: agent, content: .signedOut(command: agent.signInCommand ?? agent.program))
     }
     if let usage = engine.usageByProvider[agent.rawValue], !usage.windows.isEmpty || !usage.notes.isEmpty {
-      return UsageGlanceRow(agent: agent, content: .limits(usage))
+      return UsageGlanceRow(
+        agent: agent, content: .limits(usage),
+        readAt: engine.usageReadAtByProvider[agent.rawValue],
+        isStale: engine.usageMissed.contains(agent.rawValue))
     }
     let reports = engine.registry.capabilities(forProviderID: agent.rawValue).contains(.usageLimits)
     return UsageGlanceRow(agent: agent, content: reports ? .waiting : .noPlanLimit)
@@ -232,6 +236,40 @@ final class ChatWorkspaceCoordinator {
     return (model, effort, defaultPermissionMode(provider))
   }
 
+  func forkAgents(for id: UUID) -> [AgentId] {
+    guard let conversation = store.conversation(id: id), engine.canCarry(id) else { return [] }
+    return launchableProviderIDs()
+      .filter { $0 != conversation.providerID }
+      .compactMap(AgentId.init(rawValue:))
+  }
+
+  func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID? {
+    guard forkAgents(for: id).contains(where: { $0.rawValue == providerID }) else { return nil }
+    let start = newChatSettings(for: providerID)
+    guard let forked = engine.fork(
+      id, after: messageID, into: providerID, model: start.model, effort: start.effort,
+      permissionMode: start.permissionMode)
+    else { return nil }
+    if let request = forked.request {
+      let files = store.conversation(id: id)?.sentFiles ?? []
+      store.setPanelDraft(Self.draft(asking: request, files: files), for: forked.id)
+    }
+    return forked.id
+  }
+
+  static func draft(asking request: ConversationMessage, files: [SentFile]) -> PromptDraft {
+    let lifted = SentFile.lift(request, files: files)
+    var draft = PromptDraft()
+    for part in lifted.parts {
+      guard case let .attachment(attachment) = part, let url = attachment.url,
+            FileManager.default.fileExists(atPath: url.path)
+      else { continue }
+      draft.append(.file(url, label: draft.nextGeneratedLabel(for: PromptAttachmentKind.resolve(for: url))))
+    }
+    draft.append(text: lifted.plainText)
+    return draft
+  }
+
   func prepareAskBolttyConversation(
     providerID: String, model: ModelSelection?, effort: String?, readOnly: Bool,
     workingDirectory: String? = nil
@@ -326,18 +364,26 @@ final class ChatWorkspaceCoordinator {
   }
 
   @discardableResult
-  func queueFollowUp(_ prompt: String, to id: UUID) -> BolttyAIFollowUp.QueuedSend {
+  func queueFollowUp(
+    _ prompt: String, pictures: [ConversationAttachment] = [], to id: UUID
+  ) -> BolttyAIFollowUp.QueuedSend {
     let outcome: BolttyAIFollowUp.QueuedSend =
-      queuedPanelPrompts[id] == nil ? .queued : .replaced
-    queuedPanelPrompts[id] = prompt
+      queuedPanelPrompts[id] == nil ? .queued : .added
+    queuedPanelPrompts[id] = [queuedPanelPrompts[id], prompt]
+      .compactMap { $0 }.joined(separator: "\n\n")
+    if !pictures.isEmpty { queuedPanelPictures[id, default: []] += pictures }
     store.objectWillChange.send()
     flushQueuedPrompts(store.conversations)
     return outcome
   }
 
   @discardableResult
-  func steerFollowUp(_ prompt: String, to id: UUID) -> BolttyAIFollowUp.QueuedSend {
-    guard engine.canSteer(id) else { return queueFollowUp(prompt, to: id) }
+  func steerFollowUp(
+    _ prompt: String, pictures: [ConversationAttachment] = [], to id: UUID
+  ) -> BolttyAIFollowUp.QueuedSend {
+    guard pictures.isEmpty, engine.canSteer(id) else {
+      return queueFollowUp(prompt, pictures: pictures, to: id)
+    }
     Task { @MainActor [weak self] in
       guard let self, await !self.engine.steer(text: prompt, in: id) else { return }
       self.queueFollowUp(prompt, to: id)
@@ -350,6 +396,7 @@ final class ChatWorkspaceCoordinator {
   @discardableResult
   func cancelQueuedFollowUp(for id: UUID) -> String? {
     guard let prompt = queuedPanelPrompts.removeValue(forKey: id) else { return nil }
+    queuedPanelPictures[id] = nil
     store.objectWillChange.send()
     return prompt
   }
@@ -398,13 +445,15 @@ final class ChatWorkspaceCoordinator {
     guard !queuedPanelPrompts.isEmpty else { return }
     let live = Set(conversations.map(\.id))
     queuedPanelPrompts = queuedPanelPrompts.filter { live.contains($0.key) }
+    queuedPanelPictures = queuedPanelPictures.filter { queuedPanelPrompts[$0.key] != nil }
     for conversation in conversations {
       guard let prompt = queuedPanelPrompts[conversation.id],
             !conversation.lastKnownState.blocksSending,
             pendingPanelPrompts[conversation.id] == nil
       else { continue }
       queuedPanelPrompts[conversation.id] = nil
-      _ = sendFollowUp(prompt, to: conversation.id)
+      let pictures = queuedPanelPictures.removeValue(forKey: conversation.id) ?? []
+      _ = sendFollowUp(prompt, pictures: pictures, to: conversation.id)
     }
   }
 

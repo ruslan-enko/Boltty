@@ -20,6 +20,7 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   var inheritedDirectory = "/tmp"
   var plannedProvider: String? = AgentId.opencode.rawValue
   private(set) var queued: [UUID: String] = [:]
+  private(set) var queuedPictures: [UUID: [ConversationAttachment]] = [:]
 
   var rows: [BolttyAISessionItem] = []
   var conversationsByID: [UUID: Conversation] = [:]
@@ -91,10 +92,13 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   }
 
   @discardableResult
-  func queueFollowUp(_ prompt: String, to id: UUID) -> BolttyAIFollowUp.QueuedSend {
-    let outcome: BolttyAIFollowUp.QueuedSend = queued[id] == nil ? .queued : .replaced
-    queued[id] = prompt
-    previews[id]?.queuedPrompt = prompt
+  func queueFollowUp(
+    _ prompt: String, pictures: [ConversationAttachment], to id: UUID
+  ) -> BolttyAIFollowUp.QueuedSend {
+    let outcome: BolttyAIFollowUp.QueuedSend = queued[id] == nil ? .queued : .added
+    queued[id] = [queued[id], prompt].compactMap { $0 }.joined(separator: "\n\n")
+    queuedPictures[id, default: []] += pictures
+    previews[id]?.queuedPrompt = queued[id]
     changes.send()
     return outcome
   }
@@ -102,6 +106,7 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   @discardableResult
   func cancelQueuedFollowUp(for id: UUID) -> String? {
     guard let prompt = queued.removeValue(forKey: id) else { return nil }
+    queuedPictures[id] = nil
     previews[id]?.queuedPrompt = nil
     changes.send()
     return prompt

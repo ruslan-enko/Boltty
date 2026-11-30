@@ -41,9 +41,9 @@ enum CodexRolloutTranscript {
         guard let role = payload["role"] as? String, role == "user" || role == "assistant"
         else { return true }
         var text = Self.text(in: payload["content"])
-        if role == "user" {
-          text = InjectedText.without(text, tag: "image")
-        }
+        text = role == "user"
+          ? InjectedText.without(text, tag: "image")
+          : InjectedText.withoutCodexDirectives(text)
         guard !text.isEmpty else { return true }
         if role == "user", let skill = InjectedText.codexSkill(in: text) {
           Self.prependSkill(skill, to: &messages, at: stamp, id: payload["id"] as? String)

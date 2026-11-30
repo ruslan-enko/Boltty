@@ -22,7 +22,7 @@ final class SettingsNavigationTests: XCTestCase {
 
   func testAnUnknownStoredPageFallsBackToGeneral() {
     let defaults = makeDefaults()
-    for retired in ["appearance", "prompts"] {
+    for retired in ["appearance", "prompts", "usage"] {
       defaults.set(retired, forKey: SettingsNavigation.lastPageKey)
       XCTAssertEqual(SettingsNavigation(defaults: defaults).current, .general)
     }
@@ -31,7 +31,7 @@ final class SettingsNavigationTests: XCTestCase {
   func testBackAndForwardWalkWhatWasOpened() {
     let navigation = SettingsNavigation(defaults: makeDefaults())
     navigation.open(.agents)
-    navigation.open(.usage)
+    navigation.open(.voice)
 
     navigation.goBack()
     XCTAssertEqual(navigation.current, .agents)
@@ -44,18 +44,18 @@ final class SettingsNavigationTests: XCTestCase {
 
     navigation.goForward()
     navigation.goForward()
-    XCTAssertEqual(navigation.current, .usage)
+    XCTAssertEqual(navigation.current, .voice)
     XCTAssertFalse(navigation.canGoForward)
   }
 
   func testOpeningAPageAfterGoingBackDropsTheForwardHistory() {
     let navigation = SettingsNavigation(defaults: makeDefaults())
     navigation.open(.agents)
-    navigation.open(.usage)
+    navigation.open(.voice)
     navigation.goBack()
 
-    navigation.open(.voice)
-    XCTAssertEqual(navigation.current, .voice)
+    navigation.open(.shortcuts)
+    XCTAssertEqual(navigation.current, .shortcuts)
     XCTAssertFalse(navigation.canGoForward)
     navigation.goBack()
     XCTAssertEqual(navigation.current, .agents)

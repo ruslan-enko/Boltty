@@ -73,6 +73,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   var onSelectSession: ((UUID) -> Void)?
   private var observingPreviewID: UUID?
   private var newPromptDraft = PromptDraft()
+  private var queuedDrafts: [UUID: (draft: PromptDraft, prompt: String)] = [:]
   private var pendingWorkingDirectory: String?
   private var finderFolder: String?
   var directoryPicker: (@MainActor (_ current: String) -> String?)?
@@ -147,9 +148,12 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       self?.answer(question, with: answers, in: sessionID)
     }
     panelView.onCancelQueuedPrompt = { [weak self] sessionID in
-      guard let self else { return }
-      self.conversations?.cancelQueuedFollowUp(for: sessionID)
+      guard let self else { return nil }
+      let words = self.conversations?.cancelQueuedFollowUp(for: sessionID)
+      let queued = self.queuedDrafts.removeValue(forKey: sessionID)
       self.refreshAddressedPreview(sessionID)
+      guard let words else { return nil }
+      return queued?.prompt == words ? queued?.draft : PromptDraft(words)
     }
     panelView.onRetryPrompt = { [weak self] sessionID, prompt in
       guard let self, self.isShowing, !self.isSubmitting else { return }
@@ -221,6 +225,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.onForkMessage = { [weak self] message in
       guard let self, let id = self.panelView.addressedSessionID else { return }
       self.fork(id, after: message.id)
+    }
+    panelView.onForkMessageInto = { [weak self] message, agent in
+      guard let self, let id = self.panelView.addressedSessionID else { return }
+      self.fork(id, after: message.id, into: agent)
     }
     panelView.onStop = { [weak self] in
       guard let self, let id = self.panelView.addressedSessionID else { return }
@@ -1146,6 +1154,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         self?.fork(id, after: nil)
       })
     }
+    if let forkIn = ForkInMenu.item(fromHere: false, agents: conversations.forkAgents(for: id), choose: {
+      [weak self] agent in self?.fork(id, after: nil, into: agent)
+    }) {
+      menu.addItem(forkIn)
+    }
     if let location = conversations.finderLocation(forRow: id) {
       let finder = WorkingDirectoryMenuItem(title: WorkingDirectoryMenu.showInFinderTitle) {
         NSWorkspace.shared.activateFileViewerSelecting([location])
@@ -1162,8 +1175,14 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     return menu
   }
 
-  private func fork(_ id: UUID, after messageID: String?) {
-    guard let conversations, let forked = conversations.fork(id, after: messageID) else { return }
+  private func fork(_ id: UUID, after messageID: String?, into agent: AgentId? = nil) {
+    guard let conversations else { return }
+    let forked = if let agent {
+      conversations.fork(id, after: messageID, into: agent.rawValue)
+    } else {
+      conversations.fork(id, after: messageID)
+    }
+    guard let forked else { return }
     if panelView.addressedSessionID != nil { panelView.leaveAddressing(animated: false) }
     beginAddressing(forked)
   }
@@ -1588,7 +1607,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         onPromptRefused?()
         return
       case let .send(addressedID):
-        sendFollowUp(prompt, files: files, to: addressedID, steering: steering)
+        sendFollowUp(prompt, files: files, draft: sendingDraft, to: addressedID, steering: steering)
         return
       case .launchNew:
         break
@@ -1707,8 +1726,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func sendFollowUp(
-    _ prompt: String, files: [(attachment: UUID, file: SentFile)] = [], to sessionID: UUID,
-    steering: Bool = false
+    _ prompt: String, files: [(attachment: UUID, file: SentFile)] = [], draft: PromptDraft? = nil,
+    to sessionID: UUID, steering: Bool = false
   ) {
     let preview = conversations?.preview(for: sessionID)
     if let preview, let question = preview.question, !question.isLate {
@@ -1722,9 +1741,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if !files.isEmpty { conversations?.recordSentFiles(files.map(\.file), in: sessionID) }
     if let preview, preview.isBusy, let conversations {
       isSubmitting = false
+      let pictures = files.compactMap(\.file.picture)
       let outcome = steering
-        ? conversations.steerFollowUp(prompt, to: sessionID)
-        : conversations.queueFollowUp(prompt, to: sessionID)
+        ? conversations.steerFollowUp(prompt, pictures: pictures, to: sessionID)
+        : conversations.queueFollowUp(prompt, pictures: pictures, to: sessionID)
+      rememberQueued(draft ?? PromptDraft(prompt), prompt: prompt, outcome: outcome, in: sessionID)
       promptSent(to: sessionID)
       conversations.saveDraft(PromptDraft(), for: sessionID)
       panelView.setChatDraft(PromptDraft())
@@ -1747,6 +1768,22 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.setChatDraft(PromptDraft())
     isSubmitting = false
     beginAddressing(sessionID)
+  }
+
+  private func rememberQueued(
+    _ draft: PromptDraft, prompt: String, outcome: BolttyAIFollowUp.QueuedSend, in sessionID: UUID
+  ) {
+    switch outcome {
+    case .queued:
+      queuedDrafts[sessionID] = (draft, prompt)
+    case .added:
+      guard var queued = queuedDrafts[sessionID] else { return }
+      queued.draft.append(draft)
+      queued.prompt += "\n\n" + prompt
+      queuedDrafts[sessionID] = queued
+    case .steered:
+      break
+    }
   }
 
   private func promptSent(to conversation: UUID) {
