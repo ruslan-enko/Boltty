@@ -348,33 +348,41 @@ final class PromptTextView: NSTextView {
     else { return showSoftSelection([], corner: 0) }
     layoutManager.ensureLayout(for: textContainer)
     let text = storage.string as NSString
-    let size = caretFont.pointSize
+    let font = caretFont
+    let size = font.pointSize
     let padding = AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionPaddingPerPoint)
-    let trim = AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionTrimPerPoint)
+    let height = AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionHeightPerPoint)
+    let gap = AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionGapPerPoint)
     let selected = layoutManager.glyphRange(forCharacterRange: selectedRange(), actualCharacterRange: nil)
     var grounds: [NSRect] = []
-    layoutManager.enumerateLineFragments(forGlyphRange: selected) { _, used, _, line, _ in
+    layoutManager.enumerateLineFragments(forGlyphRange: selected) { fragment, _, _, glyphs, _ in
       var characters = layoutManager.characterRange(
-        forGlyphRange: NSIntersectionRange(line, selected), actualGlyphRange: nil)
+        forGlyphRange: NSIntersectionRange(glyphs, selected), actualGlyphRange: nil)
       while characters.length > 0,
             Unicode.Scalar(text.character(at: NSMaxRange(characters) - 1))
               .map(CharacterSet.whitespacesAndNewlines.contains) == true {
         characters.length -= 1
       }
       guard characters.length > 0 else { return }
-      let ink = layoutManager.boundingRect(
+      let words = layoutManager.boundingRect(
         forGlyphRange: layoutManager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil),
         in: textContainer)
-      let line = NSRect(x: ink.minX, y: used.minY, width: ink.width, height: used.height)
-        .offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y)
-      grounds.append(self.frameInOverlay(line, of: scroll).insetBy(dx: -padding, dy: trim))
+      let baseline = fragment.maxY - layoutManager.typesetter.baselineOffset(
+        in: layoutManager, glyphIndex: glyphs.location)
+      grounds.append(NSRect(
+        x: words.minX - padding, y: baseline - font.xHeight / 2 - height / 2,
+        width: words.width + padding * 2, height: height))
     }
+    let overlap = max(0, zip(grounds, grounds.dropFirst()).map { $0.maxY + gap - $1.minY }.max() ?? 0)
+    let origin = textContainerOrigin
     placeSoftSelectionHost(under: scroll, in: host)
-    let height = scroll.bounds.height
+    let visible = scroll.bounds.height
     showSoftSelection(grounds.compactMap { ground in
-      let top = max(ground.minY, 0)
-      let bottom = min(ground.maxY, height)
-      return bottom > top ? NSRect(x: ground.minX, y: top, width: ground.width, height: bottom - top) : nil
+      let placed = frameInOverlay(
+        ground.insetBy(dx: 0, dy: overlap / 2).offsetBy(dx: origin.x, dy: origin.y), of: scroll)
+      let top = max(placed.minY, 0)
+      let bottom = min(placed.maxY, visible)
+      return bottom > top ? NSRect(x: placed.minX, y: top, width: placed.width, height: bottom - top) : nil
     }, corner: AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionCornerPerPoint))
   }
 

@@ -773,19 +773,22 @@ The loop that must keep working:
 - **↑ in an empty field brings back what was asked**, as Spotlight does
   (`EarlierRequests`, `AgentPaletteView.beginRecall`): on the first screen every
   listed agent's chats but Ask Boltty's, by when each request was sent; in a chat,
-  that chat's own. Words as its bubble shows them, each once; the cards in the
-  field stay as they are. A request stands selected, so Return sends it again and
-  a keystroke replaces it, and while all of it is, the selection is Spotlight's and
+  that chat's own. Words as its bubble shows them, each once; the cards in the field
+  stay as they are. A request stands selected, so Return sends it again and a
+  keystroke replaces it, and while all of it is, the selection is Spotlight's and
   Siri's: each line on a ground of `PaletteInk.tertiaryFill` (white at 5%) with
-  round corners, under the words and a little past them (`showsSoftSelection`),
-  not the system's colour. ↑ goes further back from the first line, ↓ comes
-  forward from the last, and past the newest the field is as it was (↓ is then
+  round corners, under the words and a little past them (`showsSoftSelection`), not
+  the system's colour. The ground is 1.2 of the type's size and centred on the small
+  letters, so as much of it stands over them as under: on the line's own height it
+  stood high and the descenders touched its foot. A long request's lines share one
+  height, a tenth of the size apart. ↑ goes further back from the first line, ↓
+  comes forward from the last, and past the newest the field is as it was (↓ is then
   the list again). An edit makes the words a draft like any other; untouched,
   Escape, leaving the chat, a region or a card that asks puts the field back, and
-  hiding keeps the field as it was (`keptDraft`), put back as the panel next
-  opens, so the shell does not change shape on its way out. Not over typed words,
-  a question or permission card, the microphone, a region or the list. A chat's
-  record is read only once the walk gets back to its last update
+  hiding keeps the field as it was (`keptDraft`), put back as the panel next opens,
+  so the shell does not change shape on its way out. Not over typed words, a
+  question or permission card, the microphone, a region or the list. A chat's record
+  is read only once the walk gets back to its last update
   (`ChatWorkspaceCoordinator.earlierRequests`). ↑ on a chat's first line used to
   open the list.
 - **A composer button has its own key**, shown as glass keycaps on its help tag:
