@@ -2,6 +2,44 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.19.0
+
+**Side chats**
+- Select words in an answer and a bar comes over them: Start a Side Chat goes on
+  from that answer in a new chat with the words quoted, Quote puts them in this
+  chat's composer, and the microphone quotes them and starts dictating.
+
+**Fork into another agent**
+- Fork Chat In and Fork from Here In carry a chat to any other ready agent, with
+  what was said so far. A last request nobody answered waits in the new chat's
+  composer.
+
+**What you asked before**
+- ↑ in an empty field brings back what you asked, as Spotlight does: on the first
+  screen what was sent from it, kept when its chat is deleted, and in a chat that
+  chat's own. It comes back selected on a faint ground, and Return sends it again.
+  Clear History forgets the first screen's list.
+
+**Thinking**
+- What the agent thinks is a row of its work, titled by its heading or first line
+  and opened to the rest. While it thinks, the working line says what about.
+
+**Limits**
+- Each agent's limits are on its own page in Settings, in place of the Usage page.
+- The menu bar's Limits are narrower, with no faces and every percentage shown. An
+  agent still being read stands as an empty meter that fills as its reading comes.
+
+**Composer and chat**
+- A second Return while a turn runs adds to the waiting message instead of
+  replacing it, and pictures wait with it.
+- A free model's used-up allowance says so and offers Choose Model.
+- Grok's live reply no longer stands above its question or repeats itself.
+
+**App icon**
+- The agents' icons have a soft glow and the edge light Boltty's own has, choosing
+  Boltty's own icon again really brings it back, and the choices are named by the
+  face's shape. Daybreak is brighter.
+
 ## 0.18.0
 
 **App icon**
