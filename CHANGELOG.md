@@ -2,6 +2,12 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.19.1
+
+- A new app icon: Boltty's yellow hexagon with a happy face, leaning in from the
+  corner.
+- The menu bar's Limits set every agent's name in the same weight.
+
 ## 0.19.0
 
 **Side chats**

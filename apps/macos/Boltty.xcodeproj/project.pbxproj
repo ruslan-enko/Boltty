@@ -318,7 +318,7 @@
 		D5F6FC929C9A323F21461D84 /* BilingualDictationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92CD941A1C2D00C312A71B4 /* BilingualDictationEngine.swift */; };
 		D75F83BC05C6169A59BF1C32 /* MotionPreferencesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2750C26E76391941FC4254BE /* MotionPreferencesTests.swift */; };
 		D7AE32A05B6BE13374566949 /* OneShotCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BD07F0B7F23C3598F6D2273 /* OneShotCommandTests.swift */; };
-		95C34B5A69DB3E881B62B186 /* stage-wallpaper.webp in Resources */ = {isa = PBXBuildFile; fileRef = D30409889AA1E9F81FF495AC /* stage-wallpaper.webp */; };
+		D7FA7CCD530A8AD02391D897 /* stage-wallpaper.webp in Resources */ = {isa = PBXBuildFile; fileRef = 822DF4DC77FA64BBE109A141 /* stage-wallpaper.webp */; };
 		D832CE3FB8EB1648F0838074 /* MascotPaletteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEB36D576C2E5BF8F96D68A1 /* MascotPaletteTests.swift */; };
 		D87DD9479C11AE4C0DEAA055 /* AgentPaletteGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEF7563E3D54F24804BE22E5 /* AgentPaletteGeometryTests.swift */; };
 		DA2FCD18D879EA9E995405D0 /* LimitsMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 613AE3AD4922DC1B776FA382 /* LimitsMenu.swift */; };
@@ -579,7 +579,7 @@
 		7F3308BBE6914BBA6F932CBB /* ListeningWordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListeningWordsView.swift; sourceTree = "<group>"; };
 		8105BCAC2A56EE32F63B3335 /* done.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = done.wav; sourceTree = "<group>"; };
 		812E433BEE90F47097100667 /* PaletteActivityContactSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteActivityContactSheet.swift; sourceTree = "<group>"; };
-		D30409889AA1E9F81FF495AC /* stage-wallpaper.webp */ = {isa = PBXFileReference; path = "stage-wallpaper.webp"; sourceTree = "<group>"; };
+		822DF4DC77FA64BBE109A141 /* stage-wallpaper.webp */ = {isa = PBXFileReference; path = "stage-wallpaper.webp"; sourceTree = "<group>"; };
 		82577870613B7647999E3EBB /* BolttyAIOptionRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BolttyAIOptionRow.swift; sourceTree = "<group>"; };
 		8342FE0B6C10909A74ADF6FB /* BilingualTranscript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BilingualTranscript.swift; sourceTree = "<group>"; };
 		8578BB6E4B097B0EB624895A /* WorkingDirectoryChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkingDirectoryChip.swift; sourceTree = "<group>"; };
@@ -1283,7 +1283,7 @@
 				B19B08993C3FDFCF15F7E902 /* Icons */,
 				E64AFB356EAF7A7D44C36ED0 /* InfoPlist.xcstrings */,
 				0224DA3A411A7EA646B01F6F /* Localizable.xcstrings */,
-				D30409889AA1E9F81FF495AC /* stage-wallpaper.webp */,
+				822DF4DC77FA64BBE109A141 /* stage-wallpaper.webp */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -1546,7 +1546,7 @@
 				7363FC97B64410AF94BE480E /* send-1.wav in Resources */,
 				A832F9DE763C55410C5500B7 /* send-2.wav in Resources */,
 				6616649F5D82FD805F5EF642 /* send-3.wav in Resources */,
-				95C34B5A69DB3E881B62B186 /* stage-wallpaper.webp in Resources */,
+				D7FA7CCD530A8AD02391D897 /* stage-wallpaper.webp in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1968,7 +1968,7 @@
 				CODE_SIGN_IDENTITY = "$(BOLTTY_LOCAL_SIGN_IDENTITY)";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 44;
+				CURRENT_PROJECT_VERSION = 45;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_TESTABILITY = YES;
@@ -1983,7 +1983,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.19.0;
+				MARKETING_VERSION = 0.19.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.boltty.app;
 				PRODUCT_NAME = Boltty;
 				SDKROOT = macosx;
@@ -2017,7 +2017,7 @@
 				CODE_SIGN_ENTITLEMENTS = Boltty.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 44;
+				CURRENT_PROJECT_VERSION = 45;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -2031,7 +2031,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.19.0;
+				MARKETING_VERSION = 0.19.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.boltty.app;
 				PRODUCT_NAME = Boltty;
 				SDKROOT = macosx;
