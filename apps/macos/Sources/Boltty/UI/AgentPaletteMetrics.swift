@@ -200,6 +200,12 @@ enum AgentPaletteMetrics {
   static let attachmentCardLineHeight: CGFloat = 16
   static let attachmentCardPressedScale: CGFloat = 0.97
   static var attachmentThumbnailSide: CGFloat { attachmentCardSide * 2 }
+  static var attachmentQuoteCardMinWidth: CGFloat { attachmentCardSide * 2 }
+  static var attachmentQuoteCardMaxWidth: CGFloat { 320 }
+  static var attachmentQuoteBarWidth: CGFloat { 2 }
+  static var attachmentQuoteBarRise: CGFloat { 2 }
+  static var attachmentQuoteTextLeading: CGFloat { attachmentCardInset + attachmentQuoteBarWidth + 8 }
+  static var attachmentQuoteBarFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.3)) }
   static var attachmentTagHeight: CGFloat { 18 }
   static let attachmentTagPadding: CGFloat = 7
   static var attachmentTagFill: NSColor { PaletteInk.tertiaryFill }
@@ -221,23 +227,36 @@ enum AgentPaletteMetrics {
   static var attachmentCardCornerInChat: CGFloat { chatComposerRestingCornerRadius - chatComposerInkInset }
 
   static func sentCardFrames(count: Int, width: CGFloat) -> [CGRect] {
+    sentCardFrames(widths: Array(repeating: attachmentCardSide, count: count), width: width)
+  }
+
+  static func sentCardFrames(widths: [CGFloat], width: CGFloat) -> [CGRect] {
     let side = attachmentCardSide
     let gap = attachmentCardGap
-    let columns = max(1, Int((width + gap) / (side + gap)))
-    return (0..<count).map { index in
-      let row = index / columns
-      let inRow = min(columns, count - row * columns)
-      let column = index % columns
-      let rowWidth = CGFloat(inRow) * side + CGFloat(inRow - 1) * gap
-      return CGRect(
-        x: width - rowWidth + CGFloat(column) * (side + gap),
-        y: CGFloat(row) * (side + gap),
-        width: side, height: side)
+    var rows: [[CGFloat]] = []
+    for card in widths.map({ min($0, max(side, width)) }) {
+      if let last = rows.last, !last.isEmpty,
+         last.reduce(0, +) + CGFloat(last.count) * gap + card <= width {
+        rows[rows.count - 1].append(card)
+      } else {
+        rows.append([card])
+      }
+    }
+    return rows.enumerated().flatMap { row, cards in
+      var x = width - cards.reduce(0, +) - CGFloat(cards.count - 1) * gap
+      return cards.map { card in
+        defer { x += card + gap }
+        return CGRect(x: x, y: CGFloat(row) * (side + gap), width: card, height: side)
+      }
     }
   }
 
   static func sentCardsHeight(count: Int, width: CGFloat) -> CGFloat {
     sentCardFrames(count: count, width: width).last?.maxY ?? 0
+  }
+
+  static func sentCardsHeight(widths: [CGFloat], width: CGFloat) -> CGFloat {
+    sentCardFrames(widths: widths, width: width).last?.maxY ?? 0
   }
 
   static let voiceOrbDiameter: CGFloat = 44

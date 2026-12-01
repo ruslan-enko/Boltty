@@ -2394,7 +2394,7 @@ final class PaletteChatMessageView: NSView {
 
   private func placeSentCards() {
     let width = bounds.width > 0 ? bounds.width : 464
-    let frames = AgentPaletteMetrics.sentCardFrames(count: sentCards.count, width: width)
+    let frames = AgentPaletteMetrics.sentCardFrames(widths: sentCards.map(\.frame.width), width: width)
     for (card, frame) in zip(sentCards, frames) {
       card.frame = CGRect(
         x: frame.minX, y: bounds.height - frame.maxY, width: frame.width, height: frame.height)
@@ -2523,9 +2523,10 @@ final class PaletteChatMessageView: NSView {
       return units(of: message, folded: false).isEmpty
         ? region : region + AgentPaletteMetrics.previewSentFilesGap
     }
-    let count = message.resultFiles.count
-    guard count > 0 else { return 0 }
-    let cards = AgentPaletteMetrics.sentCardsHeight(count: count, width: width)
+    let files = message.resultFiles
+    guard !files.isEmpty else { return 0 }
+    let cards = AgentPaletteMetrics.sentCardsHeight(
+      widths: files.map(PromptAttachmentCard.width(forSentPath:)), width: width)
     return units(of: message, folded: false).isEmpty
       ? cards : cards + AgentPaletteMetrics.previewSentFilesGap
   }

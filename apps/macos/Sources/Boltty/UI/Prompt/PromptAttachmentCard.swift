@@ -9,6 +9,8 @@ extension PromptAttachment {
       url.path
     case let .imageData(data, type):
       String(localized: "Pasted \(type.localizedDescription ?? String(localized: "image")) · \(Self.byteLabel(data.count))")
+    case let .text(text) where kind == .quote:
+      PromptAttachmentCard.excerpt(of: text)
     case let .text(text):
       String(localized: "Pasted text · \(Self.byteLabel(text.utf8.count))")
     case let .screen(selection):
@@ -27,6 +29,7 @@ final class PromptAttachmentCard: NSView {
     enum Words: Equatable {
       case path(String)
       case excerpt(String)
+      case quote(String)
     }
 
     var picture: PictureSource?
@@ -35,6 +38,11 @@ final class PromptAttachmentCard: NSView {
     var isMissing = false
 
     var showsWordsAtRest: Bool { picture == nil }
+
+    var quote: String? {
+      if case let .quote(text) = words { return text }
+      return nil
+    }
   }
 
   enum PictureSource: Equatable {
@@ -48,6 +56,8 @@ final class PromptAttachmentCard: NSView {
       Look(picture: .data(data), words: .path(attachment.label), tag: String(localized: "Image"))
     case let .screen(selection):
       Look(picture: .data(selection.region), words: .path(attachment.label), tag: String(localized: "Image"))
+    case let .text(text) where attachment.isQuote:
+      Look(picture: nil, words: .quote(excerpt(of: text)), tag: quoteTag)
     case let .text(text):
       Look(picture: nil, words: .excerpt(excerpt(of: text)), tag: String(localized: "Text"))
     case let .file(url):
@@ -64,6 +74,9 @@ final class PromptAttachmentCard: NSView {
     guard FileManager.default.fileExists(atPath: path) else {
       return Look(picture: nil, words: .path(shownPath(of: url, named: named)), tag: String(localized: "Missing"), isMissing: true)
     }
+    if PromptAttachment.isQuoteFile(path), let text = beginning(of: url) {
+      return Look(picture: nil, words: .quote(excerpt(of: text)), tag: quoteTag)
+    }
     if isBolttysOwn(path), url.pathExtension == "txt", let text = beginning(of: url) {
       return Look(picture: nil, words: .excerpt(excerpt(of: text)), tag: String(localized: "Text"))
     }
@@ -72,6 +85,30 @@ final class PromptAttachmentCard: NSView {
       picture: isPicture ? .file(url) : nil,
       words: .path(shownPath(of: url, named: named)),
       tag: tag(forPath: path))
+  }
+
+  static var quoteTag: String { String(localized: "quote.tag", defaultValue: "Quote", comment: "The tag on a quoted passage's card: a noun") }
+
+  static func width(for look: Look) -> CGFloat {
+    guard let quote = look.quote else { return AgentPaletteMetrics.attachmentCardSide }
+    let font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    let line = quote.replacingOccurrences(of: "\n", with: " ")
+    let words = ceil(NSAttributedString(string: line, attributes: [.font: font]).size().width)
+    let chrome = AgentPaletteMetrics.attachmentQuoteTextLeading + AgentPaletteMetrics.attachmentCardInset
+      + labelCellPadding * 2
+    return min(
+      max(words + chrome, AgentPaletteMetrics.attachmentQuoteCardMinWidth),
+      AgentPaletteMetrics.attachmentQuoteCardMaxWidth)
+  }
+
+  private static var sentWidths: [String: CGFloat] = [:]
+
+  static func width(forSentPath path: String) -> CGFloat {
+    guard PromptAttachment.isQuoteFile(path) else { return AgentPaletteMetrics.attachmentCardSide }
+    if let known = sentWidths[path] { return known }
+    let width = width(for: look(forSentPath: path, name: nil))
+    sentWidths[path] = width
+    return width
   }
 
   static func tag(forPath path: String) -> String {
@@ -100,7 +137,7 @@ final class PromptAttachmentCard: NSView {
     return String(decoding: bytes, as: UTF8.self)
   }
 
-  static func excerpt(of text: String) -> String {
+  nonisolated static func excerpt(of text: String) -> String {
     String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
   }
 
@@ -165,6 +202,7 @@ final class PromptAttachmentCard: NSView {
 
   private let surface = CardSurface()
   private let thumbnail = NSView()
+  private let quoteBar = NSView()
   private let wordsLabel = NSTextField(wrappingLabelWithString: "")
   private let tagBackground = NSView()
   private let tagLabel = NSTextField(labelWithString: "")
@@ -211,8 +249,7 @@ final class PromptAttachmentCard: NSView {
       diameter: AgentPaletteMetrics.attachmentCloseDiameter,
       size: AgentPaletteMetrics.attachmentCloseGlyph)
     super.init(frame: NSRect(
-      x: 0, y: 0,
-      width: AgentPaletteMetrics.attachmentCardSide, height: AgentPaletteMetrics.attachmentCardSide))
+      x: 0, y: 0, width: Self.width(for: look), height: AgentPaletteMetrics.attachmentCardSide))
     wantsLayer = true
     layer?.masksToBounds = false
 
@@ -229,6 +266,11 @@ final class PromptAttachmentCard: NSView {
     thumbnail.autoresizingMask = [.width, .height]
     thumbnail.frame = surface.bounds
     surface.addSubview(thumbnail)
+
+    quoteBar.wantsLayer = true
+    quoteBar.layer?.backgroundColor = AgentPaletteMetrics.attachmentQuoteBarFill.cgColor
+    quoteBar.isHidden = look.quote == nil
+    surface.addSubview(quoteBar)
 
     wordsLabel.isSelectable = false
     wordsLabel.isEditable = false
@@ -294,10 +336,23 @@ final class PromptAttachmentCard: NSView {
     tagLabel.frame = NSRect(
       x: tag.minX, y: tag.midY - labelHeight / 2, width: tag.width, height: labelHeight)
     let cellPadding = Self.labelCellPadding
-    wordsLabel.preferredMaxLayoutWidth = width + cellPadding * 2
+    let leading = look.quote == nil ? inset : AgentPaletteMetrics.attachmentQuoteTextLeading
+    let wordsWidth = bounds.width - leading - inset
+    wordsLabel.preferredMaxLayoutWidth = wordsWidth + cellPadding * 2
     wordsLabel.frame = NSRect(
-      x: inset - cellPadding, y: inset - 1,
-      width: width + cellPadding * 2, height: tagTop - inset)
+      x: leading - cellPadding, y: inset - 1,
+      width: wordsWidth + cellPadding * 2, height: tagTop - inset)
+    guard look.quote != nil else { return }
+    let lineHeight = AgentPaletteMetrics.attachmentCardLineHeight
+    let drawn = wordsLabel.attributedStringValue.boundingRect(
+      with: NSSize(width: wordsWidth, height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+    let lines = min(max(1, (drawn / lineHeight).rounded()), CGFloat(AgentPaletteMetrics.attachmentCardLines))
+    let rise = AgentPaletteMetrics.attachmentQuoteBarRise
+    let bar = AgentPaletteMetrics.attachmentQuoteBarWidth
+    quoteBar.frame = NSRect(
+      x: inset, y: inset - 1 + rise, width: bar, height: lines * lineHeight - rise * 2)
+    quoteBar.layer?.applyPaletteCorner(radius: bar / 2)
   }
 
   private static let labelCellPadding: CGFloat = 2
@@ -420,11 +475,15 @@ final class PromptAttachmentCard: NSView {
     case let .excerpt(text):
       wordsLabel.attributedStringValue = Self.wordsText(
         text, font: font, ink: PaletteInk.secondary, breaks: .byWordWrapping)
+    case let .quote(text):
+      wordsLabel.attributedStringValue = Self.wordsText(
+        text, font: font, ink: PaletteInk.primary, breaks: .byWordWrapping)
     }
   }
 
   private func showRestingContent(_ shown: Bool) {
     wordsLabel.isHidden = !shown
+    quoteBar.isHidden = !shown || look.quote == nil
     tagBackground.isHidden = !shown
     tagLabel.isHidden = !shown
   }

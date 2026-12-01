@@ -8,6 +8,8 @@ What changed from release to release. The newest is at the top.
 - Select words in an answer and a bar comes over them: Start a Side Chat goes on
   from that answer in a new chat with the words quoted, Quote puts them in this
   chat's composer, and the microphone quotes them and starts dictating.
+- A quote is a wide card over the words, as other attachments are, never a `>` in
+  them, and stays a card in the chat once sent.
 
 **Fork into another agent**
 - Fork Chat In and Fork from Here In carry a chat to any other ready agent, with

@@ -837,7 +837,13 @@ The loop that must keep working:
   where there is more. A picture or a region fills its card. A file says where
   it is (`~/Desktop/Upload 1.mp4`, the leading folders giving way first, so the
   name always shows) over a tag saying what it is (`MP4`, `Folder`): video and
-  PDF too, with no thumbnail. Pasted text says how it begins. The tag is a filled
+  PDF too, with no thumbnail. Pasted text says how it begins. A quote is the one
+  card wider than it is tall (`PromptAttachmentKind.quote`, `attachmentQuoteCard*`):
+  as wide as its words want from 200 to 320, up to three lines in primary ink beside
+  a filled bar, over its tag; square, it showed too few words to tell what was quoted.
+  It goes to the agent as a markdown `>` quote before the words, and is lifted back
+  into its card from the bubble (`SentFile.expansion`, a `quote…txt` of Boltty's own).
+  The tag is a filled
   capsule, since borders are never stroked. The × comes with the pointer and
   stands centred on the corner's curve at 45° (`attachmentCloseOverhang(corner:)`): past the
   frame's corner it floated off the first screen's rounder cards; a press is Quick Look; in a
@@ -943,10 +949,11 @@ The loop that must keep working:
   (`routeKeyFromReadingText`).
 - **Words selected in an answer get a bar over them** (`PaletteSelectionBar`, on
   the help tags' glass, `syncSelectionBar`): **Start a Side Chat** forks the chat
-  from that answer with the words quoted in the new chat's composer
+  from that answer with the words as a quote card in the new chat's composer
   (`sideChat(_:after:quoting:)`; an agent without `.forking` carries the messages
-  to a new chat of its own), **Quote** puts them in this composer as a `>` quote,
-  and the microphone quotes them and starts dictating. It follows its words as the
+  to a new chat of its own), **Quote** adds them to this composer as a quote card,
+  and the microphone does that and starts dictating. A `>` written into the words
+  read as markup left half done. It follows its words as the
   transcript moves under them. A press elsewhere, a scroll or a key typed takes the
   bar away, and Escape takes only the bar; the selection stays for ⌘C.
 - **Tool calls are rows, folded into one line per run of work**
