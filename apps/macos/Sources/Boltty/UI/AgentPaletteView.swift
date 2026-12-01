@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import CoreImage
 
-final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting {
+final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting, AnswerSelectionHost {
   var helpRoom: NSRect? { convert(surface.bounds, from: surface) }
 
   var onSubmit: ((PromptDraft) -> Void)?
@@ -12,13 +12,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   var onCancel: (() -> Void)?
   var onDraftChange: (() -> Void)?
   private var isRestoringChatDraft = false
-  var earlierRequests: ((_ limit: Int) -> [String])?
+  var earlierRequests: (() -> [String])?
   private var recall: Recall? {
     didSet { syncRecallLook() }
   }
   private struct Recall {
     var requests: [String]
-    var limit: Int
     var shown: Int?
     let draft: PromptDraft
   }
@@ -27,6 +26,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   var onForkMessage: ((ConversationMessage) -> Void)?
   var onForkMessageInto: ((ConversationMessage, AgentId) -> Void)?
   var onUndoFromMessage: ((ConversationMessage) -> Void)?
+  var onSideChat: ((ConversationMessage, String) -> Void)?
+  var offersSideChat: (() -> Bool)?
 
   func setSpeakingMessage(_ id: String?) { previewCard.speakingMessageID = id }
 
@@ -104,7 +105,13 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
   private let promptScroll: NSScrollView
   private let selectedAgentImage = BolttyAIMarkView()
   private let micButton = GlassCircleVoiceButton()
-  private weak var heldSelection: NSTextView?
+  private weak var heldSelection: NSTextView? {
+    didSet { if heldSelection !== oldValue { syncSelectionBar() } }
+  }
+  private var selectionBar: PaletteSelectionBar?
+  private var selectionMonitor: Any?
+  private var selectionResign: NSObjectProtocol?
+  private var selectionFollow: [NSObjectProtocol] = []
   private let attachRestDisc = GlassCircleButton(
     icon: .plus,
     accessibilityDescription: String(localized: "Attach a file"),
@@ -1043,12 +1050,143 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
     let selects = text.selectedRange().length > 0
     if text is PaletteAnswerTextView {
       heldSelection = selects ? text : nil
+      syncSelectionBar()
     } else if selects {
       heldSelection = nil
       return
     }
     applyPromptForegroundAppearance()
     window?.makeFirstResponder(field)
+  }
+
+  private var selectedAnswer: (text: PaletteAnswerTextView, words: String, message: ConversationMessage)? {
+    guard let text = heldSelection as? PaletteAnswerTextView, addressedPreview != nil,
+          text.window === window, !text.isHiddenOrHasHiddenAncestor,
+          let range = Range(text.selectedRange(), in: text.string),
+          let message = Self.messageView(holding: text)?.shownMessage
+    else { return nil }
+    let words = String(text.string[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+    return words.isEmpty ? nil : (text, words, message)
+  }
+
+  func answerSelectionEnded(in text: PaletteAnswerTextView) {
+    if heldSelection !== text { heldSelection?.setSelectedRange(NSRange()) }
+    heldSelection = text.selectedRange().length > 0 ? text : nil
+    syncSelectionBar()
+  }
+
+  private func syncSelectionBar() {
+    guard let selected = selectedAnswer, !dictatesInChat, lightbox == nil,
+          let anchor = selectionAnchor(in: selected.text)
+    else {
+      dismissSelectionBar()
+      return
+    }
+    let bar = selectionBar ?? makeSelectionBar()
+    bar.offersSideChat = offersSideChat?() == true
+    bar.offersDictation = !micButton.isHidden && micButton.isEnabled
+    bar.layoutSubtreeIfNeeded()
+    let room = convert(previewCard.transcriptScroll.bounds, from: previewCard.transcriptScroll)
+    var frame = PaletteHelpPresenter.frame(
+      of: bar.fittingSize, for: anchor, in: room, flipped: isFlipped)
+    let scale = window?.backingScaleFactor ?? 2
+    frame.origin = NSPoint(x: (frame.minX * scale).rounded() / scale, y: (frame.minY * scale).rounded() / scale)
+    bar.frame = frame
+  }
+
+  private func selectionAnchor(in text: PaletteAnswerTextView) -> NSRect? {
+    guard let layout = text.layoutManager, let container = text.textContainer else { return nil }
+    let glyphs = layout.glyphRange(forCharacterRange: text.selectedRange(), actualCharacterRange: nil)
+    var rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+    rect.origin.x += text.textContainerOrigin.x
+    rect.origin.y += text.textContainerOrigin.y
+    let visible = text.convert(text.visibleRect, to: self)
+    let anchor = convert(rect, from: text).intersection(visible)
+    guard !anchor.isEmpty else { return nil }
+    let gap = AgentPaletteMetrics.selectionBarGap - PaletteHelpPresenter.tagGap
+    return anchor.insetBy(dx: 0, dy: -gap)
+  }
+
+  private func makeSelectionBar() -> PaletteSelectionBar {
+    let bar = PaletteSelectionBar()
+    bar.onAction = { [weak self] action in self?.act(on: action) }
+    addSubview(bar, positioned: .above, relativeTo: nil)
+    selectionBar = bar
+    selectionMonitor = NSEvent.addLocalMonitorForEvents(
+      matching: [.leftMouseDown, .rightMouseDown, .scrollWheel]
+    ) { [weak self] event in
+      guard let self, let bar = self.selectionBar else { return event }
+      if event.type == .leftMouseDown, event.window === bar.window,
+         bar.bounds.contains(bar.convert(event.locationInWindow, from: nil)) {
+        return event
+      }
+      self.dismissSelectionBar()
+      return event
+    }
+    selectionResign = NotificationCenter.default.addObserver(
+      forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.dismissSelectionBar() }
+    }
+    let scroll = previewCard.transcriptScroll
+    scroll.contentView.postsBoundsChangedNotifications = true
+    selectionFollow = [
+      (NSView.boundsDidChangeNotification, scroll.contentView as NSView?),
+      (NSView.frameDidChangeNotification, scroll.documentView),
+    ].map { name, view in
+      NotificationCenter.default.addObserver(forName: name, object: view, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.syncSelectionBar() }
+      }
+    }
+    return bar
+  }
+
+  private static func messageView(holding view: NSView) -> PaletteChatMessageView? {
+    var current = view.superview
+    while let next = current {
+      if let row = next as? PaletteChatMessageView { return row }
+      current = next.superview
+    }
+    return nil
+  }
+
+  private func dismissSelectionBar() {
+    guard let bar = selectionBar else { return }
+    selectionBar = nil
+    bar.removeFromSuperview()
+    if let selectionMonitor { NSEvent.removeMonitor(selectionMonitor) }
+    selectionMonitor = nil
+    if let selectionResign { NotificationCenter.default.removeObserver(selectionResign) }
+    selectionResign = nil
+    selectionFollow.forEach { NotificationCenter.default.removeObserver($0) }
+    selectionFollow = []
+  }
+
+  private func act(on action: PaletteSelectionBar.Action) {
+    guard let selected = selectedAnswer else { return dismissSelectionBar() }
+    let quote = Self.quoting(selected.words)
+    selected.text.setSelectedRange(NSRange())
+    heldSelection = nil
+    switch action {
+    case .sideChat:
+      onSideChat?(selected.message, quote)
+    case .quote, .dictate:
+      var draft = currentDraft
+      if !draft.isEffectivelyEmpty {
+        let typed = draft.typedText
+        draft.append(text: typed.hasSuffix("\n\n") ? "" : typed.hasSuffix("\n") ? "\n" : "\n\n")
+      }
+      draft.append(text: quote)
+      setChatDraft(draft)
+      focusField(caretAtEnd: true)
+      if action == .dictate, !micButton.isHidden, micButton.isEnabled { micButtonPressed() }
+    }
+  }
+
+  static func quoting(_ words: String) -> String {
+    words.components(separatedBy: .newlines)
+      .map { $0.trimmingCharacters(in: .whitespaces).isEmpty ? ">" : "> \($0)" }
+      .joined(separator: "\n") + "\n\n"
   }
 
   private var lightbox: PaletteLightboxView?
@@ -1119,6 +1257,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       held.copy(nil)
       return true
     }
+    let barWasUp = selectionBar != nil
+    dismissSelectionBar()
+    if barWasUp, modifiers.isEmpty, event.keyCode == UInt16(kVK_Escape) { return true }
     guard readingText != nil, modifiers.isDisjoint(with: [.command, .control]) else { return false }
     applyPromptForegroundAppearance()
     window?.makeFirstResponder(field)
@@ -1460,6 +1601,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
 
   func prepareForPresentation(resumingChat: Bool = false) {
     letRecallGo()
+    dismissSelectionBar()
     mentionPicker.reset()
     commandPicker.reset()
     commandList = nil
@@ -1664,6 +1806,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
       return
     }
     letRecallGo()
+    heldSelection = nil
     addressedPreview = nil
     syncModelChip()
     onLeaveAddressing?(left)
@@ -4843,8 +4986,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting 
 }
 
 extension AgentPaletteView {
-  private static let recallPage = 20
-
   var isRecallingForTesting: Bool { recall != nil }
 
   var keptDraft: PromptDraft { recall?.draft ?? field.draft }
@@ -4855,16 +4996,16 @@ extension AgentPaletteView {
       && (addressedPreview == nil || previewCard.pendingQuestion == nil)
   }
 
-  private func recallable(limit: Int) -> [String] {
-    guard let preview = addressedPreview else { return earlierRequests?(limit) ?? [] }
-    return EarlierRequests.newestFirst(EarlierRequests.requests(in: preview.messages))
+  private var recallable: [String] {
+    guard let preview = addressedPreview else { return earlierRequests?() ?? [] }
+    return EarlierRequests.newestFirst(in: preview.messages)
   }
 
   private func beginRecall() -> Bool {
     guard mayRecall else { return false }
-    let requests = recallable(limit: Self.recallPage)
+    let requests = recallable
     guard !requests.isEmpty else { return false }
-    recall = Recall(requests: requests, limit: Self.recallPage, shown: nil, draft: field.draft)
+    recall = Recall(requests: requests, shown: nil, draft: field.draft)
     return stepRecall(by: 1)
   }
 
@@ -4874,10 +5015,6 @@ extension AgentPaletteView {
     guard next >= 0 else {
       letRecallGo()
       return true
-    }
-    if next >= walk.requests.count, addressedPreview == nil, walk.requests.count == walk.limit {
-      walk.limit += Self.recallPage
-      walk.requests = recallable(limit: walk.limit)
     }
     if next < walk.requests.count {
       walk.shown = next

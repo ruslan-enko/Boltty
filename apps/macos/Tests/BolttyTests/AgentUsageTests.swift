@@ -189,6 +189,14 @@ final class AgentContextTests: XCTestCase {
     XCTAssertFalse(RateLimitHit.isCodexLimit(["httpConnectionFailed": [:]]))
   }
 
+  func testACodexThoughtKeepsItsSummariesOnceItEnds() {
+    guard case let .reasoning(thought)? = CodexMapper.part(
+      from: object(#"{"type":"reasoning","id":"r1","summary":["**Reading**\n\nThe dock.","**Fixing**"],"content":[]}"#),
+      completed: true)
+    else { return XCTFail("a reasoning item should map to a thought") }
+    XCTAssertEqual(thought.text, "**Reading**\n\nThe dock.\n\n**Fixing**")
+  }
+
   func testACodexCompactionIsARowInTheTranscript() {
     guard case let .activity(row)? = CodexMapper.part(
       from: object(#"{"type":"contextCompaction","id":"c1"}"#), completed: true)
@@ -221,6 +229,24 @@ final class AgentContextTests: XCTestCase {
     let old = try JSONDecoder().decode(
       MessageFailure.self, from: Data(#"{"name":"x","message":"y"}"#.utf8))
     XCTAssertNil(old.rateLimit)
+  }
+}
+
+@MainActor
+final class LimitsMenuTests: XCTestCase {
+  func testAnAgentStillBeingReadStandsInTheMenuButOpenCode() {
+    XCTAssertTrue(LimitsMenu.isShown(UsageGlanceRow(agent: .claude, content: .waiting, awaitsReading: true)))
+    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .opencode, content: .waiting, awaitsReading: true)),
+                   "OpenCode's limits come only with a plan")
+    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .claude, content: .waiting)))
+    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .codex, content: .limits(AgentUsage(windows: [])))))
+    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .grok, content: .signedOut(command: "grok login"))))
+  }
+
+  func testTheMenuIsAsWideAsItsWordsAndMetersNeed() {
+    XCTAssertEqual(LimitsMenu.width(names: ["Grok"], slots: 1), LimitsMenu.minimumWidth, "never narrower")
+    XCTAssertGreaterThan(LimitsMenu.width(names: ["Antigravity"], slots: 3),
+                         LimitsMenu.width(names: ["Antigravity"], slots: 2))
   }
 }
 

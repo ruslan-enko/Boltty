@@ -93,7 +93,7 @@ struct PromptDraft: Sendable, Equatable, Codable {
   }
 
   mutating func append(_ other: PromptDraft) {
-    if !isEffectivelyEmpty, !other.isEffectivelyEmpty { append(text: "\n") }
+    if !isEffectivelyEmpty, !other.isEffectivelyEmpty { append(text: "\n\n") }
     for element in other.elements {
       switch element {
       case let .text(text): append(text: text)

@@ -2576,7 +2576,7 @@ final class PaletteTranscriptTests: XCTestCase {
     XCTAssertEqual(joined[0].failure?.isAbort, true, "the stop ends the first stretch")
   }
 
-  func testAThoughtJoinsTheWorkBesideItAndNothingElse() {
+  func testAThoughtJoinsTheWorkBesideItOrStandsAloneWhereItCame() {
     let reply = ConversationMessage(
       id: "a", role: .agent, createdAt: Date(), completedAt: Date(),
       parts: [
@@ -2588,12 +2588,39 @@ final class PaletteTranscriptTests: XCTestCase {
         .text(TextPart(id: "p3", kind: .text, text: "Done.")),
       ])
     let segments = reply.paletteSegments
-    XCTAssertEqual(segments.count, 3)
+    XCTAssertEqual(segments.count, 5)
     guard case let .group(work) = segments[1] else { return XCTFail("the work is one pill") }
     XCTAssertEqual(work.map(\.isThought), [true, false])
     XCTAssertEqual(AgentActivityGroup.id(of: work), "group:c1", "known by its call, not its thought")
-    guard case let .text(words) = segments[2] else { return XCTFail("words after the pill") }
-    XCTAssertEqual(words, [.prose("Found it."), .prose("Done.")])
+    guard case let .text(found) = segments[2], case let .group(alone) = segments[3],
+          case let .text(done) = segments[4]
+    else { return XCTFail("a thought with no work beside it stands where it came — got \(segments)") }
+    XCTAssertEqual(found, [.prose("Found it.")])
+    XCTAssertEqual(alone.map(\.headline), ["and"])
+    XCTAssertEqual(done, [.prose("Done.")])
+  }
+
+  func testAThoughtIsTitledByItsHeadingElseItsFirstLine() {
+    let summary = AgentActivityGroup.reasoning("**Reading the dock**\n\nThe buttons are **too** small.")
+    XCTAssertEqual(summary?.title, "Reading the dock")
+    XCTAssertEqual(summary?.rest, "The buttons are too small.")
+
+    let plain = AgentActivityGroup.reasoning("- Check the tests.\nThen the build.")
+    XCTAssertEqual(plain?.title, "Check the tests.")
+    XCTAssertEqual(plain?.rest, "- Check the tests.\nThen the build.", "opened, it reads whole")
+    XCTAssertNil(AgentActivityGroup.reasoning("Short and whole.")?.rest)
+
+    XCTAssertNil(AgentActivityGroup.reasoning(" \n "))
+    XCTAssertEqual(AgentActivityGroup.thought(id: "t", text: " ").headline, "Thought")
+  }
+
+  func testWhileItThinksTheWorkingLineSaysWhatAbout() {
+    let thought = AgentActivityGroup.thought(id: "t", text: "**Planning the fix**\n\nThe test first.")
+    XCTAssertEqual(BolttyAIPreviewCard.liveWords([thought]), "Planning the fix")
+    let running = AgentActivity(id: "c", name: "shell", summary: "ls", state: .running)
+    XCTAssertNotEqual(BolttyAIPreviewCard.liveWords([thought, running]), "Planning the fix",
+                      "a tool since the thought says what it does")
+    XCTAssertEqual(BolttyAIPreviewCard.liveWords([]), "Thinking")
   }
 
   func testARunningReplyShowsItsWorkAndWithholdsOnlyItsLastSentence() {

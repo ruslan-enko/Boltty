@@ -231,7 +231,10 @@ final class NotchMascotTests: XCTestCase {
     var chat = conversation(.working)
     dock.update(conversations: [chat], roster: MascotRoster())
     dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    try await Task.sleep(for: .milliseconds(400))
+    let deadline = Date().addingTimeInterval(5)
+    while Date() < deadline, dock.backdropSlideStartForTesting != nil {
+      try await Task.sleep(for: .milliseconds(20))
+    }
     let said = dock.windowForTesting.frame
     XCTAssertLessThan(said.minX, resting.frame.minX, "the working line is said")
 

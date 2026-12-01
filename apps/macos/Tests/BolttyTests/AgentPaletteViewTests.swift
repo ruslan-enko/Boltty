@@ -598,7 +598,7 @@ final class AgentPaletteViewTests: XCTestCase {
   func testUpArrowInAChatWalksThatChatsEarlierRequests() {
     let view = makeScreenSizedView()
     view.setSessions([.row("claude", .claude)], activeSessionID: nil)
-    view.earlierRequests = { _ in ["from another chat"] }
+    view.earlierRequests = { ["from another chat"] }
     func message(_ id: String, _ role: ConversationMessage.Role, _ text: String) -> ConversationMessage {
       ConversationMessage(
         id: id, role: role, createdAt: Date(),
@@ -632,10 +632,14 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertFalse(view.isResultsExpandedForTesting)
   }
 
-  func testUpArrowOnTheFirstScreenWalksEveryChatsRequestsAndDownGivesTheListBack() {
+  func testAQuoteMarksEveryLineAndLeavesRoomToReply() {
+    XCTAssertEqual(AgentPaletteView.quoting("First line\n\nSecond line"), "> First line\n>\n> Second line\n\n")
+  }
+
+  func testUpArrowOnTheFirstScreenWalksWhatWasAskedThereAndDownGivesTheListBack() {
     let view = makeView()
     view.setSessions([.row("claude", .claude)], activeSessionID: nil)
-    view.earlierRequests = { _ in ["newest", "older"] }
+    view.earlierRequests = { ["newest", "older"] }
     func key(_ selector: Selector) -> Bool { view.textView(view.field, doCommandBy: selector) }
 
     XCTAssertTrue(key(#selector(NSResponder.moveUp(_:))))
@@ -651,24 +655,9 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(view.isResultsExpandedForTesting, "the walk over, ↓ opens the list")
   }
 
-  func testTheFirstScreenAsksForOlderRequestsOnlyAtTheEndOfWhatItHas() {
-    let view = makeView()
-    let requests = (1...20).map { "request \($0)" }
-    var asked: [Int] = []
-    view.earlierRequests = { limit in
-      asked.append(limit)
-      return Array(requests.prefix(limit))
-    }
-    for _ in 0..<25 {
-      _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveUp(_:)))
-    }
-    XCTAssertEqual(view.field.string, "request 20")
-    XCTAssertEqual(asked, [20, 40], "once past the first page, and not again when there is no more")
-  }
-
   func testEscapeLetsARecalledRequestGoAndTypingKeepsIt() {
     let view = makeView()
-    view.earlierRequests = { _ in ["summarize my notes"] }
+    view.earlierRequests = { ["summarize my notes"] }
     func key(_ selector: Selector) -> Bool { view.textView(view.field, doCommandBy: selector) }
 
     XCTAssertTrue(key(#selector(NSResponder.moveUp(_:))))
@@ -686,7 +675,7 @@ final class AgentPaletteViewTests: XCTestCase {
 
   func testUpArrowRecallsNothingOverTypedWords() {
     let view = makeView()
-    view.earlierRequests = { _ in ["earlier"] }
+    view.earlierRequests = { ["earlier"] }
     view.field.insertPlainText("new words")
 
     XCTAssertFalse(view.textView(view.field, doCommandBy: #selector(NSResponder.moveUp(_:))))

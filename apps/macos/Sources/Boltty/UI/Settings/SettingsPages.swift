@@ -108,7 +108,7 @@ struct GeneralSettingsPage: View {
             }
             .accessibilityIdentifier("boltty.settings.revealConversations")
             Button("Clear History…", role: .destructive) { confirmClearHistory() }
-              .disabled(model.conversationCount == 0)
+              .disabled(model.conversationCount == 0 && !model.keepsEarlierRequests)
               .accessibilityIdentifier("boltty.settings.clearHistory")
           }
         } label: {
@@ -226,12 +226,18 @@ struct GeneralSettingsPage: View {
     let count = model.conversationCount
     let alert = NSAlert()
     alert.alertStyle = .warning
-    alert.messageText = count == 1
-      ? String(localized: "Move the one saved conversation to the Trash?")
-      : String(localized: "Move all \(count) saved conversations to the Trash?")
-    alert.informativeText =
-      String(localized: "Boltty forgets them. Until you empty the Trash, their transcripts are kept there in a “Boltty History” folder.")
-    alert.addButton(withTitle: String(localized: "Move to Trash"))
+    if count == 0 {
+      alert.messageText = String(localized: "Forget earlier requests?")
+      alert.informativeText = String(localized: "↑ will no longer bring back what you asked before.")
+      alert.addButton(withTitle: String(localized: "Forget"))
+    } else {
+      alert.messageText = count == 1
+        ? String(localized: "Move the one saved conversation to the Trash?")
+        : String(localized: "Move all \(count) saved conversations to the Trash?")
+      alert.informativeText =
+        String(localized: "Boltty forgets them. Until you empty the Trash, their transcripts are kept there in a “Boltty History” folder.")
+      alert.addButton(withTitle: String(localized: "Move to Trash"))
+    }
     alert.addButton(withTitle: String(localized: "Cancel"))
     alert.buttons.first?.hasDestructiveAction = true
     guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -671,7 +677,18 @@ private struct UsageWindowLine: View {
 
   static let meter: CGFloat = 150
   static let percent: CGFloat = 40
-  static let time: CGFloat = 76
+  static let time: CGFloat = {
+    let font: NSFont = roundedAppFont(size: NSFont.preferredFont(forTextStyle: .callout).pointSize)
+    let now = Date()
+    let days: TimeInterval = 29 * 86_400 + 23 * 3_600
+    let hours: TimeInterval = 23 * 3_600 + 59 * 60
+    var widest: CGFloat = 0
+    for wait in [days, hours] {
+      let words = AgentUsageWindow.countdown(to: now.addingTimeInterval(wait), now: now) as NSString
+      widest = max(widest, ceil(words.size(withAttributes: [.font: font]).width))
+    }
+    return widest + 2
+  }()
 
   var body: some View {
     HStack(spacing: 10) {

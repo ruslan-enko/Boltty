@@ -101,8 +101,6 @@ try Data("""
 }
 """.utf8).write(to: grey.appendingPathComponent("icon.json"))
 
-// The edge light the system lays over a whole icon, as what it adds (red) and takes away (green)
-// from a grey fill; Dark fills with its own gradient, so its plain value is fitted down the middle.
 for (look, rendition) in [("light", "Default"), ("dark", "Dark")] {
   let pixels = samples(try render(grey, rendition: rendition))
   func value(_ x: Int, _ y: Int) -> Double {

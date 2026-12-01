@@ -13,6 +13,9 @@ struct UsageGlanceRow: Equatable {
   var takesNextChat = false
   var readAt: Date?
   var isStale = false
+  var awaitsReading = false
+
+  var showsBeforeReading: Bool { awaitsReading && agent != .opencode }
 }
 
 enum UsageGlanceText {

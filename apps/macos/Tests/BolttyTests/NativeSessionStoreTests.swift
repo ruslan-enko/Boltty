@@ -313,6 +313,26 @@ final class NativeSessionStoreTests: XCTestCase {
                    ["the cursor should stay a pointer while the volume changes", "Fixed."])
   }
 
+  func testCodexRereadKeepsTheThoughtsItsRolloutSummarised() throws {
+    let url = try writeRollout(id: idA, userTexts: [])
+    let lines = [
+      #"{"timestamp":"2026-09-20T10:00:01.000Z","type":"response_item","payload":{"type":"message","id":"m1","role":"user","content":[{"type":"input_text","text":"why is the tray blank"}]}}"#,
+      #"{"timestamp":"2026-09-20T10:00:02.000Z","type":"response_item","payload":{"type":"reasoning","id":"rs1","summary":[{"type":"summary_text","text":"**Reading the tray**\n\nIt draws once."}],"content":null,"encrypted_content":"x"}}"#,
+      #"{"timestamp":"2026-09-20T10:00:03.000Z","type":"response_item","payload":{"type":"reasoning","id":"rs2","summary":[],"content":null,"encrypted_content":"x"}}"#,
+      #"{"timestamp":"2026-09-20T10:00:04.000Z","type":"response_item","payload":{"type":"message","id":"m2","role":"assistant","content":[{"type":"output_text","text":"Fixed."}]}}"#
+    ]
+    try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+
+    let messages = CodexRolloutTranscript.read(at: url)
+
+    let thoughts = messages.flatMap(\.parts).compactMap { part -> String? in
+      guard case let .reasoning(thought) = part else { return nil }
+      return thought.text
+    }
+    XCTAssertEqual(thoughts, ["**Reading the tray**\n\nIt draws once."], "an empty summary is no thought")
+    XCTAssertEqual(messages.map(\.plainText).filter { !$0.isEmpty }, ["why is the tray blank", "Fixed."])
+  }
+
   func testTheReviewersWrapperStaysDroppedEvenThoughItCarriesTheHeading() throws {
     let url = try writeRollout(id: idA, userTexts: [])
     let reviewer = """
