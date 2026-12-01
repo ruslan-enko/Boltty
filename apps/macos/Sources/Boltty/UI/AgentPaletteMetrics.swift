@@ -142,9 +142,10 @@ enum AgentPaletteMetrics {
   static let caretGlowAlpha: CGFloat = 0.68
   static let caretBlinkDelay: TimeInterval = 0.5
   static let caretBlinkPeriod: TimeInterval = 1.0
-  static let softSelectionPaddingPerPoint: CGFloat = 0.2
-  static let softSelectionTrimPerPoint: CGFloat = 0.05
-  static let softSelectionCornerPerPoint: CGFloat = 0.25
+  static let softSelectionHeightPerPoint: CGFloat = 1.2
+  static let softSelectionPaddingPerPoint: CGFloat = 0.15
+  static let softSelectionGapPerPoint: CGFloat = 0.1
+  static let softSelectionCornerPerPoint: CGFloat = 0.375
   static let expandedPromptMaximumHeight: CGFloat = fromMock(148)
   static let promptLeadingInset =
     restingControlsInkInset + promptMascotInkOutset - promptMascotOpticalInset
@@ -634,6 +635,7 @@ enum AgentPaletteMetrics {
   /// Pinned: the measure ceils a bounding box while the label uses the font's
   /// leading, which clipped the last line of monospaced output.
   static let previewActivityDetailLineHeight: CGFloat = 14
+  static let previewActivityThoughtLineHeight: CGFloat = 18
   static let previewActivityDetailTopMargin: CGFloat = 4
   static let previewActivityDetailWellInset: CGFloat = 8
   static let previewActivityDetailWellCornerRadius: CGFloat = 8
@@ -746,6 +748,14 @@ enum AgentPaletteMetrics {
     NSColor.black.withAlphaComponent(MotionPreferences.increaseContrast ? 0.75 : 0.55)
   }
   static var helpCornerRadius: CGFloat { helpKeycapSize / 2 + helpVerticalPadding }
+
+  static let selectionBarInset: CGFloat = 4
+  static let selectionBarSpacing: CGFloat = 2
+  static var selectionBarFontSize: CGFloat { typeSecondary }
+  static var selectionBarButtonHeight: CGFloat { 2 * (helpCornerRadius - selectionBarInset) }
+  static var selectionBarButtonCorner: CGFloat { helpCornerRadius - selectionBarInset }
+  static let selectionBarWordPadding: CGFloat = 12
+  static let selectionBarGap: CGFloat = 8
 
   static let mentionWidth: CGFloat = 400
   static let mentionInset: CGFloat = 6

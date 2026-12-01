@@ -209,7 +209,7 @@ no adapter; never offer a toggle for them.
 | Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › General › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting or open in the panel stays. Only chats touched in the last 3 days,
 or working, waiting or chosen, are read at launch (`ConversationStore.warmAge`); the
 rest are read from disk when asked for and let go when the panel hides
-(`letColdTranscriptsGo`). A transcript keeps only what is shown: 80 characters of
+(`letColdTranscriptsGo`). A transcript keeps only what is shown: 4 000 characters of
 reasoning, a tool's output to 40 lines and 16 000 characters, the rest counted, and no
 carried `<earlier-conversation>` in a request
 (`keepOnlyWhatIsShown`, `AgentActivity.hiddenLines`); the CLI's record has it all.
@@ -220,7 +220,7 @@ changes send `objectWillChange`). Pasted files (`Boltty/Pasteboard`) go a week a
 | Dock click | Brings Settings forward, never the panel |
 | Launch order | Hotkey, menu, tray, `.accessory` — then load conversations, so ⌥Space works from the first moment |
 | Execution states | `idle`, `working`, `waiting`, `failed`, `interrupted`, `rateLimited` |
-| Progress words | `Working`, `Thinking`, `<verb> <object>` for tool events, `Needs your approval`, `Needs your answer`, `Listening`. Reasoning traces are never shown |
+| Progress words | `Working`, `Thinking`, `<verb> <object>` for tool events, `Needs your approval`, `Needs your answer`, `Listening`; while the agent thinks, its reasoning's title (*The transcript*) |
 | Permissions | Each agent's own modes, in its CLI's words and order (`PermissionMode.ladder`), and nothing of Boltty's: Claude Code Ask · Accept Edits · Auto · Bypass Permissions; Codex Ask for Approval · Approve for Me · Full Access (its app's own presets); Grok Ask · Auto-review · Always Approve; Antigravity Default · Accept Edits · Auto · Skip Permissions; OpenCode none (Build does what its config says). The first asks and is the default; chosen on each agent's page in Settings › Agents, copied into each new chat, switched per chat in the model chip's menu or by ⇧Tab in an open chat. Everything-without-asking is a mode like any other: chosen, it is chosen. A read-only chat runs none of them. Plan is among them in the chat, not in Settings (*Plan is a mode*) |
 | History | Boltty's own conversations only. CLI sessions started in a terminal are not listed or adopted |
 | Settings holds only what exists | A stored value with no control is removed. Removed keys stay inert on disk: never rewritten, never deleted |
@@ -428,6 +428,9 @@ implementation first. Versions say what was measured.
   `## My request for Codex:`; `CodexRolloutTranscript.request(in:)` unwraps it
   *after* dropping scaffolding (the reviewer's wrapper carries the heading too).
 - Read-only chats use `sandbox: read-only`.
+- A `reasoning` item's `summary` and `content` are arrays of strings (0.172); the
+  rollout keeps the summary as `summary_text` parts, empty unless summaries were asked
+  for. Read as one string, a finished thought wiped the words it had streamed.
 - With its in-app browser Codex closes the browser's work with a commentary message
   that is only `::browser-complete{title="…"}`, meant for its own app; both readers
   take the line out (`InjectedText.codexDirectives`), else it stood in the answer.
@@ -771,23 +774,29 @@ The loop that must keep working:
   **⌘Return** steers where the agent declares `.steering`. **⌘.** stops where it
   declares `.interrupt` or `.terminableTurn`; the Send slot turns into Stop.
 - **↑ in an empty field brings back what was asked**, as Spotlight does
-  (`EarlierRequests`, `AgentPaletteView.beginRecall`): on the first screen every
-  listed agent's chats but Ask Boltty's, by when each request was sent; in a chat,
-  that chat's own. Words as its bubble shows them, each once; the cards in the
-  field stay as they are. A request stands selected, so Return sends it again and
-  a keystroke replaces it, and while all of it is, the selection is Spotlight's and
-  Siri's: each line on a ground of `PaletteInk.tertiaryFill` (white at 5%) with
-  round corners, under the words and a little past them (`showsSoftSelection`),
-  not the system's colour. ↑ goes further back from the first line, ↓ comes
-  forward from the last, and past the newest the field is as it was (↓ is then
-  the list again). An edit makes the words a draft like any other; untouched,
-  Escape, leaving the chat, a region or a card that asks puts the field back, and
-  hiding keeps the field as it was (`keptDraft`), put back as the panel next
-  opens, so the shell does not change shape on its way out. Not over typed words,
-  a question or permission card, the microphone, a region or the list. A chat's
-  record is read only once the walk gets back to its last update
-  (`ChatWorkspaceCoordinator.earlierRequests`). ↑ on a chat's first line used to
-  open the list.
+  (`EarlierRequests`, `AgentPaletteView.beginRecall`): on the first screen what was
+  sent from it, Boltty's own list apart from the chats
+  (`ConversationStore.sentRequests`, `sent-requests.json` beside the index: the
+  newest 100, each once), so deleting or forking a chat, by hand or by Keep chats,
+  changes nothing in it. Clear History empties it (`forgetSentRequests`) and stands
+  while it holds anything, asking only about it once no chat is left. In a chat, ↑
+  brings back that chat's own. Every request of every chat, then the request each
+  chat opened with, stood there before, and were refused. Words as its bubble shows
+  them, each once; the cards in the field stay as they are. A request stands
+  selected, so Return sends it again and a keystroke replaces it, and while all of
+  it is, the selection is Spotlight's and Siri's: each line on a ground of
+  `PaletteInk.tertiaryFill` (white at 5%) with round corners, under the words and a
+  little past them (`showsSoftSelection`), not the system's colour. The ground is
+  1.2 of the type's size and centred on the small letters, so as much of it stands
+  over them as under: on the line's own height it stood high and the descenders
+  touched its foot. A long request's lines share one height, a tenth of the size
+  apart. ↑ goes further back from the first line, ↓ comes forward from the last, and
+  past the newest the field is as it was (↓ is then the list again). An edit makes
+  the words a draft like any other; untouched, Escape, leaving the chat, a region or
+  a card that asks puts the field back, and hiding keeps the field as it was
+  (`keptDraft`), put back as the panel next opens, so the shell does not change
+  shape on its way out. Not over typed words, a question or permission card, the
+  microphone, a region or the list. ↑ on a chat's first line used to open the list.
 - **A composer button has its own key**, shown as glass keycaps on its help tag:
   ⌘D the microphone, ⌘O the folder, ⇧⌘A attach, ⇧⌘M the model (`ComposerChord`, through
   the field's `performKeyEquivalent`). A hidden or disabled button's key does
@@ -932,6 +941,14 @@ The loop that must keep working:
   nothing selected. A selectable label loses its selection with the focus, so
   it keeps the focus until a key goes to the composer
   (`routeKeyFromReadingText`).
+- **Words selected in an answer get a bar over them** (`PaletteSelectionBar`, on
+  the help tags' glass, `syncSelectionBar`): **Start a Side Chat** forks the chat
+  from that answer with the words quoted in the new chat's composer
+  (`sideChat(_:after:quoting:)`; an agent without `.forking` carries the messages
+  to a new chat of its own), **Quote** puts them in this composer as a `>` quote,
+  and the microphone quotes them and starts dictating. It follows its words as the
+  transcript moves under them. A press elsewhere, a scroll or a key typed takes the
+  bar away, and Escape takes only the bar; the selection stays for ⌘C.
 - **Tool calls are rows, folded into one line per run of work**
   (`PaletteActivityGroupView`), said in one line ("Thought • Read 3 files •
   Edit config.ts") with a small chevron after its last word. No box: opened,
@@ -950,6 +967,11 @@ The loop that must keep working:
   "Running npm test", else "Thinking"; `liveWork`, `liveWords`), and joins the
   transcript as its folded line once the agent speaks again or the turn ends:
   a line of work over a "Thinking" line read as two statuses.
+- **What the agent thinks is a row of its work** (`AgentActivityGroup.thought(id:text:)`,
+  `reasoning`), as Codex's app shows it: titled by the reasoning's bold heading (Codex's
+  summaries) or its first line, opened to the rest in the well, in prose rather than mono. A
+  run of thinking with no tool is a folded "Thought" line of its own. While it thinks
+  and no tool has run since, the working line says that title in place of "Thinking".
 - Streaming prose: the paragraph still growing (`PaletteStreamingTailView`) is
   drawn as the answer draws it, markdown and all, in the same text view, so it
   does not move or change when it closes and joins the reply. Its words fade in
@@ -1537,12 +1559,18 @@ processes, so it is Boltty's to give.
   stands still. Moves of its own, blinks and glances, were tried and removed; work is
   the notch face's to show. Any click opens one system menu (`StatusBarController`):
   **Limits** first (`LimitsMenu`, rows from `ChatWorkspaceCoordinator.usageGlanceRows`),
-  each listed agent one line: its face (a still, `MascotSnapshotCache`), its name (semibold for the agent a new chat
-  would go to on the automatic route, "Next chat" on its help tag) and a segmented
-  meter with the percent used per plan window (title and reset on its help tag),
-  read again as it opens and redrawn while open; an agent with no plan window to
-  show (signed out, none reported, OpenCode's free models) is left out, and with
-  none the Limits heading goes too; then Agents in Settings, and below
+  each listed agent its name (semibold for the agent a new chat would go to on the
+  automatic route, "Next chat" on its help tag), then per plan window a short meter
+  (40) and the percent used in a column "100%" fits, and under the name each window's
+  title and when it resets ("5-hour · resets in 26m"; the date on its help tag). No
+  faces: they took width and said nothing the name did not. The menu is as wide as
+  its longest name and most meters need, never under 240
+  (`LimitsMenu.width(names:slots:)`). Read again as it opens and redrawn while open;
+  an agent whose first reading has not come stands as an empty meter over "Reading
+  limits…" and fills as it comes (`UsageGlanceRow.showsBeforeReading`), but OpenCode,
+  which has limits only on a Go or Console plan. An agent with no plan window to show
+  (signed out, none reported, OpenCode's free models) is left out, and with none the
+  Limits heading goes too; then Agents in Settings, and below
   them Boltty AI, working chats, unread, updates, Settings and Quit. A panel of its
   own on panel glass with the menu behind a More disc was there and was removed:
   two layers to reach Quit.

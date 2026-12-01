@@ -345,8 +345,6 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     )
   }
 
-  /// chat_history.jsonl keeps no times and is written behind the stream, so a request sent
-  /// here keeps its own time and a running turn is the live one.
   static func record(
     _ record: [ConversationMessage], joinedWith live: [ConversationMessage], running pending: String?
   ) -> [ConversationMessage] {

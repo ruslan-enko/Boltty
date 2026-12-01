@@ -190,7 +190,7 @@ final class PaletteActivityRowView: NSView {
     well.isHidden = detail.isHidden
     detail.attributedStringValue = detail.isHidden
       ? NSAttributedString()
-      : Self.detailText(value.detail ?? "", hiddenLines: value.hiddenLines ?? 0)
+      : Self.detailText(value.detail ?? "", hiddenLines: value.hiddenLines ?? 0, isProse: value.isThought)
     setAccessibilityLabel(headline.stringValue)
     setAccessibilityValue(expanded ? String(localized: "expanded") : String(localized: "collapsed"))
     needsLayout = true
@@ -213,17 +213,19 @@ final class PaletteActivityRowView: NSView {
     return kept + "\n… " + String(localized: "\(more) more lines")
   }
 
-  private static func detailText(_ raw: String, hiddenLines: Int = 0) -> NSAttributedString {
+  private static func detailText(_ raw: String, hiddenLines: Int = 0, isProse: Bool = false) -> NSAttributedString {
     let paragraph = NSMutableParagraphStyle()
     paragraph.lineBreakMode = .byWordWrapping
-    paragraph.minimumLineHeight = AgentPaletteMetrics.previewActivityDetailLineHeight
-    paragraph.maximumLineHeight = AgentPaletteMetrics.previewActivityDetailLineHeight
+    let lineHeight = isProse
+      ? AgentPaletteMetrics.previewActivityThoughtLineHeight : AgentPaletteMetrics.previewActivityDetailLineHeight
+    paragraph.minimumLineHeight = lineHeight
+    paragraph.maximumLineHeight = lineHeight
     return NSAttributedString(
       string: shown(raw, hiddenLines: hiddenLines),
       attributes: [
-        .font: NSFont.monospacedSystemFont(
-          ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular
-        ),
+        .font: isProse
+          ? roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
+          : NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular),
         .foregroundColor: PaletteInk.secondary,
         .paragraphStyle: paragraph,
       ]
@@ -299,7 +301,9 @@ final class PaletteActivityRowView: NSView {
         + CGFloat(activity.plan?.count ?? 0) * AgentPaletteMetrics.previewActivityRowHeight
     }
     guard isExpanded, opens(activity) else { return head }
-    let measured = ceil(detailText(activity.detail ?? "", hiddenLines: activity.hiddenLines ?? 0).boundingRect(
+    let measured = ceil(detailText(
+      activity.detail ?? "", hiddenLines: activity.hiddenLines ?? 0, isProse: activity.isThought
+    ).boundingRect(
       with: NSSize(width: detailWidth(in: width), height: .greatestFiniteMagnitude),
       options: [.usesLineFragmentOrigin, .usesFontLeading]
     ).height)

@@ -40,8 +40,36 @@ enum AgentActivityGroup {
 
   static let thoughtName = "boltty.thought"
 
-  static func thought(id: String) -> AgentActivity {
-    AgentActivity(id: id, name: thoughtName, summary: String(localized: "Thought"), state: .completed)
+  static func thought(id: String, text: String = "") -> AgentActivity {
+    guard let read = reasoning(text) else {
+      return AgentActivity(id: id, name: thoughtName, summary: String(localized: "Thought"), state: .completed)
+    }
+    return AgentActivity(id: id, name: thoughtName, summary: read.title, state: .completed, detail: read.rest)
+  }
+
+  static func reasoning(_ text: String) -> (title: String, rest: String?)? {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    if trimmed.hasPrefix("**"),
+       let close = trimmed.range(of: "**", range: trimmed.index(trimmed.startIndex, offsetBy: 2)..<trimmed.endIndex) {
+      let title = trimmed[trimmed.index(trimmed.startIndex, offsetBy: 2)..<close.lowerBound]
+        .trimmingCharacters(in: .whitespaces)
+      let rest = plain(trimmed[close.upperBound...])
+      if !title.isEmpty, !title.contains(where: \.isNewline) { return (title, rest.isEmpty ? nil : rest) }
+    }
+    let whole = plain(trimmed[...])
+    let line = whole.prefix { !$0.isNewline }
+      .drop { "#>-* ".contains($0) }
+      .trimmingCharacters(in: .whitespaces)
+    guard !line.isEmpty else { return nil }
+    let saysMore = whole.contains(where: \.isNewline) || line.count > reasoningTitleLength
+    return (line, saysMore ? whole : nil)
+  }
+
+  private static let reasoningTitleLength = 60
+
+  private static func plain(_ text: Substring) -> String {
+    text.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   static func isGroupable(_ activity: AgentActivity) -> Bool {

@@ -331,6 +331,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(conversations.startedIdentities.count, 1)
     XCTAssertEqual(conversations.startedIdentities.first?.id, view.addressedSessionIDForTesting)
     XCTAssertEqual(conversations.startedIdentities.first?.providerID, AgentId.opencode.rawValue)
+    XCTAssertEqual(conversations.sentRequests, ["test"], "the first screen keeps what it sent")
   }
 
   func testReturnOnAnEmptyFirstScreenStartsNothing() throws {
@@ -470,6 +471,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(conversations.followUps.last?.id, agent.id)
     XCTAssertEqual(conversations.followUps.last?.prompt, "Fix only the first issue.")
     XCTAssertTrue(conversations.startedPrompts.isEmpty)
+    XCTAssertTrue(conversations.sentRequests.isEmpty, "a chat's words stay the chat's")
   }
 
   func testEnterOnABusyAgentQueuesInsteadOfSending() throws {
@@ -999,11 +1001,11 @@ final class AgentPaletteControllerTests: XCTestCase {
     controller.show()
     defer { controller.hide() }
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-    settle()
+    settle(until: { view.workingDirectoryChipForTesting.chip?.path == "/tmp/from-finder" })
 
     view.field.setDraft(PromptDraft("organise this"))
     view.confirmCurrentDraft()
-    settle()
+    settle(until: { !conversations.startedDirectories.isEmpty })
 
     XCTAssertEqual(conversations.startedDirectories.last, "/tmp/from-finder")
   }
@@ -1527,6 +1529,9 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     _ = panel.textView(panel.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
 
     XCTAssertEqual(conversations.queued[id], "First thought\n\nActually, this instead")
+    panel.previewCardForTesting.cancelQueuedForTesting()
+    XCTAssertEqual(panel.currentDraft.typedText, "First thought\n\nActually, this instead",
+                   "taken back, they read as they were queued")
   }
 
   func testTheWaitingMessageIsOnScreen() throws {

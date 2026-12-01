@@ -128,10 +128,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panel.onKeyDown = { [weak panelView] in panelView?.routeKeyFromReadingText($0) ?? false }
     panel.onPressEnded = { [weak panelView] in panelView?.returnFocusAfterReadingPress() }
     panelView.searchTranscript = { [weak self] in self?.conversations?.transcriptForSearch($0) }
-    panelView.earlierRequests = { [weak self] limit in
-      guard let self else { return [] }
-      return self.conversations?.earlierRequests(limit: limit, skipping: self.pendingDeletion?.id) ?? []
-    }
+    panelView.earlierRequests = { [weak self] in self?.conversations?.earlierRequests() ?? [] }
     Motion.applyTimeScale(to: panel)
     BackgroundCursor.enable()
 
@@ -229,6 +226,18 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.onForkMessage = { [weak self] message in
       guard let self, let id = self.panelView.addressedSessionID else { return }
       self.fork(id, after: message.id)
+    }
+    panelView.offersSideChat = { [weak self] in
+      guard let self, let id = self.panelView.addressedSessionID else { return false }
+      return self.conversations?.canSideChat(id) == true
+    }
+    panelView.onSideChat = { [weak self] message, quote in
+      guard let self, let id = self.panelView.addressedSessionID,
+            let side = self.conversations?.sideChat(id, after: message.id, quoting: quote)
+      else { return }
+      self.panelView.leaveAddressing(animated: false)
+      self.beginAddressing(side)
+      self.panelView.focusField(caretAtEnd: true)
     }
     panelView.onForkMessageInto = { [weak self] message, agent in
       guard let self, let id = self.panelView.addressedSessionID else { return }
@@ -1647,6 +1656,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         return
       }
       conversations.recordSentFiles(files.map(\.file), in: conversationID)
+      conversations.rememberSentRequest(sendingDraft.separated.words)
       promptSent(to: conversationID)
       newPromptDraft = PromptDraft()
       panelView.setChatDraft(PromptDraft())

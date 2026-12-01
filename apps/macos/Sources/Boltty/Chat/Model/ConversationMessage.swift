@@ -73,7 +73,7 @@ struct ConversationMessage: Identifiable, Codable, Equatable, Sendable {
     parts.append(kind == .reasoning ? .reasoning(part) : .text(part))
   }
 
-  static let keptReasoning = 80
+  static let keptReasoning = 4_000
 
   static func precedes(_ first: ConversationMessage, _ second: ConversationMessage) -> Bool {
     switch (first.carriedFrom != nil, second.carriedFrom != nil) {

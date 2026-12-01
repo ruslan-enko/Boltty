@@ -1207,8 +1207,12 @@ final class BolttyAIPreviewCard: NSView {
         }
       }
       work = last.parts[(words.map { $0 + 1 } ?? 0)...].compactMap { part in
-        if case let .activity(activity) = part { return activity }
-        return nil
+        switch part {
+        case let .activity(activity): return activity
+        case let .reasoning(reasoning) where !part.isEmpty:
+          return AgentActivityGroup.thought(id: reasoning.id, text: reasoning.text)
+        case .reasoning, .text, .attachment: return nil
+        }
       } + work
       guard let words else {
         messages.removeLast()
@@ -1223,6 +1227,10 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   static func liveWords(_ work: [AgentActivity]) -> String {
+    let thought = work.lastIndex(where: \.isThought)
+    if let thought, !work[(thought + 1)...].contains(where: { !$0.isThought }) {
+      return work[thought].headline
+    }
     guard let doing = work.last(where: { ($0.state == .running || $0.state == .pending) && !$0.isThought })
     else { return String(localized: "Thinking") }
     return AgentActivityGroup.progress(for: doing)
@@ -1680,6 +1688,7 @@ final class PaletteChatMessageView: NSView {
   var answerViewsForTesting: [PaletteAnswerTextView] { answerViews }
   var activityGroupsForTesting: [PaletteActivityGroupView] { groupViews }
   private var message: ConversationMessage
+  var shownMessage: ConversationMessage { message }
   private var rowHeight: NSLayoutConstraint!
   private let fileStack = NSStackView()
   private var fileRowsTop: NSLayoutConstraint!

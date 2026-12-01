@@ -131,8 +131,6 @@ enum AgentAppIcon {
     return CGImageSourceCreateImageAtIndex(source, 0, nil)
   }
 
-  // The system lights the edge of an icon made in Icon Composer, not of a picture handed to it, so the
-  // light it adds (red) and takes away (green), read off ictool, goes on here; then the shape, once.
   private static func cut(_ tile: CGContext, to squircle: CGImage, lit edge: CGImage?, pixels: Int) {
     let whole = CGRect(x: 0, y: 0, width: pixels, height: pixels)
     let count = pixels * pixels
