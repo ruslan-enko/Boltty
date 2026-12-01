@@ -39,7 +39,7 @@ final class LimitsMenu: NSObject {
   static var slotWidth: CGFloat { meterWidth + meterGap + percentWidth }
 
   static func width(names: [String], slots: Int) -> CGFloat {
-    let font = NSFontManager.shared.convert(NSFont.menuFont(ofSize: nameSize), toHaveTrait: .boldFontMask)
+    let font = NSFont.menuFont(ofSize: nameSize)
     let name = names.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
     let meters = CGFloat(max(slots, 1)) * slotWidth + CGFloat(max(slots - 1, 0)) * slotGap
     return max(minimumWidth, ceil(sideInset * 2 + name + columnGap + meters))
@@ -173,9 +173,7 @@ final class LimitsMenu: NSObject {
   }
 
   private func agentView(for row: UsageGlanceRow) -> NSView {
-    let name = Self.label(
-      row.agent.shortDisplayName, size: Self.nameSize, ink: .labelColor,
-      weight: row.takesNextChat ? .semibold : .regular)
+    let name = Self.label(row.agent.shortDisplayName, size: Self.nameSize, ink: .labelColor)
     name.setContentHuggingPriority(.defaultLow, for: .horizontal)
     let line = NSStackView(views: [name])
     line.orientation = .horizontal
@@ -275,11 +273,10 @@ final class LimitsMenu: NSObject {
   }
 
   private static func label(
-    _ text: String, size: CGFloat, ink: NSColor, weight: NSFont.Weight = .regular, digits: Bool = false
+    _ text: String, size: CGFloat, ink: NSColor, digits: Bool = false
   ) -> NSTextField {
     let label = NSTextField(labelWithString: text)
-    let base = NSFont.menuFont(ofSize: size)
-    let font = weight == .regular ? base : NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
+    let font = NSFont.menuFont(ofSize: size)
     label.font = digits ? font.withMonospacedDigits : font
     label.textColor = ink
     label.lineBreakMode = .byTruncatingTail
