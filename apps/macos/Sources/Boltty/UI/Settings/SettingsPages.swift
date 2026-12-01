@@ -677,7 +677,18 @@ private struct UsageWindowLine: View {
 
   static let meter: CGFloat = 150
   static let percent: CGFloat = 40
-  static let time: CGFloat = 76
+  static let time: CGFloat = {
+    let font: NSFont = roundedAppFont(size: NSFont.preferredFont(forTextStyle: .callout).pointSize)
+    let now = Date()
+    let days: TimeInterval = 29 * 86_400 + 23 * 3_600
+    let hours: TimeInterval = 23 * 3_600 + 59 * 60
+    var widest: CGFloat = 0
+    for wait in [days, hours] {
+      let words = AgentUsageWindow.countdown(to: now.addingTimeInterval(wait), now: now) as NSString
+      widest = max(widest, ceil(words.size(withAttributes: [.font: font]).width))
+    }
+    return widest + 2
+  }()
 
   var body: some View {
     HStack(spacing: 10) {

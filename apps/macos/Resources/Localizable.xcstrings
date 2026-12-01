@@ -10137,6 +10137,7 @@
       }
     },
     "Boltty forgets it, and keeps its transcript in the Trash until you empty it." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10189,6 +10190,7 @@
       }
     },
     "Boltty forgets it, and keeps its transcript in the Trash until you empty it. The session in %@ is not deleted." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15349,6 +15351,7 @@
       }
     },
     "Delete Chat…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24103,6 +24106,7 @@
       }
     },
     "Move this chat to the Trash?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24207,6 +24211,7 @@
       }
     },
     "Move “%@” to the Trash?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

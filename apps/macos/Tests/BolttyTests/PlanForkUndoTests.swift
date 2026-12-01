@@ -261,6 +261,8 @@ final class ForkInAnotherAgentTests: XCTestCase {
     carried.carriedFrom = AgentId.claude.rawValue
     let request = CarriedHistory.request("/review the diff", carrying: [carried])
     XCTAssertTrue(request.hasPrefix("/review the diff\n\n<earlier-conversation>"))
+    XCTAssertTrue(request.contains("Their new message is the one just before this block."))
+    XCTAssertTrue(CarriedHistory.request("go on", carrying: [carried]).contains("Their new message follows this block."))
     var read = said("u1", .user, request, at: 2)
     read.keepOnlyWhatIsShown()
     XCTAssertEqual(read.plainText, "/review the diff")

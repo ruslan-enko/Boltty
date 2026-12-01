@@ -1529,6 +1529,9 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     _ = panel.textView(panel.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
 
     XCTAssertEqual(conversations.queued[id], "First thought\n\nActually, this instead")
+    panel.previewCardForTesting.cancelQueuedForTesting()
+    XCTAssertEqual(panel.currentDraft.typedText, "First thought\n\nActually, this instead",
+                   "taken back, they read as they were queued")
   }
 
   func testTheWaitingMessageIsOnScreen() throws {

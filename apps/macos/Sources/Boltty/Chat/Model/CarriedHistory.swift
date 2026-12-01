@@ -11,13 +11,14 @@ enum CarriedHistory {
 
   /// A command must still open the request, or the CLI does not run it.
   static func request(_ words: String, carrying messages: [ConversationMessage]) -> String {
-    let history = block(of: messages)
+    let opensWithCommand = !words.isEmpty && AgentCommand.leading(in: words) != nil
+    let history = block(of: messages, messageFollows: !opensWithCommand)
     guard !history.isEmpty else { return words }
     guard !words.isEmpty else { return history }
-    return AgentCommand.leading(in: words) == nil ? history + "\n\n" + words : words + "\n\n" + history
+    return opensWithCommand ? words + "\n\n" + history : history + "\n\n" + words
   }
 
-  static func block(of messages: [ConversationMessage]) -> String {
+  static func block(of messages: [ConversationMessage], messageFollows: Bool = true) -> String {
     let said = messages.compactMap { message in entry(for: message).map { (message, $0) } }
     guard !said.isEmpty else { return "" }
     var kept: [String] = []
@@ -38,7 +39,7 @@ enum CarriedHistory {
     var opening = "Before this message, the person had the conversation below with \(with), in the same "
       + "folder. They go on with it here, with you: take it as your own. What was done in it is done "
       + "(files it changed are already changed), so do not do it again unless they ask. Their new "
-      + "message follows this block."
+      + (messageFollows ? "message follows this block." : "message is the one just before this block.")
     if said.count > kept.count { opening += " The first \(said.count - kept.count) messages are left out." }
     let body = ([opening] + kept).joined(separator: "\n\n")
       .replacingOccurrences(of: "</\(tag)>", with: "</\(tag) >")
