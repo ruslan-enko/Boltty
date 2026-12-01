@@ -21,23 +21,6 @@ jobs:
       - name: Design contract
         run: apps/macos/scripts/lint-design.sh
 
-  build:
-    name: Build
-    if: ${{ !github.event.repository.private }}
-    runs-on: xcode-27
-    steps:
-      - uses: actions/checkout@v5
-      - name: Xcode
-        run: xcodebuild -version
-      - name: Build
-        working-directory: apps/macos
-        run: |
-          xcodebuild -project Boltty.xcodeproj -scheme Boltty \
-            -configuration Debug -destination 'platform=macOS' \
-            -derivedDataPath .derivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-
   test:
     name: Unit tests
     if: ${{ !github.event.repository.private }}

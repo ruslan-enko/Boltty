@@ -183,8 +183,8 @@ not localized.
   reads: "Boltty wears its own icons". Say why in the body if it isn't obvious.
 - Comments explain *why* something is the way it is. Who decided and when
   belongs in git, not in the code.
-- Run `make test-all` and `make lint` before you push. CI runs the linters, a
-  build and the unit tests on every pull request.
+- Run `make test-all` and `make lint` before you push. CI runs the linters
+  and the unit tests, which build the app, on every pull request.
 
 ## Releases
 

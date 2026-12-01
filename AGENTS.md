@@ -1566,8 +1566,8 @@ processes, so it is Boltty's to give.
   stands still. Moves of its own, blinks and glances, were tried and removed; work is
   the notch face's to show. Any click opens one system menu (`StatusBarController`):
   **Limits** first (`LimitsMenu`, rows from `ChatWorkspaceCoordinator.usageGlanceRows`),
-  each listed agent its name (semibold for the agent a new chat would go to on the
-  automatic route, "Next chat" on its help tag), then per plan window a short meter
+  each listed agent its name, in one weight for all (the agent a new chat would go to on
+  the automatic route has "Next chat" on its help tag; set in semibold it was refused), then per plan window a short meter
   (40) and the percent used in a column "100%" fits, and under the name each window's
   title and when it resets ("5-hour · resets in 26m"; the date on its help tag). No
   faces: they took width and said nothing the name did not. The menu is as wide as
@@ -2226,9 +2226,10 @@ processes, so it is Boltty's to give.
 
 - One DerivedData: `apps/macos/.derivedData` (Xcode is pointed at it too).
 - The root `Makefile` wraps the scripts (`make run`, `install`, `dmg`, `test`,
-  `lint`). CI (`.github/workflows/ci.yml`) runs both linters, a Debug build and
-  the unit tests on GitHub's `xcode-27` image; its jobs are skipped while the
-  repository is private.
+  `lint`). CI (`.github/workflows/ci.yml`) runs both linters and the unit tests
+  (which build the app in Debug) on GitHub's `xcode-27` image; a Build job of its
+  own was removed, since it waited for a runner of its own and was cancelled. Its
+  jobs are skipped while the repository is private.
 - `project.yml` is the source of truth; `xcodegen generate` (2.46) reproduces the
   checked-in Xcode 27 project except `LICENSE`'s `lastKnownFileType` (keep
   Xcode's line). It rewrites the shared scheme — restore it with `git checkout`.
