@@ -1,48 +1,39 @@
 {
   "color-space-for-untagged-svg-colors" : "display-p3",
-  "fill-specializations" : [
-    {
-      "value" : {
-        "solid" : "display-p3:1.00000,0.77255,0.00000,1.00000"
-      }
-    },
-    {
-      "appearance" : "light",
-      "value" : {
-        "solid" : "display-p3:0.99854,0.77539,0.12134,1.00000"
-      }
-    }
-  ],
+  "fill" : "system-light",
   "groups" : [
     {
       "layers" : [
         {
           "blend-mode" : "normal",
-          "fill" : {
-            "solid" : "display-p3:1.00000,1.00000,1.00000,1.00000"
-          },
+          "fill" : "automatic",
           "glass-specializations" : [
-            {
-              "value" : true
-            },
-            {
-              "appearance" : "dark",
-              "value" : true
-            },
             {
               "appearance" : "tinted",
               "value" : true
             }
           ],
-          "hidden" : false,
-          "image-name" : "213 2.png",
-          "name" : "213 2",
-          "opacity" : 1,
+          "image-name" : "face.png",
+          "name" : "face",
           "position" : {
-            "scale" : 0.5800000000000001,
+            "scale" : 0.3,
             "translation-in-points" : [
-              0,
-              0
+              53.74028684282166,
+              26.499561491713735
+            ]
+          }
+        },
+        {
+          "fill" : {
+            "automatic-gradient" : "srgb:1.00000,0.77647,0.12157,1.00000"
+          },
+          "image-name" : "body.png",
+          "name" : "body",
+          "position" : {
+            "scale" : 0.3,
+            "translation-in-points" : [
+              -84.2496148092473,
+              100.73395758849279
             ]
           }
         }

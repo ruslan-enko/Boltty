@@ -33,23 +33,26 @@ a status line, an error.
 
 ## The icon
 
-A soft hexagon in Boltty's yellow, flat and solid. It is defined in
-`apps/macos/AppIcon.icon` (Icon Composer) and rendered to `.github/icon.png`
-(the light one). Both are glass of 20% translucency with a neutral shadow.
+A soft hexagon in Boltty's yellow with a happy face, leaning in from the lower left so
+the tile's edge crops it. It is defined in `apps/macos/AppIcon.icon` (Icon Composer:
+the body and the face are its two layers) and rendered to `.github/icon.png` (the
+light one). Glass of 20% translucency with a neutral shadow.
 
-| | Field | Hexagon |
-|---|---|---|
-| **Light** | a pale cool white, `display-p3(0.969, 0.976, 1)` | yellow, `display-p3(1, 0.773, 0)` |
-| **Dark and the rest** | yellow, `display-p3(1, 0.773, 0)` | white |
+| | Field | Body | Face |
+|---|---|---|---|
+| **Light** | the system's light field | yellow, `srgb(1, 0.776, 0.122)`, as an automatic gradient | automatic (black) |
+| **Dark** | the system's dark field | the same yellow | automatic |
+| **Clear and tinted** | the system's | the system's | glass |
 
 - The icon is the logo. There is no separate wordmark: where the name stands beside
   it, it is set in SF Pro Rounded.
 - Use the rendered icon, never a redrawing. Don't recolour, outline or flatten it,
-  don't put a face in the hexagon, and don't set the icon on a yellow ground.
+  and don't set the icon on a yellow ground.
 - Leave at least a quarter of its width clear on every side.
-- Boltty has no mascot of its own. Each agent wears its own face, and those faces'
-  gradients are the agents' colours, not the brand's. The app icon can be worn as an
-  agent's face instead (Settings › General); that is the agent's, never the logo.
+- The icon's face is the logo's, not an agent's. Each agent wears its own face, and
+  those faces' gradients are the agents' colours, not the brand's. The app icon can
+  be worn as an agent's face instead (Settings › General); that is the agent's, never
+  the logo.
 
 ## Colour
 
