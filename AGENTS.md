@@ -2226,9 +2226,10 @@ processes, so it is Boltty's to give.
 
 - One DerivedData: `apps/macos/.derivedData` (Xcode is pointed at it too).
 - The root `Makefile` wraps the scripts (`make run`, `install`, `dmg`, `test`,
-  `lint`). CI (`.github/workflows/ci.yml`) runs both linters, a Debug build and
-  the unit tests on GitHub's `xcode-27` image; its jobs are skipped while the
-  repository is private.
+  `lint`). CI (`.github/workflows/ci.yml`) runs both linters and the unit tests
+  (which build the app in Debug) on GitHub's `xcode-27` image; a Build job of its
+  own was removed, since it waited for a runner of its own and was cancelled. Its
+  jobs are skipped while the repository is private.
 - `project.yml` is the source of truth; `xcodegen generate` (2.46) reproduces the
   checked-in Xcode 27 project except `LICENSE`'s `lastKnownFileType` (keep
   Xcode's line). It rewrites the shared scheme — restore it with `git checkout`.
