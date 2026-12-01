@@ -1566,8 +1566,8 @@ processes, so it is Boltty's to give.
   stands still. Moves of its own, blinks and glances, were tried and removed; work is
   the notch face's to show. Any click opens one system menu (`StatusBarController`):
   **Limits** first (`LimitsMenu`, rows from `ChatWorkspaceCoordinator.usageGlanceRows`),
-  each listed agent its name (semibold for the agent a new chat would go to on the
-  automatic route, "Next chat" on its help tag), then per plan window a short meter
+  each listed agent its name, in one weight for all (the agent a new chat would go to on
+  the automatic route has "Next chat" on its help tag; set in semibold it was refused), then per plan window a short meter
   (40) and the percent used in a column "100%" fits, and under the name each window's
   title and when it resets ("5-hour · resets in 26m"; the date on its help tag). No
   faces: they took width and said nothing the name did not. The menu is as wide as
