@@ -535,7 +535,9 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? {
     guard let side = engine.canFork(id) ? engine.fork(id, after: messageID) : engine.carry(id, after: messageID)
     else { return nil }
-    store.setPanelDraft(PromptDraft(quote), for: side)
+    var draft = PromptDraft()
+    draft.append(PromptAttachment.quote(quote, label: draft.nextGeneratedLabel(for: .quote)))
+    store.setPanelDraft(draft, for: side)
     return side
   }
 

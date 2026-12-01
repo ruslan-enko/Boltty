@@ -1164,29 +1164,21 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func act(on action: PaletteSelectionBar.Action) {
     guard let selected = selectedAnswer else { return dismissSelectionBar() }
-    let quote = Self.quoting(selected.words)
+    let words = selected.words.trimmingCharacters(in: .whitespacesAndNewlines)
     selected.text.setSelectedRange(NSRange())
     heldSelection = nil
+    guard !words.isEmpty else { return }
     switch action {
     case .sideChat:
-      onSideChat?(selected.message, quote)
+      onSideChat?(selected.message, words)
     case .quote, .dictate:
-      var draft = currentDraft
-      if !draft.isEffectivelyEmpty {
-        let typed = draft.typedText
-        draft.append(text: typed.hasSuffix("\n\n") ? "" : typed.hasSuffix("\n") ? "\n" : "\n\n")
-      }
-      draft.append(text: quote)
-      setChatDraft(draft)
+      applyIngest(.attachments([
+        PromptAttachment.quote(words, label: currentDraft.nextGeneratedLabel(for: .quote)),
+      ]))
+      onDraftChange?()
       focusField(caretAtEnd: true)
       if action == .dictate, !micButton.isHidden, micButton.isEnabled { micButtonPressed() }
     }
-  }
-
-  static func quoting(_ words: String) -> String {
-    words.components(separatedBy: .newlines)
-      .map { $0.trimmingCharacters(in: .whitespaces).isEmpty ? ">" : "> \($0)" }
-      .joined(separator: "\n") + "\n\n"
   }
 
   private var lightbox: PaletteLightboxView?
@@ -1849,8 +1841,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         guard let self else { return }
         let draft = self.currentDraft
         let kind = PromptAttachmentKind.resolve(for: url)
+        let quote = PromptAttachment.quote(fromSentFile: url, label: draft.nextGeneratedLabel(for: .quote))
         self.applyIngest(.attachments([
-          PromptAttachment.file(url, label: draft.nextGeneratedLabel(for: kind)),
+          quote ?? PromptAttachment.file(url, label: draft.nextGeneratedLabel(for: kind)),
         ]))
         self.onDraftChange?()
         _ = self.focusField()

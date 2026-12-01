@@ -6,6 +6,7 @@ enum PromptAttachmentKind: String, Sendable, CaseIterable, Equatable, Codable {
   case file
   case text
   case link
+  case quote
 
   static func resolve(for url: URL) -> PromptAttachmentKind {
     let type =
@@ -106,6 +107,23 @@ struct PromptAttachment: Sendable, Equatable, Identifiable, Codable {
       payload: .file(url),
       label: label
     )
+  }
+
+  static func quote(_ text: String, label: String, id: UUID = UUID()) -> PromptAttachment {
+    PromptAttachment(id: id, kind: .quote, payload: .text(text), label: label)
+  }
+
+  var isQuote: Bool { kind == .quote }
+
+  static func isQuoteFile(_ path: String) -> Bool {
+    let url = URL(fileURLWithPath: path)
+    return path.contains("/Application Support/Boltty/") && url.pathExtension == "txt"
+      && url.lastPathComponent.hasPrefix(PromptAttachmentKind.quote.rawValue)
+  }
+
+  static func quote(fromSentFile url: URL, label: String) -> PromptAttachment? {
+    guard isQuoteFile(url.path), let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+    return quote(text, label: label)
   }
 
   func displayLabel(maxCharacters: Int = PromptAttachment.defaultLabelLimit) -> String {

@@ -188,6 +188,24 @@ final class PromptDraftTests: XCTestCase {
     XCTAssertTrue(files.isEmpty, "the words reach the agent; only the card is lost")
   }
 
+  func testAQuoteGoesAheadOfTheWordsAsMarkdown() throws {
+    var draft = PromptDraft("why so?")
+    draft.append(PromptAttachment.quote("it came out wrong\n\nsecond", label: "quote1"))
+    store.result = URL(fileURLWithPath: "/tmp/boltty-stub/quote1.txt")
+
+    let (text, files) = try PromptExpansion.expandRecordingFiles(draft, store: store)
+
+    XCTAssertEqual(text, "> it came out wrong\n>\n> second\n\nwhy so?")
+    XCTAssertEqual(files.map(\.file), [
+      SentFile(path: "/tmp/boltty-stub/quote1.txt", label: "", name: "quote1.txt",
+               expansion: "> it came out wrong\n>\n> second"),
+    ])
+    let sent = ConversationMessage(
+      id: "q", role: .user, createdAt: Date(), parts: [.text(TextPart(id: "t", kind: .text, text: text))])
+    let lifted = SentFile.lift(sent, files: files.map(\.file))
+    XCTAssertEqual(lifted.parts.first, .text(TextPart(id: "t", kind: .text, text: "why so?")))
+  }
+
   func testADraftKeepsItsWordsAheadOfWhatCameWithThem() {
     var draft = PromptDraft("Compare these")
     let first = PromptAttachment.file(URL(fileURLWithPath: "/x/a.mov"))

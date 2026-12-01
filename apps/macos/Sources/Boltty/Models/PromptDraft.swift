@@ -131,10 +131,21 @@ enum PromptExpansion {
     names: [UUID: String] = [:],
     store: PromptAttachmentStoring
   ) throws -> (text: String, files: [(attachment: UUID, file: SentFile)]) {
-    var result = ""
+    var quotes: [String] = []
     var files: [(attachment: UUID, file: SentFile)] = []
+    for attachment in draft.attachments where attachment.isQuote {
+      guard case let .text(text) = attachment.payload else { continue }
+      let quoted = quoting(text)
+      quotes.append(quoted)
+      if let written = try? store.fileURL(for: attachment).path {
+        files.append((attachment.id, SentFile(
+          path: written, label: "", name: "\(attachment.label).txt", expansion: quoted)))
+      }
+    }
+    var result = ""
     var followsAttachment = false
     for element in draft.elements {
+      if case let .attachment(attachment) = element, attachment.isQuote { continue }
       switch element {
       case let .text(text):
         if followsAttachment, text.first?.isWhitespace != true { result += separator(after: result, followsAttachment: true) }
@@ -161,7 +172,16 @@ enum PromptExpansion {
         }
       }
     }
-    return (result, files)
+    guard !quotes.isEmpty else { return (result, files) }
+    let words = String(result.drop { $0.isWhitespace })
+    return ((quotes + (words.isEmpty ? [] : [words])).joined(separator: "\n\n"), files)
+  }
+
+  static func quoting(_ words: String) -> String {
+    words.trimmingCharacters(in: .whitespacesAndNewlines)
+      .components(separatedBy: .newlines)
+      .map { $0.trimmingCharacters(in: .whitespaces).isEmpty ? ">" : "> \($0)" }
+      .joined(separator: "\n")
   }
 
   private static func separator(after text: String, followsAttachment: Bool) -> String {
@@ -290,6 +310,7 @@ struct SentFile: Codable, Equatable, Hashable, Sendable {
       rest += source[cursor...]
       guard !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
       while words.last?.isWhitespace == true { words.removeLast() }
+      while words.first?.isWhitespace == true { words.removeFirst() }
       text.text = words
       return .text(text)
     }

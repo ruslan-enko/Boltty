@@ -119,26 +119,27 @@ final class PromptAttachmentStrip: NSView {
     placeCards(animated: false, arriving: [])
   }
 
-  private static func width(of count: Int, inset: CGFloat) -> CGFloat {
-    let side = AgentPaletteMetrics.attachmentCardSide
-    let gap = AgentPaletteMetrics.attachmentCardGap
-    return inset * 2 + CGFloat(count) * side + CGFloat(max(0, count - 1)) * gap
-  }
-
   private func placeCards(animated: Bool, arriving: [PromptAttachmentCard]) {
     let side = AgentPaletteMetrics.attachmentCardSide
     let gap = AgentPaletteMetrics.attachmentCardGap
     let inset = placement.inset
-    let width = max(bounds.width, Self.width(of: cards.count, inset: inset))
+    var lefts: [ObjectIdentifier: CGFloat] = [:]
+    var x = inset
+    for card in cards {
+      lefts[ObjectIdentifier(card)] = x
+      x += PromptAttachmentCard.width(for: card.look) + gap
+    }
+    let content = cards.isEmpty ? inset * 2 : x - gap + inset
+    let width = max(bounds.width, content)
     document.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
     let glides = cards.filter { !arriving.contains($0) }
     func place(_ card: PromptAttachmentCard, animator: Bool) {
-      let index = CGFloat(cards.firstIndex { $0 === card } ?? 0)
-      let origin = NSPoint(x: inset + index * (side + gap), y: inset)
+      let origin = NSPoint(x: lefts[ObjectIdentifier(card)] ?? inset, y: inset)
       if animator {
         card.animator().setFrameOrigin(origin)
       } else {
-        card.frame = NSRect(origin: origin, size: NSSize(width: side, height: side))
+        card.frame = NSRect(
+          origin: origin, size: NSSize(width: PromptAttachmentCard.width(for: card.look), height: side))
       }
     }
     arriving.forEach { place($0, animator: false) }
