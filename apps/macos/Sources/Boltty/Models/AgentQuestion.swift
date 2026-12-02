@@ -58,7 +58,6 @@ struct AgentQuestion: Equatable, Sendable {
 
   var takesWordsAsRefusal: Bool { kind == .permission || planWordsOption != nil }
 
-  /// The plan's answer that carries words, where its CLI offers one.
   var planWordsOption: Option? {
     guard kind == .plan else { return nil }
     return options.first { PlanAnswer(rawValue: $0.value)?.takesWords == true }

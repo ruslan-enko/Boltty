@@ -1,6 +1,5 @@
 import Foundation
 
-/// One region's pictures and the words on it, read from the moment it is drawn.
 @MainActor
 final class RegionReading {
   let frame: CGRect

@@ -149,8 +149,7 @@ final class FinderSelectionService {
       .map { URL(fileURLWithPath: $0) }
   }
 
-  /// Runs an AppleScript, whose lines come back. It gives up with the caller, or
-  /// a Finder that does not answer would hold its thread for Apple's two minutes.
+  /// Gives up with the caller: a Finder that does not answer would hold its thread for Apple's two minutes.
   nonisolated private static func run(_ source: String, within deadline: TimeInterval) -> [String] {
     let timed = "with timeout of \(Int(deadline.rounded(.up))) seconds\n\(source)\nend timeout"
     guard let script = NSAppleScript(source: timed) else { return [] }

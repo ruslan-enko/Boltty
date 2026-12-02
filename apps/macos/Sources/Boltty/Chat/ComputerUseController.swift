@@ -129,8 +129,6 @@ final class ComputerUseController {
     return ComputerUseResult(text: "Running apps:\n" + lines.joined(separator: "\n"))
   }
 
-  // OpenCode's server runs every chat and gives each the tool, so a call is the chat its `_meta`
-  // names; with no chat named, only when that agent runs one request at all.
   private func chat(of caller: ComputerUseServer.Caller) -> UUID? {
     switch caller {
     case let .chat(id):
