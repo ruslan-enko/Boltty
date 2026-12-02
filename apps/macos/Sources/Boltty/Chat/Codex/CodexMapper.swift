@@ -1,8 +1,6 @@
 import Foundation
 
 enum CodexMapper {
-  /// Codex's reviewer decides an ask in Approve for Me; its rollout keeps no record of it,
-  /// so the row is the live chat's alone.
   static func review(_ params: JSONObject) -> ConversationPart? {
     guard let id = params.string("reviewId"), let review = params.object("review") else { return nil }
     let approved = review.string("status") == "approved"

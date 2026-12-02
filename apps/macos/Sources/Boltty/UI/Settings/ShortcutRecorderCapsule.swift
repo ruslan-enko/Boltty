@@ -251,7 +251,6 @@ final class ShortcutRecorderButton: NSButton {
 
   override var focusRingMaskBounds: NSRect { bounds }
 
-  /// The ring follows the capsule SwiftUI draws behind this borderless button.
   override func drawFocusRingMask() {
     let corner = ShortcutRecorderMetrics.corner
     NSBezierPath(roundedRect: bounds, xRadius: corner, yRadius: corner).fill()

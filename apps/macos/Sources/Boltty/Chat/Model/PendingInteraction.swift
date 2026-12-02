@@ -113,7 +113,6 @@ struct PermissionPrompt: Codable, Equatable, Sendable {
   var savePatterns: [String]
   var toolCallID: String?
   var offersAlways: Bool? = nil
-  /// What the CLI's own "always" does, in its words or from its record of where it saves.
   var alwaysReach: String? = nil
   var offersRejectAlways: Bool? = nil
 
@@ -138,9 +137,8 @@ enum PermissionDecision: String, Codable, Equatable, Sendable {
 struct PlanPrompt: Codable, Equatable, Sendable {
   var markdown: String
   var toolCallID: String?
-  /// Optional so plans stored before it still read.
+  /// Both optional so plans stored before them still read.
   var endedTurn: Bool?
-  /// The answers the agent's own CLI offers, in its order; absent on plans stored before.
   var answers: [PlanAnswer]?
 
   var isAnsweredByMessage: Bool { endedTurn == true }
@@ -166,7 +164,6 @@ enum PlanDecision: String, Codable, Equatable, Sendable {
   case abandoned
 }
 
-/// A plan's answer in its CLI's words. Claude Code's approvals name the mode the work goes on in.
 enum PlanAnswer: String, Codable, Equatable, Sendable {
   case approve, requestChanges, quit
   case implement, stayInPlan
@@ -193,7 +190,6 @@ enum PlanAnswer: String, Codable, Equatable, Sendable {
     }
   }
 
-  /// What goes as the next message where the plan ended the turn.
   var message: String? {
     switch self {
     case .implement: "Implement the plan."

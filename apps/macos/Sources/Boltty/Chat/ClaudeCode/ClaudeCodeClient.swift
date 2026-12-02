@@ -302,7 +302,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
   func stop(sessionID: String) async throws {
     guard let session = lock.withLock({ sessions[sessionID] }) else { return }
     _ = try? await session.sendControl(["subtype": "interrupt"], timeout: 5)
-    // An interrupt cancels what it was asking; left open, the card outlived the turn.
+    // An interrupt cancels what it was asking.
     for requestID in session.takeAllPermissions() {
       emit(.interactionResolved(sessionID: sessionID, requestID: requestID, resolution: .expired))
     }
@@ -360,7 +360,6 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
 
   static let planTool = "ExitPlanMode"
 
-  /// As the CLI asks: bypass where its process may enter it, else auto, then asking for edits.
   static func planAnswers(launchedWith launch: AgentSessionOptions) -> [PlanAnswer] {
     let first: PlanAnswer = launch.permissionMode == bypassMode && !launch.readOnly ? .bypass : .useAuto
     return [first, .approveEdits, .keepPlanning]
@@ -410,7 +409,6 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     if decision == .abandoned { try await stop(sessionID: sessionID) }
   }
 
-  /// The CLI's own suggestions, sent back as they came: where they are saved is its call.
   static func sessionRules(
     suggestions: [[String: Any]],
     tool: String,

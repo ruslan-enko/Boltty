@@ -53,8 +53,6 @@ struct AgentCapabilities: OptionSet, Sendable, Hashable {
 
 }
 
-/// One of the permission modes an agent's own CLI offers, in its own words and order.
-/// The first asks before acting; a chat with no mode chosen runs it.
 struct PermissionMode: Equatable, Sendable, Identifiable {
   let id: String
   let title: String
@@ -114,8 +112,6 @@ struct PermissionMode: Equatable, Sendable, Identifiable {
     }
   }
 
-  /// A stored id the ladder no longer has falls back to the first mode; the pre-ladder
-  /// Auto Mode reads as the agent's own auto.
   static func resolved(_ id: String?, for agent: AgentId?) -> PermissionMode? {
     let ladder = ladder(for: agent)
     if let id, let mode = ladder.first(where: { $0.id == id }) { return mode }
@@ -126,8 +122,6 @@ struct PermissionMode: Equatable, Sendable, Identifiable {
   static let planID = "plan"
   static let buildID = "build"
 
-  /// The ladder as the CLI's own key walks it, plan where the CLI puts it. OpenCode's two
-  /// are its agents, Build and Plan.
   static func walk(for agent: AgentId?, plans: Bool) -> [PermissionMode] {
     let plan = PermissionMode(id: planID, title: String(localized: "Plan"),
                               summary: String(localized: "Explores and plans, and changes nothing until you approve the plan."))

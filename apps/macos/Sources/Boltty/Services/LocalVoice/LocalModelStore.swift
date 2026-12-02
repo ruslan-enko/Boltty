@@ -303,7 +303,6 @@ struct URLSessionModelFetcher: LocalModelFetching {
   }
 }
 
-/// At most once a megabyte, or a
 private final class DownloadProgressWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
   private let report: @Sendable (Int64) -> Void
   private var observation: NSKeyValueObservation?
