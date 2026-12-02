@@ -408,7 +408,6 @@ final class AskBolttySession: ObservableObject {
     }
   }
 
-  /// What an agent that can make changes already did is not done again by the next one.
   private func hasActed(_ conversation: Conversation) -> Bool {
     !conversation.readOnly && coordinator.store.transcript(id: conversation.id).messages
       .dropFirst(baseline)

@@ -96,7 +96,6 @@ final class ConversationEngine: ObservableObject {
     return modelsByProvider[providerID] ?? []
   }
 
-  /// The agent's modes as its CLI walks them, plan among them where it plans.
   func permissionModes(for conversationID: UUID) -> [PermissionMode] {
     guard let conversation = store.conversation(id: conversationID), !conversation.readOnly else { return [] }
     return PermissionMode.walk(
