@@ -90,7 +90,6 @@ final class JSONLineProcess: @unchecked Sendable {
     }
   }
 
-  /// One writer at a time: lines longer than the pipe's atomic size interleave.
   func writeLine(_ line: String) throws {
     guard process.isRunning else {
       throw AgentClientError.processExited(process.terminationStatus)
@@ -159,7 +158,6 @@ final class JSONLineProcess: @unchecked Sendable {
     }
   }
 
-  /// Non-blocking: a child that inherited the pipe may hold it open.
   private static func drain(_ pipe: Pipe, into absorb: (Data) -> Void) {
     let descriptor = pipe.fileHandleForReading.fileDescriptor
     _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)

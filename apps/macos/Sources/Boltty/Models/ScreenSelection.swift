@@ -44,8 +44,6 @@ struct ScreenText: Codable, Equatable, Sendable {
       }
     }
     if found.isEmpty {
-      // Read as one word where Vision split it, or the other way round: the
-      // whole line, never a piece of a word ("Save" is not in "Saved").
       let joined = wanted.joined()
       found = lines.filter { keys($0.text).joined() == joined }.map(\.box)
     }

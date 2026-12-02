@@ -1,8 +1,5 @@
 import Foundation
 
-/// Antigravity over `agy acp`: it asks for permission itself, takes pictures, and switches
-/// its modes per session. Its model list, plan limits, skills and chat names stay one-shot
-/// reads of the CLI.
 final class AntigravityClient: AgentClient, @unchecked Sendable {
   let provider = AgentId.antigravity
 
@@ -231,8 +228,6 @@ final class AntigravityClient: AgentClient, @unchecked Sendable {
 
   func shutdown() async { await acp.shutdown() }
 
-  /// Before `agy acp`, Boltty asked through a hook of its own and lent Computer Use through a
-  /// plugin; both are taken out of the person's Antigravity config.
   static func removeOldGate() {
     let manager = FileManager.default
     let home = URL(fileURLWithPath: NSHomeDirectory())
@@ -255,8 +250,6 @@ final class AntigravityClient: AgentClient, @unchecked Sendable {
 }
 
 extension ACPAgent {
-  /// `--dangerously-skip-permissions` is a launch flag for the whole process: Skip
-  /// Permissions chats run in a second one.
   static func antigravity(transcriptRoot: URL, skipsPermissions: Bool) -> ACPAgent {
     var agent = ACPAgent(
       provider: .antigravity,

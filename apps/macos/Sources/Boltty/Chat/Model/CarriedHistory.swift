@@ -9,7 +9,6 @@ enum CarriedHistory {
 
   static func without(_ text: String) -> String { InjectedText.without(text, tag: tag) }
 
-  /// A command must still open the request, or the CLI does not run it.
   static func request(_ words: String, carrying messages: [ConversationMessage]) -> String {
     let opensWithCommand = !words.isEmpty && AgentCommand.leading(in: words) != nil
     let history = block(of: messages, messageFollows: !opensWithCommand)

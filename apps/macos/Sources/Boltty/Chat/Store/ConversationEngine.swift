@@ -977,8 +977,6 @@ final class ConversationEngine: ObservableObject {
     return registry.capabilities(forProviderID: conversation.providerID).contains(.fileUndo)
   }
 
-  /// Which of the chat's questions this is, counted the same way the CLI's
-  /// record counts them: ids differ between a live chat and a re-read one.
   private func questionIndex(of questionID: String, in conversationID: UUID) -> Int? {
     store.transcript(id: conversationID).messages
       .filter { $0.role == .user && $0.carriedFrom == nil }

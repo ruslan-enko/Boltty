@@ -583,8 +583,6 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     lock.withLock { threads[sessionID]?.permissionMode = mode }
   }
 
-  /// Codex's own presets (its composer's Ask for approval / Approve for me / Full access).
-  /// Full access keeps MCP asks: under `never` Codex refuses them unasked, Computer Use's included.
   static func permissionSettings(mode: String?, readOnly: Bool) -> [String: Any] {
     if readOnly {
       return ["permissions": ":read-only", "approvalPolicy": "on-request", "approvalsReviewer": "user"]
@@ -642,8 +640,6 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     }
   }
 
-  /// The answers Codex offered for this ask (`availableDecisions`), each as it is sent back,
-  /// with what its "always" covers. None listed means an older server's three.
   static func offeredDecisions(_ listed: Any?) -> (decisions: [PermissionDecision: Any], reach: String?) {
     guard let listed = listed as? [Any], !listed.isEmpty else { return ([:], nil) }
     var decisions: [PermissionDecision: Any] = [:]
@@ -760,7 +756,6 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
   }
 
-  /// Nothing else would say the turn ended: it has no request left waiting.
   private func serverExited(_ server: JSONLineProcess, status: Int32, stderr: String) {
     let (waiting, cutOff, unanswered) = lock.withLock {
       () -> ([CheckedContinuation<JSONObject, Error>], [String], [(String, String)]) in

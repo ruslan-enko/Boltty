@@ -564,8 +564,6 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     try await postIgnoringResponse("/api/session/\(sessionID)/interrupt", body: EmptyBody())
   }
 
-  /// Build allows everything on its own, so a read-only chat is told so in rules the
-  /// engine can then refuse.
   static let readOnlyRules = ["edit", "write", "patch", "shell"].map {
     OpenCodeDTO.PermissionRule(action: $0, resource: "*", effect: "deny")
   }

@@ -605,7 +605,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       appliedHotkey = fallback
       model.hotkeyRegistrationFailed = false
       lastHotkeyAttempt = (fallback, enabled)
-      // Another Boltty holds ⌥Space: borrow the fallback for this run, keep the stored chord.
       if !Self.anotherCopyIsRunning {
         model.updateSettings { $0.bolttyAIHotkey = fallback }
       }

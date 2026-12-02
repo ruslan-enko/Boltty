@@ -269,8 +269,6 @@ struct FrozenScreen: @unchecked Sendable {
     return windows.contains { isFloating($0) && $0.frame.contains(point) } ? nil : .desktop
   }
 
-  /// Above the ordinary windows, and not one as big as the screen: some are
-  /// clear, and one would show or hide everything under it.
   private func isFloating(_ window: Window) -> Bool {
     let screen = displayFrame.width * displayFrame.height
     return window.layer > 0 && window.frame.width * window.frame.height < screen / 2

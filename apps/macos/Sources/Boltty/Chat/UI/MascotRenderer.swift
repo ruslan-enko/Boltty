@@ -219,7 +219,6 @@ final class MascotRenderer {
       command.commit()
       return
     }
-    // Never presentsWithTransaction: it stalls the main thread every frame.
     command.present(drawable)
     #if DEBUG
     if Self.logsTiming {

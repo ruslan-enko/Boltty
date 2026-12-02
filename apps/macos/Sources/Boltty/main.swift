@@ -27,7 +27,6 @@ let app = NSApplication.shared
 
 UpdateInstaller.waitForReplacedCopy()
 
-// Ignore SIGPIPE: a write to a CLI that has just exited must not kill Boltty.
 signal(SIGPIPE, SIG_IGN)
 
 let delegate = AppDelegate()

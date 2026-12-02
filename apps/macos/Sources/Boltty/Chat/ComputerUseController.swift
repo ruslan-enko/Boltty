@@ -27,7 +27,6 @@ final class ComputerUseController {
     self.engine = engine
     self.store = store
     self.stopTurn = stopTurn
-    // A second Boltty runs nothing: its sockets would take the first one's place.
     guard !store.isReadOnly else { return }
     server.handler = { [weak self] caller, tool, arguments in
       guard let self else { return .refusal("Boltty is closing.") }

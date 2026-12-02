@@ -706,8 +706,6 @@ final class PromptTextView: NSTextView {
     didChangeText()
   }
 
-  /// All of it: typing is registered on the text storage, not on this view, and
-  /// undone over words it was not written for it throws.
   private func forgetUndo() {
     breakUndoCoalescing()
     undoManager?.removeAllActions()
