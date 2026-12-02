@@ -2,6 +2,10 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.19.2
+
+- Nothing new to see: the code keeps only the comments that say why.
+
 ## 0.19.1
 
 - A new app icon: Boltty's yellow hexagon with a happy face, leaning in from the
