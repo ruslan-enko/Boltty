@@ -22,7 +22,6 @@ enum MacControlError: Error, Equatable {
   case refused(String)
 }
 
-// Every Accessibility call blocks on another app's answer: all of them run on this queue.
 final class MacControl: @unchecked Sendable {
   private let queue = DispatchQueue(label: "boltty.computer-use", qos: .userInitiated)
   private var elements: [pid_t: [AXUIElement]] = [:]

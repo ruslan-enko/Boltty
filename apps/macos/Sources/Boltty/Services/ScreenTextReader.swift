@@ -3,8 +3,6 @@ import Foundation
 import os
 import Vision
 
-/// The first accurate reading in a new build waits about 70 s for macOS to compile Vision's model
-/// (27.2); the next take 0.2 s. So it is read ahead, on threads of its own, and never waited out.
 enum ScreenTextReader {
   struct Words: Sendable, Equatable {
     var text: String?

@@ -40,8 +40,6 @@ final class AskBolttyBlips {
     return true
   }
 
-  /// Outside the main actor: a main-actor closure is checked on Core Audio's thread and stops the
-  /// app.
   nonisolated static func makeSource(format: AVAudioFormat, state: BlipState) -> AVAudioSourceNode {
     AVAudioSourceNode(format: format) { @Sendable _, _, frameCount, buffers in
       let list = UnsafeMutableAudioBufferListPointer(buffers)

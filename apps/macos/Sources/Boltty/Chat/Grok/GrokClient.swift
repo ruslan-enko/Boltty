@@ -14,10 +14,8 @@ struct ACPAgent: Sendable {
   var elicitMethods: Set<String> = []
   var alwaysApproveCommand = false
   var effortConfigID = "reasoning_effort"
-  /// Set where the agent takes its model as a config option (`session/set_config_option`).
   var modelConfigID: String? = nil
   var modeID: @Sendable (AgentSessionOptions) -> String = { $0.planMode && !$0.readOnly ? "plan" : "default" }
-  /// A plan the agent writes to a file rather than asks about; becomes the plan card when its turn ends.
   var planFile: (@Sendable (JSONObject) -> String?)? = nil
 
   static let grok = ACPAgent(
@@ -38,7 +36,6 @@ struct ACPAgent: Sendable {
     alwaysApproveCommand: true
   )
 
-  /// Grok's Auto-review is a launch flag for the whole process, so its chats run in a second one.
   static let grokAutoReview: ACPAgent = {
     var agent = ACPAgent.grok
     agent.arguments = ["--permission-mode", "auto", "agent", "stdio"]
@@ -251,8 +248,6 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     options.permissionMode == alwaysApproveMode && !options.readOnly
   }
 
-  /// Grok's `/always-approve` is a command of the session it is sent to: no model
-  /// turn, and other sessions in the process still ask.
   private func set(alwaysApproving: Bool, on sessionID: String) async throws {
     guard agent.alwaysApproveCommand,
           lock.withLock({ sessions[sessionID]?.alwaysApproves }) != alwaysApproving
@@ -392,7 +387,6 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       }
     }
     await applyLeniently(model: wanted?.model, effort: wanted?.effort, to: id)
-    // A process let go at rest forgets the session's mode with it.
     if let wanted {
       if agent.modeID(wanted) != "default" { try? await set(mode: agent.modeID(wanted), on: id) }
       if Self.alwaysApproves(wanted) { try? await set(alwaysApproving: true, on: id) }
@@ -830,8 +824,6 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     )))
   }
 
-  /// Measured on 1.0.92: whatever its label says, Grok's "always" remembers that exact
-  /// command, in every Grok chat, past a restart of the process.
   static func alwaysReach(of tool: JSONObject?) -> String {
     guard let command = tool?.object("rawInput")?.string("command"), !command.isEmpty else {
       return String(localized: "every Grok chat")
@@ -1201,8 +1193,6 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 }
 
-/// One CLI run as two processes, where a permission mode is a launch flag for the whole
-/// process: each chat runs in the process of its mode and moves before its next send.
 final class ModeSplitClient: AgentClient, @unchecked Sendable {
   private let main: AgentClient
   private let second: AgentClient

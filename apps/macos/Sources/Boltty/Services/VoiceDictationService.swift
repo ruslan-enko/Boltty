@@ -308,8 +308,6 @@ final class VoiceDictationService {
     }
   }
 
-  /// Sound below the floor, told apart from none at all (all zeros), which is
-  /// what a muted or wrong input gives.
   nonisolated static let quietRoom: CGFloat = 0.0001
 
   nonisolated static func loudness(of buffer: AVAudioPCMBuffer) -> CGFloat {

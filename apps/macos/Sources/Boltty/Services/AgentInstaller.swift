@@ -44,7 +44,6 @@ final class AgentInstaller: ObservableObject {
     case .codex: Recipe(script: URL(string: "https://chatgpt.com/codex/install.sh")!, shell: "/bin/sh")
     case .grok: Recipe(script: URL(string: "https://x.ai/cli/install.sh")!, shell: "/bin/bash")
     case .antigravity: Recipe(script: URL(string: "https://antigravity.google/cli/install.sh")!, shell: "/bin/bash")
-    // The address without v2 installs OpenCode 1.
     case .opencode: Recipe(script: URL(string: "https://opencode.ai/v2/install")!, shell: "/bin/bash")
     default: nil
     }
@@ -105,8 +104,6 @@ final class AgentInstaller: ObservableObject {
     return script
   }
 
-  /// The person's own PATH, not the widened one: an installer adds its folder to
-  /// the shell's profile only when PATH does not already hold it.
   nonisolated static func execute(_ recipe: Recipe, script: String) async -> OneShotCommand.Result? {
     await OneShotCommand.run(
       recipe.shell, ["-s"], deadline: deadline, includeStandardError: true,

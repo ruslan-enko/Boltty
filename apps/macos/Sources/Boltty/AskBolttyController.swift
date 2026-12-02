@@ -97,7 +97,6 @@ final class AskBolttyController {
       }
       .store(in: &cancellables)
     coordinator.settleAskBolttyChats()
-    // On the next turn: `$speakingID` tells before the value changes.
     speech.$speakingID
       .removeDuplicates()
       .filter { $0 == nil }

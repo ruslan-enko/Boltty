@@ -133,7 +133,6 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
 
   static let bypassMode = "bypassPermissions"
 
-  /// The CLI switches into bypass only in a process launched to allow it.
   static func needsBypassLaunch(_ options: AgentSessionOptions, launchedWith launch: AgentSessionOptions) -> Bool {
     options.permissionMode == bypassMode && launch.permissionMode != bypassMode
   }
@@ -154,8 +153,6 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     if options.permissionMode == bypassMode, !options.readOnly {
       arguments.append("--allow-dangerously-skip-permissions")
     }
-    // `--tools` and `--allowedTools` take several values: a flag must follow
-    // them, never the prompt.
     if options.readOnly {
       arguments += ["--tools", readOnlyTools, "--allowedTools", readOnlyAllowedTools]
     } else if let socket = options.computerUseSocket {
@@ -191,8 +188,6 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
   func loadSession(id: String) async throws -> RemoteSessionSnapshot {
     let live = lock.withLock { sessions[id] }
     guard let transcript = ClaudeCodeTranscript.locate(sessionID: id) else {
-      // The CLI writes its record after the first reply starts: a session this
-      // early is answered from what is live, not reported gone.
       guard let live else { throw AgentClientError.sessionNotFound }
       return RemoteSessionSnapshot(
         info: RemoteSessionInfo(id: id, title: "Claude Code", directory: live.directory, model: live.model),
@@ -302,7 +297,6 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
   func stop(sessionID: String) async throws {
     guard let session = lock.withLock({ sessions[sessionID] }) else { return }
     _ = try? await session.sendControl(["subtype": "interrupt"], timeout: 5)
-    // An interrupt cancels what it was asking.
     for requestID in session.takeAllPermissions() {
       emit(.interactionResolved(sessionID: sessionID, requestID: requestID, resolution: .expired))
     }

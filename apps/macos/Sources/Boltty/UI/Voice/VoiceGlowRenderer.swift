@@ -170,7 +170,6 @@ final class VoiceGlowRenderer {
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     encoder.endEncoding()
 
-    // Not through `presentsWithTransaction`: it starved the run loop.
     command.present(drawable)
     command.commit()
   }

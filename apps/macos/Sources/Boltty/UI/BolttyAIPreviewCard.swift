@@ -438,8 +438,6 @@ final class BolttyAIPreviewCard: NSView {
     }
   }
 
-  /// A new width wraps the words again in a pass after this one, so the place
-  /// at the end is worked out once it has.
   private func scheduleReflowSettle() {
     guard !isReflowSettleScheduled else { return }
     isReflowSettleScheduled = true
