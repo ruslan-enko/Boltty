@@ -30,15 +30,21 @@ enum GrokChatHistoryTranscript {
         var message = Self.message(id: "grok-\(index)", role: .agent, text: text)
         for call in record["tool_calls"] as? [[String: Any]] ?? [] {
           guard let id = call["id"] as? String else { continue }
-          message.parts.append(
-            .activity(
-              AgentActivity(
-                id: id,
-                name: call["name"] as? String ?? "tool",
-                state: .completed
-              )
-            )
-          )
+          let name = call["name"] as? String ?? "tool"
+          let input = (call["arguments"] as? String).flatMap(JSONObject.init(line:))?.raw ?? [:]
+          if let steps = AgentPlan.todos(input) {
+            message.parts.append(.activity(AgentPlan.activity(id: id, steps: steps)))
+          } else {
+            let diff = FileDiff.forTool(name, input: input)
+            let file = (input["file_path"] ?? input["path"]) as? String
+            message.parts.append(.activity(AgentActivity(
+              id: id,
+              name: name,
+              state: .completed,
+              files: diff == nil ? [] : [file].compactMap { $0 },
+              diff: diff
+            )))
+          }
           openCalls[id] = (messages.count, id)
         }
         guard !message.parts.isEmpty else { return true }

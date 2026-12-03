@@ -326,6 +326,18 @@ final class PaletteFileRowView: NSView {
 
   @objc private func didPressPreview() { onPreview?(url) }
   @objc private func didPressReveal() { onReveal?(url) }
+
+  override func menu(for event: NSEvent) -> NSMenu? {
+    let menu = FileActions.menu(for: url) { [weak self] in
+      guard let self else { return }
+      self.onPreview?(self.url)
+    }
+    if let onUse, !isMissing {
+      menu.addItem(.separator())
+      menu.addItem(WorkingDirectoryMenuItem(title: String(localized: "Use in Follow-up")) { [url] in onUse(url) })
+    }
+    return menu
+  }
   @objc private func didPressUse() { onUse?(url) }
 }
 
@@ -344,7 +356,8 @@ final class FileQuickLookStore: NSObject, QLPreviewPanelDataSource {
       } else {
         content = .document(url)
       }
-      if host.showLightbox(content, named: url.lastPathComponent, from: grows ? source : NSView(), crop: crop) { return }
+      if host.showLightbox(
+        content, named: url.lastPathComponent, file: url, from: grows ? source : NSView(), crop: crop) { return }
     }
     self.url = url
     guard let panel = QLPreviewPanel.shared() else { return }
@@ -413,7 +426,7 @@ final class FileThumbnails {
 @MainActor
 protocol LightboxHosting: AnyObject {
   func showLightbox(
-    _ content: PaletteLightboxView.Content, named name: String, from source: NSView, crop: CGRect?
+    _ content: PaletteLightboxView.Content, named name: String, file: URL?, from source: NSView, crop: CGRect?
   ) -> Bool
 }
 
@@ -426,6 +439,8 @@ final class PaletteLightboxView: NSView {
   private let backdrop = NSView()
   private var document: QLPreviewView?
   private let picture = NSView()
+  private let file: URL?
+  private let actions = NSStackView()
   private weak var source: NSView?
   private let room: CGRect
   private let natural: CGSize
@@ -444,8 +459,12 @@ final class PaletteLightboxView: NSView {
     return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   }
 
-  init(content: Content, named name: String, source: NSView, room: CGRect, scale: CGFloat, crop: CGRect? = nil) {
+  init(
+    content: Content, named name: String, file: URL? = nil, source: NSView, room: CGRect, scale: CGFloat,
+    crop: CGRect? = nil
+  ) {
     self.source = source
+    self.file = file
     let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
     let part = crop?.intersection(whole) ?? whole
     self.crop = part.width > 0 && part.height > 0
@@ -483,6 +502,21 @@ final class PaletteLightboxView: NSView {
     picture.layer?.cornerRadius = AgentPaletteMetrics.lightboxCorner
     picture.layer?.masksToBounds = true
     addSubview(picture)
+    if let file {
+      let open = GlassPillButton.titled(FileActions.openTitle(for: file))
+      open.button.target = self
+      open.button.action = #selector(openFile)
+      open.button.setAccessibilityIdentifier("boltty.ask.chat.lightbox.open")
+      let reveal = GlassPillButton.titled(WorkingDirectoryMenu.showInFinderTitle)
+      reveal.button.target = self
+      reveal.button.action = #selector(revealFile)
+      reveal.button.setAccessibilityIdentifier("boltty.ask.chat.lightbox.reveal")
+      actions.setViews([open, reveal], in: .center)
+      actions.orientation = .horizontal
+      actions.spacing = AgentPaletteMetrics.lightboxActionSpacing
+      actions.alphaValue = 0
+      addSubview(actions)
+    }
     setAccessibilityElement(true)
     setAccessibilityRole(document == nil ? .image : .group)
     setAccessibilityLabel(name)
@@ -493,10 +527,26 @@ final class PaletteLightboxView: NSView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
-    if !isClosing, document != nil, picture.frame.contains(convert(point, from: superview)) {
+    let inside = convert(point, from: superview)
+    if !isClosing, file != nil, actions.frame.contains(inside) {
+      return super.hitTest(point) ?? self
+    }
+    if !isClosing, document != nil, picture.frame.contains(inside) {
       return super.hitTest(point) ?? self
     }
     return self
+  }
+
+  @objc private func openFile() {
+    guard let file else { return }
+    FileActions.open(file)
+    close()
+  }
+
+  @objc private func revealFile() {
+    guard let file else { return }
+    FileActions.reveal(file)
+    close()
   }
 
   private static func documentSize(of url: URL) -> CGSize {
@@ -522,7 +572,10 @@ final class PaletteLightboxView: NSView {
   override func mouseDown(with event: NSEvent) {
     if event.clickCount < 2 { close() }
   }
-  override func rightMouseDown(with event: NSEvent) { close() }
+  override func rightMouseDown(with event: NSEvent) {
+    guard let file, !isClosing else { return close() }
+    NSMenu.popUpContextMenu(FileActions.menu(for: file), with: event, for: self)
+  }
   override func otherMouseDown(with event: NSEvent) { close() }
   override func scrollWheel(with event: NSEvent) {}
   override func accessibilityPerformPress() -> Bool {
@@ -535,7 +588,12 @@ final class PaletteLightboxView: NSView {
   }
 
   private var fitted: CGRect {
-    let space = room.insetBy(dx: AgentPaletteMetrics.lightboxMargin, dy: AgentPaletteMetrics.lightboxMargin)
+    var space = room.insetBy(dx: AgentPaletteMetrics.lightboxMargin, dy: AgentPaletteMetrics.lightboxMargin)
+    if file != nil {
+      let bar = AgentPaletteMetrics.glassButtonHeight + AgentPaletteMetrics.lightboxActionGap
+      space.origin.y += bar
+      space.size.height -= bar
+    }
     guard natural.width > 0, natural.height > 0, space.width > 0, space.height > 0 else { return space }
     let largest = min(space.width / natural.width, space.height / natural.height)
     let s = document == nil ? min(1, largest) : largest
@@ -563,31 +621,42 @@ final class PaletteLightboxView: NSView {
     let start = zooms ? sourceFrame : nil
     picture.frame = start ?? target
     picture.alphaValue = start == nil ? 0 : 1
+    if file != nil {
+      let size = actions.fittingSize
+      actions.frame = CGRect(
+        x: (target.midX - size.width / 2).rounded(),
+        y: (target.minY - AgentPaletteMetrics.lightboxActionGap - size.height).rounded(),
+        width: size.width, height: size.height)
+    }
     if start != nil { uncrop(from: crop, to: Self.whole, duration: AgentPaletteMetrics.lightboxDuration) }
     NSAnimationContext.runAnimationGroup { context in
       context.duration = Motion.scaled(AgentPaletteMetrics.lightboxDuration)
       context.timingFunction = Motion.emphasizedCurve
       context.allowsImplicitAnimation = true
       backdrop.animator().alphaValue = 1
+      actions.animator().alphaValue = 1
       picture.animator().alphaValue = 1
       picture.animator().frame = target
     }
   }
 
   func close(animated: Bool = true) {
-    guard !isClosing else {
-      if !animated { finish() }
-      return
-    }
+    guard !isClosing else { return finish() }
     isClosing = true
     guard animated else { return finish() }
+    let duration = Motion.scaled(AgentPaletteMetrics.lightboxDuration * 0.8)
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(duration + AgentPaletteMetrics.lightboxCloseGrace))
+      self?.finish()
+    }
     let back = zooms ? sourceFrame : nil
     if back != nil { uncrop(from: Self.whole, to: crop, duration: AgentPaletteMetrics.lightboxDuration * 0.8) }
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = Motion.scaled(AgentPaletteMetrics.lightboxDuration * 0.8)
+      context.duration = duration
       context.timingFunction = Motion.emphasizedCurve
       context.allowsImplicitAnimation = true
       backdrop.animator().alphaValue = 0
+      actions.animator().alphaValue = 0
       if let back { picture.animator().frame = back } else { picture.animator().alphaValue = 0 }
     } completionHandler: { [weak self] in
       MainActor.assumeIsolated { self?.finish() }
@@ -616,5 +685,95 @@ final class PaletteLightboxView: NSView {
     isFinished = true
     document?.close()
     onClosed?()
+  }
+}
+
+@MainActor
+enum FileActions {
+  static func defaultApp(for file: URL) -> URL? {
+    NSWorkspace.shared.urlForApplication(toOpen: file)
+  }
+
+  static func appName(_ app: URL) -> String {
+    FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
+  }
+
+  static func openTitle(for file: URL) -> String {
+    guard !isFolder(file), let app = defaultApp(for: file) else { return String(localized: "Open") }
+    let name = appName(app)
+    return String(localized: "Open in \(name)")
+  }
+
+  static func isFolder(_ file: URL) -> Bool {
+    var folder: ObjCBool = false
+    return FileManager.default.fileExists(atPath: file.path, isDirectory: &folder) && folder.boolValue
+  }
+
+  static func open(_ file: URL) {
+    guard FileManager.default.fileExists(atPath: file.path) else { return NSSound.beep() }
+    NSWorkspace.shared.open(file)
+  }
+
+  static func open(_ file: URL, with app: URL) {
+    NSWorkspace.shared.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+  }
+
+  static func reveal(_ file: URL) {
+    guard FileManager.default.fileExists(atPath: file.path) else { return NSSound.beep() }
+    NSWorkspace.shared.activateFileViewerSelecting([file])
+  }
+
+  static func copyPath(_ file: URL) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(file.path, forType: .string)
+  }
+
+  static func items(for file: URL, quickLook: (() -> Void)? = nil) -> [NSMenuItem] {
+    let exists = FileManager.default.fileExists(atPath: file.path)
+    var items: [NSMenuItem] = []
+    if let quickLook, !isFolder(file) {
+      items.append(WorkingDirectoryMenuItem(title: String(localized: "Quick Look"), handler: quickLook))
+    }
+    items.append(WorkingDirectoryMenuItem(title: openTitle(for: file)) { open(file) })
+    if !isFolder(file) {
+      let others = otherApps(for: file)
+      if !others.isEmpty {
+        let openWith = NSMenuItem(title: String(localized: "Open With"), action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for app in others {
+          let item = WorkingDirectoryMenuItem(title: appName(app)) { open(file, with: app) }
+          let icon = NSWorkspace.shared.icon(forFile: app.path)
+          icon.size = NSSize(width: 16, height: 16)
+          item.image = icon
+          submenu.addItem(item)
+        }
+        openWith.submenu = submenu
+        items.append(openWith)
+      }
+    }
+    items.append(WorkingDirectoryMenuItem(title: WorkingDirectoryMenu.showInFinderTitle) { reveal(file) })
+    items.append(WorkingDirectoryMenuItem(title: WorkingDirectoryMenu.copyPathTitle) { copyPath(file) })
+    if !exists {
+      for item in items where item.title != WorkingDirectoryMenu.copyPathTitle { item.isEnabled = false }
+    }
+    return items
+  }
+
+  static func menu(for file: URL, quickLook: (() -> Void)? = nil) -> NSMenu {
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    items(for: file, quickLook: quickLook).forEach(menu.addItem)
+    return menu
+  }
+
+  private static func otherApps(for file: URL) -> [URL] {
+    let chosen = defaultApp(for: file)?.standardizedFileURL
+    var seen = Set<String>()
+    return NSWorkspace.shared.urlsForApplications(toOpen: file)
+      .filter { $0.standardizedFileURL != chosen }
+      .filter { seen.insert(appName($0)).inserted }
+      .sorted { appName($0).localizedStandardCompare(appName($1)) == .orderedAscending }
+      .prefix(16)
+      .map { $0 }
   }
 }

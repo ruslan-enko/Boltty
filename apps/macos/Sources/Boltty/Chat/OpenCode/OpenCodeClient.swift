@@ -1092,6 +1092,13 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
 
     case "session.tool.called", "session.next.tool.called":
       guard let messageID, let callID = callID() else { return [] }
+      let tool = data["tool"]?.stringValue ?? data["name"]?.stringValue ?? ""
+      let input = data["input"]?.any as? [String: Any] ?? [:]
+      if let steps = AgentPlan.todos(input) {
+        return [.partUpdated(
+          sessionID: sessionID, messageID: messageID,
+          part: .activity(AgentPlan.activity(id: callID, steps: steps, at: date())))]
+      }
       return [
         .partUpdated(
           sessionID: sessionID,
@@ -1104,7 +1111,8 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
                 forTool: data["tool"]?.stringValue ?? data["name"]?.stringValue, input: data["input"]),
               state: .running,
               files: filePaths(fromToolInput: data["input"]),
-              startedAt: date()
+              startedAt: date(),
+              diff: FileDiff.forTool(tool, input: input)
             )
           )
         )

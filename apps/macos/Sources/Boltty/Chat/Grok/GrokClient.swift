@@ -17,6 +17,7 @@ struct ACPAgent: Sendable {
   var modelConfigID: String? = nil
   var modeID: @Sendable (AgentSessionOptions) -> String = { $0.planMode && !$0.readOnly ? "plan" : "default" }
   var planFile: (@Sendable (JSONObject) -> String?)? = nil
+  var turnLimit: (@Sendable (String) -> MessageFailure?)? = nil
 
   static let grok = ACPAgent(
     provider: .grok,
@@ -70,6 +71,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   private var permissions: [String: PendingPermission] = [:]
   private var plans: [String: PendingPlan] = [:]
   private var asks: [String: PendingAsk] = [:]
+  private var openAsks = OpenAsks()
   private var conversationResolver: (@Sendable (String) -> UUID?)?
   private let executableOverride: String?
   var idleExitDelay: TimeInterval = 600
@@ -97,6 +99,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     var planning = false
     var modeID = "default"
     var planFile: String?
+    var context: AgentContextUsage?
 
     init(id: String, directory: String, model: ModelSelection?) {
       self.id = id
@@ -106,7 +109,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   private struct PendingPermission {
-    let rpcID: Int
+    let rpcID: JSONRPCID
     let sessionID: String
     let optionsByDecision: [PermissionDecision: String]
     let rejectOptionID: String?
@@ -115,12 +118,12 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   private struct PendingPlan {
-    let rpcID: Int
+    let rpcID: JSONRPCID
     let sessionID: String
   }
 
   private struct PendingAsk {
-    let rpcID: Int
+    let rpcID: JSONRPCID
     let sessionID: String
     let parts: [(question: String, labels: [String], previews: [String: String], multiple: Bool)]
   }
@@ -319,7 +322,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
         ),
         messages: Self.record(disk.messages, joinedWith: turn.0, running: turn.1),
         state: state,
-        openInteractions: []
+        openInteractions: openInteractions(in: id)
       )
     }
     if agent.history != nil, live == nil { throw AgentClientError.sessionNotFound }
@@ -336,7 +339,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       ),
       messages: session.messages,
       state: state,
-      openInteractions: []
+      openInteractions: openInteractions(in: id)
     )
   }
 
@@ -424,6 +427,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     }
 
     lock.withLock {
+      openAsks.forgetAnsweredByMessage(in: sessionID)
       sessions[sessionID]?.pendingMessageID = messageID
       sessions[sessionID]?.textSegment = 0
       sessions[sessionID]?.messages.append(
@@ -466,19 +470,33 @@ final class ACPClient: AgentClient, @unchecked Sendable {
         kind: .plan(PlanPrompt(markdown: markdown, toolCallID: nil, endedTurn: true, answers: [.proceed]))
       )))
     }
-    let reply: ConversationMessage? = lock.withLock {
+    let limit = stopReason == "end_turn" ? agent.turnLimit?(sessionID) : nil
+    let finished: (reply: ConversationMessage, wording: [String])? = lock.withLock {
       guard let session = sessions[sessionID], let messageID = session.pendingMessageID
       else { return nil }
       session.pendingMessageID = nil
       let replyID = "\(messageID)-reply"
       guard let index = session.messages.firstIndex(where: { $0.id == replyID }) else { return nil }
       session.messages[index].completedAt = Date()
-      return session.messages[index]
+      var wording: [String] = []
+      if limit != nil {
+        wording = session.messages[index].parts.compactMap { if case .text = $0 { $0.id } else { nil } }
+        session.messages[index].parts.removeAll { wording.contains($0.id) }
+      }
+      return (session.messages[index], wording)
     }
-    if let reply {
-      emit(.messageUpdated(sessionID: sessionID, message: reply))
+    if let finished {
+      emit(.messageUpdated(sessionID: sessionID, message: finished.reply))
+      for part in finished.wording {
+        emit(.partRemoved(sessionID: sessionID, messageID: finished.reply.id, partID: part))
+      }
     }
-    emit(.executionStateChanged(sessionID: sessionID, state: .idle))
+    if let limit {
+      emit(.sessionFailed(sessionID: sessionID, failure: limit))
+      emit(.executionStateChanged(sessionID: sessionID, state: .rateLimited))
+    } else {
+      emit(.executionStateChanged(sessionID: sessionID, state: .idle))
+    }
   }
 
   func stop(sessionID: String) async throws {
@@ -705,7 +723,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       if let id = frame.int("id"), frame["method"] == nil {
         resolve(id: id, frame: frame)
       } else if let method = frame.string("method") {
-        if let id = frame.int("id") {
+        if let id = JSONRPCID(frame["id"]) {
           handleRequest(method, id: id, params: frame.object("params") ?? JSONObject([:]))
         } else {
           handleNotification(method, params: frame.object("params") ?? JSONObject([:]))
@@ -751,7 +769,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     }
   }
 
-  private func handleRequest(_ method: String, id: Int, params: JSONObject) {
+  private func handleRequest(_ method: String, id: JSONRPCID, params: JSONObject) {
     if let planMethod = agent.planMethod, method == planMethod || method == "_" + planMethod {
       return handlePlan(id: id, params: params)
     }
@@ -849,7 +867,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     return (action, [])
   }
 
-  private func handleAsk(id: Int, params outer: JSONObject) {
+  private func handleAsk(id: JSONRPCID, params outer: JSONObject) {
     let params = outer.object("params").flatMap { $0.raw["questions"] != nil ? $0 : nil } ?? outer
     guard let sessionID = params.string("sessionId") else {
       return respond(to: id, errorCode: -32602, message: "A question names its session.")
@@ -893,7 +911,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     )))
   }
 
-  private func handleElicitation(id: Int, params: JSONObject) {
+  private func handleElicitation(id: JSONRPCID, params: JSONObject) {
     let toolCallID = params.string("toolCallId")
     guard let sessionID = params.string("sessionId"),
           let conversationID = lock.withLock({ conversationResolver })?(sessionID),
@@ -911,7 +929,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     )))
   }
 
-  private func handlePlan(id: Int, params: JSONObject) {
+  private func handlePlan(id: JSONRPCID, params: JSONObject) {
     guard let sessionID = params.string("sessionId") else {
       return respond(to: id, errorCode: -32602, message: "A plan names its session.")
     }
@@ -1017,6 +1035,12 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       rememberCommands(update.array("availableCommands"), of: sessionID)
       return
     }
+    if update.string("sessionUpdate") == "usage_update" {
+      if let used = update.int("used"), let size = update.int("size"), size > 0 {
+        lock.withLock { sessions[sessionID]?.context = AgentContextUsage(usedTokens: used, limitTokens: size) }
+      }
+      return
+    }
 
     let messageID = lock.withLock { sessions[sessionID]?.pendingMessageID }
     guard let messageID else { return }
@@ -1039,20 +1063,39 @@ final class ACPClient: AgentClient, @unchecked Sendable {
         lock.withLock { sessions[sessionID]?.planFile = path }
       }
       let id = "\(replyID)-\(toolID)"
+      let input = update.object("rawInput")?.raw ?? [:]
+      if let steps = AgentPlan.todos(input) {
+        let plan = AgentPlan.activity(id: id, steps: steps)
+        upsert(.activity(plan), in: sessionID, replyID: replyID)
+        emit(.partUpdated(sessionID: sessionID, messageID: replyID, part: .activity(plan)))
+        return
+      }
       let known = lock.withLock { () -> AgentActivity? in
         guard let parts = sessions[sessionID]?.messages.first(where: { $0.id == replyID })?.parts else { return nil }
         for case let .activity(activity) in parts where activity.id == id { return activity }
         return nil
       }
       if known == nil { lock.withLock { sessions[sessionID]?.textSegment += 1 } }
+      let name = update.string("title") ?? known?.name ?? update.string("kind") ?? "tool"
+      let edits = update.array("content").filter { $0.string("type") == "diff" }
+      let diff = FileDiff.joined(edits.compactMap { edit in
+        edit.string("newText").flatMap { FileDiff.between(edit.string("oldText"), $0) }
+      }) ?? FileDiff.forTool(name, input: input)
       let activity = AgentActivity(
         id: id,
-        name: update.string("title") ?? known?.name ?? update.string("kind") ?? "tool",
+        name: name,
         summary: update.string("kind") ?? known?.summary,
-        state: state
+        state: state,
+        files: edits.compactMap { $0.string("path") },
+        diff: diff
       )
       upsert(.activity(activity), in: sessionID, replyID: replyID)
       emit(.partUpdated(sessionID: sessionID, messageID: replyID, part: .activity(activity)))
+    case "plan":
+      guard let steps = AgentPlan.todos(update.raw) else { return }
+      let plan = AgentPlan.activity(id: "\(replyID)-plan", steps: steps)
+      upsert(.activity(plan), in: sessionID, replyID: replyID)
+      emit(.partUpdated(sessionID: sessionID, messageID: replyID, part: .activity(plan)))
     default:
       return
     }
@@ -1146,14 +1189,14 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     try? lock.withLock({ process })?.writeLine(line)
   }
 
-  private func respond(to id: Int, result: [String: Any]) {
-    guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": id, "result": result])
+  private func respond(to id: JSONRPCID, result: [String: Any]) {
+    guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": id.json, "result": result])
     else { return }
     try? lock.withLock({ process })?.writeLine(line)
   }
 
-  private func deliver(to id: Int, result: [String: Any]) throws {
-    guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": id, "result": result]) else {
+  private func deliver(to id: JSONRPCID, result: [String: Any]) throws {
+    guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": id.json, "result": result]) else {
       throw AgentClientError.transport(String(localized: "That answer could not be encoded."))
     }
     guard let process = lock.withLock({ process }) else {
@@ -1162,15 +1205,28 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     try process.writeLine(line)
   }
 
-  private func respond(to id: Int, errorCode: Int, message: String) {
+  private func respond(to id: JSONRPCID, errorCode: Int, message: String) {
     guard let line = JSONObject.encode([
-      "jsonrpc": "2.0", "id": id, "error": ["code": errorCode, "message": message]
+      "jsonrpc": "2.0", "id": id.json, "error": ["code": errorCode, "message": message]
     ]) else { return }
     try? lock.withLock({ process })?.writeLine(line)
   }
 
+  func contextUsage(sessionID: String) async -> AgentContextUsage? {
+    lock.withLock { sessions[sessionID]?.context }
+  }
+
+  private func openInteractions(in sessionID: String) -> [PendingInteraction] {
+    lock.withLock {
+      openAsks.open(in: sessionID) { permissions[$0] != nil || plans[$0] != nil || asks[$0] != nil }
+    }
+  }
+
   private func emit(_ event: AgentEvent) {
-    let continuation = lock.withLock { eventContinuation }
+    let continuation = lock.withLock {
+      openAsks.note(event)
+      return eventContinuation
+    }
     continuation?.yield(
       AgentEventEnvelope(providerID: provider.rawValue, id: nil, sequence: nil, event: event)
     )

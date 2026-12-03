@@ -47,6 +47,42 @@ final class AntigravityClientTests: XCTestCase {
     XCTAssertEqual(messages[2].failure?.message, "Individual quota reached.")
   }
 
+  func testASpentQuotaEndsTheTurnAsALimitWithItsReset() throws {
+    let spent = Proto.join(
+      Proto.bytes(5, Proto.bytes(1, Proto.varint(1, 1_796_200_000))),
+      Proto.bytes(24, Proto.bytes(3, Proto.join(
+        Proto.string(1, "Individual quota reached. Resets in 150h57m56s."),
+        Proto.varint(7, 429),
+        Proto.string(10, #"{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"QUOTA_EXHAUSTED"}"#),
+        Proto.string(10, #"{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"3600.5s"}"#)
+      )))
+    )
+    _ = try makeConversation(id: "q", steps: [
+      (14, 3, Proto.bytes(19, Proto.string(2, "Read notes.txt"))),
+      (15, 3, Proto.bytes(20, Proto.bytes(7, Proto.join(
+        Proto.string(1, "call_1"), Proto.string(2, "run_command"), Proto.string(3, #"{"CommandLine":"ls"}"#)
+      )))),
+      (132, 6, Proto.bytes(5, Proto.bytes(4, Proto.string(1, "call_1")))),
+      (17, 3, spent),
+    ])
+
+    let limit = try XCTUnwrap(AntigravityTranscript.lastTurnLimit(sessionID: "q", in: root))
+    XCTAssertEqual(limit.rateLimit?.resetsAt, Date(timeIntervalSince1970: 1_796_203_600.5))
+    let messages = try XCTUnwrap(AntigravityTranscript.transcript(sessionID: "q", in: root)).messages
+    XCTAssertEqual(messages.last?.failure?.rateLimit, limit.rateLimit, "re-read, it is the same limit")
+    guard case let .activity(call) = messages[1].parts.last else { return XCTFail("the call is a row") }
+    XCTAssertEqual(call.state, .interrupted, "status 6 is a call cut off, not one done")
+  }
+
+  func testAnErrorTheTurnWentOnFromIsNoLimit() throws {
+    _ = try makeConversation(id: "on", steps: [
+      (14, 3, Proto.bytes(19, Proto.string(2, "Hi"))),
+      (17, 3, Proto.bytes(24, Proto.bytes(3, Proto.join(Proto.string(1, "Busy"), Proto.varint(7, 429))))),
+      (15, 3, Proto.bytes(20, Proto.string(1, "Hello."))),
+    ])
+    XCTAssertNil(AntigravityTranscript.lastTurnLimit(sessionID: "on", in: root))
+  }
+
   func testAMissingConversationIsNotFoundAndAnEmptyOneIsEmpty() throws {
     XCTAssertNil(try AntigravityTranscript.transcript(sessionID: "nope", in: root))
     _ = try makeConversation(id: "empty", steps: [])

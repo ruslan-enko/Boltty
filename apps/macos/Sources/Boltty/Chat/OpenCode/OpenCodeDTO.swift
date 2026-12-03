@@ -366,6 +366,17 @@ indirect enum JSONValue: Decodable, Equatable {
     return nil
   }
 
+  var any: Any {
+    switch self {
+    case let .string(value): value
+    case let .number(value): value
+    case let .bool(value): value
+    case let .object(value): value.mapValues(\.any)
+    case let .array(value): value.map(\.any)
+    case .null: NSNull()
+    }
+  }
+
   var doubleValue: Double? {
     if case let .number(value) = self { return value }
     return nil
