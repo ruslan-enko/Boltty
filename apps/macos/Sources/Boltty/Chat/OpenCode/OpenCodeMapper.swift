@@ -69,6 +69,10 @@ enum OpenCodeMapper {
     case "tool":
       let state = content.state
       let outputs = state?.content?.compactMap(\.text).joined(separator: "\n")
+      let input = state?.input?.any as? [String: Any] ?? [:]
+      if let steps = AgentPlan.todos(input) {
+        return .activity(AgentPlan.activity(id: partID, steps: steps, at: date(content.time?.created)))
+      }
       return .activity(
         AgentActivity(
           id: partID,
@@ -79,7 +83,8 @@ enum OpenCodeMapper {
             ?? (outputs?.isEmpty == false ? outputs : nil),
           files: Array(Set((state?.outputPaths ?? []) + inputPaths(forTool: content.name, input: state?.input))).sorted(),
           startedAt: date(content.time?.created),
-          endedAt: content.time?.completed.map { Date(timeIntervalSince1970: $0 / 1000) }
+          endedAt: content.time?.completed.map { Date(timeIntervalSince1970: $0 / 1000) },
+          diff: FileDiff.forTool(content.name ?? "", input: input)
         )
       )
     default:
@@ -97,6 +102,10 @@ enum OpenCodeMapper {
       return .reasoning(TextPart(id: dto.id, kind: .reasoning, text: text))
     case "tool":
       let state = dto.state
+      let input = state?.input?.any as? [String: Any] ?? [:]
+      if let steps = AgentPlan.todos(input) {
+        return .activity(AgentPlan.activity(id: dto.id, steps: steps))
+      }
       return .activity(
         AgentActivity(
           id: dto.id,
@@ -104,7 +113,8 @@ enum OpenCodeMapper {
           summary: state?.title,
           state: activityState(state?.status, errorType: state?.error?.type),
           detail: (isInterruption(state?.error?.type) ? nil : state?.error?.text) ?? state?.output,
-          files: filePaths(from: state)
+          files: filePaths(from: state),
+          diff: FileDiff.forTool(dto.tool ?? "", input: input)
         )
       )
     case "file":

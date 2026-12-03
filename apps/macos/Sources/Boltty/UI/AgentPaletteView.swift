@@ -63,6 +63,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   var onAnswerQuestion: ((UUID, AgentQuestion, [String]) -> Void)?
+  var onRefused: (() -> Void)?
+  private var noticeQuestion: String?
   var onRetryPrompt: ((UUID, String) -> Void)?
   var onCancelQueuedPrompt: ((UUID) -> PromptDraft?)?
   var onOpenSettings: (() -> Void)?
@@ -1184,7 +1186,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private var lightbox: PaletteLightboxView?
 
   func showLightbox(
-    _ content: PaletteLightboxView.Content, named name: String, from source: NSView, crop: CGRect?
+    _ content: PaletteLightboxView.Content, named name: String, file: URL?, from source: NSView, crop: CGRect?
   ) -> Bool {
     if lightbox != nil { return true }
     guard let parent = window, parent.isVisible else { return false }
@@ -1204,7 +1206,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     var room = CGRect(origin: .zero, size: parent.frame.size)
     room.size.height -= topReserve
     let view = PaletteLightboxView(
-      content: content, named: name, source: source, room: room,
+      content: content, named: name, file: file, source: source, room: room,
       scale: parent.backingScaleFactor, crop: crop)
     panel.contentView = view
     view.onClosed = { [weak self, weak view, weak parent, weak panel] in
@@ -1227,6 +1229,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func takeKeyForLightbox(_ event: NSEvent) -> Bool {
     guard let lightbox else { return false }
+    if lightbox.isClosing {
+      lightbox.close()
+      return false
+    }
     if event.type == .keyDown,
        [kVK_Escape, kVK_Space, kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode)) {
       lightbox.close()
@@ -1483,7 +1489,35 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   @objc private func openSettingsFromRouting() { onOpenSettings?() }
 
+  private func refuse(_ message: String, about question: AgentQuestion) {
+    onRefused?()
+    if !notice.isHidden, notice.message == message {
+      shakeNotice()
+    } else {
+      showError(message)
+    }
+    noticeQuestion = question.requestID
+  }
+
+  private func shakeNotice() {
+    guard !MotionPreferences.reduceMotion, let layer = notice.layer else { return }
+    let shake = CAKeyframeAnimation(keyPath: "transform.translation.x")
+    let reach = AgentPaletteMetrics.noticeShakeReach
+    shake.values = [0, -reach, reach, -reach * 0.6, reach * 0.6, -reach * 0.25, 0]
+    shake.duration = AgentPaletteMetrics.noticeShakeDuration
+    shake.timingFunction = Motion.standardCurve
+    shake.preferringHighFrameRate()
+    layer.add(shake, forKey: "noticeShake")
+  }
+
+  private func letQuestionNoticeGo(unless question: AgentQuestion?) {
+    guard let noticeQuestion, question?.requestID != noticeQuestion else { return }
+    self.noticeQuestion = nil
+    hideNotice()
+  }
+
   func showError(_ message: String) {
+    noticeQuestion = nil
     notice.message = message
     refreshMascotEmotion(overriding: .sad)
     let wasHidden = notice.isHidden
@@ -1698,6 +1732,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
     collapseResults(animated: false)
     addressedPreview = preview
+    letQuestionNoticeGo(unless: preview.question)
     syncModelChip()
     stopIsAvailable = preview.isBusy && preview.canStop
     applyStopAffordance(preview)
@@ -1730,6 +1765,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       announce(line)
     }
     addressedPreview = preview
+    letQuestionNoticeGo(unless: preview.question)
     if preview.question != nil { letRecallGo() }
     syncModelChip()
     stopIsAvailable = preview.isBusy && preview.canStop
@@ -1862,6 +1898,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         self.onDraftChange?()
         _ = self.focusField()
       }
+      previewCard.onChoose = { [weak self] in self?.letQuestionNoticeGo(unless: nil) }
       previewCard.onAnswer = { [weak self] question, answers in
         guard let self, let id = self.addressedPreview?.id else { return }
         let typed = self.field.draft.typedText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2450,7 +2487,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if let addressedPreview {
       if let question = previewCard.pendingQuestion {
         guard field.draft.attachments.isEmpty else {
-          showError(String(localized: "Answer this question with text or one of its options."))
+          refuse(String(localized: "Answer this question with text or one of its options."), about: question)
           return
         }
         let typed = field.draft.typedText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2467,7 +2504,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
           return
         }
         if typed.isEmpty, previewCard.confirmOptions() { return }
-        showError(typed.isEmpty ? String(localized: "Choose at least one option.") : String(localized: "Choose one of the offered options."))
+        refuse(
+          typed.isEmpty ? String(localized: "Choose at least one option.") : String(localized: "Choose one of the offered options."),
+          about: question)
         return
       }
       onSubmit?(field.draft)

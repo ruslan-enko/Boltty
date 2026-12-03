@@ -8,6 +8,7 @@ final class PaletteActivityRowView: NSView {
 
   private let glyph = NSImageView()
   private let headline = NSTextField(labelWithString: "")
+  private let counts = NSTextField(labelWithString: "")
   private let chevron = NSImageView()
   private let detail = NSTextField(wrappingLabelWithString: "")
   private let well = NSView()
@@ -16,6 +17,7 @@ final class PaletteActivityRowView: NSView {
   private var rowHeight: NSLayoutConstraint!
 
   var headlineForTesting: String { headline.stringValue }
+  var countsForTesting: String { counts.isHidden ? "" : counts.stringValue }
   var detailForTesting: String { detail.attributedStringValue.string }
   var isDetailVisibleForTesting: Bool { !detail.isHidden }
   var hasDisclosureForTesting: Bool { !chevron.isHidden }
@@ -40,6 +42,10 @@ final class PaletteActivityRowView: NSView {
     headline.lineBreakMode = .byTruncatingTail
     headline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+    counts.translatesAutoresizingMaskIntoConstraints = false
+    counts.setContentHuggingPriority(.required, for: .horizontal)
+    counts.setContentCompressionResistancePriority(.required, for: .horizontal)
+
     chevron.translatesAutoresizingMaskIntoConstraints = false
     chevron.imageScaling = .scaleProportionallyDown
     chevron.setContentHuggingPriority(.required, for: .horizontal)
@@ -59,7 +65,7 @@ final class PaletteActivityRowView: NSView {
     button.action = #selector(didPress)
     button.onHover = { [weak self] _ in self?.applyInk() }
 
-    let head = NSStackView(views: [glyph, headline, chevron])
+    let head = NSStackView(views: [glyph, headline, counts, chevron])
     head.translatesAutoresizingMaskIntoConstraints = false
     head.orientation = .horizontal
     head.alignment = .centerY
@@ -145,7 +151,29 @@ final class PaletteActivityRowView: NSView {
 
   static func opens(_ activity: AgentActivity) -> Bool {
     if let plan = activity.plan, !plan.isEmpty { return activity.state == .completed }
+    if showsDiff(activity) { return true }
     return !(activity.detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  static func showsDiff(_ activity: AgentActivity) -> Bool {
+    guard let diff = activity.diff, !diff.lines.isEmpty, activity.plan == nil else { return false }
+    return activity.state != .failed
+  }
+
+  static func diffCounts(_ diff: FileDiff) -> NSAttributedString {
+    let font = NSFont.monospacedDigitSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .medium)
+    let words = NSMutableAttributedString()
+    if diff.added > 0 {
+      words.append(NSAttributedString(
+        string: "+\(diff.added)", attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.previewDiffAddedInk]))
+    }
+    if diff.removed > 0 {
+      if words.length > 0 { words.append(NSAttributedString(string: " ", attributes: [.font: font])) }
+      words.append(NSAttributedString(
+        string: "\u{2212}\(diff.removed)",
+        attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.previewDiffRemovedInk]))
+    }
+    return words
   }
 
   static func showsSteps(_ activity: AgentActivity, isExpanded: Bool) -> Bool {
@@ -186,11 +214,15 @@ final class PaletteActivityRowView: NSView {
     if showsSteps {
       for step in value.plan ?? [] { steps.addArrangedSubview(Self.stepRow(step)) }
     }
+    if Self.showsDiff(value), let diff = value.diff {
+      counts.attributedStringValue = Self.diffCounts(diff)
+      counts.isHidden = counts.attributedStringValue.length == 0
+    } else {
+      counts.isHidden = true
+    }
     detail.isHidden = value.plan != nil || !(opens && expanded)
     well.isHidden = detail.isHidden
-    detail.attributedStringValue = detail.isHidden
-      ? NSAttributedString()
-      : Self.detailText(value.detail ?? "", hiddenLines: value.hiddenLines ?? 0, isProse: value.isThought)
+    detail.attributedStringValue = detail.isHidden ? NSAttributedString() : Self.wellText(for: value)
     setAccessibilityLabel(headline.stringValue)
     setAccessibilityValue(expanded ? String(localized: "expanded") : String(localized: "collapsed"))
     needsLayout = true
@@ -211,6 +243,46 @@ final class PaletteActivityRowView: NSView {
     guard more > 0 else { return trimmed }
     let kept = lines.prefix(cap).joined(separator: "\n")
     return kept + "\n… " + String(localized: "\(more) more lines")
+  }
+
+  private static func wellText(for activity: AgentActivity) -> NSAttributedString {
+    if showsDiff(activity), let diff = activity.diff { return diffText(diff) }
+    return detailText(activity.detail ?? "", hiddenLines: activity.hiddenLines ?? 0, isProse: activity.isThought)
+  }
+
+  private static func diffText(_ diff: FileDiff) -> NSAttributedString {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakMode = .byCharWrapping
+    paragraph.minimumLineHeight = AgentPaletteMetrics.previewActivityDetailLineHeight
+    paragraph.maximumLineHeight = AgentPaletteMetrics.previewActivityDetailLineHeight
+    let font = NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular)
+    let lines = diff.lines.split(separator: "\n", omittingEmptySubsequences: false)
+    let cap = AgentPaletteMetrics.previewActivityDiffLineCap
+    let text = NSMutableAttributedString()
+    for (index, line) in lines.prefix(cap).enumerated() {
+      let ink: NSColor
+      var shown = String(line)
+      if line == FileDiff.hunkBreak {
+        ink = PaletteInk.tertiary
+        shown = "\u{22EF}"
+      } else if line.hasPrefix("+") {
+        ink = AgentPaletteMetrics.previewDiffAddedInk
+      } else if line.hasPrefix("-") {
+        ink = AgentPaletteMetrics.previewDiffRemovedInk
+      } else {
+        ink = PaletteInk.secondary
+      }
+      text.append(NSAttributedString(
+        string: (index > 0 ? "\n" : "") + shown,
+        attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]))
+    }
+    let more = max(0, lines.count - cap) + diff.hiddenLines
+    if more > 0 {
+      text.append(NSAttributedString(
+        string: "\n… " + String(localized: "\(more) more lines"),
+        attributes: [.font: font, .foregroundColor: PaletteInk.tertiary, .paragraphStyle: paragraph]))
+    }
+    return text
   }
 
   private static func detailText(_ raw: String, hiddenLines: Int = 0, isProse: Bool = false) -> NSAttributedString {
@@ -301,9 +373,7 @@ final class PaletteActivityRowView: NSView {
         + CGFloat(activity.plan?.count ?? 0) * AgentPaletteMetrics.previewActivityRowHeight
     }
     guard isExpanded, opens(activity) else { return head }
-    let measured = ceil(detailText(
-      activity.detail ?? "", hiddenLines: activity.hiddenLines ?? 0, isProse: activity.isThought
-    ).boundingRect(
+    let measured = ceil(wellText(for: activity).boundingRect(
       with: NSSize(width: detailWidth(in: width), height: .greatestFiniteMagnitude),
       options: [.usesLineFragmentOrigin, .usesFontLeading]
     ).height)

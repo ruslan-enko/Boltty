@@ -142,6 +142,8 @@ fi
 
 app="$out/Boltty.app"
 ditto "$built" "$app"
+# The bundle's own date is the icon cache's key, and the build product's folder keeps its first one.
+touch "$app"
 
 step "Signing with ${identity/#-/ad hoc}"
 sign_flags=(--force --sign "$identity")
@@ -165,6 +167,7 @@ if $local_build; then
   step "Installing into Applications"
   rm -rf /Applications/Boltty.app
   ditto "$app" "$installed"
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$installed"
   open "$installed"
   print "  Boltty $version ($build) is in Applications and running."
   exit 0

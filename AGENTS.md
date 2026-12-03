@@ -332,6 +332,10 @@ implementation first. Versions say what was measured.
   With none, there is no "Always Allow".
 - An MCP server's ask is a control request `elicitation`, answered `{action,
   content}`; an error cancels it (2.1.330). Its card offers no "Always Allow".
+- A question is `can_use_tool` for `AskUserQuestion` (`input.questions`: `question`,
+  `header`, `options` of `label`/`description`, `multiSelect`), answered `allow` with
+  `updatedInput` its input plus `answers {question text: label}`, a multiple choice's labels
+  joined by ", " (2.1.335, measured). The record keeps the same `answers` in `toolUseResult`.
 - An `interrupt` cancels what was asking (`control_cancel_request`, or nothing
   at all): Stop takes every open permission card away.
 - Text arrives twice (`stream_event` deltas, then the whole `assistant` frame):
@@ -547,6 +551,18 @@ could not ask, so Boltty decided every call.
   `--dangerously-skip-permissions`, for the whole process, so those chats run in a second
   one (`ModeSplitClient`).
 - It asks with `session/request_permission`: Allow / Deny only, so no "Always Allow".
+  From 1.5.21 its requests carry a string id (`"id":"1"`), answered as it came
+  (`JSONRPCID`, which Codex's requests go through too: its schema allows either); read
+  as numbers only, the ask was dropped and the turn waited for good. Auto asks too when
+  its safety check's model answers 503.
+- A spent quota is no error over ACP (1.5.21): the turn ends `end_turn` with "⚠ Individual
+  quota reached… Resets in 150h57m56s." as its reply. The record files it as an error step
+  (HTTP 429 at 24.3.7, `QUOTA_EXHAUSTED` and a `RetryInfo` `retryDelay` at 24.3.10), so a
+  turn ending on one is read there (`ACPAgent.turnLimit`, `AntigravityTranscript.lastTurnLimit`):
+  the words leave the reply and the turn fails as a limit with its reset.
+- `usage_update {used, size}` gives the chat's context (`.contextUsage`).
+  `session_info_update` names the chat, in English whatever was asked, so Boltty's own
+  naming stays.
   Default asks before commands and edits, `ls` included; reads in the folder go.
 - Model and effort are config options: `set_config_option model` takes the base id
   (`gemini-3.8-flash`), `thought_level` the level. `session/new` lists ids with the level
@@ -564,7 +580,8 @@ could not ask, so Boltty decided every call.
   while `agy` runs, `immutable=1` after it exits.
 - Steps are protobuf without a schema (`ProtoFields`): `step_type` 14 is the
   person (text 19.2), 15 the reply (text 20.1, thinking 20.3 never shown, calls
-  20.7), 17 an error (24.3.1); status 7 refused/failed, 3 done; call id 5.4.1,
+  20.7), 17 an error (24.3.1), 132 a call's run (1.5.21; why it failed at 31.2);
+  status 7 refused/failed, 6 cut off, 3 done; call id 5.4.1,
   time 5.1; 101 is scaffolding. Usage: tokens at 5.9 (2 in, 3 out, 5 cached),
   model at 5.9.1.
 
@@ -982,9 +999,9 @@ The loop that must keep working:
 - Streaming prose: the paragraph still growing (`PaletteStreamingTailView`) is
   drawn as the answer draws it, markdown and all, in the same text view, so it
   does not move or change when it closes and joins the reply. Its words fade in
-  through the agent's light (`MascotPalette.arrivalLight`) one after another,
-  however the deltas bunch them (`previewStreamingWordGap`, never more than
-  `previewStreamingWordLag` behind), and the words still arriving when their
+  through the agent's light (`MascotPalette.arrivalLight`) as their delta comes,
+  never behind it (`previewStreamingWordLag` 0), slowly (1.5 s fade, 2.15 s from
+  light to ink, the hues in a straight line), and the words still arriving when their
   paragraph closes finish in the reply's row (`continueArrival`). The light is
   the layout manager's temporary colour (`WordArrival`): the text is set once
   per change, not once a frame. A face of one hue (Ember, Mist, Lilac)
@@ -993,6 +1010,18 @@ The loop that must keep working:
   A single newline in an answer is a line, as in Messages: plain markdown read
   it as a space and one-item-a-line answers ran together
   (`PaletteAnswerText.keepingLineBreaks`).
+- **An edit shows what it changed** (`AgentActivity.diff`, `FileDiff`): its row says
+  "+3 −1" after its words, in green and red written in OKLCH, and opens to the lines
+  with two of context and ⋯ between hunks (`previewActivityDiffLineCap` 80; 200 kept).
+  It is built from the call's input where the CLI gives old and new text (Claude Code
+  `Edit`/`Write`/`MultiEdit`, Grok `search_replace`/`write`, OpenCode `edit`/`write`,
+  Antigravity's calls) and read as given where it gives a diff (Codex `fileChange`
+  `changes[].diff`, a rollout's `apply_patch`, ACP `diff` content). A failed edit shows
+  its error instead.
+- **An agent's to-do list is a checklist** (`AgentPlan`, one per turn by `AgentPlan.fold`
+  where the transcript is drawn): Codex `update_plan`, Grok `todo_write`, OpenCode
+  `todowrite`, ACP `plan` updates and any call whose input is `todos`. Claude Code's print
+  mode has no such tool (2.1.335's `tools` list neither `TodoWrite` nor `TaskCreate`).
 - Only files a turn **made** get file rows (`PaletteFileRowView`, with their
   actions in reach); reads and searches leave activity rows only. Pictures get
   Quick Look thumbnails that resolve out of a blur. **A file opens over the
@@ -1000,11 +1029,18 @@ The loop that must keep working:
   and `LightboxHosting`), never in Quick Look's panel, which took the key and the
   panel hid. A picture grows out of what was pressed over a dimmed panel; anything
   else (PDF, video, text) is Quick Look's own view (`QLPreviewView`) there, at its
-  page's or frame's shape, fading in, with its controls in reach. A press outside
+  page's or frame's shape, fading in, with its controls in reach. Under it stand
+  Open in <the file's app> and Show in Finder, glass pills, and its right click is the
+  file's menu (`FileActions`: Quick Look, Open in…, Open With, Show in Finder, Copy
+  Path), as is a file link's, a file row's and a sent card's: a file the panel could
+  only preview could not be got at. A press outside
   it, Escape, Space or Return puts it back. It is a window of its own over the
   panel's, which keeps the key: drawn inside the panel, the chat's content stood
   over it and the controls under it still lit and opened. Every key is its while
-  it is up, and nothing else opens over it. A file link in an
+  it is up, and nothing else opens over it. Its closing ends by a timer too
+  (`lightboxCloseGrace`), and a key or press while it closes ends it at once and
+  goes on: waiting on the animation alone, a lost completion left a clear window
+  over the screen taking every key and click. A file link in an
   answer opens there too, fading in (a folder goes to Finder): the system's own
   way with one is Finder, which hides the panel. A file that is gone plays the system
   alert. The whole screen opens out of the region it holds (`crop`, the layer's
@@ -1075,7 +1111,14 @@ The loop that must keep working:
   stop, and queue the words). A refusal this press did not deliver stops and
   queues nothing and keeps the words.
 - Questions: digits answer on an empty composer (not on a permission); a
-  question that takes typed answers says so.
+  question that takes typed answers says so. Return with nothing chosen says so under the
+  card with the system alert, and a second press shakes that line and alerts again
+  (`refuse`, `shakeNotice`); the line goes with its question, with a choice made or a
+  key typed.
+- A re-read closes every open card its snapshot leaves out, so each adapter lists the
+  asks its CLI still waits on (`OpenAsks` in ACP and Codex, the live session in Claude
+  Code, the server in OpenCode). Left out, a connection anywhere (OpenCode's stream
+  reconnecting re-reads every chat) took the card away while the CLI waited for good.
 - An ask that is gone (`requestGone`) takes its card away, raises no notice and
   re-reads the conversation. **A question is the exception: it outlives its
   ask.** A form lives only in the memory of OpenCode's process (2.2.5), and a
@@ -2124,7 +2167,10 @@ processes, so it is Boltty's to give.
   maintainer to run. `--local` builds the working tree for this Mac and installs it
   into /Applications. Before a build only the old binary goes, not the bundle: with
   the bundle gone an incremental build leaves out `default.metallib` and the app has
-  no faces, so `release.sh` refuses an app without it.
+  no faces, so `release.sh` refuses an app without it. So the product's folder keeps
+  the date it was first made, and the system's icon cache, keyed on that date, kept
+  the old icon in Finder, the Dock and banners: `release.sh` touches the bundle it
+  copies, and `--local` registers the installed copy with LaunchServices again.
 - The DMG window is written onto the disk, not asked of Finder (Finder on macOS
   27 drops AppleScript-set icon size, order and background):
   `scripts/make-dmg-layout.py` writes `.DS_Store` into the writable image, using

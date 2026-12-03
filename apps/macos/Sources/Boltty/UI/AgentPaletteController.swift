@@ -145,6 +145,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.onCancel = { [weak self] in
       self?.hide()
     }
+    panelView.onRefused = { [weak self] in self?.onPromptRefused?() }
     panelView.onAnswerQuestion = { [weak self] sessionID, question, answers in
       self?.answer(question, with: answers, in: sessionID)
     }

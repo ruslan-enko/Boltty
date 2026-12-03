@@ -5,7 +5,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
   let provider = AgentId.claude
 
   let capabilities: AgentCapabilities = [
-    .modelSelection, .modelSwitching, .effortReset, .permissions, .attachments, .images, .interrupt,
+    .modelSelection, .modelSwitching, .effortReset, .permissions, .questions, .attachments, .images, .interrupt,
     .resumeSession, .workingDirectory, .reasoningEffort,
     .usageReporting, .rereadableTranscript, .usageLimits, .contextUsage, .compaction,
     .permissionMessage, .steering, .folderMoving, .commands, .planMode, .forking, .fileUndo, .computerUse
@@ -304,12 +304,64 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     emit(.executionStateChanged(sessionID: sessionID, state: .idle))
   }
 
+  static let questionTool = "AskUserQuestion"
+
+  static func questionPrompt(_ input: [String: Any], toolCallID: String?) -> QuestionPrompt {
+    let items = JSONObject(input).array("questions").map { question in
+      QuestionItem(
+        header: question.string("header") ?? "",
+        question: question.string("question") ?? "",
+        choices: question.array("options").compactMap { option in
+          guard let label = option.string("label") else { return nil }
+          return AgentChoice(value: label, label: label, detail: option.string("description"))
+        },
+        allowsMultiple: question.bool("multiSelect") ?? false,
+        allowsCustom: true
+      )
+    }
+    return QuestionPrompt(items: items, toolCallID: toolCallID)
+  }
+
+  static func questionAnswers(_ input: [String: Any], answers: [[String]]) -> [String: Any] {
+    var said: [String: String] = [:]
+    for (question, values) in zip(JSONObject(input).array("questions"), answers) {
+      guard let text = question.string("question") else { continue }
+      said[text] = values.joined(separator: ", ")
+    }
+    var updated = input
+    updated["answers"] = said
+    return updated
+  }
+
   func answerQuestion(requestID: String, sessionID: String, answers: [[String]]) async throws {
-    throw AgentClientError.transport(String(localized: "Claude Code does not ask multiple-choice questions."))
+    guard let session = lock.withLock({ sessions[sessionID] }),
+          let pending = session.takePermission(requestID)
+    else { throw AgentClientError.requestGone }
+    try reply(to: pending, in: session, with: [
+      "behavior": "allow", "updatedInput": Self.questionAnswers(pending.input, answers: answers),
+    ])
   }
 
   func rejectQuestion(requestID: String, sessionID: String) async throws {
-    throw AgentClientError.transport(String(localized: "Claude Code does not ask multiple-choice questions."))
+    guard let session = lock.withLock({ sessions[sessionID] }),
+          let pending = session.takePermission(requestID)
+    else { throw AgentClientError.requestGone }
+    try reply(to: pending, in: session, with: [
+      "behavior": "deny", "message": "The user declined to answer these questions.",
+    ])
+  }
+
+  private func reply(
+    to pending: LiveSession.PendingPermission, in session: LiveSession, with response: [String: Any]
+  ) throws {
+    let frame: [String: Any] = [
+      "type": "control_response",
+      "response": ["subtype": "success", "request_id": pending.controlRequestID, "response": response],
+    ]
+    guard let line = JSONObject.encode(frame) else {
+      throw AgentClientError.transport(String(localized: "That reply could not be encoded."))
+    }
+    try session.process.writeLine(line)
   }
 
   func answerPermission(
@@ -843,6 +895,16 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       )))
       return
     }
+    if asksForTool, toolName == Self.questionTool {
+      session.executionState = .waiting
+      emit(.interactionAsked(PendingInteraction(
+        id: requestID,
+        conversationID: conversationID,
+        remoteSessionID: session.id,
+        kind: .question(Self.questionPrompt(pending.input, toolCallID: request.string("tool_use_id")))
+      )))
+      return
+    }
     let prompt = Self.prompt(for: pending, toolCallID: request.string("tool_use_id"))
     session.executionState = .waiting
     emit(.interactionAsked(PendingInteraction(
@@ -927,7 +989,8 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
           summary: Self.summary(forTool: name, input: input),
           state: .running,
           files: Self.files(forTool: name, input: input),
-          startedAt: Date()
+          startedAt: Date(),
+          diff: FileDiff.forTool(name, input: input.raw)
         ))
       ))
     }
@@ -1060,6 +1123,10 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
 
   static func summary(forTool tool: String, input: JSONObject) -> String? {
     if let description = input.string("description") { return description }
+    if tool == questionTool {
+      let asked = input.array("questions").compactMap { $0.string("question") }
+      return asked.isEmpty ? nil : asked.joined(separator: " · ")
+    }
     let resources = resources(forTool: tool, input: input)
     guard let first = resources.first, !first.isEmpty else { return nil }
     return "\(tool) \((first as NSString).lastPathComponent)"

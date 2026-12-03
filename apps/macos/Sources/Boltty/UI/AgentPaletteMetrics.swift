@@ -605,8 +605,11 @@ enum AgentPaletteMetrics {
   static let lightboxMargin: CGFloat = 48
   static let lightboxCorner: CGFloat = 12
   static let lightboxDuration: TimeInterval = 0.32
+  static let lightboxCloseGrace: TimeInterval = 0.25
   static let lightboxMaxPixels = 6000
   static let lightboxDocumentSize = CGSize(width: 820, height: 1000)
+  static let lightboxActionGap: CGFloat = 12
+  static let lightboxActionSpacing: CGFloat = 8
   static var previewTurnSpacing: CGFloat { 40 }
   static var previewAgentMessageSpacing: CGFloat { answerParagraphSpacing }
 
@@ -661,6 +664,9 @@ enum AgentPaletteMetrics {
   static var previewActivityDetailWellFill: NSColor { PaletteInk.tertiaryFill }
   static var previewActivityDetailIndent: CGFloat { previewActivityGlyphSize + previewActivityRowSpacing * 2 }
   static let previewActivityDetailLineCap = 40
+  static let previewActivityDiffLineCap = 80
+  static var previewDiffAddedInk: NSColor { OKLCH(0.8, 0.15, 148).color }
+  static var previewDiffRemovedInk: NSColor { OKLCH(0.72, 0.16, 24).color }
 
   static var previewTurnHeaderLabelHeight: CGFloat { previewActivityRowHeight }
   static var previewTurnHeaderHeight: CGFloat { previewTurnHeaderLabelHeight }
@@ -685,10 +691,10 @@ enum AgentPaletteMetrics {
   static let scrollEdgeBlurRadius: CGFloat = 8
   static var historyTabOverlap: CGFloat { onPixelGrid(historyTabHeight * 0.45) }
 
-  static var previewStreamingWordFade: TimeInterval { 0.32 }
-  static var previewStreamingWordSettle: TimeInterval { Motion.standard * 6 }
+  static var previewStreamingWordFade: TimeInterval { 1.5 }
+  static var previewStreamingWordSettle: TimeInterval { 2.15 }
   static let previewStreamingWordGap: TimeInterval = 0.03
-  static let previewStreamingWordLag: TimeInterval = 0.35
+  static let previewStreamingWordLag: TimeInterval = 0
 
   static var previewRevealDuration: TimeInterval { Motion.standard }
   static let previewRevealStagger: TimeInterval = 0.06
@@ -847,6 +853,8 @@ enum AgentPaletteMetrics {
   static let errorMinimumHeight: CGFloat = 16
   static var errorRevealDuration: TimeInterval { Motion.standard }
   static let errorRiseOffset: CGFloat = 4
+  static let noticeShakeReach: CGFloat = 7
+  static let noticeShakeDuration: TimeInterval = 0.4
 
   static func resultsListHeight(itemCount: Int) -> CGFloat {
     guard itemCount > 0 else {

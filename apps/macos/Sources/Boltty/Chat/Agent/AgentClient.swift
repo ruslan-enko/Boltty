@@ -257,6 +257,34 @@ struct RemoteSessionInfo: Equatable, Sendable {
   var model: ModelSelection?
 }
 
+struct OpenAsks: Sendable {
+  private var shown: [String: PendingInteraction] = [:]
+
+  mutating func note(_ event: AgentEvent) {
+    switch event {
+    case let .interactionAsked(interaction): shown[interaction.id] = interaction
+    case let .interactionResolved(_, requestID, _): shown[requestID] = nil
+    default: break
+    }
+  }
+
+  mutating func forgetAnsweredByMessage(in sessionID: String) {
+    shown = shown.filter { !($0.value.remoteSessionID == sessionID && $0.value.waitsForMessage) }
+  }
+
+  func open(in sessionID: String, waiting: (String) -> Bool) -> [PendingInteraction] {
+    shown.values
+      .filter { $0.remoteSessionID == sessionID && ($0.waitsForMessage || waiting($0.id)) }
+      .sorted { $0.askedAt < $1.askedAt }
+  }
+}
+
+private extension PendingInteraction {
+  var waitsForMessage: Bool {
+    if case let .plan(plan) = kind { plan.isAnsweredByMessage } else { false }
+  }
+}
+
 struct RemoteSessionSnapshot: Equatable, Sendable {
   var info: RemoteSessionInfo
   var messages: [ConversationMessage]

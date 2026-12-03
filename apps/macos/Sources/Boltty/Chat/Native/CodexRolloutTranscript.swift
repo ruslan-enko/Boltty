@@ -76,9 +76,13 @@ enum CodexRolloutTranscript {
         let name = payload["name"] as? String ?? "tool"
         let steps = name == AgentPlan.codexToolName
           ? AgentPlan.codexArguments(payload["arguments"] as? String) : []
-        let activity = steps.isEmpty
+        var activity = steps.isEmpty
           ? AgentActivity(id: id, name: name, state: .completed, startedAt: stamp, endedAt: stamp)
           : AgentPlan.activity(id: id, steps: steps, at: stamp)
+        if name == "apply_patch", let patch = payload["input"] as? String {
+          activity.diff = FileDiff.unified(patch)
+          activity.files = FileDiff.patchedFiles(in: patch)
+        }
         if let index = messages.indices.last, messages[index].role == .agent {
           messages[index].parts.append(.activity(activity))
           openCalls[callID] = (index, id)
