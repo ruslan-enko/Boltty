@@ -198,6 +198,7 @@ final class BolttyAIPreviewCard: NSView {
   private var focusedOption = 0
 
   var onAnswer: ((AgentQuestion, [String]) -> Void)?
+  var onChoose: (() -> Void)?
 
   var optionLabelsForTesting: [String] { optionRows.map(\.label) }
   var chosenOptionLabelsForTesting: [String] { chosenValues }
@@ -1609,6 +1610,7 @@ final class BolttyAIPreviewCard: NSView {
       chosenOptions.remove(focusedOption)
     } else {
       chosenOptions.insert(focusedOption)
+      onChoose?()
     }
     refreshRows()
     return true
@@ -2686,7 +2688,7 @@ final class PaletteStreamingTailView: NSView {
     guard stops.count >= 2 else { return ink }
     let scaled = CGFloat(min(1, max(0, progress))) * CGFloat(stops.count - 1)
     let index = min(Int(scaled), stops.count - 2)
-    let local = smoothstep(Double(scaled - CGFloat(index)))
+    let local = scaled - CGFloat(index)
     return MascotPalette.mix(stops[index], stops[index + 1], local)
   }
 

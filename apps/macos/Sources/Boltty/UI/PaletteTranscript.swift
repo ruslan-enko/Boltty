@@ -184,7 +184,7 @@ enum PaletteTranscript {
     func flush(isLast: Bool) {
       defer { work = [] }
       let ended = work.compactMap { $0.completedAt ?? $0.createdAt }.max()
-      work = joined(work)
+      work = joined(AgentPlan.fold(work))
       guard let request else {
         items += work.map { .message($0, folded: false) }
         return

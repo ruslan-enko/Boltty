@@ -693,9 +693,27 @@ final class PaletteAnswerTextView: NSTextView {
     return URL(fileURLWithPath: path)
   }
 
+  private func file(at point: NSPoint) -> URL? {
+    guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return nil }
+    let inside = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+    var fraction: CGFloat = 0
+    let glyph = layoutManager.glyphIndex(for: inside, in: textContainer, fractionOfDistanceThroughGlyph: &fraction)
+    guard layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
+      .contains(inside) else { return nil }
+    let index = layoutManager.characterIndexForGlyph(at: glyph)
+    guard index < textStorage.length, let link = textStorage.attribute(.link, at: index, effectiveRange: nil)
+    else { return nil }
+    return Self.file(ofLink: link)
+  }
+
   var extraMenuItems: (() -> [NSMenuItem])?
 
   override func menu(for event: NSEvent) -> NSMenu? {
+    if let file = file(at: convert(event.locationInWindow, from: nil)) {
+      return FileActions.menu(for: file) { [weak self] in
+        FileQuickLookStore.shared.show(url: file, from: self, grows: false)
+      }
+    }
     let menu = super.menu(for: event) ?? NSMenu()
     let extra = extraMenuItems?() ?? []
     guard !extra.isEmpty else { return menu }

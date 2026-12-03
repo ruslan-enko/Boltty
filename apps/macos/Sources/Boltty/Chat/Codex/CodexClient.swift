@@ -29,6 +29,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private var replySegment: [String: String] = [:]
   private var partHome: [String: String] = [:]
   private var approvals: [String: PendingApproval] = [:]
+  private var openAsks = OpenAsks()
   private var unloadTokens: [String: UUID] = [:]
   private var skillsByFolder: [String: (read: Date, skills: [Skill])] = [:]
   var idleUnloadDelay: TimeInterval = 600
@@ -88,7 +89,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
 
   /// Answered on the server that asked: a restarted one never knew the rpc id.
   private struct PendingApproval {
-    let rpcID: Int
+    let rpcID: JSONRPCID
     let method: String
     let threadID: String
     let server: JSONLineProcess
@@ -231,7 +232,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
         info: RemoteSessionInfo(id: id, title: "Codex", directory: live.directory, model: live.model),
         messages: [],
         state: live.state,
-        openInteractions: []
+        openInteractions: openInteractions(in: id)
       )
     }
     return RemoteSessionSnapshot(
@@ -243,7 +244,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       ),
       messages: disk.messages,
       state: live?.state ?? .idle,
-      openInteractions: []
+      openInteractions: openInteractions(in: id)
     )
   }
 
@@ -419,6 +420,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       "clientUserMessageId": messageID
     ]
     lock.withLock {
+      openAsks.forgetAnsweredByMessage(in: sessionID)
       let thread = threads[sessionID]
       if let directory = thread?.directory { params["cwd"] = directory }
       if let model = thread?.model { params["model"] = model.modelID }
@@ -852,8 +854,8 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     try? server.writeLine(line)
   }
 
-  private func respond(to rpcID: Int, result: [String: Any], on server: JSONLineProcess) {
-    guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": rpcID, "result": result])
+  private func respond(to rpcID: JSONRPCID, result: [String: Any], on server: JSONLineProcess) {
+    guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": rpcID.json, "result": result])
     else { return }
     try? server.writeLine(line)
   }
@@ -878,7 +880,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     guard let method = frame.string("method") else { return }
     let params = frame.object("params") ?? JSONObject([:])
 
-    if let id = frame.int("id") {
+    if let id = JSONRPCID(frame["id"]) {
       handleServerRequest(method: method, rpcID: id, params: params, server: server)
       return
     }
@@ -890,7 +892,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   private func handleServerRequest(
-    method: String, rpcID: Int, params: JSONObject, server: JSONLineProcess
+    method: String, rpcID: JSONRPCID, params: JSONObject, server: JSONLineProcess
   ) {
     guard let threadID = params.string("threadId") else {
       respond(to: rpcID, result: [:], on: server)
@@ -1166,7 +1168,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   private func requestResolved(_ params: JSONObject, on server: JSONLineProcess) {
-    guard let rpcID = params.int("requestId"), let threadID = params.string("threadId") else { return }
+    guard let rpcID = JSONRPCID(params["requestId"]), let threadID = params.string("threadId") else { return }
     let gone = lock.withLock {
       approvals.first {
         $0.value.rpcID == rpcID && $0.value.server === server
@@ -1188,8 +1190,15 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     }
   }
 
+  private func openInteractions(in threadID: String) -> [PendingInteraction] {
+    lock.withLock { openAsks.open(in: threadID) { approvals[$0] != nil } }
+  }
+
   private func emit(_ event: AgentEvent) {
-    let continuation = lock.withLock { eventContinuation }
+    let continuation = lock.withLock {
+      openAsks.note(event)
+      return eventContinuation
+    }
     continuation?.yield(AgentEventEnvelope(providerID: provider.rawValue, event: event))
   }
 

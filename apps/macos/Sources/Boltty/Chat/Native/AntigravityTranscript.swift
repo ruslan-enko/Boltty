@@ -6,9 +6,11 @@ enum AntigravityTranscript {
     static let userInput = 14
     static let reply = 15
     static let error = 17
+    static let toolCall = 132
   }
 
   static let failedStatus = 7
+  static let cancelledStatus = 6
 
   static var defaultRoot: URL {
     URL(fileURLWithPath: NSHomeDirectory())
@@ -138,9 +140,11 @@ enum AntigravityTranscript {
 
   static func messages(from steps: [Step]) -> [ConversationMessage] {
     var failedCalls: Set<String> = []
-    for step in steps where step.status == failedStatus {
+    var cancelledCalls: Set<String> = []
+    for step in steps where step.status == failedStatus || step.status == cancelledStatus {
       let fields = ProtoFields(step.payload)
-      if let call = fields.message(5)?.message(4)?.string(1) { failedCalls.insert(call) }
+      guard let call = fields.message(5)?.message(4)?.string(1) else { continue }
+      if step.status == failedStatus { failedCalls.insert(call) } else { cancelledCalls.insert(call) }
     }
 
     var messages: [ConversationMessage] = []
@@ -168,14 +172,21 @@ enum AntigravityTranscript {
         for (offset, call) in reply.messages(7).enumerated() {
           guard let name = call.string(2) else { continue }
           let callID = call.string(1) ?? "\(id)-call-\(offset)"
-          let call = call.string(3).flatMap { JSONObject(line: $0) }.map { described($0) }
+          let input = call.string(3).flatMap { JSONObject(line: $0) }
+          if let steps = input.flatMap({ AgentPlan.todos($0.raw) }) {
+            parts.append(.activity(AgentPlan.activity(id: callID, steps: steps, at: created)))
+            continue
+          }
+          let call = input.map { described($0) }
           parts.append(.activity(AgentActivity(
             id: callID,
             name: name,
             summary: call?.summary,
-            state: failedCalls.contains(callID) ? .failed : .completed,
+            state: failedCalls.contains(callID) ? .failed
+              : cancelledCalls.contains(callID) ? .interrupted : .completed,
             detail: call?.detail,
-            files: call?.files ?? []
+            files: call?.files ?? [],
+            diff: input.flatMap { FileDiff.forTool(name, input: $0.raw) }
           )))
         }
         guard !parts.isEmpty else { continue }
@@ -184,11 +195,9 @@ enum AntigravityTranscript {
         ))
 
       case StepType.error:
-        let detail = fields.message(24)?.message(3)
-        guard let words = detail?.string(1) ?? detail?.string(2) else { continue }
+        guard let failure = failure(fields, at: created) else { continue }
         messages.append(ConversationMessage(
-          id: id, role: .agent, createdAt: created, completedAt: created,
-          failure: MessageFailure(name: "AntigravityError", message: words)
+          id: id, role: .agent, createdAt: created, completedAt: created, failure: failure
         ))
 
       default:
@@ -196,6 +205,34 @@ enum AntigravityTranscript {
       }
     }
     return messages
+  }
+
+  static func failure(_ fields: ProtoFields, at created: Date) -> MessageFailure? {
+    let detail = fields.message(24)?.message(3)
+    guard let detail, let words = detail.string(1) ?? detail.string(2) else { return nil }
+    return MessageFailure(name: "AntigravityError", message: words, rateLimit: limit(detail, at: created))
+  }
+
+  static func limit(_ detail: ProtoFields, at created: Date) -> RateLimitHit? {
+    let infos = detail.strings(10)
+    guard detail.varint(7) == 429 || infos.contains(where: { $0.contains("QUOTA_EXHAUSTED") }) else { return nil }
+    let delay = infos.lazy.compactMap { JSONObject(line: $0)?.string("retryDelay") }
+      .compactMap { Double($0.hasSuffix("s") ? String($0.dropLast()) : $0) }.first
+    return RateLimitHit(resetsAt: delay.map { created.addingTimeInterval($0) })
+  }
+
+  static func lastTurnLimit(sessionID: String, in root: URL = defaultRoot) -> MessageFailure? {
+    guard let steps = try? steps(at: url(sessionID: sessionID, in: root)),
+          let asked = steps.lastIndex(where: { $0.type == StepType.userInput })
+    else { return nil }
+    let turn = steps[(asked + 1)...]
+    guard let last = turn.lastIndex(where: { $0.type == StepType.error }),
+          !turn[(last + 1)...].contains(where: { $0.type == StepType.reply || $0.type == StepType.toolCall })
+    else { return nil }
+    let fields = ProtoFields(steps[last].payload)
+    let created = fields.message(5)?.message(1).flatMap(date(from:)) ?? Date()
+    guard let failure = failure(fields, at: created), failure.rateLimit != nil else { return nil }
+    return failure
   }
 
   static func described(
@@ -267,6 +304,10 @@ struct ProtoFields {
 
   func string(_ field: Int) -> String? {
     bytes[field]?.first.flatMap { String(data: $0, encoding: .utf8) }
+  }
+
+  func strings(_ field: Int) -> [String] {
+    (bytes[field] ?? []).compactMap { String(data: $0, encoding: .utf8) }
   }
 
   func message(_ field: Int) -> ProtoFields? {

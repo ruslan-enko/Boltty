@@ -61,3 +61,25 @@ struct JSONObject: @unchecked Sendable {
     return text
   }
 }
+
+enum JSONRPCID: Hashable, Sendable {
+  case number(Int)
+  case text(String)
+
+  init?(_ value: Any?) {
+    if let text = value as? String {
+      self = .text(text)
+    } else if let number = value as? NSNumber {
+      self = .number(number.intValue)
+    } else {
+      return nil
+    }
+  }
+
+  var json: Any {
+    switch self {
+    case let .number(number): number
+    case let .text(text): text
+    }
+  }
+}

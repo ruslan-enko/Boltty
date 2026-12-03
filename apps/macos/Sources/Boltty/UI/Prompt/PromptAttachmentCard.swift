@@ -419,20 +419,15 @@ final class PromptAttachmentCard: NSView {
   }
 
   override func menu(for event: NSEvent) -> NSMenu? {
-    guard sentURL != nil, !look.isMissing else { return super.menu(for: event) }
-    let menu = NSMenu()
-    menu.addItem(withTitle: String(localized: "Quick Look"), action: #selector(lookAtCard), keyEquivalent: "").target = self
-    menu.addItem(withTitle: String(localized: "Show in Finder"), action: #selector(showInFinder), keyEquivalent: "").target = self
+    guard let sentURL, !look.isMissing else { return super.menu(for: event) }
+    let menu = FileActions.menu(for: sentURL) { [weak self] in self?.open() }
     if onUse != nil {
+      menu.addItem(.separator())
       menu.addItem(withTitle: String(localized: "Use in Follow-up"), action: #selector(useInFollowUp), keyEquivalent: "").target = self
     }
     return menu
   }
 
-  @objc private func lookAtCard() { open() }
-  @objc private func showInFinder() {
-    if let sentURL { NSWorkspace.shared.activateFileViewerSelecting([sentURL]) }
-  }
   @objc private func useInFollowUp() {
     if let sentURL { onUse?(sentURL) }
   }

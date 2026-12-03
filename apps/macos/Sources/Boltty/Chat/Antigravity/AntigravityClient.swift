@@ -6,7 +6,7 @@ final class AntigravityClient: AgentClient, @unchecked Sendable {
   let capabilities: AgentCapabilities = [
     .modelSelection, .modelSwitching, .reasoningEffort, .resumeSession, .workingDirectory, .attachments,
     .images, .interrupt, .rereadableTranscript, .permissions,
-    .usageLimits, .folderMoving, .commands, .planMode, .computerUse,
+    .usageLimits, .folderMoving, .commands, .planMode, .computerUse, .contextUsage,
   ]
 
   static let skipMode = "skip"
@@ -180,6 +180,8 @@ final class AntigravityClient: AgentClient, @unchecked Sendable {
 
   func missedAnything(sessionID: String) async -> Bool? { await acp.missedAnything(sessionID: sessionID) }
 
+  func contextUsage(sessionID: String) async -> AgentContextUsage? { await acp.contextUsage(sessionID: sessionID) }
+
   func release(sessionID: String) async { await acp.release(sessionID: sessionID) }
 
   func restartIdleProcess() async { await acp.restartIdleProcess() }
@@ -265,6 +267,7 @@ extension ACPAgent {
       guard !options.readOnly, let mode = options.permissionMode, mode != AntigravityClient.skipMode else { return "default" }
       return mode
     }
+    agent.turnLimit = { AntigravityTranscript.lastTurnLimit(sessionID: $0, in: transcriptRoot) }
     agent.planFile = { input in
       guard let path = input.string("Path"), AntigravityClient.isPlanFile(path) else { return nil }
       return path

@@ -2,6 +2,34 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.20.0
+
+**What the agent changed**
+- An edit says "+3 −1" after its words and opens to the lines it changed, two of
+  context round each, for every agent.
+- An agent's to-do list is a checklist in the chat (Codex, Grok, OpenCode,
+  Antigravity).
+
+**Questions**
+- Claude Code's multiple-choice questions are asked on a card, as the other
+  agents' are.
+- Return with nothing chosen says so under the card; a second press shakes it.
+- A card the agent still waits on no longer goes away when a chat is read again.
+
+**Files**
+- A file opened over the panel has Open in its app and Show in Finder under it.
+- A file's right click, wherever it stands, is Quick Look, Open in…, Open With,
+  Show in Finder and Copy Path.
+
+**Antigravity**
+- A spent quota fails the turn as a limit, with when it comes back, rather than
+  standing as the answer. Its newer builds' permission asks are answered.
+- The composer's ring shows the chat's context.
+
+**Also**
+- Streamed words fade in as they come, more slowly.
+- An installed copy shows its new icon in Finder and the Dock at once.
+
 ## 0.19.2
 
 - Nothing new to see: the code keeps only the comments that say why.

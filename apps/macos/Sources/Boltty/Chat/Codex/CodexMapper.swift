@@ -64,6 +64,11 @@ enum CodexMapper {
     case "fileChange":
       let files = (item["changes"] as? [String: Any]).map { Array($0.keys) }
         ?? item.array("changes").compactMap { $0.string("path") }
+      let diff = FileDiff.joined(item.array("changes").compactMap { change in
+        change.string("diff").flatMap {
+          FileDiff.unified($0, isNewFile: change.object("kind")?.string("type") == "add")
+        }
+      })
       return .activity(AgentActivity(
         id: id,
         name: "edit",
@@ -72,7 +77,8 @@ enum CodexMapper {
           : String(localized: "Edited \(files.count) files"),
         state: state(item.string("status"), completed: completed),
         files: files,
-        endedAt: completed ? Date() : nil
+        endedAt: completed ? Date() : nil,
+        diff: diff
       ))
 
     case "mcpToolCall", "dynamicToolCall":

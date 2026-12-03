@@ -165,6 +165,7 @@ enum ConversationPart: Identifiable, Codable, Equatable, Sendable {
     if new.startedAt == nil { new.startedAt = old.startedAt }
     if new.endedAt == nil { new.endedAt = old.endedAt }
     if new.plan == nil { new.plan = old.plan }
+    if new.diff == nil { new.diff = old.diff }
     return .activity(new)
   }
 }
@@ -194,6 +195,7 @@ struct AgentActivity: Identifiable, Codable, Equatable, Sendable {
   var endedAt: Date?
   var plan: [PlanStep]?
   var hiddenLines: Int?
+  var diff: FileDiff?
 
   init(
     id: String,
@@ -204,7 +206,8 @@ struct AgentActivity: Identifiable, Codable, Equatable, Sendable {
     files: [String] = [],
     startedAt: Date? = nil,
     endedAt: Date? = nil,
-    plan: [PlanStep]? = nil
+    plan: [PlanStep]? = nil,
+    diff: FileDiff? = nil
   ) {
     self.id = id
     self.name = name
@@ -215,6 +218,7 @@ struct AgentActivity: Identifiable, Codable, Equatable, Sendable {
     self.startedAt = startedAt
     self.endedAt = endedAt
     self.plan = plan
+    self.diff = diff
   }
 
   static let keptDetailLines = 40

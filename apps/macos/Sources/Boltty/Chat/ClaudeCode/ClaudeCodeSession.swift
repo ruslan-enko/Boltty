@@ -114,9 +114,22 @@ extension ClaudeCodeClient {
           id: pending.controlRequestID,
           conversationID: UUID(),
           remoteSessionID: id,
-          kind: .permission(ClaudeCodeClient.prompt(for: pending, toolCallID: nil)),
+          kind: kind(of: pending),
           askedAt: pending.askedAt
         )
+      }
+    }
+
+    private func kind(of pending: PendingPermission) -> PendingInteraction.Kind {
+      switch pending.toolName {
+      case ClaudeCodeClient.questionTool where pending.elicitation == nil:
+        .question(ClaudeCodeClient.questionPrompt(pending.input, toolCallID: nil))
+      case ClaudeCodeClient.planTool where pending.elicitation == nil:
+        .plan(PlanPrompt(
+          markdown: pending.input["plan"] as? String ?? "", toolCallID: nil,
+          answers: ClaudeCodeClient.planAnswers(launchedWith: options)))
+      default:
+        .permission(ClaudeCodeClient.prompt(for: pending, toolCallID: nil))
       }
     }
 
@@ -375,7 +388,8 @@ enum ClaudeCodeTranscript {
               summary: ClaudeCodeClient.summary(forTool: name, input: input),
               state: .completed,
               files: ClaudeCodeClient.files(forTool: name, input: input),
-              startedAt: timestamp
+              startedAt: timestamp,
+              diff: FileDiff.forTool(name, input: input.raw)
             )))
           default:
             break

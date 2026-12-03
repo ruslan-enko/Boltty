@@ -73,3 +73,49 @@ final class GrokLaunchTests: XCTestCase {
     XCTAssertNil(ACPClient.option(for: .once, among: [.reject: "reject-once"]))
   }
 }
+
+final class JSONRPCIDTests: XCTestCase {
+  func testAStringIdIsARequestAndGoesBackAsAString() throws {
+    let frame = try XCTUnwrap(JSONObject(line: #"{"jsonrpc":"2.0","method":"session/request_permission","params":{},"id":"1"}"#))
+    let id = try XCTUnwrap(JSONRPCID(frame["id"]))
+    XCTAssertEqual(id, .text("1"))
+    XCTAssertEqual(id.json as? String, "1")
+  }
+
+  func testANumberIdStaysANumber() throws {
+    let frame = try XCTUnwrap(JSONObject(line: #"{"jsonrpc":"2.0","method":"session/request_permission","params":{},"id":7}"#))
+    XCTAssertEqual(JSONRPCID(frame["id"]), .number(7))
+    XCTAssertNil(JSONRPCID(nil))
+  }
+}
+
+final class OpenAsksTests: XCTestCase {
+  private let chat = UUID()
+
+  private func asked(_ id: String, in session: String, plan: Bool = false) -> PendingInteraction {
+    PendingInteraction(
+      id: id, conversationID: chat, remoteSessionID: session,
+      kind: plan
+        ? .plan(PlanPrompt(markdown: "Plan", toolCallID: nil, endedTurn: true, answers: [.proceed]))
+        : .permission(PermissionPrompt(action: "ls", resources: [], savePatterns: [], toolCallID: nil))
+    )
+  }
+
+  func testAnAskStillWaitedOnOutlivesAReRead() {
+    var asks = OpenAsks()
+    asks.note(.interactionAsked(asked("p1", in: "s")))
+    asks.note(.interactionAsked(asked("p2", in: "other")))
+    XCTAssertEqual(asks.open(in: "s") { _ in true }.map(\.id), ["p1"])
+    XCTAssertEqual(asks.open(in: "s") { _ in false }.map(\.id), [], "answered here, it is gone")
+    asks.note(.interactionResolved(sessionID: "s", requestID: "p1", resolution: .expired))
+    XCTAssertEqual(asks.open(in: "s") { _ in true }.map(\.id), [])
+  }
+
+  func testAPlanThatEndedItsTurnStaysUntilTheNextMessage() {
+    var asks = OpenAsks()
+    asks.note(.interactionAsked(asked("plan", in: "s", plan: true)))
+    XCTAssertEqual(asks.open(in: "s") { _ in false }.map(\.id), ["plan"])
+    asks.forgetAnsweredByMessage(in: "s")
+    XCTAssertEqual(asks.open(in: "s") { _ in false }.map(\.id), [])
+  }
+}
