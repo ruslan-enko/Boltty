@@ -23,7 +23,6 @@ final class BolttyAIFailureCard: NSView {
   var isShowingDetailsForTesting: Bool { !detailsBox.isHidden }
   var detailsTextForTesting: String { detailsText.stringValue }
   var isRetryVisibleForTesting: Bool { !retryButton.isHidden }
-  var isChooseModelVisibleForTesting: Bool { !chooseModelButton.isHidden }
   func toggleDetailsForTesting() { toggleDetails(disclosure) }
   func retryForTesting() { retry(retryButton.button) }
   func copyDetailsForTesting() { copyDetails(copyButton) }

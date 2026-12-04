@@ -322,10 +322,6 @@ final class PaletteGlassHost: NSView {
 
   private let effectiveCornerCurve: CALayerCornerCurve = .continuous
 
-  var cornerCurveForTesting: CALayerCornerCurve { renderedCornerCurve }
-
-  var renderedCornerRadius: CGFloat { effectiveCornerRadius }
-  var renderedCornerCurve: CALayerCornerCurve { effectiveCornerCurve }
   var renderedCorner: PaletteCorner {
     PaletteCorner(radius: effectiveCornerRadius, curve: effectiveCornerCurve)
   }
@@ -336,10 +332,6 @@ final class PaletteGlassHost: NSView {
 
   private(set) var hostedContentView: NSView = PaletteGlassContentView()
   private let hostsContentInGlass: Bool
-  var hostsContentInSystemGlassForTesting: Bool {
-    guard let glass = effectView as? NSGlassEffectView else { return false }
-    return glass.contentView === hostedContentView
-  }
 
   var isUsingGlassForTesting: Bool {
     effectView?.isHidden == false && colorLayerView.isHidden
@@ -349,9 +341,7 @@ final class PaletteGlassHost: NSView {
     !isHidden && effectView is NSGlassEffectView && effectView?.isHidden == false
   }
 
-  var effectViewClipsToCornerForTesting: Bool { effectView?.layer?.masksToBounds ?? false }
 
-  var glassMaterialStyleForTesting: PaletteGlassMaterialStyle { glassStyle }
 
   var surfaceStyleForTesting: PaletteSurfaceStyle { style }
 
@@ -365,22 +355,8 @@ final class PaletteGlassHost: NSView {
     verticalOverlayGradientLayer.colors as? [CGColor] ?? []
   }
 
-  var verticalOverlayLocationsForTesting: [CGFloat] {
-    verticalOverlayGradientLayer.locations?.map { CGFloat($0.doubleValue) } ?? []
-  }
 
-  var glassTintAlphaForTesting: CGFloat {
-    if let glass = effectView as? NSGlassEffectView {
-      guard let tint = glass.tintColor else { return 0 }
-      guard tint.type == .componentBased else { return .nan }
-      return tint.usingColorSpace(.sRGB)?.alphaComponent ?? 0
-    }
-    return 0
-  }
 
-  var usesSoftLightWashForTesting: Bool {
-    verticalOverlayGradientLayer.compositingFilter as? String == "softLightBlendMode"
-  }
 
   var overlayAvoidsOffscreenPassForTesting: Bool {
     guard let overlay = verticalOverlayView.layer else { return false }
@@ -388,40 +364,11 @@ final class PaletteGlassHost: NSView {
     return layers.allSatisfy { $0.filters == nil && !$0.shouldRasterize }
   }
 
-  var shadowOpacityForTesting: Float {
-    layer?.shadowOpacity ?? 0
-  }
 
-  var shadowRadiusForTesting: CGFloat {
-    layer?.shadowRadius ?? 0
-  }
 
-  var shadowOffsetForTesting: CGSize {
-    layer?.shadowOffset ?? .zero
-  }
 
-  var isVerticalOverlayBelowContentForTesting: Bool {
-    guard
-      let overlayIndex = subviews.firstIndex(of: verticalOverlayView),
-      let contentIndex = subviews.firstIndex(of: hostedContentView)
-    else { return false }
-    return overlayIndex < contentIndex
-  }
 
-  var isVerticalOverlayInFrontOfGlassForTesting: Bool {
-    guard let effectView,
-          let glassIndex = subviews.firstIndex(of: effectView),
-          let overlayIndex = subviews.firstIndex(of: verticalOverlayView)
-    else { return false }
-    return overlayIndex > glassIndex
-  }
 
-  var effectCornerRadiusForTesting: CGFloat {
-    if let glass = effectView as? NSGlassEffectView {
-      return glass.cornerRadius
-    }
-    return effectView?.layer?.cornerRadius ?? 0
-  }
 
   private(set) var shadowCornerRadiusForTesting: CGFloat = 0
 

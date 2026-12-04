@@ -95,18 +95,7 @@ final class VoiceEdgeGlowView: MTKView, MTKViewDelegate {
 
   var isListeningForTesting: Bool { phase == .listening }
   var smoothedLevelForTesting: CGFloat { envelope.level }
-  var displayedLevelForTesting: CGFloat { displayedIntensity }
-  var paletteIDForTesting: String { palette.id }
-  var uniformsForTesting: VoiceGlowUniforms { lastUniforms }
 
-  var rayColorsForTesting: [NSColor] {
-    (0..<VoiceGlowRenderer.colorCount).map { index in
-      let color = VoiceGlowRenderer.color(lastUniforms, at: index)
-      return NSColor(
-        srgbRed: CGFloat(color.x), green: CGFloat(color.y), blue: CGFloat(color.z), alpha: 1
-      )
-    }
-  }
 
   var avoidsOffscreenPassForTesting: Bool {
     guard let layer else { return true }

@@ -85,10 +85,6 @@ final class ShortcutBindingStore: ObservableObject {
     return byBinding.filter { $0.value.count > 1 }
   }
 
-  func conflictingIDs() -> Set<String> {
-    Set(conflicts().values.flatMap { $0 })
-  }
-
   private func persist() {
     let encoded = overrides.mapValues { "\($0.modifiers.rawValue):\($0.keyEquivalent)" }
     if encoded.isEmpty {

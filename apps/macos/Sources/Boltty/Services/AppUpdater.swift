@@ -210,14 +210,6 @@ final class AppUpdater: ObservableObject {
     return false
   }
 
-  static func checkedPhrase(_ date: Date, now: Date = Date()) -> String {
-    let formatter = DateFormatter()
-    formatter.setLocalizedDateFormatFromTemplate(
-      Calendar.current.isDate(date, inSameDayAs: now) ? "jmm" : "d MMM jmm"
-    )
-    return formatter.string(from: date)
-  }
-
   private static func alert(_ result: CheckResult, current: String) -> Bool {
     let alert = NSAlert()
     switch result {

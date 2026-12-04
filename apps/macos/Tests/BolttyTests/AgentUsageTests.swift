@@ -127,18 +127,8 @@ final class AgentUsageTests: XCTestCase {
       AgentUsageWindow(kind: .weekly, usedPercent: 45, resetsAt: nil),
     ])
     XCTAssertEqual(
-      UsagePillText.detail(for: usage, agent: .codex),
-      "Codex CLI plan\n5-hour: 8% used\nWeekly: 45% used")
-  }
-
-  func testTheGaugeNeedleFollowsTheNumber() {
-    XCTAssertEqual(UsagePillText.symbolName(for: 4), "gauge.with.dots.needle.0percent")
-    XCTAssertEqual(UsagePillText.symbolName(for: 45), "gauge.with.dots.needle.50percent")
-    XCTAssertEqual(UsagePillText.symbolName(for: 95), "gauge.with.dots.needle.100percent")
-    for percent in [0, 33, 50, 67, 100] {
-      XCTAssertNotNil(
-        NSImage(systemSymbolName: UsagePillText.symbolName(for: percent), accessibilityDescription: nil))
-    }
+      UsagePillText.windowDetails(for: usage),
+      "5-hour: 8% used\nWeekly: 45% used")
   }
 }
 
@@ -241,12 +231,6 @@ final class LimitsMenuTests: XCTestCase {
     XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .claude, content: .waiting)))
     XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .codex, content: .limits(AgentUsage(windows: [])))))
     XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .grok, content: .signedOut(command: "grok login"))))
-  }
-
-  func testTheMenuIsAsWideAsItsWordsAndMetersNeed() {
-    XCTAssertEqual(LimitsMenu.width(names: ["Grok"], slots: 1), LimitsMenu.minimumWidth, "never narrower")
-    XCTAssertGreaterThan(LimitsMenu.width(names: ["Antigravity"], slots: 3),
-                         LimitsMenu.width(names: ["Antigravity"], slots: 2))
   }
 }
 
@@ -624,28 +608,6 @@ final class PaletteHelpPresenterTests: XCTestCase {
     XCTAssertFalse(presenter.isVisibleForTesting, "after a click the next tag waits again")
     presenter.dismiss(for: folder)
     XCTAssertFalse(presenter.isWarmForTesting, "a tag that never showed warms nothing")
-  }
-
-  func testATagWithNoRoomAboveGoesUnderItsControl() {
-    let room = NSRect(x: 0, y: 0, width: 1512, height: 945)
-    let tag = NSSize(width: 520, height: 72)
-    let folder = NSRect(x: 980, y: 945 - 74, width: 26, height: 26)
-
-    let under = PaletteHelpPresenter.frame(of: tag, for: folder, in: room, flipped: false)
-    XCTAssertLessThanOrEqual(under.maxY, folder.minY, "under the control")
-    XCTAssertLessThanOrEqual(under.maxY, room.maxY, "never over the menu bar")
-
-    let lower = folder.offsetBy(dx: 0, dy: -400)
-    let over = PaletteHelpPresenter.frame(of: tag, for: lower, in: room, flipped: false)
-    XCTAssertGreaterThanOrEqual(over.minY, lower.maxY, "with room, it stands above")
-
-    let flipped = NSRect(x: 980, y: 48, width: 26, height: 26)
-    let flippedUnder = PaletteHelpPresenter.frame(of: tag, for: flipped, in: room, flipped: true)
-    XCTAssertGreaterThanOrEqual(flippedUnder.minY, flipped.maxY)
-
-    let corner = NSRect(x: 1500, y: 400, width: 26, height: 26)
-    let kept = PaletteHelpPresenter.frame(of: tag, for: corner, in: room, flipped: false)
-    XCTAssertLessThanOrEqual(kept.maxX, room.maxX)
   }
 
   func testAShortcutIsSplitIntoItsKeys() {

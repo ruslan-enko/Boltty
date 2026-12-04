@@ -212,48 +212,6 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertTrue(panel.collectionBehavior.contains(.ignoresCycle))
   }
 
-  func testBolttyAIKeepsItsGlassWhileTerminalSurfacesAreOpaque() throws {
-    let model = AppModel(settings: AppSettings())
-    let controller = AgentPaletteController(model: model)
-    let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-
-    XCTAssertTrue(view.usesSystemGlassBackgroundForTesting)
-  }
-
-  func testThePanelCoversTheScreenSoTheSwitcherCannotBeClipped() throws {
-    let model = AppModel(settings: AppSettings())
-    model.agentCatalog.apply(scannedAgents: [
-      InstalledAgent(agent: .claude, executablePath: "/usr/bin/true")
-    ])
-    let controller = AgentPaletteController(model: model)
-    controller.show()
-    let window = try XCTUnwrap(controller.window)
-    let view = try XCTUnwrap(window.contentView as? AgentPaletteView)
-    let screen = try XCTUnwrap(window.screen ?? NSScreen.main)
-    let visible = screen.visibleFrame
-
-    XCTAssertEqual(window.frame.width, visible.width, accuracy: 1)
-    XCTAssertEqual(window.frame.minY, visible.minY, accuracy: 1)
-    XCTAssertEqual(window.frame.maxY, screen.frame.maxY, accuracy: 1)
-    XCTAssertEqual(view.topReserve, screen.frame.maxY - visible.maxY, accuracy: 1)
-
-    view.setSessions([.row("me@m1:~")], activeSessionID: nil)
-    view.expandResultsForTesting()
-    view.layoutSubtreeIfNeeded()
-
-    let card = view.resultsCapsuleFrameForTesting
-    XCTAssertFalse(card.isEmpty)
-    XCTAssertTrue(
-      view.bounds.insetBy(dx: -0.5, dy: -0.5).contains(card),
-      "switcher card \(card) escaped the screen panel \(view.bounds)"
-    )
-    let prompt = view.promptCapsuleFrameForTesting
-    XCTAssertTrue(
-      view.bounds.insetBy(dx: -0.5, dy: -0.5).contains(prompt),
-      "prompt capsule \(prompt) escaped the screen panel \(view.bounds)"
-    )
-  }
-
   func testPanelIsReusedAcrossShowHide() {
     let controller = makeController().controller
     let panel = controller.window
@@ -352,13 +310,13 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(refusals, 2, "each empty Return sounds the alert")
 
     let clip = URL(fileURLWithPath: "/tmp/boltty-clip.mov")
-    var chipOnly = PromptDraft()
-    chipOnly.append(PromptAttachment.file(clip, label: "file1"))
-    view.field.setDraft(chipOnly)
+    var cardOnly = PromptDraft()
+    cardOnly.append(PromptAttachment.file(clip, label: "file1"))
+    view.field.setDraft(cardOnly)
     _ = view.textView(view.field, doCommandBy: submit)
 
     XCTAssertEqual(conversations.startedPrompts, [clip.path])
-    XCTAssertEqual(refusals, 2, "a chip alone is not refused")
+    XCTAssertEqual(refusals, 2, "a card alone is not refused")
   }
 
   func testSelectingExistingSessionFocusesItWithoutLaunching() throws {
@@ -474,58 +432,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertTrue(conversations.sentRequests.isEmpty, "a chat's words stay the chat's")
   }
 
-  func testEnterOnABusyAgentQueuesInsteadOfSending() throws {
-    let (_, controller, conversations) = makeController()
-    let agent = conversations.addConversation(title: "fix login")
-    conversations.previews[agent.id] = BolttyAISessionPreview(
-      id: agent.id,
-      title: "fix login",
-      agent: .claude,
-      state: .running,
-      body: "Editing LoginView.swift"
-    )
-    controller.show()
-
-    let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
-    view.field.setDraft(PromptDraft("Fix only the first issue."))
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
-
-    XCTAssertTrue(conversations.followUps.isEmpty, "nothing reaches the agent while its turn is running")
-    XCTAssertNil(view.visibleErrorForTesting, "nothing went wrong, so nothing is red")
-    XCTAssertEqual(conversations.queued[agent.id], "Fix only the first issue.")
-    XCTAssertTrue(view.field.draft.isEffectivelyEmpty)
-    XCTAssertEqual(view.addressedSessionIDForTesting, agent.id)
-  }
-
-  func testRepeatedEnterNeverOverridesTheBusyGate() throws {
-    let (_, controller, conversations) = makeController()
-    let agent = conversations.addConversation(title: "fix login")
-    conversations.previews[agent.id] = BolttyAISessionPreview(
-      id: agent.id,
-      title: "fix login",
-      agent: .claude,
-      state: .running,
-      body: "Editing LoginView.swift"
-    )
-    controller.show()
-
-    let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
-    view.field.setDraft(PromptDraft("Fix only the first issue."))
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
-
-    XCTAssertTrue(conversations.followUps.isEmpty, "the turn is still running after both presses")
-    XCTAssertEqual(conversations.queued[agent.id], "Fix only the first issue.")
-    XCTAssertTrue(conversations.startedPrompts.isEmpty, "a follow-up never becomes a new conversation")
-  }
-
-  func testAChipSentIsRememberedAsASentFile() throws {
+  func testACardSentIsRememberedAsASentFile() throws {
     let (_, controller, conversations) = makeController()
     controller.show()
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
@@ -620,25 +527,6 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(controller.window?.ignoresMouseEvents, false)
   }
 
-  func testThePointerStaysTheArrowButOnARegionsHandles() throws {
-    let (_, _, view) = try makeSelectingController()
-    view.layoutSubtreeIfNeeded()
-    let shell = view.shellFrameForTesting
-    let glass = CGPoint(x: 40, y: 40)
-    XCTAssertFalse(shell.insetBy(dx: -40, dy: -40).contains(glass))
-
-    XCTAssertNil(view.pointerCursorForTesting(at: glass))
-    XCTAssertNil(view.pointerCursorForTesting(at: CGPoint(x: shell.midX, y: shell.midY)))
-
-    let region = CGRect(x: 120, y: 200, width: 300, height: 180)
-    view.selectScreenRegionForTesting(region)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertNil(view.pointerCursorForTesting(at: CGPoint(x: region.midX, y: region.midY)))
-    XCTAssertNotNil(view.pointerCursorForTesting(at: CGPoint(x: region.maxX, y: region.maxY)),
-                    "a handle says it can be pulled")
-    XCTAssertNil(view.pointerCursorForTesting(at: glass))
-  }
-
   func testARegionIsOfferedToAnAgentThatTakesNoFiles() throws {
     let (_, _, view) = try makeSelectingController { $0.agentsAcceptingAttachments = [] }
 
@@ -683,7 +571,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(view.field.string, "", "what was typed goes with the region")
   }
 
-  func testARegionOverAnOpenChatIsAChipInItsComposer() throws {
+  func testARegionOverAnOpenChatIsACardInItsComposer() throws {
     let (controller, conversations, view) = try makeSelectingController()
     let chat = conversations.addConversation(title: "Saved chat")
     conversations.previews[chat.id] = .init(
@@ -693,16 +581,16 @@ final class AgentPaletteControllerTests: XCTestCase {
 
     view.selectScreenRegionForTesting(CGRect(x: 40, y: 60, width: 200, height: 120))
 
-    let chip = expectation(
+    let card = expectation(
       for: NSPredicate { _, _ in !view.field.draft.attachments.isEmpty }, evaluatedWith: nil)
-    wait(for: [chip], timeout: 5)
+    wait(for: [card], timeout: 5)
     XCTAssertEqual(view.addressedSessionIDForTesting, chat.id, "the chat stays open")
     XCTAssertEqual(view.screenSelectionPhase, .idle)
     let origin = try XCTUnwrap(view.window?.frame.origin)
     XCTAssertEqual(
       view.screenOutlinesForTesting,
       [CGRect(x: 40, y: 60, width: 200, height: 120).offsetBy(dx: -origin.x, dy: -origin.y)],
-      "its place stays outlined as long as the chip is there")
+      "its place stays outlined as long as the card is there")
   }
 
   func testChoosingAnotherAgentRecoloursADrawnRegion() throws {
@@ -919,7 +807,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertNil(view.routingFallbackTextForTesting)
   }
 
-  func testAttachingAFilePutsAChipInTheDraft() throws {
+  func testAttachingAFilePutsACardInTheDraft() throws {
     let (_, controller, conversations) = makeController()
     conversations.plannedProvider = AgentId.opencode.rawValue
     conversations.agentsAcceptingAttachments = [AgentId.opencode.rawValue]
@@ -978,7 +866,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     }
   }
 
-  func testComingFromFinderBringsTheSelectionAsAChip() throws {
+  func testComingFromFinderBringsTheSelectionAsACard() throws {
     let (_, controller, _) = makeController()
     let file = finderFile()
     defer { try? FileManager.default.removeItem(at: file) }
@@ -1790,26 +1678,6 @@ final class BolttyAISessionManagementTests: XCTestCase {
 
   private func view(_ controller: AgentPaletteController) throws -> AgentPaletteView {
     try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-  }
-
-  private func switcherWithOneChat() throws -> (
-    AgentPaletteController, FakeBolttyAIConversations, AgentPaletteView, Conversation
-  ) {
-    let (controller, conversations) = makeController()
-    let chat = conversations.addConversation(title: "Saved chat")
-    controller.show()
-    let panel = try view(controller)
-    _ = panel.textView(panel.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    panel.layoutSubtreeIfNeeded()
-    return (controller, conversations, panel, chat)
-  }
-
-  private func chord(_ characters: String) -> NSEvent {
-    NSEvent.keyEvent(
-      with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
-      windowNumber: 0, context: nil, characters: characters,
-      charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0
-    )!
   }
 
 }

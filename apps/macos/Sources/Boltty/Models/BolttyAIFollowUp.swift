@@ -113,40 +113,6 @@ struct BolttyAISessionPreview: Equatable, Sendable {
     }
   }
 
-  var currentStep: String? {
-    let activities = inFlightActivities
-    if let plan = activities.last(where: { $0.plan != nil })?.plan,
-       let index = plan.firstIndex(where: { $0.status == .inProgress }) {
-      let count = String(localized: "\(index + 1) of \(plan.count)") + " · "
-      let room = max(BolttyAISessionPreview.stepLabelLimit - count.count, 8)
-      let text = plan[index].text
-      return count + (text.count > room ? String(text.prefix(room - 1)) + "…" : text)
-    }
-    let unfinished = activities.last { $0.state == .running || $0.state == .pending }
-    guard let activity = unfinished ?? activities.last else { return nil }
-    let headline = activity.headline.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !headline.isEmpty else { return nil }
-    return headline.middleTruncated(to: BolttyAISessionPreview.stepLabelLimit)
-  }
-
-  private var inFlightActivities: [AgentActivity] {
-    guard let reply = messages.last(where: { $0.role == .agent && $0.completedAt == nil })
-    else { return [] }
-    return reply.parts.compactMap {
-      if case let .activity(activity) = $0 { return activity }
-      return nil
-    }
-  }
-
-  static let stepLabelLimit = 34
-
-  var hasNothingToShowYet: Bool {
-    guard withholdsAnswer else { return false }
-    if messages.contains(where: { $0.role == .agent && $0.completedAt != nil }) { return false }
-    if streamingTail != nil { return false }
-    return !visibleMessages.contains { $0.role == .agent && $0.hasProse }
-  }
-
   var streamingTail: String? {
     guard withholdsAnswer,
           let reply = messages.last(where: { $0.role == .agent && $0.completedAt == nil })
@@ -216,15 +182,6 @@ extension ConversationMessage {
       return true
     }
     return StreamingProse.split(part.text).open.isEmpty
-  }
-
-  var hasProse: Bool {
-    parts.contains {
-      if case let .text(part) = $0 {
-        return !part.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      }
-      return false
-    }
   }
 }
 

@@ -190,10 +190,6 @@ enum UsagePillText {
     return "\(window.title) \(window.usedPercent)%"
   }
 
-  static func detail(for usage: AgentUsage, agent: AgentId, now: Date = Date()) -> String {
-    ([String(localized: "\(agent.displayName) plan"), windowDetails(for: usage, now: now)]).joined(separator: "\n")
-  }
-
   static func windowDetails(for usage: AgentUsage, now: Date = Date()) -> String {
     usage.windows.map { window in
       var line = String(localized: "\(window.title): \(window.usedPercent)% used")
@@ -211,12 +207,6 @@ enum UsagePillText {
 
   static func when(_ date: Date, now: Date) -> String {
     AgentUsageWindow.resetPhrase(date, now: now)
-  }
-
-  static func symbolName(for percent: Int) -> String {
-    let steps = [0, 33, 50, 67, 100]
-    let nearest = steps.min { abs($0 - percent) < abs($1 - percent) } ?? 0
-    return "gauge.with.dots.needle.\(nearest)percent"
   }
 }
 

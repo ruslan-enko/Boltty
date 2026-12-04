@@ -172,7 +172,7 @@ final class ShortcutBindingStoreTests: XCTestCase {
     let store = ShortcutBindingStore(defaults: defaults)
     store.setBinding(ShortcutBinding(keyEquivalent: "c", modifiers: .command), for: "minimize")
 
-    let conflicting = store.conflictingIDs()
+    let conflicting = Set(store.conflicts().values.flatMap { $0 })
     XCTAssertTrue(conflicting.contains("copy"))
     XCTAssertTrue(conflicting.contains("minimize"))
   }

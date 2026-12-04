@@ -36,19 +36,13 @@ enum BolttyIcon: String, CaseIterable {
   case bellSlash = "bell-slash"
   case brain
   case doc
-  case photo
-  case textScan = "text-scan"
   case link
   case terminal
-  case chart
   case keyboard
   case speakingPerson = "speaking-person"
-  case people
   case region
   case sparkles
   case film
-  case waveform
-  case music
   case pointerRays = "pointer-rays"
   case code
   case bolt

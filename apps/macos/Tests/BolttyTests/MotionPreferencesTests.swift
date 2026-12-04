@@ -4,20 +4,6 @@ import XCTest
 
 @MainActor
 final class MotionPreferencesTests: XCTestCase {
-  func testTheVocabularyIsOrderedAndShort() {
-    XCTAssertLessThan(Motion.quick, Motion.standard)
-    XCTAssertLessThanOrEqual(Motion.standard, 0.2)
-  }
-
-  func testThePressSpringSettlesWithoutOvershoot() {
-    XCTAssertEqual(Motion.pressSpring.bounce, 0)
-    let spring = CASpringAnimation(
-      perceptualDuration: Motion.pressSpring.duration, bounce: Motion.pressSpring.bounce
-    )
-    let ratio = spring.damping / (2 * (spring.stiffness * spring.mass).squareRoot())
-    XCTAssertGreaterThanOrEqual(ratio, 0.99, "critically damped")
-    XCTAssertLessThan(spring.settlingDuration, 0.6)
-  }
 
   func testRefreshingReduceMotionReturnsTheSystemAnswerAndCachesIt() {
     let system = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -63,82 +49,12 @@ final class MotionPreferencesTests: XCTestCase {
   }
 }
 
-@MainActor
-final class PaletteInkTests: XCTestCase {
-  func testTheFillsAreTheSystemsDarkFills() {
-    let pairs: [(NSColor, NSColor)] = [
-      (PaletteInk.fill, .systemFill),
-      (PaletteInk.secondaryFill, .secondarySystemFill),
-      (PaletteInk.tertiaryFill, .tertiarySystemFill),
-    ]
-    NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
-      for (ours, system) in pairs {
-        let resolved = system.usingColorSpace(.sRGB)!
-        XCTAssertEqual(ours.alphaComponent, resolved.alphaComponent, accuracy: 0.005)
-        XCTAssertEqual(resolved.whiteComponentOrRed, 1, accuracy: 0.01)
-      }
-    }
-  }
-
-  func testTextIsTheLiveLabelColours() {
-    XCTAssertEqual(PaletteInk.primary, .labelColor)
-    XCTAssertEqual(PaletteInk.secondary, .secondaryLabelColor)
-    XCTAssertEqual(PaletteInk.tertiary, .tertiaryLabelColor)
-  }
-}
-
 private extension NSColor {
   var whiteComponentOrRed: CGFloat { redComponent }
 }
 
 @MainActor
 final class PressFeedbackTests: XCTestCase {
-  private func centre(of layer: CALayer) -> CGPoint {
-    let t = layer.transform
-    let mid = CGPoint(x: layer.bounds.midX, y: layer.bounds.midY)
-    return CGPoint(x: t.m11 * mid.x + t.m41, y: t.m22 * mid.y + t.m42)
-  }
-
-  func testACentredScaleKeepsTheMiddleWhereItWas() {
-    let size = CGSize(width: 490, height: 54)
-    let t = Motion.centredScale(0.9, size: size)
-    XCTAssertEqual(t.m11 * size.width / 2 + t.m41, size.width / 2, accuracy: 0.001)
-    XCTAssertEqual(t.m22 * size.height / 2 + t.m42, size.height / 2, accuracy: 0.001)
-    XCTAssertEqual(t.m11, 0.9, accuracy: 0.0001)
-  }
-
-  func testAPressedGlyphButtonShrinksAboutItsCentre() throws {
-    let button = PaletteIconButton(frame: NSRect(x: 0, y: 0, width: 44, height: 44))
-    button.setPressedForTesting(true)
-    let layer = try XCTUnwrap(button.layer)
-    XCTAssertEqual(layer.transform.m11, AgentPaletteMetrics.controlPressedScale, accuracy: 0.0001)
-    XCTAssertEqual(centre(of: layer).x, 22, accuracy: 0.001)
-    XCTAssertEqual(centre(of: layer).y, 22, accuracy: 0.001)
-
-    button.setPressedForTesting(false)
-    XCTAssertTrue(CATransform3DIsIdentity(layer.transform))
-  }
-
-  func testAPressedGlassPillShrinksAsOnePiece() throws {
-    let pill = GlassPillButton.titled("Retry")
-    pill.frame = NSRect(x: 0, y: 0, width: 80, height: AgentPaletteMetrics.glassButtonHeight)
-    pill.layoutSubtreeIfNeeded()
-    XCTAssertTrue(pill.usesSystemGlassForTesting)
-    XCTAssertTrue(pill.isCapsuleForTesting)
-    pill.button.setPressedForTesting(true)
-
-    XCTAssertTrue(CATransform3DIsIdentity(try XCTUnwrap(pill.button.layer).transform),
-                  "no press of ours on top of the bezel's")
-    XCTAssertTrue(pill.layer.map { CATransform3DIsIdentity($0.transform) } ?? true,
-                  "nor on the pill around it")
-  }
-
-  func testADisabledGlassPillLooksDisabled() throws {
-    let pill = GlassPillButton.titled("Retry")
-    pill.button.isEnabled = false
-    let colour = pill.button.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil)
-    XCTAssertEqual(colour as? NSColor, PaletteInk.tertiary)
-  }
 
   func testAnOptionRowAnswersThePointer() {
     let row = BolttyAIOptionRow(

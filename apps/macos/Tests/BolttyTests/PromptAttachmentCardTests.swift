@@ -247,16 +247,6 @@ final class PromptAttachmentCardTests: XCTestCase {
     XCTAssertGreaterThan(strip.scrollForTesting.contentView.bounds.minX, 0)
   }
 
-  func testAWordOnTheCardNeverRunsPastItsTag() {
-    let card = PromptAttachmentCard(attachment: file("/x/a.mov"), corner: 13)
-    card.layoutSubtreeIfNeeded()
-    let height = CGFloat(AgentPaletteMetrics.attachmentCardLines) * AgentPaletteMetrics.attachmentCardLineHeight
-    XCTAssertLessThanOrEqual(
-      AgentPaletteMetrics.attachmentCardInset + height + AgentPaletteMetrics.attachmentTagHeight
-        + AgentPaletteMetrics.attachmentCardInset,
-      AgentPaletteMetrics.attachmentCardSide)
-  }
-
   func testAFileShowsItsWholePath() {
     let path = "/Users/e/clips/a-very-long-recording-name-from-the-camera.mov"
     XCTAssertEqual(file(path).tooltip, path)

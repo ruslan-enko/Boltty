@@ -394,7 +394,6 @@ final class NotchMascotController {
   }
 
   var windowForTesting: NSWindow { panel }
-  var backdropSlideStartForTesting: CGRect? { faceView.slideStartOnScreen() }
   func snapshotForTesting() -> CGImage? { faceView.snapshot() }
   var shownFacesForTesting: [UUID] { faceView.shownFaces }
   func hoverForTesting(_ conversationID: UUID?) { hover(conversationID) }
@@ -745,20 +744,6 @@ private final class NotchMascotView: NSView {
   }
 
   func stopAnimating() { seats.forEach { $0.mascot.leaveClock() } }
-
-  func slideStartOnScreen() -> CGRect? {
-    guard let window, let group = backdrop.animation(forKey: "dock") as? CAAnimationGroup else {
-      return nil
-    }
-    let parts = group.animations?.compactMap { $0 as? CABasicAnimation } ?? []
-    guard let size = parts.first(where: { $0.keyPath == "bounds.size" })?.fromValue as? CGSize,
-          let center = parts.first(where: { $0.keyPath == "position" })?.fromValue as? CGPoint
-    else { return nil }
-    let start = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
-                       width: size.width, height: size.height)
-    let inView = start.offsetBy(dx: dockSpace.frame.minX, dy: dockSpace.frame.minY)
-    return window.convertToScreen(convert(inView, to: nil))
-  }
 
   func snapshot() -> CGImage? {
     let scale: CGFloat = 4

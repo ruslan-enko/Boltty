@@ -3,57 +3,6 @@ import XCTest
 @testable import Boltty
 
 @MainActor
-final class BolttyAIProgressTests: XCTestCase {
-  private func activity(_ id: String, _ name: String, _ state: AgentActivity.State,
-                        summary: String? = nil, files: [String] = []) -> ConversationPart {
-    .activity(AgentActivity(id: id, name: name, summary: summary, state: state, files: files))
-  }
-
-  private func running(_ parts: [ConversationPart], started: Date = Date()) -> BolttyAISessionPreview {
-    BolttyAISessionPreview(
-      id: UUID(), title: "Chat", agent: .codex, state: .running, body: "",
-      messages: [
-        ConversationMessage(id: "u", role: .user, createdAt: started.addingTimeInterval(-1),
-                            completedAt: started.addingTimeInterval(-1),
-                            parts: [.text(TextPart(id: "ut", kind: .text, text: "Питання"))]),
-        ConversationMessage(id: "a", role: .agent, createdAt: started, parts: parts),
-      ]
-    )
-  }
-
-  func testTheStepIsTheOneStillRunning() {
-    let value = running([
-      activity("1", "read", .completed, files: ["/x/AgentPaletteView.swift"]),
-      activity("2", "bash", .running, summary: "swift build"),
-    ])
-
-    XCTAssertEqual(value.currentStep, "swift build")
-  }
-
-  func testAFinishedStepStandsInWhenNothingIsRunning() {
-    let value = running([activity("1", "read", .completed, files: ["/x/Deep/File.swift"])])
-
-    XCTAssertEqual(value.currentStep, "read File.swift")
-  }
-
-  func testATurnWithNoToolCallsHasNoStepToName() {
-    let value = running([.text(TextPart(id: "t", kind: .text, text: "Пишу"))])
-
-    XCTAssertNil(value.currentStep)
-  }
-
-  func testALongStepIsTruncatedInTheMiddle() throws {
-    let value = running([activity("1", "read", .running,
-                                  summary: String(repeating: "очень довга назва кроку ", count: 6))])
-
-    let step = try XCTUnwrap(value.currentStep)
-    XCTAssertEqual(step.count, BolttyAISessionPreview.stepLabelLimit)
-    XCTAssertTrue(step.contains("…"))
-  }
-
-}
-
-@MainActor
 final class BolttyAIRevealGateTests: XCTestCase {
   private func msg(
     _ id: String,
@@ -91,13 +40,6 @@ final class BolttyAIRevealGateTests: XCTestCase {
     XCTAssertTrue(value.withholdsAnswer)
     XCTAssertEqual(value.visibleMessages.map(\.id), ["u"], "the unfinished reply is not a row yet")
     XCTAssertEqual(value.streamingTail, "Пів від", "it streams in the live bubble instead")
-    XCTAssertFalse(value.hasNothingToShowYet, "words are arriving — this is the card, not the pill")
-  }
-
-  func testATurnWithNoWordsYetIsThePill() {
-    let value = preview(state: .running, messages: [msg("u", .user, "Питання")])
-    XCTAssertNil(value.streamingTail)
-    XCTAssertTrue(value.hasNothingToShowYet)
   }
 
   func testAFinishedTurnWithholdsNothing() {
@@ -108,7 +50,6 @@ final class BolttyAIRevealGateTests: XCTestCase {
 
     XCTAssertFalse(value.withholdsAnswer)
     XCTAssertEqual(value.visibleMessages.count, 2)
-    XCTAssertFalse(value.hasNothingToShowYet)
   }
 
   func testASecondTurnKeepsTheFinishedAnswerOnScreen() {
@@ -121,7 +62,6 @@ final class BolttyAIRevealGateTests: XCTestCase {
 
     XCTAssertTrue(value.withholdsAnswer)
     XCTAssertEqual(value.visibleMessages.map(\.id), ["u1", "a1", "u2"])
-    XCTAssertFalse(value.hasNothingToShowYet, "there is a finished answer to keep showing")
   }
 
   func testAQuestionOpensTheCardEvenMidTurn() {
@@ -140,7 +80,6 @@ final class BolttyAIRevealGateTests: XCTestCase {
     )
 
     XCTAssertFalse(value.withholdsAnswer)
-    XCTAssertFalse(value.hasNothingToShowYet)
   }
 
   func testANoticeOrARetryPromptOpensTheCard() {
@@ -193,7 +132,6 @@ final class BolttyAIRevealGateTests: XCTestCase {
     XCTAssertEqual(value.visibleMessages.last?.plainText.trimmingCharacters(in: .whitespacesAndNewlines),
                    "Перший абзац.")
     XCTAssertTrue(value.visibleMessages.last?.proseIsClosed == true, "so the card sets it as an answer")
-    XCTAssertFalse(value.hasNothingToShowYet, "a finished paragraph is something to show")
   }
 
   func testProseAToolCallFollowedIsSetAsAnAnswer() throws {
@@ -272,25 +210,6 @@ final class BolttyAIRevealGateTests: XCTestCase {
     XCTAssertEqual(card.streamingTailTextForTesting, "Дру", "the closed paragraph moved up into a row")
     show("Перший абзац.\n\nДругий.", done: true)
     XCTAssertNil(card.streamingTailTextForTesting, "the turn is over: the whole answer is rows")
-  }
-
-  func testTheWorkingLineKeepsItsGapOnceTheParagraphCloses() throws {
-    let card = BolttyAIPreviewCard()
-    card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 520)
-    func gap(under id: String) throws -> CGFloat {
-      card.layoutSubtreeIfNeeded()
-      let line = card.workingLineForTesting
-      let row = try XCTUnwrap(card.messageRowForTesting(id))
-      return line.frame.minY - row.convert(row.bounds, to: line.superview).maxY
-    }
-    card.apply(preview(state: .running, messages: [msg("u", .user, "Питання")]))
-    let beforeAnything = try gap(under: "u")
-
-    card.apply(preview(state: .running, messages: [msg("u", .user, "Питання"), msg("a", .agent, "Перш", done: false)]))
-    card.layoutSubtreeIfNeeded()
-    card.apply(preview(state: .running, messages: [msg("u", .user, "Питання"), msg("a", .agent, "Перший абзац.")]))
-
-    XCTAssertEqual(try gap(under: "a"), beforeAnything, accuracy: 0.5, "the growing paragraph's gap stayed behind")
   }
 }
 
@@ -395,15 +314,6 @@ final class PaletteAnswerTextTests: XCTestCase {
     XCTAssertLessThan(try at("Model").row, try at("opus").row, "the header is above the body")
   }
 
-  func testTheHeaderRowIsTheOnlyHeavyOne() throws {
-    let out = render(Self.modelsTable)
-
-    let header = font(out, at: try index(out, of: "Model"))
-    let body = font(out, at: try index(out, of: "opus"))
-    XCTAssertEqual(header?.fontDescriptor.symbolicTraits.contains(.bold), true)
-    XCTAssertEqual(body?.fontDescriptor.symbolicTraits.contains(.bold), false)
-  }
-
   func testTwoTablesInOneAnswerDoNotMerge() throws {
     let out = render("""
       | A |
@@ -432,25 +342,6 @@ final class PaletteAnswerTextTests: XCTestCase {
     XCTAssertTrue(textBlocks(out, at: try index(out, of: "After")).isEmpty)
   }
 
-  func testAFencedBlockIsFlushAndUnwashed() throws {
-    let out = render("```swift\nlet a = 1\n```")
-
-    let at = try index(out, of: "let a")
-    let paragraph = try XCTUnwrap(style(out, at: at))
-    XCTAssertEqual(paragraph.firstLineHeadIndent, 0)
-    XCTAssertEqual(paragraph.headIndent, 0)
-    XCTAssertNil(out.attribute(.backgroundColor, at: at, effectiveRange: nil))
-    XCTAssertEqual(font(out, at: at)?.isFixedPitch, true, "mono is the voice that is left")
-  }
-
-  func testInlineCodeIsNeitherWashedNorSetIn() throws {
-    let out = render("Run `ffmpeg` first.")
-
-    let at = try index(out, of: "ffmpeg")
-    XCTAssertNil(out.attribute(.backgroundColor, at: at, effectiveRange: nil))
-    XCTAssertEqual(style(out, at: at)?.headIndent, 0)
-  }
-
   func testTheLinesOfAFencedBlockAreNotSeparateParagraphs() {
     let out = render("```\nfirst\nsecond\nthird\n```")
 
@@ -467,36 +358,6 @@ final class PaletteAnswerTextTests: XCTestCase {
     XCTAssertFalse(out.string.contains("\u{2028}"))
   }
 
-  func testALongTokenInCodeWrapsRatherThanWidensTheCard() throws {
-    let blob = String(repeating: "abcdef0123456789", count: 20)
-    let out = render("```\n\(blob)\n```")
-
-    XCTAssertEqual(style(out, at: try index(out, of: "abcdef"))?.lineBreakMode, .byCharWrapping)
-  }
-
-  func testEveryRunOfAFencedBlockSharesOneStyle() throws {
-    let out = render("```\nfirst line\nsecond line\n```")
-
-    let first = try XCTUnwrap(style(out, at: try index(out, of: "first")))
-    let second = try XCTUnwrap(style(out, at: try index(out, of: "second")))
-    XCTAssertIdentical(first, second)
-  }
-
-  func testHeadingsStepDownAsCodexSetsThem() throws {
-    let out = render("# One\n\n## Two\n\n### Three\n\n#### Four\n\nBody.")
-    let sizes = try ["One", "Two", "Three", "Four", "Body"].map {
-      try XCTUnwrap(font(out, at: try index(out, of: $0))?.pointSize)
-    }
-    XCTAssertEqual(sizes, [
-      AgentPaletteMetrics.answerHeading1FontSize, AgentPaletteMetrics.answerHeading2FontSize,
-      AgentPaletteMetrics.answerHeading3FontSize, AgentPaletteMetrics.previewBodyFontSize,
-      AgentPaletteMetrics.previewBodyFontSize,
-    ])
-    let one = try XCTUnwrap(style(out, at: try index(out, of: "One")))
-    XCTAssertEqual(one.paragraphSpacing, AgentPaletteMetrics.answerHeading1SpacingAfter)
-    XCTAssertLessThan(one.paragraphSpacing, AgentPaletteMetrics.answerParagraphSpacing)
-  }
-
   func testARetractionIsStruckThroughRatherThanReadAsPlainText() throws {
     let out = render("~~Not this~~ but this.")
 
@@ -510,93 +371,11 @@ final class PaletteAnswerTextTests: XCTestCase {
     ))
   }
 
-  func testAThematicBreakIsAHairlineRatherThanAParagraph() throws {
-    let out = render("above\n\n---\n\nbelow")
-
-    XCTAssertFalse(out.string.contains("⸻"))
-    let rule = try index(out, of: "\u{200B}")
-    let block = try XCTUnwrap(style(out, at: rule)?.textBlocks.first)
-    XCTAssertEqual(block.width(for: .border, edge: .minY), 1)
-    XCTAssertNil(style(out, at: try index(out, of: "above"))?.textBlocks.first)
-  }
-
-  func testAQuotesBarIsAFilledStripWhereItsBorderStands() throws {
-    let out = render("> careful\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |")
-    let quote = try XCTUnwrap(textBlocks(out, at: try index(out, of: "careful")).first)
-    XCTAssertTrue(quote is PaletteEdgeTextBlock)
-    XCTAssertTrue(textBlocks(out, at: try index(out, of: "1")).first is PaletteEdgeTableBlock)
-
-    let rep = try XCTUnwrap(NSBitmapImageRep(
-      bitmapDataPlanes: nil, pixelsWide: 100, pixelsHigh: 20, bitsPerSample: 8, samplesPerPixel: 4,
-      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    PaletteEdgeTextBlock.fillBorders(of: quote, in: NSRect(x: 0, y: 0, width: 100, height: 20))
-    NSGraphicsContext.restoreGraphicsState()
-
-    let bar = quote.width(for: .border, edge: .minX)
-    XCTAssertGreaterThan(rep.colorAt(x: Int(bar / 2), y: 10)?.alphaComponent ?? 0, 0, "the bar is painted")
-    XCTAssertEqual(rep.colorAt(x: Int(bar) + 4, y: 10)?.alphaComponent ?? 1, 0, "and nothing past it")
-  }
-
-  func testAHeadingIsSetAsAHeadingRatherThanAsItsHashes() throws {
-    let out = render("## Що я вмію\n\nЗвичайний абзац.")
-
-    XCTAssertFalse(out.string.contains("#"), "the markup survived into the text")
-    let head = try index(out, of: "Що я вмію")
-    XCTAssertEqual(font(out, at: head)?.pointSize, AgentPaletteMetrics.answerHeading2FontSize)
-
-    let body = try index(out, of: "Звичайний")
-    XCTAssertEqual(font(out, at: body)?.pointSize, AgentPaletteMetrics.previewBodyFontSize)
-  }
-
-  func testABulletHangsItsWrappedLinesUnderTheText() throws {
-    let out = render("- Перший пункт\n- Другий пункт")
-
-    XCTAssertTrue(out.string.contains("•\tПерший пункт"), out.string)
-    let item = try index(out, of: "Перший")
-    let paragraph = try XCTUnwrap(style(out, at: item))
-    XCTAssertEqual(paragraph.firstLineHeadIndent, AgentPaletteMetrics.answerListMarkerIndent)
-    XCTAssertEqual(paragraph.headIndent, AgentPaletteMetrics.answerListHeadIndent)
-  }
-
   func testAnOrderedListKeepsItsNumbers() {
     let out = render("1. Перше\n2. Друге")
 
     XCTAssertTrue(out.string.contains("1.\tПерше"), out.string)
     XCTAssertTrue(out.string.contains("2.\tДруге"), out.string)
-  }
-
-  func testANestedItemIsIndentedPastItsParent() throws {
-    let out = render("- Верхній\n    - Вкладений")
-
-    let parent = try XCTUnwrap(style(out, at: try index(out, of: "Верхній")))
-    let child = try XCTUnwrap(style(out, at: try index(out, of: "Вкладений")))
-    XCTAssertGreaterThan(child.headIndent, parent.headIndent)
-    XCTAssertEqual(child.headIndent - parent.headIndent,
-                   AgentPaletteMetrics.answerListNestIndent)
-  }
-
-  func testABoldLeadInIsSemiboldAndTheRestIsNot() throws {
-    let out = render("**Код —** правки і команди.")
-
-    XCTAssertFalse(out.string.contains("*"))
-    let lead = try index(out, of: "Код")
-    let rest = try index(out, of: "правки")
-    XCTAssertEqual(font(out, at: lead)?.fontDescriptor.symbolicTraits.contains(.bold), true)
-    XCTAssertEqual(font(out, at: rest)?.fontDescriptor.symbolicTraits.contains(.bold), false)
-  }
-
-  func testInlineCodeIsMono() throws {
-    let out = render("Виклич `paletteBlocks` звідси.")
-
-    let code = try index(out, of: "paletteBlocks")
-    XCTAssertEqual(font(out, at: code)?.isFixedPitch, true)
-    XCTAssertEqual(font(out, at: code)?.pointSize, AgentPaletteMetrics.answerCodeFontSize)
-    XCTAssertNil(out.attribute(.backgroundColor, at: code, effectiveRange: nil))
-
-    let prose = try index(out, of: "Виклич")
-    XCTAssertEqual(font(out, at: prose)?.isFixedPitch, false)
   }
 
   func testALinkKeepsItsTextAndCarriesItsURL() throws {
@@ -605,14 +384,6 @@ final class PaletteAnswerTextTests: XCTestCase {
     XCTAssertFalse(out.string.contains("https://"))
     let link = try index(out, of: "документацію")
     XCTAssertNotNil(out.attribute(.link, at: link, effectiveRange: nil))
-  }
-
-  func testBlocksAreSeparatedByOneNewlineAndSpacedByTheStyle() throws {
-    let out = render("Перший абзац.\n\nДругий абзац.")
-
-    XCTAssertFalse(out.string.contains("\n\n"), out.string.debugDescription)
-    XCTAssertEqual(style(out, at: try index(out, of: "Перший"))?.paragraphSpacing,
-                   AgentPaletteMetrics.answerParagraphSpacing)
   }
 
   func testPlainProseSurvivesUntouched() {
@@ -636,50 +407,6 @@ final class PaletteAnswerTextTests: XCTestCase {
     XCTAssertFalse(out.string.contains("Міркую."), "reasoning does not belong in an answer")
     XCTAssertEqual(font(out, at: try index(out, of: "Заголовок"))?.pointSize,
                    AgentPaletteMetrics.answerHeading2FontSize)
-  }
-
-  func testALongAnswerDrawsWhenItIsFirstShownAtItsFoot() throws {
-    final class Flipped: NSView { override var isFlipped: Bool { true } }
-    let paragraph = String(repeating: "Диск у стані, запас величезний, знос мінімальний. ", count: 10)
-    let text = render(Array(repeating: paragraph, count: 30).joined(separator: "\n\n"))
-    let width: CGFloat = 560
-    let viewport: CGFloat = 520
-    let height = PaletteAnswerText.height(of: text, width: width)
-    XCTAssertGreaterThan(height, viewport * 3, "the answer has to be long for this to mean anything")
-
-    let answer = PaletteAnswerTextView()
-    answer.attributedStringValue = text
-    answer.fit(width: width)
-    let document = Flipped(frame: NSRect(x: 0, y: 0, width: width, height: height))
-    document.addSubview(answer)
-    NSLayoutConstraint.activate([
-      answer.leadingAnchor.constraint(equalTo: document.leadingAnchor),
-      answer.trailingAnchor.constraint(equalTo: document.trailingAnchor),
-      answer.topAnchor.constraint(equalTo: document.topAnchor),
-    ])
-    let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: width, height: viewport))
-    scroll.drawsBackground = true
-    scroll.backgroundColor = .black
-    scroll.documentView = document
-    let window = NSWindow(
-      contentRect: scroll.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = scroll
-    addTeardownBlock { MainActor.assumeIsolated { window.close() } }
-    document.layoutSubtreeIfNeeded()
-
-    scroll.contentView.scroll(to: NSPoint(x: 0, y: height - viewport))
-    scroll.reflectScrolledClipView(scroll.contentView)
-    let rep = try XCTUnwrap(scroll.bitmapImageRepForCachingDisplay(in: scroll.bounds))
-    scroll.cacheDisplay(in: scroll.bounds, to: rep)
-
-    var lit = 0
-    for y in 0..<rep.pixelsHigh {
-      for x in 0..<rep.pixelsWide where (rep.colorAt(x: x, y: y)?.brightnessComponent ?? 0) > 0.25 {
-        lit += 1
-      }
-    }
-    XCTAssertGreaterThan(lit, rep.pixelsWide * rep.pixelsHigh / 100, "the foot of the answer drew nothing")
   }
 }
 
@@ -887,95 +614,6 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     XCTAssertFalse(card.turnClockIsRunningForTesting, "a turn that is over has no clock to start")
   }
 
-  func testStreamingDoesNotPullAReaderAwayFromEarlierMessages() {
-    let card = BolttyAIPreviewCard()
-    card.frame = NSRect(x: 0, y: 0, width: 520, height: 220)
-    let answer = ConversationMessage(id: "a", role: .agent, createdAt: Date(), parts: [.text(TextPart(id: "at", kind: .text, text: String(repeating: "A readable line of history.\n", count: 50)))])
-    var preview = BolttyAISessionPreview(id: UUID(), title: "History", agent: .opencode, state: .running, body: "", messages: [answer])
-    card.apply(preview)
-    card.layoutSubtreeIfNeeded()
-    card.scrollForTesting(to: 80)
-    preview.messages[0].parts.append(.text(TextPart(id: "new", kind: .text, text: "New output")))
-    card.apply(preview)
-    card.layoutSubtreeIfNeeded()
-    XCTAssertEqual(card.scrollOffsetForTesting, 80, accuracy: 1)
-  }
-
-  func testResizingTheCardReflowsMarkdownWithoutReplacingItsMessage() throws {
-    let card = BolttyAIPreviewCard()
-    card.frame = NSRect(x: 0, y: 0, width: 520, height: 320)
-    let answer = ConversationMessage(
-      id: "a", role: .agent, createdAt: Date(), completedAt: Date(),
-      parts: [.text(TextPart(
-        id: "at", kind: .text,
-        text: String(repeating: "The **report** compares rendering geometry and stable state boundaries. ", count: 30)
-      ))]
-    )
-    card.apply(BolttyAISessionPreview(
-      id: UUID(), title: "History", agent: .opencode, state: .finished,
-      body: "", messages: [answer]
-    ))
-    card.layoutSubtreeIfNeeded()
-    card.layoutSubtreeIfNeeded()
-    let row = try XCTUnwrap(card.messageRowForTesting("a"))
-    let identity = card.messageIdentityForTesting("a")
-    let initialRowHeight = row.frame.height
-    let initialMeasure = card.measuredHeight()
-
-    card.setFrameSize(NSSize(width: 650, height: 320))
-    card.layoutSubtreeIfNeeded()
-    card.layoutSubtreeIfNeeded()
-
-    XCTAssertEqual(card.messageIdentityForTesting("a"), identity)
-    XCTAssertEqual(card.contentWidthForTesting,
-      650 - AgentPaletteMetrics.previewContentHorizontalPadding * 2, accuracy: 0.5)
-    XCTAssertLessThan(row.frame.height, initialRowHeight, "the wider card actually wraps fewer lines")
-    XCTAssertEqual(initialMeasure - card.measuredHeight(),
-      initialRowHeight - row.frame.height, accuracy: 1,
-      "the height measure uses the same width as the row on screen")
-
-    card.setFrameSize(NSSize(width: 520, height: 320))
-    card.layoutSubtreeIfNeeded()
-    card.layoutSubtreeIfNeeded()
-    XCTAssertEqual(card.measuredHeight(), initialMeasure, accuracy: 0.5)
-    XCTAssertEqual(card.messageIdentityForTesting("a"), identity)
-  }
-
-  func testQuestionAndQueuedMessageReflowAtTheCardsCurrentWidth() {
-    let card = BolttyAIPreviewCard()
-    card.frame = NSRect(x: 0, y: 0, width: 520, height: 320)
-    let question = AgentQuestion(
-      kind: .question, requestID: "width", header: "Rendering",
-      prompt: String(repeating: "Choose the most useful rendering option for this project. ", count: 6),
-      options: [.init(label: String(repeating: "Adapt to the available display space. ", count: 8), detail: nil)],
-      allowsMultiple: false, allowsCustom: true
-    )
-    card.apply(BolttyAISessionPreview(
-      id: UUID(), title: "Chat", agent: .opencode, state: .blocked, body: "",
-      question: question,
-      queuedPrompt: String(repeating: "Then compare the selected result with the original geometry. ", count: 8)
-    ))
-    card.layoutSubtreeIfNeeded()
-    card.layoutSubtreeIfNeeded()
-    let initialMeasure = card.measuredHeight()
-    let initialContentHeight = card.contentHeightForTesting
-
-    card.setFrameSize(NSSize(width: 650, height: 320))
-    card.layoutSubtreeIfNeeded()
-    card.layoutSubtreeIfNeeded()
-    XCTAssertLessThan(card.measuredHeight(), initialMeasure)
-    XCTAssertLessThan(card.contentHeightForTesting, initialContentHeight,
-      "service cards lay out against the wider viewport too")
-
-    card.setFrameSize(NSSize(width: 400, height: 320))
-    card.layoutSubtreeIfNeeded()
-    card.layoutSubtreeIfNeeded()
-    XCTAssertGreaterThan(card.measuredHeight(), initialMeasure)
-    XCTAssertGreaterThan(card.contentHeightForTesting, initialContentHeight)
-    XCTAssertLessThanOrEqual(card.contentWidthForTesting,
-      card.viewportBoundsForTesting.width + 0.5, "the service cards never widen the transcript")
-  }
-
   private func makeScrollableTranscript() -> BolttyAIPreviewCard {
     let card = BolttyAIPreviewCard()
     card.frame = NSRect(x: 0, y: 0, width: 520, height: 220)
@@ -1024,20 +662,6 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     XCTAssertTrue(card.isLatestPillVisibleForTesting)
   }
 
-  func testTheQuietBandBetweenTheTwoThresholdsExists() {
-    XCTAssertLessThan(
-      AgentPaletteMetrics.transcriptFollowSlack,
-      AgentPaletteMetrics.transcriptLatestPillSlack,
-      "the pill must never appear before following has stopped"
-    )
-    let card = makeScrollableTranscript()
-    let middle = (AgentPaletteMetrics.transcriptFollowSlack
-                  + AgentPaletteMetrics.transcriptLatestPillSlack) / 2
-    scroll(card, toDistanceFromFloor: middle)
-    XCTAssertFalse(card.followsBottomForTesting)
-    XCTAssertFalse(card.isLatestPillVisibleForTesting)
-  }
-
   func testGoingBackToTheLatestResumesFollowing() {
     let card = makeScrollableTranscript()
     scroll(card, toDistanceFromFloor: AgentPaletteMetrics.transcriptLatestPillSlack + 10)
@@ -1055,38 +679,6 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     conversation.panelDraft = draft
     let decoded = try JSONDecoder().decode(Conversation.self, from: JSONEncoder().encode(conversation))
     XCTAssertEqual(decoded.panelDraft, draft)
-  }
-
-  func testAThousandLinesAnUnbreakableURLAndCodeAllStayInsideTheCard() {
-    let url = "https://example.com/" + String(repeating: "x", count: 280)
-    var lines = (1...1000).map { "Line \($0) of an answer long enough to outrun any viewport." }
-    lines.append(url)
-    lines.append(contentsOf: ["```swift", "let answer = Transcript(lines: 1000)", "```"])
-    let card = makeCard(body: lines.joined(separator: "\n"), height: 520)
-    card.setFloatingBottomInset(chip: 40, composer: 96)
-    card.layoutSubtreeIfNeeded()
-
-    XCTAssertTrue(card.isScrollableForTesting, "precondition: a thousand lines do not fit")
-
-    XCTAssertLessThanOrEqual(
-      card.contentWidthForTesting,
-      card.viewportBoundsForTesting.width + 0.5,
-      "a 300-character URL has to wrap, not widen the transcript"
-    )
-
-    XCTAssertGreaterThanOrEqual(
-      card.contentInsetsForTesting.bottom,
-      96 + 40,
-      "the transcript must clear the composer and the chip, not end under them"
-    )
-
-    card.scrollForTesting(to: -card.contentInsetsForTesting.top)
-    XCTAssertEqual(
-      card.scrollOffsetForTesting,
-      -AgentPaletteMetrics.previewHeaderHeight,
-      accuracy: 0.5,
-      "the top of a thousand lines is still the top"
-    )
   }
 
   private func makeCard(
@@ -1125,66 +717,6 @@ final class BolttyAIPreviewCardTests: XCTestCase {
       allowsMultiple: multiple,
       allowsCustom: true
     )
-  }
-
-  func testTheBodyIsSetTheWayTheMockSetsIt() {
-    let card = makeCard(body: "Доступно на всіх платних планах Claude.", height: 400)
-    let attributes = card.bodyAttributesForTesting
-
-    let font = try? XCTUnwrap(attributes[.font] as? NSFont)
-    XCTAssertEqual(font?.pointSize, 15)
-    XCTAssertEqual(font?.pointSize, AgentPaletteMetrics.previewBodyFontSize)
-    XCTAssertEqual(
-      font?.fontName,
-      roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .regular).fontName
-    )
-    XCTAssertNil(attributes[.kern])
-
-    let insets = card.contentInsetsForTesting
-    XCTAssertEqual(insets.top, AgentPaletteMetrics.previewHeaderHeight, accuracy: 0.5)
-    XCTAssertEqual(insets.bottom, AgentPaletteMetrics.previewContentVerticalPadding, accuracy: 0.01)
-    XCTAssertEqual(insets.left, AgentPaletteMetrics.shellContentInset, accuracy: 0.5)
-    XCTAssertEqual(insets.right, AgentPaletteMetrics.shellContentInset, accuracy: 0.5)
-  }
-
-  func testAScrolledAnswerReachesTheRim() {
-    let body = (1...80).map { "Line \($0) of a reply long enough to scroll." }.joined(separator: "\n")
-    let card = makeCard(body: body, height: 220)
-
-    XCTAssertEqual(
-      card.viewportFrameForTesting.height,
-      card.viewportBoundsForTesting.height,
-      accuracy: 0.01,
-      "the viewport must span the scroll view, or the text can never reach a rim"
-    )
-
-    XCTAssertEqual(
-      card.contentInsetsForTesting.top,
-      AgentPaletteMetrics.previewHeaderHeight,
-      accuracy: 0.01
-    )
-    XCTAssertGreaterThan(
-      AgentPaletteMetrics.previewHeaderHeight,
-      AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter,
-      "the band has to clear the disc, not merely match it"
-    )
-
-    XCTAssertEqual(
-      card.scrollOffsetForTesting,
-      -AgentPaletteMetrics.previewHeaderHeight,
-      accuracy: 0.5
-    )
-
-    card.scrollForTesting(to: 200)
-    XCTAssertGreaterThan(
-      card.scrollOffsetForTesting,
-      AgentPaletteMetrics.previewCloseInset,
-      "the answer travels behind the disc rather than stopping under it"
-    )
-    XCTAssertEqual(card.edgeOpacityForTesting(atY: 0), 0, accuracy: 0.001)
-    XCTAssertLessThan(
-      card.edgeOpacityForTesting(atY: AgentPaletteMetrics.previewCloseInset), 0.5,
-      "the text is mostly gone where the disc begins")
   }
 
   func testStreamingAnAnswerPreservesTheReadersScrollPosition() {
@@ -1287,65 +819,6 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     XCTAssertFalse(card.isAnswering)
     XCTAssertTrue(card.optionLabelsForTesting.isEmpty)
   }
-
-  func testTheTextDissolvesOnlyUnderTheFloatingControls() {
-    let body = (1...80).map { "Line \($0) of a reply long enough to scroll." }.joined(separator: "\n")
-    let card = makeCard(body: body, height: 600)
-    let field: CGFloat = 140
-    let band = AgentPaletteMetrics.surfaceStackSpacing + field + AgentPaletteMetrics.shellContentInset
-    card.setFloatingBottomInset(chip: 0, composer: band)
-    card.layoutSubtreeIfNeeded()
-    XCTAssertTrue(card.isScrollableForTesting)
-    XCTAssertNotNil(card.edgeMaskForTesting)
-    XCTAssertTrue(card.edgeMaskRunsTopDownForTesting, "location 0 is the card's top")
-
-    let height: CGFloat = 600
-    let composerTop = height - field - AgentPaletteMetrics.shellContentInset
-    let padding = AgentPaletteMetrics.previewContentVerticalPadding
-
-    XCTAssertEqual(card.edgeOpacityForTesting(atY: 0), 0, accuracy: 0.001, "the rim, under the disc")
-    XCTAssertEqual(
-      card.edgeOpacityForTesting(atY: AgentPaletteMetrics.previewHeaderHeight), 1, accuracy: 0.001,
-      "the first line at rest is whole")
-    XCTAssertEqual(card.edgeOpacityForTesting(atY: height / 2), 1, accuracy: 0.001)
-    XCTAssertEqual(
-      card.edgeOpacityForTesting(atY: composerTop - AgentPaletteMetrics.surfaceStackSpacing - padding),
-      1, accuracy: 0.001, "the last line at rest, a padding over the composer's band, is whole")
-    XCTAssertLessThan(card.edgeOpacityForTesting(atY: composerTop + 1), 0.6, "under the composer's edge it goes")
-    XCTAssertEqual(card.edgeOpacityForTesting(atY: composerTop + field / 2), 0, accuracy: 0.001)
-    XCTAssertEqual(
-      card.edgeOpacityForTesting(atY: height - AgentPaletteMetrics.shellContentInset / 2), 0, accuracy: 0.001,
-      "nothing shows in the strip under the composer")
-
-    let short = makeCard(body: "Short answer.", height: 400)
-    XCTAssertFalse(short.isScrollableForTesting)
-    XCTAssertEqual(short.edgeOpacityForTesting(atY: AgentPaletteMetrics.previewHeaderHeight), 1, accuracy: 0.001)
-  }
-
-  @MainActor
-  func testSelectableRepliesKeepTheirTypographyWhenClicked() {
-    let card = BolttyAIPreviewCard()
-    card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 300)
-    let answer = ConversationMessage(
-      id: "a", role: .agent, createdAt: Date(),
-      parts: [.text(TextPart(id: "at", kind: .text, text: "A readable line of history."))]
-    )
-    card.apply(BolttyAISessionPreview(
-      id: UUID(), title: "History", agent: .opencode, state: .finished,
-      body: "A readable line of history.", messages: [answer]
-    ))
-    card.layoutSubtreeIfNeeded()
-
-    let labels = card.selectableLabelsForTesting
-    XCTAssertFalse(labels.isEmpty, "precondition: there is something to select")
-    for label in labels where label.isSelectable {
-      XCTAssertTrue(
-        label.allowsEditingTextAttributes,
-        "a plain-text field editor would repaint this in the system font"
-      )
-      XCTAssertFalse(label.isEditable, "selectable, never editable")
-    }
-  }
 }
 
 @MainActor
@@ -1393,30 +866,6 @@ final class BolttyAIFailureCardTests: XCTestCase {
     failure.toggleDetailsForTesting()
     XCTAssertTrue(failure.isShowingDetailsForTesting)
     XCTAssertTrue(failure.detailsTextForTesting.contains("undefined is not an object"))
-  }
-
-  func testFailureDetailsUseTheResizedTranscriptWidth() {
-    let evidence = String(repeating: "The provider refused the operation while loading the current session. ", count: 12)
-    let card = card(failedPreview(notice: evidence))
-    card.failureCardForTesting.toggleDetailsForTesting()
-    card.layoutSubtreeIfNeeded()
-    card.layoutSubtreeIfNeeded()
-    let initialMeasure = card.measuredHeight()
-    let initialFailureHeight = card.failureCardForTesting.frame.height
-
-    card.setFrameSize(NSSize(width: 650, height: 320))
-    card.layoutSubtreeIfNeeded()
-    card.layoutSubtreeIfNeeded()
-    let widerMeasure = card.measuredHeight()
-    card.layoutSubtreeIfNeeded()
-    card.layoutSubtreeIfNeeded()
-
-    XCTAssertLessThan(widerMeasure, initialMeasure)
-    XCTAssertLessThan(card.failureCardForTesting.frame.height, initialFailureHeight)
-    XCTAssertTrue(card.failureCardForTesting.isShowingDetailsForTesting,
-      "resizing preserves the drawer the reader opened")
-    XCTAssertEqual(card.failureCardForTesting.detailsTextForTesting,
-      evidence.trimmingCharacters(in: .whitespacesAndNewlines))
   }
 
   func testANewFailureCollapsesTheDetailsAgain() {
@@ -1567,44 +1016,6 @@ final class PaletteFileRowViewTests: XCTestCase {
     XCTAssertTrue(row.useButtonForTesting.isHidden)
   }
 
-  func testOnScreenThePictureIsRevealedAndThenStays() throws {
-    try XCTSkipIf(MotionPreferences.reduceMotion, "Reduce Motion fades it instead")
-    try XCTSkipIf(PaletteEffects.shared == nil, "no Metal device")
-    let url = try temporaryFile(named: "boltty-row-reveal-\(UUID().uuidString).png", contents: "x")
-    defer { try? FileManager.default.removeItem(at: url) }
-    let thumbnails = FileThumbnails.shared
-    let real = thumbnails.generate
-    defer { thumbnails.generate = real }
-    var answer: (@Sendable (CGImage?) -> Void)?
-    thumbnails.generate = { _, _, _, done in answer = done }
-
-    let row = PaletteFileRowView(path: url.path)
-    row.frame = NSRect(x: 0, y: 0, width: 300, height: AgentPaletteMetrics.previewFileRowHeight)
-    let window = NSWindow(
-      contentRect: row.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = row
-    window.setFrame(NSRect(x: -20_000, y: -20_000, width: 300, height: 52), display: false)
-    window.orderFrontRegardless()
-    addTeardownBlock { MainActor.assumeIsolated { window.close() } }
-    row.layoutSubtreeIfNeeded()
-
-    answer?(PaletteEffectsTests.halves(width: 8, height: 8))
-    let arrival = Date().addingTimeInterval(1)
-    while row.revealForTesting == nil, Date() < arrival {
-      RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-    }
-    XCTAssertNotNil(row.revealForTesting, "the picture arrives through the shader")
-    XCTAssertTrue(row.showsThumbnailForTesting)
-
-    let deadline = Date().addingTimeInterval(AgentPaletteMetrics.revealDuration + 2)
-    while row.revealForTesting?.superview != nil, Date() < deadline {
-      RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-    }
-    XCTAssertNil(row.revealForTesting?.superview, "the Metal surface leaves when it is done")
-    XCTAssertEqual(row.thumbnailOpacityForTesting, 1, "and the layer that stays is showing")
-  }
-
   func testAPictureWearsItsThumbnailAndIsAskedForOnce() throws {
     let url = try temporaryFile(named: "boltty-row-thumb-\(UUID().uuidString).png", contents: "x")
     defer { try? FileManager.default.removeItem(at: url) }
@@ -1694,27 +1105,6 @@ final class PaletteFileRowIntegrationTests: XCTestCase {
     XCTAssertEqual(card.filePathsForTesting["a"], [])
   }
 
-  func testFileRowsGrowTheMeasuredCardHeight() {
-    func files(_ paths: [String]) -> ConversationMessage {
-      ConversationMessage(
-        id: "a", role: .agent, createdAt: Date(), completedAt: Date(),
-        parts: [
-          .text(TextPart(id: "t", kind: .text, text: "Done.")),
-          .activity(AgentActivity(id: "act", name: "write", state: .completed, files: paths)),
-        ]
-      )
-    }
-    let one = card(preview([files(["/tmp/one.mp4"])]))
-    let two = card(preview([files(["/tmp/one.mp4", "/tmp/two.mov"])]))
-
-    XCTAssertEqual(
-      two.measuredHeight() - one.measuredHeight(),
-      AgentPaletteMetrics.previewFileRowHeight + AgentPaletteMetrics.previewFileRowSpacing,
-      accuracy: 1.5,
-      "the measure reads the same rows the draw does"
-    )
-  }
-
   func testUseButtonReachesTheCardsCallback() throws {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("boltty-card-use.mp4")
     try "x".write(to: url, atomically: true, encoding: .utf8)
@@ -1786,60 +1176,6 @@ final class PaletteSentFilesTests: XCTestCase {
     card.apply(preview(UUID(), messages))
     card.layoutSubtreeIfNeeded()
     return card
-  }
-
-  private func isAbove(_ upper: NSRect, _ lower: NSRect, in view: NSView) -> Bool {
-    view.isFlipped ? upper.maxY <= lower.minY + 0.5 : upper.minY >= lower.maxY - 0.5
-  }
-
-  func testARequestsFilesStandOverItsWordsOnItsSide() throws {
-    let message = request("Look at file1", files: [path])
-    let card = card([message])
-    let row = try XCTUnwrap(card.messageRowForTesting("u"))
-    let file = try XCTUnwrap(card.messageSentCardsForTesting["u"]?.first)
-    let cardFrame = row.convert(file.bounds, from: file)
-    let bubble = row.bubbleFrameForFlight
-
-    XCTAssertEqual(cardFrame.size, NSSize(
-      width: AgentPaletteMetrics.attachmentCardSide, height: AgentPaletteMetrics.attachmentCardSide))
-    XCTAssertTrue(isAbove(cardFrame, bubble, in: row), "\(cardFrame) over \(bubble)")
-    XCTAssertEqual(
-      abs(row.isFlipped ? bubble.minY - cardFrame.maxY : cardFrame.minY - bubble.maxY),
-      AgentPaletteMetrics.previewSentFilesGap, accuracy: 0.5)
-    XCTAssertEqual(cardFrame.maxX, row.bounds.maxX, accuracy: 0.5, "on the person's side")
-    XCTAssertEqual(
-      row.frame.height, PaletteChatMessageView.height(for: message, width: row.frame.width),
-      accuracy: 0.5, "the measure is the draw")
-    XCTAssertEqual(
-      row.frame.height,
-      AgentPaletteMetrics.attachmentCardSide + AgentPaletteMetrics.previewSentFilesGap
-        + bubble.height + PaletteChatMessageView.questionMetaHeight(for: message),
-      accuracy: 0.5, "with the room its ticks, time and copy take under the pointer")
-  }
-
-  func testARequestOfOnlyFilesIsItsCards() throws {
-    let card = card([request(nil, files: [path])])
-    let row = try XCTUnwrap(card.messageRowForTesting("u"))
-
-    XCTAssertFalse(row.isBubbleShownForTesting)
-    XCTAssertEqual(row.frame.height, AgentPaletteMetrics.attachmentCardSide, accuracy: 0.5)
-  }
-
-  func testSentCardsWrapFromTheRightAndTheMeasureIsTheDraw() {
-    let side = AgentPaletteMetrics.attachmentCardSide
-    let gap = AgentPaletteMetrics.attachmentCardGap
-    let width = side * 2 + gap
-    let frames = AgentPaletteMetrics.sentCardFrames(count: 3, width: width)
-
-    XCTAssertEqual(frames.map(\.minX), [0, side + gap, width - side], "two to a row, the last on the right")
-    XCTAssertEqual(frames.map(\.minY), [0, 0, side + gap])
-    XCTAssertEqual(AgentPaletteMetrics.sentCardsHeight(count: 3, width: width), side * 2 + gap)
-    XCTAssertEqual(AgentPaletteMetrics.sentCardsHeight(count: 0, width: width), 0)
-  }
-
-  func testACardNarrowerThanTheRowStillStandsOneToARow() {
-    let frames = AgentPaletteMetrics.sentCardFrames(count: 2, width: 40)
-    XCTAssertEqual(frames.map(\.minY), [0, AgentPaletteMetrics.attachmentCardSide + AgentPaletteMetrics.attachmentCardGap])
   }
 
   func testWhatTheAgentMadeStaysARow() {
@@ -2070,38 +1406,6 @@ final class PaletteAnswerCopyTests: XCTestCase {
     XCTAssertNil(card.messageIdentityForTesting("pending-\(id)"))
   }
 
-  func testTheCopyButtonStandsUnderTheLastAnswer() throws {
-    let card = BolttyAIPreviewCard()
-    card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 420)
-    let answer = message("a", role: .agent, parts: [prose("t", "Two files changed.")])
-    card.apply(BolttyAISessionPreview(
-      id: UUID(), title: "Chat", agent: .opencode, state: .finished, body: "",
-      messages: [answer]
-    ))
-    card.layoutSubtreeIfNeeded()
-
-    let row = try XCTUnwrap(card.messageRowForTesting("a"))
-    row.hoverForTesting(true)
-    card.layoutSubtreeIfNeeded()
-    XCTAssertTrue(row.isCopyVisibleForTesting)
-
-    let (copy, text) = row.copyLayoutForTesting
-    XCTAssertLessThanOrEqual(copy.maxY, text.minY, "under the words, never over them")
-    XCTAssertEqual(copy.height, AgentPaletteMetrics.previewCopyButtonSize, accuracy: 0.5)
-    let glyph = try XCTUnwrap(BolttyIcon.copy.image(
-      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize)))
-    XCTAssertEqual(copy.midX - glyph.size.width / 2, row.bubbleFrameForFlight.minX, accuracy: 0.25)
-    XCTAssertEqual(
-      PaletteChatMessageView.height(for: answer, width: 464, offersCopy: true),
-      PaletteChatMessageView.height(for: answer, width: 464) + AgentPaletteMetrics.previewCopyRowHeight,
-      accuracy: 0.5)
-    XCTAssertEqual(
-      PaletteChatMessageView.spacing(
-        after: answer, before: message("u", role: .user, parts: [prose("u", "Thanks")]), offersCopy: true),
-      max(0, AgentPaletteMetrics.previewTurnSpacing - AgentPaletteMetrics.previewCopyRowHeight),
-      accuracy: 0.5, "the row is the gap to the next question, not added to it")
-  }
-
   func testARequestOffersItsCopyOnlyUnderThePointer() throws {
     let card = BolttyAIPreviewCard()
     card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 320)
@@ -2161,36 +1465,6 @@ final class PaletteThinkingVocabularyTests: XCTestCase {
     let line = card.workingLineForTesting
     XCTAssertFalse(line.isHidden, "the working line stands under the running turn")
     XCTAssertTrue(line.showsFaceForTesting, "the face belongs to the whole turn")
-  }
-
-  func testACardAskingAQuestionOpensOnItsOptions() {
-    let card = BolttyAIPreviewCard()
-    card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 260)
-    card.setFloatingBottomInset(chip: 48, composer: 0)
-    let preamble = (1...12).map { "Line \($0) of what the agent looked at." }.joined(separator: "\n\n")
-    card.apply(BolttyAISessionPreview(
-      id: UUID(), title: "Chat", agent: .opencode, state: .blocked, body: preamble,
-      question: AgentQuestion(
-        kind: .question, requestID: "q",
-        header: "Choice", prompt: "Which one?",
-        options: [.init(label: "This", detail: nil), .init(label: "That", detail: nil)],
-        allowsMultiple: false, allowsCustom: false
-      )
-    ))
-    card.layoutSubtreeIfNeeded()
-    XCTAssertTrue(card.isScrollableForTesting, "the fixture has to overflow to mean anything")
-    let resting = card.scrollOffsetForTesting
-
-    card.scrollToLatestForTesting()
-    XCTAssertEqual(resting, card.scrollOffsetForTesting, accuracy: 0.5)
-  }
-
-  func testTheCardSaysTheStepTheAgentNamed() {
-    let preview = running([
-      .activity(AgentActivity(id: "1", name: "bash", summary: "ffmpeg -i in.mov out.mp4",
-                              state: .running, files: [])),
-    ])
-    XCTAssertEqual(preview.currentStep, "ffmpeg -i in.mov out.mp4")
   }
 }
 
@@ -2347,30 +1621,6 @@ final class PaletteActivityRowTests: XCTestCase {
     tool.pressForTesting()
 
     XCTAssertTrue(card.expandedActivitiesForTesting.isEmpty)
-  }
-
-  func testAnOpenRowIsTallerThanAClosedOneByItsOutput() {
-    let value = answer([activity("1", "bash", detail: "one\ntwo\nthree")])
-    let closed = PaletteChatMessageView.height(for: value, width: 464, expanded: ["group:1"])
-    let open = PaletteChatMessageView.height(for: value, width: 464, expanded: ["group:1", "1"])
-
-    XCTAssertGreaterThan(open, closed + AgentPaletteMetrics.previewActivityDetailTopMargin)
-  }
-
-  func testAToolOnlyTurnIsOnePillUntilItIsOpened() {
-    let value = answer([activity("1", "read"), activity("2", "write"), activity("3", "bash")])
-
-    XCTAssertEqual(
-      PaletteChatMessageView.height(for: value, width: 464),
-      AgentPaletteMetrics.previewWorkPillHeight, accuracy: 0.5)
-    XCTAssertEqual(
-      PaletteChatMessageView.height(for: value, width: 464, expanded: ["group:1"]),
-      AgentPaletteMetrics.previewWorkPillListTop
-        + 3 * AgentPaletteMetrics.previewActivityRowHeight
-        + 2 * AgentPaletteMetrics.previewActivityRowSpacing
-        + AgentPaletteMetrics.previewWorkPillListBottomInset,
-      accuracy: 0.5
-    )
   }
 
   func testOutputIsCutInLinesAndSaysHowManyItKeptBack() {

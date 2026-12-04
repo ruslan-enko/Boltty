@@ -413,16 +413,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     setRegionAsking(false)
   }
   var isCompactListeningForTesting: Bool { showsCompactListening }
-  var listeningWordsForTesting: String { listeningWords.text }
-  var listeningWordsShownForTesting: Bool { listeningWordsHost.alphaValue > 0 }
   var unifiedSurfaceFrameForTesting: CGRect { surfaceFrame }
-  var unifiedSurfaceLayerForTesting: CALayer? { surfaceContainer.layer }
-  var unifiedSurfaceCornerForTesting: CGFloat { surface.renderedCornerRadius }
   var surfaceFrameInView: CGRect { surfaceFrame }
-  var composerCornerForTesting: (radius: CGFloat, height: CGFloat, curve: CALayerCornerCurve) {
-    (promptHost.renderedCornerRadius, promptHost.bounds.height, promptHost.renderedCornerCurve)
-  }
-  var isComposerVisibleForTesting: Bool { promptCapsule.alphaValue > 0 }
 
   private let resultsForeground = NSView()
   private let resultsCapsule = NSView()
@@ -626,26 +618,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   static let promptTypingTextColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
   static let promptIconTintColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-  var usesSystemGlassBackgroundForTesting: Bool {
-    promptHost.isUsingGlassForTesting
-  }
-  var usesDirectionalGlassOverlayForTesting: Bool {
-    promptHost.hasVerticalOverlayForTesting
-  }
-  var surfaceUsesDirectionalGlassOverlayForTesting: Bool {
-    surface.hasVerticalOverlayForTesting
-  }
-  var composerHostsContentInSystemGlassForTesting: Bool {
-    promptHost.hostsContentInSystemGlassForTesting
-  }
-  var voiceOrbUsesSystemGlassForTesting: Bool { micButton.usesSystemGlass }
   var previewCardForTesting: BolttyAIPreviewCard { previewCard }
   var addressedPreviewForTesting: BolttyAISessionPreview? { addressedPreview }
-  var initialPromptChromeIsVisibleForTesting: Bool { !promptHost.isHidden }
   var shellUsesGlassForTesting: Bool { surface.isUsingGlassForTesting }
   var isResultsExpandedForTesting: Bool { isResultsExpanded }
-  var resultsCardHeightForTesting: CGFloat { resultsHeightConstraint.constant }
-  var resultsCardCornerRadiusForTesting: CGFloat { surface.renderedCornerRadius }
   var resultItemsForTesting: [BolttyAISessionItem] { resultItems }
   var selectedResultIndexForTesting: Int { selectedResultIndex }
   var emptyResultsTitleForTesting: String? {
@@ -660,73 +636,22 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     rowsByConversation[resultItems[index].id]?.onHover?()
   }
   var promptPlaceholderForTesting: String { hintLabel.stringValue }
-  var placeholderBaselineInWindowForTesting: CGFloat {
-    hintLabel.convert(hintLabel.bounds, to: nil).maxY - hintLabel.firstBaselineOffsetFromTop
-  }
-  var typedBaselineInWindowForTesting: CGFloat? {
-    guard let layoutManager = field.layoutManager, let container = field.textContainer,
-          (field.textStorage?.length ?? 0) > 0 else { return nil }
-    layoutManager.ensureLayout(for: container)
-    let line = layoutManager.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil)
-    let baseline = line.minY + layoutManager.location(forGlyphAt: 0).y + field.textContainerOrigin.y
-    return field.convert(NSPoint(x: 0, y: baseline), to: nil).y
-  }
   var stopTooltipForTesting: String? { stopTooltip }
   var stopHelpShortcutForTesting: String? { sendButton.button.helpShortcut }
-  var voiceControlFrameForTesting: CGRect {
-    promptForeground.convert(micButton.bounds, from: micButton)
-  }
-  var composerForegroundSizeForTesting: CGSize { promptForeground.bounds.size }
-  var attachDiscFrameForTesting: CGRect {
-    promptForeground.convert(attachRestDisc.bounds, from: attachRestDisc)
-  }
-  var attachRestDiscForTesting: GlassCircleButton { attachRestDisc }
-  var composerFieldFrameForTesting: CGRect {
-    promptForeground.convert(promptHost.bounds, from: promptHost)
-  }
-  var composerBoxInWindowForTesting: CGRect { promptHost.convert(promptHost.bounds, to: nil) }
-  var typedFirstInkInWindowForTesting: (left: CGFloat, capTop: CGFloat)? {
-    guard let layoutManager = field.layoutManager, let font = field.font,
-          let baseline = typedBaselineInWindowForTesting else { return nil }
-    let x = layoutManager.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).minX
-      + layoutManager.location(forGlyphAt: 0).x + field.textContainerOrigin.x
-    let glyph = font.boundingRect(forCGGlyph: layoutManager.cgGlyph(at: 0))
-    return (field.convert(NSPoint(x: x, y: 0), to: nil).x + glyph.minX, baseline + font.capHeight)
-  }
-  var promptCapsuleHeightForTesting: CGFloat { promptCapsuleHeightConstraint.constant }
   var attachmentStripForTesting: PromptAttachmentStrip { attachmentStrip }
   var surfaceMotionForTesting: PaletteSurfaceMotion { surfaceMotion }
   var isVoiceListeningForTesting: Bool { isVoiceListening }
   var isVoiceListeningNow: Bool { isVoiceListening }
   var isDictatingInChat: Bool { dictatesInChat }
   var micButtonForTesting: GlassCircleVoiceButton { micButton }
-  var isShowingRecordingControlsForTesting: Bool { !recordingControls.isHidden }
   var voiceGlowForTesting: VoiceEdgeGlowView { voiceGlow }
-  var voiceGlowIsUnderTheGlassForTesting: Bool {
-    guard let glow = subviews.firstIndex(of: voiceGlow),
-          let glass = subviews.firstIndex(of: surfaceContainer)
-    else { return false }
-    return glow < glass
-  }
 
-  func setRecordingHoverForTesting(_ hovering: Bool) {
-    setRecordingControlsRevealed(hovering, animated: false)
-  }
-  var resultsCapsuleLayerForTesting: CALayer? { resultsCapsule.layer }
-  var resultsForegroundLayerForTesting: CALayer? { resultsForeground.layer }
   var isResultsCardVisibleForTesting: Bool {
     !resultsCapsule.isHidden && resultsCapsule.alphaValue > 0
   }
-  var resultsCapsuleFrameForTesting: CGRect { resultsCapsule.frame }
   var promptCapsuleFrameForTesting: CGRect { promptCapsule.frame }
-  var isPromptExpandedForTesting: Bool { isPromptExpanded }
-  var promptTextFrameForTesting: CGRect { convert(promptScroll.bounds, from: promptScroll) }
-  var recordingControlsFrameForTesting: CGRect {
-    convert(recordingControls.bounds, from: recordingControls)
-  }
   var isAddressingForTesting: Bool { addressedPreview != nil }
   var visibleErrorForTesting: String? { notice.isHidden ? nil : notice.message }
-  var errorFrameForTesting: CGRect { convert(notice.bounds, from: notice) }
   var workingDirectoryChipForTesting: WorkingDirectoryChipView { directoryChip }
   var isWorkingDirectoryChipVisibleForTesting: Bool { !directoryChip.isHidden }
   var addressedSessionIDForTesting: UUID? { addressedPreview?.id }
@@ -735,37 +660,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
   var previewBodyForTesting: String { previewCard.bodyForTesting }
   var previewCardHeightForTesting: CGFloat { previewBandHeight }
-  var previewCardCornerRadiusForTesting: CGFloat { surface.renderedCornerRadius }
-  var previewForegroundClipForTesting: (radius: CGFloat, curve: CALayerCornerCurve, clips: Bool) {
-    guard let layer = previewForeground.layer else { return (0, .circular, false) }
-    return (layer.cornerRadius, layer.cornerCurve, layer.masksToBounds)
-  }
-  var promptTopInsetForTesting: CGFloat { promptTopConstraint.constant }
-  var promptCenterXOffsetForTesting: CGFloat { promptCenterXConstraint.constant }
-  var previewCapsuleFrameForTesting: CGRect { previewCapsule.frame }
-  var previewBandFrameForTesting: CGRect {
-    let rect = previewCapsule.frame
-    return CGRect(
-      x: rect.minX,
-      y: isFlipped ? rect.minY : rect.maxY - previewBandHeight,
-      width: rect.width,
-      height: previewBandHeight
-    )
-  }
   var addressedSessionID: UUID? { addressedPreview?.id }
   var addressedQuestion: AgentQuestion? { addressedPreview?.question }
-  var targetSwapLayerForTesting: CALayer? { selectedAgentImage.layer }
-  var placeholderLayerForTesting: CALayer? { hintLabel.layer }
-  var promptCapsuleLayerForTesting: CALayer? { promptCapsule.layer }
-  var promptForegroundLayerForTesting: CALayer? { promptForeground.layer }
-  var promptCapsuleRendersOffscreenForTesting: Bool {
-    guard let layer = promptCapsule.layer else { return false }
-    return layer.shouldRasterize || !(layer.filters?.isEmpty ?? true)
-  }
-  var resultsCapsuleRendersOffscreenForTesting: Bool {
-    guard let layer = resultsCapsule.layer else { return false }
-    return layer.shouldRasterize || !(layer.filters?.isEmpty ?? true)
-  }
 
   @discardableResult
   func preparePresentationLayer() -> CALayer? {
@@ -1376,7 +1272,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   var planRingForTesting: PlanUsageRingView { planRing }
-  var latestPillForTesting: GlassCircleButton { latestPill }
 
   private var isLatestPillShown = false
 
@@ -2249,11 +2144,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     syncHistoryLimits()
   }
 
-  var undoDeleteIsShownForTesting: Bool { !undoDeleteButton.isHidden }
 
   @objc private func undoDelete() { onUndoDelete?() }
 
-  var historyLimitsForTesting: HistoryLimitsCapsule { historyLimits }
 
   private func syncHistoryNewChat() {
     let button = historyNewChatButton.button
@@ -4503,7 +4396,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var screenSelectionHandleCountForTesting: Int { screenOutlines.handleCountForTesting }
   var isScreenFrozenForTesting: Bool { screenOutlines.isFrozenForTesting }
   var shellFrameForTesting: CGRect { surfaceFrame }
-  func pointerCursorForTesting(at point: CGPoint) -> NSCursor? { pointerCursor(at: point) }
   func selectScreenRegionForTesting(_ region: CGRect) {
     guard acceptsScreenSelection, let window else { return }
     beginScreenDrawing()
@@ -4949,10 +4841,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     return inset + folder + plan + target + send + words
   }
 
-  var voiceControlFrameInPaletteForTesting: CGRect { convert(micButton.bounds, from: micButton) }
 
   var isAttachVisibleForTesting: Bool { !attachRestDisc.isHidden }
-  var isAttachDiscVisibleForTesting: Bool { !attachRestDisc.isHidden }
   func pressAttachForTesting() { attachButtonPressed() }
 
   @objc private func attachButtonPressed() { onChooseAttachments?() }

@@ -95,7 +95,6 @@ final class AgentHistoryTabView: NSView {
   var onSelect: (() -> Void)?
 
   var title: String { label.stringValue }
-  var titleColorForTesting: NSColor? { label.textColor }
   func hoverForTesting(_ hovered: Bool) {
     isHovered = hovered
     applyAppearance()
@@ -131,7 +130,6 @@ final class AgentHistoryTabView: NSView {
 
   override var allowsVibrancy: Bool { false }
 
-  var badgeForTesting: AgentHistoryTabBadge.Mark? { badge.isHidden ? nil : badge.mark }
 
   func setBadge(attention: Int, isWorking: Bool) {
     let mark: AgentHistoryTabBadge.Mark? =
@@ -238,8 +236,6 @@ final class AgentHistoryTabView: NSView {
   var liveFaceLooksForTesting: [MascotLook] {
     showsLive ? liveFaces.map(\.look) : []
   }
-  var faceFramesForTesting: [NSRect] { faces.map(\.frame) }
-  var labelFrameForTesting: NSRect { label.frame }
 
   func setFaceAgents(_ agents: [AgentId]) {
     guard agent == nil else { return }
@@ -590,9 +586,7 @@ final class AgentHistoryTabStripView: NSView {
   }
 
   var tabsForTesting: [AgentHistoryTabView] { tabViews }
-  var trackFrameForTesting: NSRect { backingAligned(trackFrame) }
   var glassFrameForTesting: NSRect? { glass.isHidden || glass.alphaValue == 0 ? nil : glass.frame }
-  var glassForTesting: NSView { glass }
   var isTravellingForTesting: Bool { link != nil }
   func advanceForTesting(by dt: CGFloat) { advance(by: dt) }
 

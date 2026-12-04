@@ -125,8 +125,6 @@ final class PaletteCornerScrollIndicator: NSView {
     thumb.add(animation, forKey: "fade")
   }
 
-  var thumbStrokeForTesting: (start: CGFloat, end: CGFloat) { (thumb.strokeStart, thumb.strokeEnd) }
-  var thumbPathBoundsForTesting: CGRect { thumb.path?.boundingBox ?? .null }
 }
 
 final class PaletteInvisibleScroller: NSScroller {

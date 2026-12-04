@@ -49,7 +49,6 @@ final class PaletteAskedRegionView: NSView {
     CATransaction.commit()
   }
   var onUse: ((URL) -> Void)?
-  var drawnShapesForTesting: [AskBolttyShape] { drawnShapes }
 
   init(path: String, region: AskedRegion) {
     regionPath = path

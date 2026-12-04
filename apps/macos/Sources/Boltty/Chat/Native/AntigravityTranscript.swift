@@ -55,19 +55,6 @@ enum AntigravityTranscript {
     }
   }
 
-  static func modelNames(at file: URL) throws -> [UInt64: String] {
-    var names: [UInt64: String] = [:]
-    let calls = try rows(at: file, "SELECT data FROM gen_metadata") { ProtoFields(blob($0, 0)) }
-    for call in calls {
-      guard let generation = call.message(1),
-            let number = generation.varint(3),
-            let name = generation.string(19), !name.isEmpty
-      else { continue }
-      names[number] = name
-    }
-    return names
-  }
-
   private static func rows<Row>(
     at file: URL, _ sql: String, _ make: (OpaquePointer) -> Row
   ) throws -> [Row] {

@@ -723,7 +723,7 @@ Where each CLI keeps sessions (private formats — read defensively):
 | Claude Code | `~/.claude/projects/<mangled cwd>/<uuid>.jsonl` | the file |
 | Antigravity | `~/.gemini/antigravity-cli/conversations/<id>.db` | `steps` rows |
 | Grok | `~/.grok/sessions/<encoded cwd>/<id>/` | `summary.json`, `chat_history.jsonl` |
-| OpenCode | `~/.local/share/opencode/opencode.db` | `session_v2` plus 1.18 `session` rows v2 never copied (and only those with messages); read-only, named columns — the file also holds credentials |
+| OpenCode | `~/.local/share/opencode/opencode.db` | nothing: its server reads it (`GET /session/{id}/message`); the file also holds credentials |
 
 - One timestamp reader, `ISO8601Stamp` (a scan; `ISO8601DateFormatter` per
   stamp is ~3000× slower).
@@ -2238,8 +2238,12 @@ processes, so it is Boltty's to give.
    and three releases were built over it. A change of behaviour changes its test in
    the same commit; a timing test waits for its condition, never a fixed delay.
    `--all` when asked; UI tests only when named. `release.sh` refuses a commit
-   whose CI has not passed. A test holds behaviour: a number kept twice (a
-   proportion, a height) only breaks when the eye has already judged.
+   whose CI has not passed. **A test holds behaviour and measured facts, never
+   the look**: what a key does, what an adapter sends and reads, what the store
+   keeps. No test of a frame, size, gap, corner, colour, glass, ramp or shader
+   input: a number kept twice only breaks when the eye has already judged, and
+   the look is judged on the contact sheets. A layout test found is deleted, with
+   the `…ForTesting` hook only it used.
 4. Commit when asked. "Push" means commit on `main` and push. Other sessions
    may be editing the same checkout: check before committing, and commit only
    your own files.

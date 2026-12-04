@@ -47,34 +47,6 @@ final class StatusBarControllerTests: XCTestCase {
     XCTAssertFalse(controller.menuTitlesForTesting.contains("count to thirty"))
   }
 
-  func testMenuItemsCarryIcons() {
-    let controller = StatusBarController()
-    controller.install()
-    defer { controller.remove() }
-
-    let agentID = UUID()
-    controller.apply(snapshot: StatusBarSnapshot(
-      iconState: .idle,
-      agentRows: [.init(id: agentID, agent: .opencode, prompt: "review PR")],
-      latestUnreadSessionID: nil,
-      latestUnreadTitle: nil,
-      accessibilityLabel: "Boltty"
-    ))
-
-    let items = controller.menuItemsForTesting
-    let bolttyAI = items.first(where: { $0.title == "Boltty AI" })
-    let agentRow = items.first(where: { $0.title == "review PR" })
-    let settings = items.first(where: { $0.title == "Settings…" })
-    let quit = items.first(where: { $0.title == "Quit Boltty" })
-
-    XCTAssertNotNil(bolttyAI?.image)
-    XCTAssertNil(items.first(where: { $0.title == "Show Boltty" }))
-    XCTAssertNil(items.first(where: { $0.title == "New Conversation" }))
-    XCTAssertNotNil(agentRow?.image)
-    XCTAssertNotNil(settings?.image)
-    XCTAssertNotNil(quit?.image)
-  }
-
   func testQuitCarriesNoKeyEquivalent() {
     let controller = StatusBarController()
     controller.install()

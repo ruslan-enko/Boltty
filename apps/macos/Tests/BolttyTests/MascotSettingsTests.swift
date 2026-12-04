@@ -3,7 +3,6 @@ import XCTest
 
 @MainActor
 final class MascotSettingsTests: XCTestCase {
-  private var suites: [String] = []
 
   private func makeModel(
     selections: [String: MascotSelection] = [:]

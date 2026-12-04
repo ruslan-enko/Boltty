@@ -17,18 +17,18 @@ final class PasteboardIngestTests: XCTestCase {
     super.tearDown()
   }
 
-  func testCopyingSeveralFilesYieldsOneChipEach() {
+  func testCopyingSeveralFilesYieldsOneCardEach() {
     pasteboard.writeObjects([
       URL(fileURLWithPath: "/x/clip.mov") as NSURL,
       URL(fileURLWithPath: "/x/shot.png") as NSURL,
       URL(fileURLWithPath: "/x/report.pdf") as NSURL,
     ])
 
-    guard case let .attachments(chips) = PasteboardIngest.read(pasteboard, into: PromptDraft())
-    else { return XCTFail("expected chips") }
+    guard case let .attachments(cards) = PasteboardIngest.read(pasteboard, into: PromptDraft())
+    else { return XCTFail("expected cards") }
 
-    XCTAssertEqual(chips.map(\.kind), [.file, .image, .file])
-    XCTAssertEqual(chips.map(\.label), ["file1", "image1", "file2"])
+    XCTAssertEqual(cards.map(\.kind), [.file, .image, .file])
+    XCTAssertEqual(cards.map(\.label), ["file1", "image1", "file2"])
   }
 
   func testTooManyFilesAreRefusedRatherThanTruncated() {
@@ -49,29 +49,29 @@ final class PasteboardIngestTests: XCTestCase {
     }
     pasteboard.writeObjects(urls)
 
-    guard case let .attachments(chips) = PasteboardIngest.read(pasteboard, into: PromptDraft())
-    else { return XCTFail("expected chips") }
-    XCTAssertEqual(chips.count, PasteboardIngest.maxFileCount)
+    guard case let .attachments(cards) = PasteboardIngest.read(pasteboard, into: PromptDraft())
+    else { return XCTFail("expected cards") }
+    XCTAssertEqual(cards.count, PasteboardIngest.maxFileCount)
   }
 
   func testAPastedImageFileStaysAFileInsteadOfBecomingAScreenshot() {
     pasteboard.writeObjects([URL(fileURLWithPath: "/x/diagram.png") as NSURL])
     pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
 
-    guard case let .attachments(chips) = PasteboardIngest.read(pasteboard, into: PromptDraft())
-    else { return XCTFail("expected chips") }
-    XCTAssertEqual(chips.first?.payload, .file(URL(fileURLWithPath: "/x/diagram.png")))
-    XCTAssertEqual(chips.first?.label, "image1")
+    guard case let .attachments(cards) = PasteboardIngest.read(pasteboard, into: PromptDraft())
+    else { return XCTFail("expected cards") }
+    XCTAssertEqual(cards.first?.payload, .file(URL(fileURLWithPath: "/x/diagram.png")))
+    XCTAssertEqual(cards.first?.label, "image1")
   }
 
-  func testAScreenshotBecomesOneImageChip() {
+  func testAScreenshotBecomesOneImageCard() {
     pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
 
-    guard case let .attachments(chips) = PasteboardIngest.read(pasteboard, into: PromptDraft())
-    else { return XCTFail("expected chips") }
-    XCTAssertEqual(chips.count, 1)
-    XCTAssertEqual(chips[0].kind, .image)
-    XCTAssertEqual(chips[0].displayLabel(), "image1")
+    guard case let .attachments(cards) = PasteboardIngest.read(pasteboard, into: PromptDraft())
+    else { return XCTFail("expected cards") }
+    XCTAssertEqual(cards.count, 1)
+    XCTAssertEqual(cards[0].kind, .image)
+    XCTAssertEqual(cards[0].label, "image1")
   }
 
   func testGeneratedNamesContinueFromWhatTheDraftAlreadyHolds() {
@@ -81,33 +81,33 @@ final class PasteboardIngestTests: XCTestCase {
     )
     pasteboard.setData(Data([0x89]), forType: .png)
 
-    guard case let .attachments(chips) = PasteboardIngest.read(pasteboard, into: draft)
-    else { return XCTFail("expected chips") }
-    XCTAssertEqual(chips[0].label, "image2")
+    guard case let .attachments(cards) = PasteboardIngest.read(pasteboard, into: draft)
+    else { return XCTFail("expected cards") }
+    XCTAssertEqual(cards[0].label, "image2")
   }
 
-  func testAShortWordIsTypedNotChipped() {
+  func testAShortWordIsTypedNotMadeACard() {
     pasteboard.setString("mp4", forType: .string)
     XCTAssertEqual(PasteboardIngest.read(pasteboard, into: PromptDraft()), .plainText("mp4"))
   }
 
   func testTheThresholdIsCheckedFromBothSides() {
-    let atThreshold = String(repeating: "a", count: PasteboardIngest.textChipThreshold)
-    XCTAssertFalse(PasteboardIngest.isChipWorthy(atThreshold))
-    XCTAssertTrue(PasteboardIngest.isChipWorthy(atThreshold + "a"))
+    let atThreshold = String(repeating: "a", count: PasteboardIngest.textCardThreshold)
+    XCTAssertFalse(PasteboardIngest.isCardWorthy(atThreshold))
+    XCTAssertTrue(PasteboardIngest.isCardWorthy(atThreshold + "a"))
   }
 
-  func testMultilineTextIsChippedAtAnyLength() {
+  func testMultilineTextIsACardAtAnyLength() {
     pasteboard.setString("line one\nline two", forType: .string)
 
-    guard case let .attachments(chips) = PasteboardIngest.read(pasteboard, into: PromptDraft())
-    else { return XCTFail("expected chips") }
-    XCTAssertEqual(chips[0].kind, .text)
-    XCTAssertEqual(chips[0].displayLabel(), "text1")
-    XCTAssertEqual(chips[0].payload, .text("line one\nline two"))
+    guard case let .attachments(cards) = PasteboardIngest.read(pasteboard, into: PromptDraft())
+    else { return XCTFail("expected cards") }
+    XCTAssertEqual(cards[0].kind, .text)
+    XCTAssertEqual(cards[0].label, "text1")
+    XCTAssertEqual(cards[0].payload, .text("line one\nline two"))
   }
 
-  func testAURLIsWordsNotAChip() {
+  func testAURLIsWordsNotACard() {
     pasteboard.setString("https://example.com", forType: .string)
     XCTAssertEqual(
       PasteboardIngest.read(pasteboard, into: PromptDraft()),
@@ -116,7 +116,7 @@ final class PasteboardIngestTests: XCTestCase {
     pasteboard.setString("https://example.com\n", forType: .string)
     XCTAssertEqual(
       PasteboardIngest.read(pasteboard, into: PromptDraft()),
-      .plainText("https://example.com"), "a copied address brings its newline, which is not a text chip")
+      .plainText("https://example.com"), "a copied address brings its newline, which is not a text card")
   }
 
   func testASentenceContainingAURLIsNotALink() {

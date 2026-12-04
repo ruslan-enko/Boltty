@@ -55,23 +55,6 @@ final class AgentPlanTests: XCTestCase {
     XCTAssertEqual(plans(4).first?.headline, "Plan · 1 of 3 done", "a new turn has its own plan")
   }
 
-  func testTheTurnPillSaysWhichStepItIsOn() {
-    var reply = ConversationMessage(id: "a", role: .agent, createdAt: Date())
-    reply.upsert(.activity(AgentActivity(id: "r", name: "Read", summary: "Read Package.swift", state: .running)))
-    reply.upsert(.activity(AgentPlan.activity(id: "p", steps: [
-      PlanStep(text: "Explore", status: .completed),
-      PlanStep(text: "Write the tests for the plan row and its height", status: .inProgress),
-      PlanStep(text: "Ship", status: .pending),
-    ])))
-    let preview = BolttyAISessionPreview(
-      id: UUID(), title: "t", agent: .codex, state: .running, body: "",
-      messages: [ConversationMessage(id: "u", role: .user, createdAt: Date()), reply])
-    let step = preview.currentStep ?? ""
-    XCTAssertTrue(step.hasPrefix("2 of 3 · Write the tests"), step)
-    XCTAssertLessThanOrEqual(step.count, BolttyAISessionPreview.stepLabelLimit)
-    XCTAssertTrue(step.hasSuffix("…"), "the step gives way at its end, the count stays whole")
-  }
-
   func testTranscriptsWrittenBeforePlansStillDecode() throws {
     let old = try JSONDecoder().decode(
       AgentActivity.self, from: Data(#"{"id":"a","name":"shell","state":"completed","files":[]}"#.utf8))

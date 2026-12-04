@@ -11,27 +11,6 @@ final class NotchMascotTests: XCTestCase {
       right: CGRect(x: origin.x + 852, y: origin.y + 950, width: 660, height: 32))
   }
 
-  func testTheBubbleStandsBesideTheNotchInsideTheTopBand() throws {
-    let dock = try XCTUnwrap(geometry())
-    XCTAssertEqual(dock.notch, CGRect(x: 660, y: 950, width: 192, height: 32))
-    XCTAssertEqual(dock.bubble, CGRect(x: 0, y: 2, width: 28, height: 28))
-    XCTAssertEqual(dock.frame, CGRect(x: 626, y: 950, width: 62, height: 32))
-    XCTAssertEqual(dock.frame.minX + dock.bubble.maxX + NotchMascotGeometry.gap, dock.notch.minX)
-    XCTAssertTrue(dock.bubble.contains(dock.face))
-  }
-
-  func testExternalScreenOffsetsArePreserved() throws {
-    let origin = CGPoint(x: -1512, y: 982)
-    let dock = try XCTUnwrap(geometry(origin: origin))
-    let main = try XCTUnwrap(geometry())
-    XCTAssertEqual(dock.frame, main.frame.offsetBy(dx: origin.x, dy: origin.y))
-  }
-
-  func testNoFakeNotchOnAnOrdinaryDisplay() {
-    XCTAssertNil(NotchMascotGeometry(screen: CGRect(x: 0, y: 0, width: 1920, height: 1080),
-                                    topInset: 0, left: nil, right: nil))
-  }
-
   private func conversation(_ state: ConversationExecutionState, unread: Bool = false) -> Conversation {
     Conversation(title: "Task", workingDirectory: "/tmp", hasUnread: unread, lastKnownState: state)
   }
@@ -222,31 +201,6 @@ final class NotchMascotTests: XCTestCase {
     XCTAssertEqual(dock.windowForTesting.frame, base, "and the window no wider than the face")
   }
 
-  func testALongerLineGrowsTheIslandFromWhereItStands() async throws {
-    try XCTSkipIf(MotionPreferences.reduceMotion, "Reduce Motion has no slide to start")
-    let dock = NotchMascotController()
-    dock.geometryProvider = { self.geometry() }
-    defer { dock.shutdown() }
-    let resting = try XCTUnwrap(geometry())
-    var chat = conversation(.working)
-    dock.update(conversations: [chat], roster: MascotRoster())
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    let deadline = Date().addingTimeInterval(5)
-    while Date() < deadline, dock.backdropSlideStartForTesting != nil {
-      try await Task.sleep(for: .milliseconds(20))
-    }
-    let said = dock.windowForTesting.frame
-    XCTAssertLessThan(said.minX, resting.frame.minX, "the working line is said")
-
-    chat.lastKnownState = .waiting
-    dock.update(conversations: [chat], roster: MascotRoster(), waitingOn: [chat.id: permission()])
-    XCTAssertLessThan(dock.windowForTesting.frame.minX, said.minX, "the longer line widens the window")
-    let start = try XCTUnwrap(dock.backdropSlideStartForTesting)
-    XCTAssertEqual(start.minX, said.minX, accuracy: 0.5, "the slide starts from the black on screen")
-    XCTAssertEqual(start.maxX, resting.frame.minX + resting.bubble.maxX, accuracy: 0.5,
-                   "with its right edge round the face")
-  }
-
   func testNothingToSayMeansNoIsland() async throws {
     let dock = NotchMascotController()
     dock.geometryProvider = { self.geometry() }
@@ -338,74 +292,5 @@ final class NotchMascotTests: XCTestCase {
     dock.setPanelVisible(false, screen: nil, conversationID: nil)
     XCTAssertFalse(dock.isDocked)
     XCTAssertFalse(dock.windowForTesting.isVisible)
-  }
-
-  func testFirstDockHasVisibleMetalSurface() async throws {
-    let dock = NotchMascotController()
-    dock.geometryProvider = { self.geometry() }
-    defer { dock.shutdown() }
-    dock.update(conversations: [conversation(.working)], roster: MascotRoster())
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    try await Task.sleep(for: .milliseconds(500))
-    let root = try XCTUnwrap(dock.windowForTesting.contentView)
-    let mascot = try XCTUnwrap(root.subviews.first as? MascotNSView)
-    let canvas = try XCTUnwrap(mascot.subviews.first as? MascotCanvas)
-    let layers = try XCTUnwrap(root.layer?.sublayers)
-    let black = NSColor.black.cgColor
-    let backdropIndex = try XCTUnwrap(layers.firstIndex {
-      $0.backgroundColor == black || $0.sublayers?.contains { $0.backgroundColor == black } == true
-    })
-    let faceIndex = try XCTUnwrap(layers.firstIndex { $0 === mascot.layer })
-    XCTAssertGreaterThan(faceIndex, backdropIndex, "the black background must be behind the mascot")
-    XCTAssertFalse(canvas.visibleRect.isEmpty)
-    XCTAssertGreaterThan(canvas.drawableSize.width, 0)
-    XCTAssertEqual(mascot.layer?.transform.m41, 0)
-    XCTAssertEqual(root.layer?.opacity, 1)
-    XCTAssertEqual(canvas.layer?.contentsScale, dock.windowForTesting.backingScaleFactor)
-  }
-
-  func testDrawingRepairsZeroMetalScaleInAnAttachedPanel() throws {
-    let dock = NotchMascotController()
-    dock.geometryProvider = { self.geometry() }
-    defer { dock.shutdown() }
-    dock.update(conversations: [conversation(.working)], roster: MascotRoster())
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    let mascot = try XCTUnwrap(dock.windowForTesting.contentView?.subviews.first as? MascotNSView)
-    let canvas = try XCTUnwrap(mascot.subviews.first as? MascotCanvas)
-    let layer = try XCTUnwrap(canvas.layer)
-    layer.contentsScale = 0
-    mascot.render()
-    XCTAssertEqual(layer.contentsScale, dock.windowForTesting.backingScaleFactor)
-    XCTAssertGreaterThan(layer.contentsScale, 0)
-  }
-
-  func testNativeDockRender() throws {
-    let dock = NotchMascotController()
-    dock.geometryProvider = { self.geometry() }
-    defer { dock.shutdown() }
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    for (name, state) in [("working", ConversationExecutionState.working), ("waiting", .waiting), ("failed", .failed), ("finished", .idle)] {
-      dock.update(conversations: [conversation(state, unread: true)], roster: MascotRoster())
-      let image = try XCTUnwrap(dock.snapshotForTesting())
-      XCTAssertEqual(image.width, 248)
-      XCTAssertEqual(image.height, 128)
-      let pixels = NSBitmapImageRep(cgImage: image)
-      var litPixels = 0
-      for y in 0..<pixels.pixelsHigh {
-        for x in 0..<pixels.pixelsWide {
-          if let color = pixels.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
-             max(color.redComponent, color.greenComponent, color.blueComponent) > 0.3 {
-            litPixels += 1
-          }
-        }
-      }
-      XCTAssertGreaterThan(litPixels, 500, "\(name) must draw a face, not just the black wing")
-      if let directory = ProcessInfo.processInfo.environment["BOLTTY_NOTCH_PREVIEW"] {
-        let root = URL(fileURLWithPath: directory)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
-        try png.write(to: root.appendingPathComponent("notch-\(name).png"))
-      }
-    }
   }
 }

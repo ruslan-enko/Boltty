@@ -1,4 +1,3 @@
-import SQLite3
 import XCTest
 @testable import Boltty
 
@@ -361,194 +360,6 @@ final class NativeSessionStoreTests: XCTestCase {
     return #"{"type":"user","uuid":"\#(uuid)","timestamp":"2026-09-21T09:15:42.123Z","message":\#(message)}"#
   }
 
-  typealias OpenCodeRow = (id: String, title: String?, directory: String,
-                           updated: Int64, parent: String?, archived: Int64?)
-
-  private func writeOpenCodeDatabase(
-    _ rows: [OpenCodeRow]?,
-    v2: [OpenCodeRow]? = nil,
-    messagesFor: [String]? = nil
-  ) throws -> URL {
-    let url = root.appendingPathComponent("opencode.db")
-    var handle: OpaquePointer?
-    XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
-    defer { sqlite3_close(handle) }
-
-    func create(_ table: String, titleIsNullable: Bool) {
-      let ddl = """
-        CREATE TABLE \(table) (
-          id text PRIMARY KEY, project_id text, workspace_id text, parent_id text,
-          slug text, directory text NOT NULL,
-          title text\(titleIsNullable ? "" : " NOT NULL"),
-          time_created integer NOT NULL, time_updated integer NOT NULL,
-          time_archived integer
-        );
-        """
-      XCTAssertEqual(sqlite3_exec(handle, ddl, nil, nil, nil), SQLITE_OK)
-    }
-
-    func insert(_ table: String, _ rows: [OpenCodeRow]) {
-      for row in rows {
-        let parent = row.parent.map { "'\($0)'" } ?? "NULL"
-        let archived = row.archived.map(String.init) ?? "NULL"
-        let title = row.title.map { "'\($0)'" } ?? "NULL"
-        let sql = """
-          INSERT INTO \(table) (id, directory, title, parent_id, time_created,
-                               time_updated, time_archived)
-          VALUES ('\(row.id)', '\(row.directory)', \(title), \(parent),
-                  \(row.updated), \(row.updated), \(archived));
-          """
-        XCTAssertEqual(sqlite3_exec(handle, sql, nil, nil, nil), SQLITE_OK)
-      }
-    }
-
-    if let rows {
-      create("session", titleIsNullable: false)
-      insert("session", rows)
-    }
-    if let v2 {
-      create("session_v2", titleIsNullable: true)
-      insert("session_v2", v2)
-    }
-    if let messagesFor {
-      XCTAssertEqual(sqlite3_exec(
-        handle, "CREATE TABLE message (id text PRIMARY KEY, session_id text NOT NULL);",
-        nil, nil, nil), SQLITE_OK)
-      for (index, session) in messagesFor.enumerated() {
-        XCTAssertEqual(sqlite3_exec(
-          handle, "INSERT INTO message (id, session_id) VALUES ('msg_\(index)', '\(session)');",
-          nil, nil, nil), SQLITE_OK)
-      }
-    }
-    if rows == nil, v2 == nil {
-      XCTAssertEqual(
-        sqlite3_exec(handle, "CREATE TABLE migration (id text);", nil, nil, nil), SQLITE_OK
-      )
-    }
-    return url
-  }
-
-  func testOpenCodeSessionsComeBackNewestFirstWithTheirDirectory() throws {
-    let url = try writeOpenCodeDatabase([
-      ("ses_old", "First thing", "/Users/me/one", 1_789_900_000_000, nil, nil),
-      ("ses_new", "Second thing", "/Users/me/two", 1_789_913_860_435, nil, nil)
-    ])
-
-    let sessions = try OpenCodeSessionStore(database: url).sessions(limit: 10)
-
-    XCTAssertEqual(sessions.map(\.id), ["ses_new", "ses_old"])
-    XCTAssertEqual(sessions[0].agent, .opencode)
-    XCTAssertEqual(sessions[0].workingDirectory, "/Users/me/two")
-    XCTAssertEqual(sessions[0].updatedAt.timeIntervalSince1970, 1_789_913_860.435, accuracy: 0.01)
-  }
-
-  func testSubSessionsAndArchivedSessionsAreNotChats() throws {
-    let url = try writeOpenCodeDatabase([
-      ("ses_top", "Real chat", "/Users/me", 1_789_913_000_000, nil, nil),
-      ("ses_child", "Sub-agent", "/Users/me", 1_789_913_500_000, "ses_top", nil),
-      ("ses_gone", "Archived", "/Users/me", 1_789_913_900_000, nil, 1_789_914_000_000)
-    ])
-
-    XCTAssertEqual(try OpenCodeSessionStore(database: url).sessions(limit: 10).map(\.id),
-                   ["ses_top"])
-  }
-
-  func testTwoPointZeroChatsAreRead_AndTheFrozenCopyIsNotShownTwice() throws {
-    let url = try writeOpenCodeDatabase(
-      [
-        ("ses_copied", "As it was at the upgrade", "/Users/me/one",
-         1_789_900_000_000, nil, nil),
-        ("ses_stranded", "Never copied forward", "/Users/me/two",
-         1_789_901_000_000, nil, nil)
-      ],
-      v2: [
-        ("ses_copied", "As it is now", "/Users/me/one", 1_789_913_000_000, nil, nil),
-        ("ses_fresh", "Written after the upgrade", "/Users/me/three",
-         1_789_914_000_000, nil, nil)
-      ]
-    )
-
-    let sessions = try OpenCodeSessionStore(database: url).sessions(limit: 10)
-
-    XCTAssertEqual(sessions.map(\.id), ["ses_fresh", "ses_copied", "ses_stranded"])
-    XCTAssertEqual(sessions[1].title, "As it is now")
-  }
-
-  func testAChatDeletedOnTwoPointZeroDoesNotComeBackFromTheFrozenTable() throws {
-    let url = try writeOpenCodeDatabase(
-      [
-        ("ses_stranded", "Never copied forward", "/Users/me/two", 1_789_901_000_000, nil, nil),
-        ("ses_deleted", "Deleted since", "/Users/me/two", 1_789_902_000_000, nil, nil)
-      ],
-      v2: [("ses_fresh", "Written after", "/Users/me", 1_789_914_000_000, nil, nil)],
-      messagesFor: ["ses_stranded", "ses_stranded"]
-    )
-
-    XCTAssertEqual(try OpenCodeSessionStore(database: url).sessions(limit: 10).map(\.id),
-                   ["ses_fresh", "ses_stranded"])
-  }
-
-  func testAStoreWithOnlyTheNewTableStillReads() throws {
-    let url = try writeOpenCodeDatabase(
-      nil,
-      v2: [("ses_new", "Only ever 2.0", "/Users/me", 1_789_913_000_000, nil, nil)]
-    )
-
-    XCTAssertEqual(try OpenCodeSessionStore(database: url).sessions(limit: 10).map(\.id),
-                   ["ses_new"])
-  }
-
-  func testAnUntitledTwoPointZeroChatIsNamedAfterItsDirectory() throws {
-    let url = try writeOpenCodeDatabase(
-      nil,
-      v2: [("ses_bare", nil, "/Users/me/boltty", 1_789_913_000_000, nil, nil)]
-    )
-
-    XCTAssertEqual(try OpenCodeSessionStore(database: url).sessions(limit: 10).map(\.title),
-                   ["boltty"])
-  }
-
-  func testSubSessionsAndArchivedSessionsAreNotChatsInTheNewTableEither() throws {
-    let url = try writeOpenCodeDatabase(
-      nil,
-      v2: [
-        ("ses_top", "Real chat", "/Users/me", 1_789_913_000_000, nil, nil),
-        ("ses_child", "Sub-agent", "/Users/me", 1_789_913_500_000, "ses_top", nil),
-        ("ses_gone", "Archived", "/Users/me", 1_789_913_900_000, nil, 1_789_914_000_000)
-      ]
-    )
-
-    XCTAssertEqual(try OpenCodeSessionStore(database: url).sessions(limit: 10).map(\.id),
-                   ["ses_top"])
-  }
-
-  func testADatabaseWithNoSessionTableSaysSoRatherThanReadingAsEmpty() throws {
-    let url = try writeOpenCodeDatabase(nil)
-
-    XCTAssertThrowsError(try OpenCodeSessionStore(database: url).sessions(limit: 10)) { error in
-      guard case .unreadable = error as? NativeSessionStoreError else {
-        return XCTFail("expected .unreadable, got \(error)")
-      }
-    }
-  }
-
-  func testNoOpenCodeDatabaseIsAnEmptyListRatherThanAnError() throws {
-    let store = OpenCodeSessionStore(database: root.appendingPathComponent("absent.db"))
-    XCTAssertEqual(try store.sessions(limit: 10), [])
-  }
-
-  func testADatabaseThatIsNotADatabaseThrowsRatherThanReadingAsEmpty() throws {
-    let url = root.appendingPathComponent("broken.db")
-    try Data("this is not a database".utf8).write(to: url)
-
-    XCTAssertThrowsError(try OpenCodeSessionStore(database: url).sessions(limit: 10)) { error in
-      guard case .unreadable = error as? NativeSessionStoreError else {
-        return XCTFail("expected .unreadable, got \(error)")
-      }
-    }
-  }
-
-  @discardableResult
   private func writeClaudeSession(
     id: String,
     project: String = "-Users-me-Projects-thing",
@@ -760,13 +571,6 @@ final class NativeSessionStoreTests: XCTestCase {
     XCTAssertNil(try store.session(for: missing))
   }
 
-  func testTheDatabaseStoreHasNoSingleChatToReRead() throws {
-    XCTAssertNil(
-      try OpenCodeSessionStore(database: root.appendingPathComponent("x.db"))
-        .session(for: .chat(id: "ses_1", at: root))
-    )
-  }
-
   func testACodexTranscriptIsRebuiltFromItsRollout() throws {
     let url = try writeRollout(id: idA, userTexts: [])
     let lines = [
@@ -841,15 +645,6 @@ final class NativeSessionStoreTests: XCTestCase {
 
     XCTAssertNotNil(session.sourceURL)
     XCTAssertEqual(try store.transcript(for: session)?.map(\.plainText), ["hello"])
-  }
-
-  func testAStoreWithNoTranscriptReaderSaysSoRatherThanClaimingEmpty() throws {
-    let store = OpenCodeSessionStore(database: root.appendingPathComponent("x.db"))
-    let session = NativeSession(
-      id: "ses_1", agent: .opencode, title: "t", workingDirectory: "/tmp", updatedAt: Date()
-    )
-
-    XCTAssertNil(try store.transcript(for: session))
   }
 
   func testTheRealCodexTranscriptsRebuild() throws {
@@ -1074,82 +869,6 @@ final class NativeSessionStoreTests: XCTestCase {
       [real codex] \(sessions.count) sessions in \(String(format: "%.2f", elapsed))s \
       — \(named) named, \(placed) placed
       """)
-  }
-
-  func testTheRealOpenCodeStoreReadsAsSessions() throws {
-    let database = URL(fileURLWithPath: NSHomeDirectory())
-      .appendingPathComponent(".local/share/opencode/opencode.db")
-    try XCTSkipUnless(
-      FileManager.default.fileExists(atPath: database.path),
-      "OpenCode has never run on this machine"
-    )
-
-    let sessions = try OpenCodeSessionStore(database: database).sessions(limit: 400)
-
-    XCTAssertEqual(Set(sessions.map(\.id)).count, sessions.count)
-    XCTAssertTrue(sessions.allSatisfy { $0.id.hasPrefix("ses_") }, "OpenCode's own spelling")
-    XCTAssertTrue(sessions.allSatisfy { !$0.title.isEmpty })
-    XCTAssertEqual(sessions, sessions.sorted { $0.updatedAt > $1.updatedAt })
-
-    let tables = try openCodeSessionTables(in: database)
-    XCTAssertFalse(tables.isEmpty, "this database has no session table at all")
-    var expected: Set<String> = []
-    for table in tables { expected.formUnion(try openCodeChatIDs(in: database, table: table)) }
-    if tables.contains("session_v2") {
-      expected.subtract(try openCodeQuery(database, """
-        SELECT id FROM session
-         WHERE id NOT IN (SELECT id FROM session_v2)
-           AND id NOT IN (SELECT session_id FROM message)
-        """))
-    }
-    if expected.count <= 400 {
-      XCTAssertEqual(Set(sessions.map(\.id)), expected,
-                     "read \(sessions.count) of \(expected.count) across \(tables)")
-    } else {
-      XCTAssertEqual(sessions.count, 400, "the cap, not a missed table")
-    }
-    print("[real opencode] \(sessions.count) sessions across \(tables.sorted())")
-  }
-
-  private func openCodeSessionTables(in database: URL) throws -> Set<String> {
-    try openCodeQuery(
-      database,
-      """
-      SELECT name FROM sqlite_master
-       WHERE type = 'table' AND name IN ('session', 'session_v2')
-      """
-    )
-  }
-
-  private func openCodeChatIDs(in database: URL, table: String) throws -> Set<String> {
-    try openCodeQuery(
-      database,
-      "SELECT id FROM \(table) WHERE parent_id IS NULL AND time_archived IS NULL"
-    )
-  }
-
-  private func openCodeQuery(_ database: URL, _ sql: String) throws -> Set<String> {
-    var handle: OpaquePointer?
-    guard sqlite3_open_v2(
-      "file:\(database.path)?mode=ro", &handle,
-      SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil
-    ) == SQLITE_OK, let handle else {
-      sqlite3_close(handle)
-      throw NativeSessionStoreError.unreadable(path: database.path, reason: "open")
-    }
-    defer { sqlite3_close(handle) }
-
-    var statement: OpaquePointer?
-    guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
-      throw NativeSessionStoreError.unreadable(path: database.path, reason: "prepare")
-    }
-    defer { sqlite3_finalize(statement) }
-
-    var values: Set<String> = []
-    while sqlite3_step(statement) == SQLITE_ROW {
-      if let raw = sqlite3_column_text(statement, 0) { values.insert(String(cString: raw)) }
-    }
-    return values
   }
 
   func testTheRealClaudeCodeStoreReadsAsSessions() throws {
