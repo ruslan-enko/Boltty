@@ -6,8 +6,6 @@ final class GlassCircleVoiceButton: PaletteIconButton {
 
   var isListeningForTesting: Bool { isListening }
   var smoothedLevelForTesting: CGFloat { smoothedLevel }
-  var barHeightsForTesting: [CGFloat] { bars.map { $0.bounds.height } }
-  var barColorsForTesting: [CGColor] { bars.compactMap(\.backgroundColor) }
 
   private let chrome = NSView()
   var usesSystemGlass: Bool { isBordered && bezelStyle == .glass }
@@ -15,8 +13,6 @@ final class GlassCircleVoiceButton: PaletteIconButton {
   private var bars: [CALayer] = []
 
   private var smoothedLevel: CGFloat = 0
-  var showsMicrophoneGlyphForTesting: Bool { image != nil }
-  var drawsBarsForTesting: Bool { !chrome.isHidden }
   var restingIconSize: CGFloat = ComposerControlGroup.iconSize(chat: false) {
     didSet { if restingIconSize != oldValue { syncRestingGlyph() } }
   }

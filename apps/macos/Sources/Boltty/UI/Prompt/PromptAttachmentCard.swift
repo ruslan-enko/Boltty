@@ -219,10 +219,8 @@ final class PromptAttachmentCard: NSView {
   private var trackingArea: NSTrackingArea?
   private var isHovered = false
   private var isPressed = false
-  private var pictureFailed = false
   private(set) weak var revealForTesting: PaletteRevealView?
 
-  var showsPictureForTesting: Bool { thumbnail.layer?.contents != nil }
   var isCloseShownForTesting: Bool { !closeButton.isHidden }
   func setHoveredForTesting(_ hovered: Bool) { setHovered(hovered) }
   func pressCloseForTesting() { didPressClose() }

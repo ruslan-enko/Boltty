@@ -125,12 +125,6 @@ struct PromptAttachment: Sendable, Equatable, Identifiable, Codable {
     guard isQuoteFile(url.path), let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
     return quote(text, label: label)
   }
-
-  func displayLabel(maxCharacters: Int = PromptAttachment.defaultLabelLimit) -> String {
-    label.middleTruncated(to: maxCharacters)
-  }
-
-  static let defaultLabelLimit = 22
 }
 
 extension String {

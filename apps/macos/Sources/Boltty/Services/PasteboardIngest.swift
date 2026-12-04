@@ -11,7 +11,7 @@ enum PasteboardIngest {
 
   static let maxFileCount = 10
 
-  static let textChipThreshold = 500
+  static let textCardThreshold = 500
 
   static func read(
     _ pasteboard: NSPasteboard,
@@ -41,7 +41,7 @@ enum PasteboardIngest {
       return .plainText(string.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    if isChipWorthy(string) {
+    if isCardWorthy(string) {
       return .attachments([
         PromptAttachment(
           kind: .text,
@@ -67,8 +67,8 @@ enum PasteboardIngest {
     ) as? [URL] ?? []
   }
 
-  static func isChipWorthy(_ text: String) -> Bool {
-    text.contains(where: \.isNewline) || text.count > textChipThreshold
+  static func isCardWorthy(_ text: String) -> Bool {
+    text.contains(where: \.isNewline) || text.count > textCardThreshold
   }
 
   private static func imageAttachment(

@@ -34,6 +34,4 @@ enum VoiceGlowPhase: Equatable {
     case .cancelled, .failed: AgentPaletteMetrics.voiceGlowAbortFadeDuration
     }
   }
-
-  var releasesFrames: Bool { !isAnimating }
 }

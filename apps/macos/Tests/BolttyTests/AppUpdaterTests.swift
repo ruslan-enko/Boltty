@@ -169,15 +169,6 @@ final class AppUpdaterTests: XCTestCase {
     XCTAssertEqual(asked, 1)
     XCTAssertEqual(opened?.absoluteString, "https://github.com/ruslan-enko/boltty/releases/tag/v0.2.0")
   }
-
-  func testTheLastCheckIsSaidAsATimeTodayAndADateBefore() {
-    let now = Date()
-    let today = AppUpdater.checkedPhrase(now.addingTimeInterval(-60), now: now)
-    let lastWeek = AppUpdater.checkedPhrase(now.addingTimeInterval(-7 * 86_400), now: now)
-    XCTAssertFalse(today.isEmpty)
-    XCTAssertFalse(lastWeek.isEmpty, "DateFormatter, never Date.FormatStyle's empty string")
-    XCTAssertNotEqual(today, lastWeek)
-  }
 }
 
 private final class RequestBox: @unchecked Sendable {

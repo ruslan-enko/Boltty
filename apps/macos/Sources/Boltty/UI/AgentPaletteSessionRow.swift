@@ -184,7 +184,6 @@ final class BolttyAISessionRowView: NSView {
       })
   }
 
-  var regionPathForTesting: String? { region.isHidden ? nil : shownRegionPath }
 
   private func accessibilityText(for item: BolttyAISessionItem) -> String {
     "\(item.title), \(item.subtitle)" + (item.hasUnread ? String(localized: ", unread") : "")
@@ -455,10 +454,8 @@ final class BolttyAISessionRowView: NSView {
   }
 
   var showsUnreadDotForTesting: Bool { !unreadDot.isHidden }
-  var unreadDotFrameForTesting: CGRect { unreadDot.frame }
   var titleFontForTesting: NSFont {
     titleLabel.font ?? roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize)
   }
-  var titleFrameForTesting: CGRect { titleLabel.frame }
 
 }

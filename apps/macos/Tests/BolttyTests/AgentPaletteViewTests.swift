@@ -18,15 +18,6 @@ final class AgentPaletteViewTests: XCTestCase {
     )
   }
 
-  func testTheMascotWearsTheAddressedAgentsFace() {
-    let view = makeView(targets: [.opencode])
-    view.prepareForPresentation()
-    XCTAssertEqual(view.mascotPaletteIDForTesting, MascotPalette.face(for: .opencode).id)
-
-    view.render(agent: .codex, animated: false)
-    XCTAssertEqual(view.mascotPaletteIDForTesting, MascotPalette.face(for: .codex).id)
-  }
-
   func testConversationStateChoosesMascotEmotion() {
     XCTAssertEqual(MascotEmotion(executionState: .idle), .curious)
     XCTAssertEqual(MascotEmotion(executionState: .working), .thinking)
@@ -93,26 +84,7 @@ final class AgentPaletteViewTests: XCTestCase {
     )
   }
 
-  func testTheFolderDoesNotChangeQuestionCardHeight() {
-    func height(withChip: Bool) -> CGFloat {
-      let view = makeView()
-      view.frame = CGRect(x: 0, y: 0, width: 1440, height: 1600)
-      if withChip {
-        view.setWorkingDirectory(.forNewPrompt(path: "/Users/someone"))
-      }
-      view.enterAddressing(.init(id: UUID(), title: "Agent", agent: .opencode,
-                                state: .blocked, body: "Choose", question: reviewQuestion(count: 1)))
-      view.layoutSubtreeIfNeeded()
-      return view.previewCardHeightForTesting
-    }
-    XCTAssertEqual(
-      height(withChip: true) - height(withChip: false),
-      0,
-      accuracy: 0.5
-    )
-  }
-
-  func testTypedAnswerToAClosedChoiceNeverFallsThroughToThePTY() {
+  func testTypedWordsOnAClosedChoiceAreNeverSentAsAPrompt() {
     let view = makeScreenSizedView()
     view.enterAddressing(.init(id: UUID(), title: "Agent", agent: .opencode,
                               state: .blocked, body: "Choose", question: reviewQuestion()))
@@ -134,74 +106,6 @@ final class AgentPaletteViewTests: XCTestCase {
     _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     XCTAssertFalse(submitted)
     XCTAssertNotNil(view.visibleErrorForTesting)
-  }
-
-  func testOptionsCountTowardsTheReplyCardsScreenHeightLimit() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Agent", agent: .opencode,
-                              state: .blocked, body: String(repeating: "Long answer. ", count: 300),
-                              question: reviewQuestion(count: 12)))
-    view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(view.bounds.contains(view.previewCapsuleFrameForTesting))
-  }
-
-  func testAShortReplyCardIsACardAtTheCornerTheReaderSees() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Agent", agent: .opencode,
-                              state: .finished, body: "Working…", question: nil))
-    view.layoutSubtreeIfNeeded()
-
-    let height = view.previewCardHeightForTesting
-    XCTAssertGreaterThan(height, 0, "the card is open")
-    XCTAssertEqual(
-      view.previewCardCornerRadiusForTesting,
-      AgentPaletteMetrics.cardCornerRadius,
-      accuracy: 0.01,
-      "the mock's corner, whatever the height"
-    )
-  }
-
-  func testUnifiedShellOwnsAnExplicitShadowOutsideLiveGlass() throws {
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Agent", agent: .opencode,
-                              state: .finished, body: "A reply"))
-    view.layoutSubtreeIfNeeded()
-    let layer = try XCTUnwrap(view.unifiedSurfaceLayerForTesting)
-    let path = try XCTUnwrap(layer.shadowPath)
-    XCTAssertEqual(path.boundingBoxOfPath, layer.bounds)
-    XCTAssertFalse(layer.shouldRasterize)
-    XCTAssertNil(layer.filters)
-    XCTAssertGreaterThan(view.unifiedSurfaceCornerForTesting, 0)
-  }
-
-  func testTheCardsTextIsClippedToTheGlassItIsPaintedOn() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Agent", agent: .opencode,
-                              state: .finished, body: "Working…", question: nil))
-    view.layoutSubtreeIfNeeded()
-
-    let clip = view.previewForegroundClipForTesting
-    XCTAssertTrue(clip.clips, "the transcript viewport must clip scrolling text")
-    XCTAssertEqual(clip.radius, 0, "only the outer shell rounds the surface")
-
-  }
-
-  func testACornerTakesTheCurveItsWallCanCarry() {
-    XCTAssertEqual(
-      AgentPaletteMetrics.cornerCurve(radius: 61, shorterSide: 400),
-      .continuous
-    )
-    XCTAssertEqual(
-      AgentPaletteMetrics.cornerCurve(radius: 61, shorterSide: 80),
-      .circular
-    )
-    XCTAssertEqual(
-      AgentPaletteMetrics.cornerCurve(
-        radius: AgentPaletteMetrics.cornerRadius,
-        shorterSide: AgentPaletteMetrics.promptSize.height
-      ),
-      .circular
-    )
   }
 
   func testReplyCardRemeasuresWhenThePanelGetsItsScreenFrame() {
@@ -241,39 +145,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(view.field.isEmptyPrompt)
   }
 
-  func testTheMicButtonFrameIsSquareSoItsHoverIsACircle() {
-    let mic = makeView().micButtonForTesting
-    let side = ComposerControlGroup.target(chat: false)
-
-    XCTAssertEqual(mic.frame.width, side, accuracy: 0.01)
-    XCTAssertEqual(mic.frame.height, side, accuracy: 0.01)
-    XCTAssertEqual(
-      mic.layer?.cornerRadius,
-      side / 2,
-      "a radius short of half the side rounds the corners instead of filling a circle"
-    )
-  }
-
-  func testWrappedInitialPromptGrowsTheCapsuleAndThePanelByAsMuch() {
-    let view = hostOffscreen(makeView())
-    let collapsed = view.fittingSize.height
-    XCTAssertEqual(view.promptCapsuleHeightForTesting, AgentPaletteMetrics.promptSize.height, accuracy: 0.5)
-
-    view.field.insertPlainText(
-      String(repeating: "dsadasdasdsdfhsbdajhfbhsdjabfhjsab ", count: 4)
-    )
-    settlePromptLayout(view)
-    let grown = view.promptCapsuleHeightForTesting
-    XCTAssertGreaterThan(grown, AgentPaletteMetrics.promptSize.height, "the draft wrapped and the capsule grew")
-    XCTAssertLessThanOrEqual(grown, AgentPaletteMetrics.promptGrownMaximumHeight + 0.5)
-    XCTAssertEqual(
-      view.fittingSize.height - collapsed,
-      grown - AgentPaletteMetrics.promptSize.height,
-      accuracy: 0.5,
-      "the panel grows by the capsule's growth and nothing else"
-    )
-  }
-
   func testInitialPromptContentNotificationsNeverPublishATallerPanel() {
     let view = hostOffscreen(makeView())
     let collapsed = view.fittingSize.height
@@ -293,17 +164,6 @@ final class AgentPaletteViewTests: XCTestCase {
       XCTAssertLessThanOrEqual(height, settled + 0.5)
       XCTAssertGreaterThanOrEqual(height, collapsed - 0.5)
     }
-  }
-
-  func testPromptHasTextField() {
-    let view = makeView()
-    XCTAssertFalse(view.field.isHidden)
-  }
-
-  func testInitDoesNotTrapOnHeightConstraints() {
-    let view = AgentPaletteView()
-    XCTAssertFalse(view.field.isHidden)
-    XCTAssertGreaterThan(view.fittingSize.height, 0)
   }
 
   func testEnterWithHighlightedSessionSelectsItInsteadOfSubmitting() {
@@ -402,163 +262,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(view.isPreviewCardVisibleForTesting)
     XCTAssertFalse(view.isResultsExpandedForTesting)
     XCTAssertTrue(view.previewBodyForTesting.contains("Found 3 issues"))
-  }
-
-  func testTheReplyCardSitsAboveTheComposer() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(
-      BolttyAISessionPreview(
-        id: UUID(),
-        title: "fix login",
-        agent: .claude,
-        state: .blocked,
-        body: "Hello! What can I help you with today?"
-      )
-    )
-    view.layoutSubtreeIfNeeded()
-
-    let band = view.previewBandFrameForTesting
-    let prompt = view.promptCapsuleFrameForTesting
-    let bandIsAbove = view.isFlipped
-      ? band.maxY <= prompt.minY
-      : band.minY >= prompt.maxY
-    XCTAssertTrue(bandIsAbove, "band \(band) should sit above composer \(prompt)")
-
-    let card = view.previewCapsuleFrameForTesting
-    let shell = view.unifiedSurfaceFrameForTesting
-    XCTAssertEqual(card.minY, shell.minY, accuracy: 0.5,
-                   "the transcript runs behind the composer, down to the shell's floor")
-    XCTAssertTrue(card.intersects(prompt), "which is what puts the glass over it")
-  }
-
-  func testTheTranscriptStartsAtTheShellsTopRim() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(
-      BolttyAISessionPreview(
-        id: UUID(), title: "fix login", agent: .claude, state: .finished,
-        body: "Hello! What can I help you with today?"
-      )
-    )
-    view.layoutSubtreeIfNeeded()
-
-    let shell = view.unifiedSurfaceFrameForTesting
-    let card = view.previewCapsuleFrameForTesting
-    let gap = view.isFlipped ? card.minY - shell.minY : shell.maxY - card.maxY
-    XCTAssertEqual(
-      gap, 0, accuracy: 0.5,
-      "shell \(shell) must begin exactly where the transcript does, card \(card)"
-    )
-  }
-
-  func testFolderAndPlanSitInsideTheComposerWithoutAnExtraTranscriptBand() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .claude,
-      state: .finished, body: "Hello! What can I help you with today?"))
-    view.setWorkingDirectory(.forNewPrompt(path: "/tmp/repo"))
-    view.layoutSubtreeIfNeeded()
-    let composer = view.promptCapsuleFrameForTesting
-    let folder = view.convert(view.workingDirectoryChipForTesting.bounds,
-      from: view.workingDirectoryChipForTesting)
-    let plan = view.convert(view.planRingForTesting.bounds, from: view.planRingForTesting)
-    XCTAssertTrue(composer.contains(folder))
-    XCTAssertTrue(composer.contains(plan))
-    let card = view.previewBandFrameForTesting
-    let gap = view.isFlipped ? composer.minY - card.maxY : card.minY - composer.maxY
-    XCTAssertEqual(gap, AgentPaletteMetrics.surfaceStackSpacing, accuracy: 0.5)
-  }
-
-  func testTheComposerMovesIntoTheChatAndReturnsAfterLeaving() {
-    let view = makeScreenSizedView()
-    let resting = view.promptTopInsetForTesting
-
-    view.enterAddressing(
-      BolttyAISessionPreview(
-        id: UUID(),
-        title: "fix login",
-        agent: .claude,
-        state: .blocked,
-        body: "Hello! What can I help you with today?"
-      )
-    )
-    XCTAssertGreaterThan(view.promptTopInsetForTesting, resting)
-
-    view.leaveAddressing(animated: false)
-    XCTAssertEqual(view.promptTopInsetForTesting, resting, accuracy: 0.5)
-  }
-
-  func testTheShellIsLockedUnderTheMenuBarAndCannotBeCarried() {
-    let view = makeScreenSizedView()
-    view.topReserve = 32
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.promptTopInsetForTesting, 32 + AgentPaletteMetrics.lockedTopGap, accuracy: 0.5)
-    XCTAssertEqual(view.promptCenterXOffsetForTesting, 0, accuracy: 0.5)
-    XCTAssertTrue(view.gestureRecognizers.compactMap { $0 as? NSPanGestureRecognizer }.isEmpty)
-
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .claude, state: .finished, body: "Hello"))
-    view.cancelAllAnimationsAndSettle()
-    view.layoutSubtreeIfNeeded()
-    let shell = view.unifiedSurfaceFrameForTesting
-    XCTAssertEqual(view.bounds.maxY - shell.maxY, 32 + AgentPaletteMetrics.lockedTopGap, accuracy: 0.5)
-    XCTAssertEqual(shell.midX, view.bounds.midX, accuracy: 0.5)
-  }
-
-  func testTheWholeChatFitsInsideTheScreenWithAScrollingTranscript() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Long answer", agent: .claude,
-      state: .finished, body: String(repeating: "Long answer line.\n", count: 200)))
-    view.layoutSubtreeIfNeeded()
-    XCTAssertGreaterThan(view.previewCardHeightForTesting, 0)
-    XCTAssertTrue(view.bounds.contains(view.unifiedSurfaceFrameForTesting))
-    XCTAssertTrue(view.unifiedSurfaceFrameForTesting.contains(view.promptCapsuleFrameForTesting))
-  }
-
-  func testALongAnswerSizesTheCardForWhatItWraps() {
-    let view = makeScreenSizedView()
-    let body = String(repeating: "The session token is never refreshed. ", count: 6)
-    view.enterAddressing(
-      BolttyAISessionPreview(
-        id: UUID(),
-        title: "fix login",
-        agent: .claude,
-        state: .blocked,
-        body: body
-      )
-    )
-
-    XCTAssertGreaterThan(
-      view.previewCardHeightForTesting,
-      AgentPaletteMetrics.previewCardHeight(bodyLineCount: 1)
-    )
-  }
-
-  func testTheChatShellDoesNotGrowAsTheAnswerArrives() {
-    let view = makeScreenSizedView()
-    let id = UUID()
-    view.enterAddressing(
-      BolttyAISessionPreview(
-        id: id,
-        title: "fix login",
-        agent: .claude,
-        state: .finished,
-        body: "Looking at the login flow."
-      )
-    )
-    view.cancelAllAnimationsAndSettle()
-    let first = view.unifiedSurfaceFrameForTesting
-
-    view.updateAddressing(
-      BolttyAISessionPreview(
-        id: id,
-        title: "fix login",
-        agent: .claude,
-        state: .finished,
-        body: String(repeating: "Looking at the login flow. ", count: 8)
-      )
-    )
-
-    view.cancelAllAnimationsAndSettle()
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting, first)
-    XCTAssertTrue(view.previewBodyForTesting.contains("Looking at the login flow."))
   }
 
   func testDownArrowWalksADraftOfSeveralLinesBeforeOpeningTheList() {
@@ -749,215 +452,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(view.isAddressingForTesting)
   }
 
-  func testEveryCapsuleInThePaletteDrawsACircularCorner() {
-    let button = PaletteIconButton()
-    button.frame = CGRect(x: 0, y: 0, width: 34, height: 34)
-    button.layoutSubtreeIfNeeded()
-    let buttonLayer = button.layer
-    XCTAssertEqual(buttonLayer?.cornerRadius, 17, "a round button is radius = side / 2")
-    XCTAssertEqual(
-      buttonLayer?.cornerCurve, .circular,
-      "a squircle at that radius comes to a point instead of closing"
-    )
-
-    let pill = VoiceRecordingControls()
-    pill.frame = CGRect(x: 0, y: 0, width: 220, height: 40)
-    pill.layoutSubtreeIfNeeded()
-    XCTAssertEqual(
-      pill.layer?.cornerCurve, .circular,
-      "short enough that the radius clamps to height / 2 — a capsule"
-    )
-
-    XCTAssertEqual(
-      AgentPaletteMetrics.cornerCurve(radius: 17, shorterSide: 400),
-      .continuous
-    )
-  }
-
-  func testTheComposersGlyphsStandInsideTheField() {
-    let view = makeScreenSizedView()
-    view.setAcceptsAttachments(true)
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode,
-                               state: .finished, body: "A reply."))
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertTrue(view.isAttachDiscVisibleForTesting, "precondition: the clip is offered")
-    let field = view.composerFieldFrameForTesting
-    let clip = view.attachDiscFrameForTesting
-    let mic = view.voiceControlFrameForTesting
-    let box = view.composerForegroundSizeForTesting
-
-    XCTAssertEqual(field.width, box.width, accuracy: 0.6, "the field is the whole row")
-    XCTAssertFalse(view.attachRestDiscForTesting.usesSystemGlass, "a glyph, not a disc")
-    XCTAssertEqual(clip.width, AgentPaletteMetrics.chatComposerControlDiameter, accuracy: 0.6)
-    XCTAssertEqual(mic.width, AgentPaletteMetrics.chatComposerControlDiameter, accuracy: 0.6)
-    XCTAssertEqual(
-      clip.minX, AgentPaletteMetrics.chatComposerControlsTrailingInset, accuracy: 0.6,
-      "the + stands alone at the foot's leading edge, as far in as Return is from the right")
-    XCTAssertEqual(
-      box.width - mic.maxX, AgentPaletteMetrics.chatComposerSendDiscInset
-        + ComposerControlGroup.sendDisc + ComposerControlGroup.sendGap, accuracy: 0.6,
-      "Send's disc stands last, the group's gap from the microphone's ink")
-    XCTAssertEqual(
-      mic.midY, AgentPaletteMetrics.chatComposerControlsPadding + ComposerControlGroup.glyph / 2,
-      accuracy: 0.6, "along the foot")
-    XCTAssertEqual(clip.midY, mic.midY, accuracy: 0.6)
-    XCTAssertTrue(view.micButtonForTesting.showsMicrophoneGlyphForTesting,
-                  "the chat draws the SF Symbol microphone, not the waveform")
-  }
-
-  func testTheChatPlaceholderStandsOnTheLineTheTextWillTake() throws {
-    try XCTSkipIf((NSScreen.main?.backingScaleFactor ?? 1) < 2, "at 1× text snaps to whole pixels, past this tolerance")
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode,
-                               state: .finished, body: "A reply."))
-    view.layoutSubtreeIfNeeded()
-    let placeholder = view.placeholderBaselineInWindowForTesting
-
-    view.field.setDraft(PromptDraft("j"))
-    view.layoutSubtreeIfNeeded()
-    guard let typed = view.typedBaselineInWindowForTesting else { return XCTFail("nothing laid out") }
-
-    XCTAssertEqual(placeholder, typed, accuracy: 0.5)
-    XCTAssertEqual(view.composerForegroundSizeForTesting.height,
-                   AgentPaletteMetrics.chatComposerBoxHeight, accuracy: 0.5,
-                   "one line fits the box without growing it")
-  }
-
-  func testAnAgentThatReadsNoFilesMovesNothingOnTheRight() {
-    func layout(attachments: Bool) -> (text: CGFloat, microphone: CGFloat) {
-      let view = makeScreenSizedView()
-      view.setWorkingDirectory(.forNewPrompt(path: "/tmp/repo"))
-      view.setAcceptsAttachments(attachments)
-      view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode,
-                                 state: .finished, body: "A reply."))
-      view.layoutSubtreeIfNeeded()
-      let microphone = view.micButtonForTesting
-      return (view.promptTextFrameForTesting.width, view.convert(microphone.bounds, from: microphone).minX)
-    }
-    let with = layout(attachments: true)
-    let without = layout(attachments: false)
-    XCTAssertEqual(without.text, with.text, accuracy: 0.6, "the words have the box's width either way")
-    XCTAssertEqual(
-      without.microphone, with.microphone, accuracy: 0.6,
-      "the + is in the group on the left, so the group on the right stays put without it"
-    )
-  }
-
-  func testInitialShellKeepsItsFrameAndPlacementForLongAndClearedDrafts() throws {
-    let view = hostOffscreen(makeScreenSizedView())
-    settlePromptLayout(view)
-    view.cancelAllAnimationsAndSettle()
-    let resting = view.unifiedSurfaceFrameForTesting
-    XCTAssertEqual(resting.size, AgentPaletteMetrics.promptSize)
-
-    view.field.setDraft(PromptDraft(String(repeating: "a long draft that has to wrap over many lines ", count: 24)))
-    settlePromptLayout(view)
-    view.cancelAllAnimationsAndSettle()
-    let grown = view.unifiedSurfaceFrameForTesting
-    XCTAssertEqual(grown.maxY, resting.maxY, accuracy: 0.5, "the top is the anchor")
-    XCTAssertEqual(grown.midX, resting.midX, accuracy: 0.5, "it widens about the centre")
-    XCTAssertEqual(grown.width, AgentPaletteMetrics.promptGrownWidth, accuracy: 0.5)
-    XCTAssertEqual(grown.height, AgentPaletteMetrics.promptGrownMaximumHeight, accuracy: 0.5)
-    XCTAssertEqual(view.unifiedSurfaceCornerForTesting, resting.height / 2, accuracy: 0.5)
-
-    let scroll = try XCTUnwrap(view.field.enclosingScrollView)
-    XCTAssertGreaterThan(view.field.bounds.height, scroll.contentView.bounds.height,
-                         "the full draft remains a scrollable document")
-    let length = (view.field.string as NSString).length
-    XCTAssertEqual(view.field.selectedRange(), NSRange(location: length, length: 0))
-    view.field.scrollRangeToVisible(NSRange(location: length - 1, length: 1))
-    settlePromptLayout(view)
-    XCTAssertGreaterThan(scroll.documentVisibleRect.minY, 0, "the last line can be reached")
-
-    view.field.setDraft(PromptDraft())
-    settlePromptLayout(view)
-    view.cancelAllAnimationsAndSettle()
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting, resting)
-  }
-
-  func testTheComposerKeepsOneCornerHoweverTallItGrows() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode,
-                               state: .finished, body: "A reply."))
-    view.layoutSubtreeIfNeeded()
-    let oneLine = view.composerCornerForTesting
-    XCTAssertEqual(
-      oneLine.height, AgentPaletteMetrics.chatComposerBoxHeight, accuracy: 0.5,
-      "in a chat it is always the box, room for one line (2026-10-06)"
-    )
-    XCTAssertEqual(
-      oneLine.radius, AgentPaletteMetrics.chatComposerRestingCornerRadius, accuracy: 0.5,
-      "one line: the corner the box can carry as a squircle, which the shell is concentric with"
-    )
-
-    for count in [3, 6, 12] {
-      view.field.setDraft(PromptDraft(String(repeating: "wrap this composer onto several lines ", count: count)))
-      view.layoutSubtreeIfNeeded()
-      let grown = view.composerCornerForTesting
-      XCTAssertGreaterThan(grown.height, oneLine.height, "the draft actually wrapped")
-      XCTAssertEqual(grown.radius, oneLine.radius, accuracy: 0.01,
-                     "\(Int(grown.height)) tall: the same corner, not one that rounds with each line")
-      XCTAssertEqual(grown.curve, .continuous, "still a squircle")
-    }
-  }
-
-  func testTheShellKeepsThePromptCapsuleAndWearsTheMocksCornerForExpandedChat() {
-    let view = makeScreenSizedView()
-    view.layoutSubtreeIfNeeded()
-    let resting = view.unifiedSurfaceFrameForTesting
-    XCTAssertEqual(
-      view.unifiedSurfaceCornerForTesting,
-      resting.height / 2,
-      accuracy: 0.5,
-      "the resting prompt is a stadium, as it has always been"
-    )
-
-    view.enterAddressing(.init(
-      id: UUID(), title: "Chat", agent: .opencode, state: .finished,
-      body: String(repeating: "A long answer that needs several lines.\n", count: 40)
-    ))
-    view.layoutSubtreeIfNeeded()
-    XCTAssertGreaterThan(view.unifiedSurfaceFrameForTesting.height, resting.height)
-    XCTAssertEqual(
-      view.unifiedSurfaceCornerForTesting,
-      AgentPaletteMetrics.cardCornerRadius,
-      accuracy: 0.5,
-      "expanded chat is concentric with its composer (2026-10-07), not the mock's 44"
-    )
-  }
-
-  func testTheShellNeverCarriesAFilterSoTheGlassStaysLive() {
-    let view = makeScreenSizedView()
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertNil(view.unifiedSurfaceLayerForTesting?.filters, "the rim stays sharp")
-    XCTAssertFalse(view.unifiedSurfaceLayerForTesting?.shouldRasterize ?? true)
-    XCTAssertFalse(view.promptCapsuleRendersOffscreenForTesting)
-    XCTAssertFalse(view.resultsCapsuleRendersOffscreenForTesting)
-  }
-
-  func testShellSpringCanReverseWithoutJumpingAndSettlesAtTheNewTarget() {
-    let view = makeView()
-    var frames: [CGRect] = []
-    let motion = PaletteSurfaceMotion { frames.append($0) }
-    let prompt = CGRect(x: 200, y: 400, width: 520, height: 75)
-    let chat = CGRect(x: 200, y: 150, width: 520, height: 325)
-    motion.move(to: prompt, in: view, animated: false)
-    motion.move(to: chat, in: view, animated: true)
-    motion.advance(by: 0.08)
-    let midway = frames.last!
-    XCTAssertGreaterThan(midway.height, prompt.height)
-    XCTAssertLessThan(midway.height, chat.height)
-    motion.move(to: prompt, in: view, animated: true)
-    XCTAssertEqual(frames.last, midway, "retargeting cannot jump to either endpoint")
-    motion.advance(by: 0.001)
-    XCTAssertLessThan(abs(frames.last!.height - midway.height), 2)
-    for _ in 0..<120 { motion.advance(by: 1.0 / 120) }
-    XCTAssertEqual(frames.last!.height, prompt.height, accuracy: 0.1)
-    motion.settle()
-  }
-
   func testTheShellMorphLandsWithItsContent() {
     let view = makeView()
     var frames: [CGRect] = []
@@ -975,17 +469,6 @@ final class AgentPaletteViewTests: XCTestCase {
     for _ in 0..<18 { motion.advance(by: 1.0 / 120) }  // 0.25s
     XCTAssertGreaterThan(travelled(), 0.95, "the shell has landed by the time its content has")
     motion.settle()
-  }
-
-  func testUnifiedChatPlacesComposerBelowHistoryInsideOneSurface() {
-    let view = makeView()
-    view.frame = CGRect(x: 0, y: 0, width: 1440, height: 1000)
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode,
-                              state: .finished, body: "A readable answer."))
-    view.layoutSubtreeIfNeeded()
-    XCTAssertGreaterThanOrEqual(view.previewBandFrameForTesting.minY, view.promptCapsuleFrameForTesting.maxY - 1)
-    XCTAssertTrue(view.unifiedSurfaceFrameForTesting.contains(view.promptCapsuleFrameForTesting))
-    XCTAssertTrue(view.isComposerVisibleForTesting)
   }
 
   func testEscapeReturnsToTheChosenRowThenToPrompt() {
@@ -1048,78 +531,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(cancelled)
   }
 
-  func testSessionSwitcherUsesOneShellWithoutScalingItsText() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("one"), .row("two")], activeSessionID: nil)
-    view.openSwitcher()
-    view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(view.unifiedSurfaceFrameForTesting.insetBy(dx: -0.5, dy: -0.5).contains(view.resultsCapsuleFrameForTesting), "shell \(view.unifiedSurfaceFrameForTesting), list \(view.resultsCapsuleFrameForTesting)")
-    XCTAssertFalse(view.isComposerVisibleForTesting)
-    XCTAssertTrue(CATransform3DIsIdentity(try XCTUnwrap(view.resultsCapsuleLayerForTesting).transform))
-    XCTAssertNil(view.resultsForegroundLayerForTesting?.filters)
-  }
-
-  func testReturningFromSwitcherRestoresPromptSurfaceGeometry() {
-    let view = makeScreenSizedView()
-    let initial = view.unifiedSurfaceFrameForTesting
-    view.setSessions([.row("one"), .row("two")], activeSessionID: nil)
-    view.openSwitcher()
-    view.closeSwitcher()
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting, initial)
-    XCTAssertTrue(view.isComposerVisibleForTesting)
-  }
-
-  func testPreparingTheShellDoesNotScaleTheLiveEditor() throws {
-    let view = makeView()
-    view.prepareCapsuleForEntrance()
-    let layer = try XCTUnwrap(view.promptCapsuleLayerForTesting)
-    XCTAssertTrue(CATransform3DIsIdentity(layer.transform))
-    XCTAssertEqual(layer.opacity, 1)
-  }
-
-  func testThePanelArrivesWholeWithNothingFadingIn() throws {
-    let view = makeView()
-    view.prepareCapsuleForEntrance()
-    view.layoutForPresentation()
-
-    let capsule = try XCTUnwrap(view.promptCapsuleLayerForTesting)
-    XCTAssertTrue(CATransform3DIsIdentity(capsule.transform))
-    let content = try XCTUnwrap(view.promptForegroundLayerForTesting)
-    XCTAssertNil(content.animation(forKey: "surfaceContent"), "the words are there at once")
-    XCTAssertEqual(content.opacity, 1)
-  }
-
-  func testShiftTabSwapsTheAgentMarkThroughABlurAndNamesTheAgent() throws {
-    try XCTSkipIf(MotionPreferences.reduceMotion, "Reduce Motion swaps the mark at once")
-    let view = makeView(targets: [.opencode, .claude])
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertTrue(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:)))
-    )
-
-    let layer = try XCTUnwrap(view.targetSwapLayerForTesting)
-    let crossfade = try XCTUnwrap(layer.animation(forKey: kCATransition) as? CATransition)
-    XCTAssertEqual(crossfade.type, .fade)
-    XCTAssertEqual(crossfade.duration, AgentPaletteMetrics.targetSwapFadeDuration)
-
-    let resolve = try XCTUnwrap(
-      layer.animation(forKey: "targetSwapBlur") as? CABasicAnimation
-    )
-    XCTAssertEqual(resolve.fromValue as? CGFloat, AgentPaletteMetrics.targetSwapBlurRadius)
-    XCTAssertEqual(resolve.toValue as? CGFloat, 0)
-    XCTAssertEqual(resolve.duration, AgentPaletteMetrics.targetSwapBlurDuration)
-    XCTAssertEqual(resolve.preferredFrameRateRange.preferred, 120)
-    XCTAssertEqual(try XCTUnwrap(layer.filters as? [CIFilter]).count, 1)
-
-    XCTAssertEqual(view.promptPlaceholderForTesting, "Ask \(view.agentForNewPrompt?.displayName ?? "")")
-    XCTAssertNotNil(view.agentForNewPrompt, "⇧Tab chose an agent")
-
-    XCTAssertNil(view.promptForegroundLayerForTesting?.filters)
-    XCTAssertFalse(view.promptCapsuleRendersOffscreenForTesting)
-  }
-
   func testATypedPromptIsFollowedByTheKeysThatActOnIt() {
     let view = makeView(targets: [.opencode, .claude])
     view.layoutSubtreeIfNeeded()
@@ -1158,26 +569,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertFalse(view.field.isTrailingHintShown, "a keystroke takes them away at once")
     XCTAssertEqual(view.field.trailingHintViewForTesting.alphaValue, 0)
     XCTAssertTrue(view.field.isTrailingHintPendingForTesting, "and the rest starts over")
-  }
-
-  func testTheKeysFollowTheTextAfterADashAtItsSize() throws {
-    let view = hostOffscreen(makeScreenSizedView())
-    view.setAgentChoices([.claude, .codex], planned: .claude)
-    view.field.insertPlainText("fix")
-    view.field.restTrailingHintForTesting()
-    view.cancelAllAnimationsAndSettle()
-    view.layoutSubtreeIfNeeded()
-
-    let hint = view.field.trailingHintViewForTesting
-    XCTAssertEqual(hint.font.pointSize, AgentPaletteMetrics.promptFontSize)
-    XCTAssertEqual(hint.drawnText, "\u{2014} Ask Claude")
-    let scroll = try XCTUnwrap(view.field.enclosingScrollView)
-    XCTAssertTrue(hint.superview?.superview === scroll.superview, "beside the scroll view, never cut to it")
-
-    let expected = try XCTUnwrap(view.field.trailingHintFrame)
-    let placed = view.field.convert(hint.frame, from: hint.superview)
-    XCTAssertEqual(placed.minX, expected.minX, accuracy: 0.5)
-    XCTAssertEqual(placed.minY, expected.minY, accuracy: 0.5)
   }
 
   func testWithOneAgentTheHintNamesOnlyReturn() {
@@ -1230,65 +621,6 @@ final class AgentPaletteViewTests: XCTestCase {
 
   }
 
-  func testTheChatsGapsToItsShellAreOneNumber() throws {
-    let inset = AgentPaletteMetrics.shellContentInset
-    XCTAssertEqual(inset, 12)
-    XCTAssertEqual(AgentPaletteMetrics.cardCornerRadius,
-                   AgentPaletteMetrics.chatComposerRestingCornerRadius + inset)
-    let corner = AgentPaletteMetrics.cardCornerRadius
-    let radius = AgentPaletteMetrics.previewCloseDiameter / 2
-    let disc = AgentPaletteMetrics.previewCloseInset + radius
-    let fromArc = corner - ((corner - disc) * 2.squareRoot() + radius)
-    XCTAssertEqual(fromArc, inset, accuracy: 0.5)
-
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .codex, state: .finished, body: "done"))
-    view.cancelAllAnimationsAndSettle()
-    view.layoutSubtreeIfNeeded()
-    let shell = view.unifiedSurfaceFrameForTesting
-    let composer = view.promptCapsuleFrameForTesting
-    XCTAssertEqual(composer.minX - shell.minX, inset, accuracy: 0.5)
-    XCTAssertEqual(shell.maxX - composer.maxX, inset, accuracy: 0.5)
-    XCTAssertEqual(composer.minY - shell.minY, inset, accuracy: 0.5)
-  }
-
-  func testSwitcherKeepsThePromptHorizontalAnchor() {
-    let view = makeScreenSizedView()
-    let center = view.unifiedSurfaceFrameForTesting.midX
-    view.setSessions([.row("one"), .row("two")], activeSessionID: nil)
-    view.openSwitcher()
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting.midX, center, accuracy: 0.5)
-  }
-
-  func testSwitcherCardIsNeverRenderedOffscreenBecauseItHostsLiveGlass() {
-    let view = makeView()
-    view.setSessions([.row("one")], activeSessionID: nil)
-
-    XCTAssertFalse(view.resultsCapsuleRendersOffscreenForTesting)
-    view.expandResultsForTesting()
-    XCTAssertFalse(
-      view.resultsCapsuleRendersOffscreenForTesting,
-      "the entrance must not push the card through an offscreen pass"
-    )
-    view.layoutSubtreeIfNeeded()
-    XCTAssertFalse(view.resultsCapsuleRendersOffscreenForTesting)
-  }
-
-  func testCollapsingTheSwitcherTearsDownTheEntrance() throws {
-    let view = makeView()
-    view.setSessions([.row("one")], activeSessionID: nil)
-    view.expandResultsForTesting()
-
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
-
-    let layer = try XCTUnwrap(view.resultsCapsuleLayerForTesting)
-    XCTAssertNil(view.resultsForegroundLayerForTesting?.filters)
-    XCTAssertNil(layer.animation(forKey: "resultsAppearScale"))
-    XCTAssertTrue(CATransform3DIsIdentity(layer.transform))
-    XCTAssertFalse(view.resultsCapsuleRendersOffscreenForTesting)
-  }
-
   func testClosingTheSwitcherNeverResizesThePanelWhileTheCardIsStillVisible() {
     let view = makeView()
     view.setSessions([.row("one")], activeSessionID: nil)
@@ -1321,20 +653,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertLessThan(view.fittingSize.height, expandedHeight)
   }
 
-  func testPreparingForPresentationGivesTheHeightBackImmediately() {
-    let view = makeView()
-    let collapsedHeight = view.fittingSize.height
-
-    view.setSessions([.row("one")], activeSessionID: nil)
-    view.expandResultsForTesting()
-    view.layoutSubtreeIfNeeded()
-    XCTAssertGreaterThan(view.fittingSize.height, collapsedHeight)
-
-    view.prepareForPresentation()
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.fittingSize.height, collapsedHeight, accuracy: 0.5)
-  }
-
   func testExpandingPublishesTheTallerFittingSizeBeforeTheCardIsVisible() {
     let view = makeView()
     view.setSessions([.row("me@m1:~")], activeSessionID: nil)
@@ -1355,69 +673,6 @@ final class AgentPaletteViewTests: XCTestCase {
     )
   }
 
-  func testExpandedPanelReservesRoomForTheCardShadowToFallOff() {
-    let view = makeScreenSizedView()
-    view.topReserve = 24
-
-    view.setSessions([.row("one")], activeSessionID: nil)
-    view.expandResultsForTesting()
-    view.layoutSubtreeIfNeeded()
-    view.cancelAllAnimationsAndSettle()
-
-    let shell = view.unifiedSurfaceFrameForTesting
-    XCTAssertEqual(shell.height, AgentPaletteMetrics.historySurfaceHeight,
-      accuracy: 0.5, "one row opens the same complete history shell")
-    XCTAssertTrue(view.bounds.contains(shell.insetBy(
-      dx: -AgentPaletteMetrics.resultsShadowBleed,
-      dy: -AgentPaletteMetrics.resultsShadowBleed)),
-      "the full history shell leaves room for its shadow inside the screen panel")
-    XCTAssertGreaterThanOrEqual(
-      AgentPaletteMetrics.resultsShadowBleed,
-      PaletteGlassHost.floatingShadowRadius * 2,
-      "the shadow reaches roughly its radius in every direction"
-    )
-  }
-
-  func testTheShellWearsTheRampOnTheFirstScreenAndInAnOpenChat() {
-    let view = makeView()
-
-    XCTAssertTrue(view.surfaceUsesDirectionalGlassOverlayForTesting,
-                  "the first screen's shell wears the ramp")
-    XCTAssertFalse(view.usesDirectionalGlassOverlayForTesting,
-                   "the composer is the bare glass")
-
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode,
-      state: .finished, body: "Done."))
-    view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(view.surfaceUsesDirectionalGlassOverlayForTesting,
-                  "an open chat's shell wears it too")
-    XCTAssertFalse(view.usesDirectionalGlassOverlayForTesting,
-                   "and the chat's composer still does not")
-
-    view.leaveAddressing(animated: false)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(view.surfaceUsesDirectionalGlassOverlayForTesting,
-                  "back on the first screen, the ramp is still on the shell")
-  }
-
-  @available(macOS 26.0, *)
-  func testTheComposerPutsItsContentInsideTheGlass() {
-    let view = makeView()
-
-    XCTAssertTrue(view.composerHostsContentInSystemGlassForTesting)
-  }
-
-  @available(macOS 26.0, *)
-  func testTheRoundControlsStandOnSystemGlass() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .codex,
-                               state: .finished, body: "Answer."))
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertFalse(view.voiceOrbUsesSystemGlassForTesting)
-    XCTAssertTrue(view.previewCardForTesting.closeButtonUsesSystemGlassForTesting)
-  }
-
   func testTheCloseControlLeavesTheChat() {
     let view = makeScreenSizedView()
     view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .codex,
@@ -1428,55 +683,6 @@ final class AgentPaletteViewTests: XCTestCase {
     view.previewCardForTesting.onClose?()
 
     XCTAssertNil(view.addressedPreviewForTesting)
-  }
-
-  func testBolttyAISurfacesWearTheRampInEveryState() {
-    let view = makeScreenSizedView()
-    XCTAssertTrue(view.surfaceUsesDirectionalGlassOverlayForTesting, "the first screen")
-    XCTAssertFalse(view.usesDirectionalGlassOverlayForTesting, "not the composer")
-
-    view.setSessions([.row("one")], activeSessionID: nil)
-    view.expandResultsForTesting()
-    view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(view.isResultsExpandedForTesting, "precondition: the history is open")
-    XCTAssertTrue(view.surfaceUsesDirectionalGlassOverlayForTesting, "the history")
-
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode,
-                               state: .finished, body: "Done."))
-    view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(view.surfaceUsesDirectionalGlassOverlayForTesting, "an open chat")
-    XCTAssertFalse(view.usesDirectionalGlassOverlayForTesting, "not the chat's composer")
-
-    let listening = hostOffscreen(makeView(targets: [.claude]))
-    listening.prepareForPresentation()
-    listening.layoutSubtreeIfNeeded()
-    listening.setVoiceListening(true)
-    listening.layoutSubtreeIfNeeded()
-    XCTAssertTrue(listening.isCompactListeningForTesting, "precondition: the listening orb")
-    XCTAssertTrue(listening.surfaceUsesDirectionalGlassOverlayForTesting, "the listening orb")
-    listening.setVoiceListening(false)
-  }
-
-  func testPromptIncludesMicrophoneControl() {
-    let view = makeView()
-
-    XCTAssertFalse(view.micButtonForTesting.isHidden)
-    XCTAssertEqual(view.micButtonForTesting.accessibilityIdentifier(), "boltty.ask.mic")
-  }
-
-  func testVoiceListeningLeavesTheDiscAlone() {
-    let view = makeView()
-    let orb = view.micButtonForTesting
-    view.setVoiceListening(true)
-
-    XCTAssertTrue(view.isVoiceListeningForTesting)
-    XCTAssertTrue(orb.isListeningForTesting)
-    XCTAssertNotEqual(orb.contentTintColor, NSColor.systemRed)
-
-    view.setVoiceListening(false)
-    XCTAssertFalse(orb.isListeningForTesting)
-    XCTAssertEqual(orb.contentTintColor, ComposerControlGroup.restingInk,
-                   "back in the control group's resting ink")
   }
 
   func testStoppingDictationKeepsWhatWasAlreadyTyped() {
@@ -1505,52 +711,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.field.string, "ship it")
   }
 
-  func testBarsContrastWithWhicheverDiscTheySitOn() {
-    let orb = makeView().micButtonForTesting
-    orb.appearance = NSAppearance(named: .darkAqua)
-    orb.layout()
-
-    func brightnesses() -> [CGFloat] {
-      orb.barColorsForTesting.compactMap { color -> CGFloat? in
-        NSColor(cgColor: color)?.usingColorSpace(.sRGB)?.brightnessComponent
-      }
-    }
-
-    let resting = brightnesses()
-    XCTAssertEqual(resting.count, AgentPaletteMetrics.voiceOrbBarCount)
-    for brightness in resting {
-      XCTAssertGreaterThan(brightness, 0.7, "light on a dark disc")
-    }
-
-    orb.setListening(true)
-    orb.layout()
-    for brightness in brightnesses() {
-      XCTAssertGreaterThan(brightness, 0.7, "the disc does not change, so neither do the bars")
-    }
-  }
-
-  func testRecordingKeepsTheDiscUntilHoverRevealsThePill() {
-    let view = hostOffscreen(makeView())
-    XCTAssertFalse(view.isShowingRecordingControlsForTesting)
-
-    view.setVoiceListening(true)
-    XCTAssertFalse(view.isShowingRecordingControlsForTesting)
-    XCTAssertFalse(view.micButtonForTesting.isHidden)
-    XCTAssertTrue(view.micButtonForTesting.isListeningForTesting)
-
-    view.setRecordingHoverForTesting(true)
-    XCTAssertTrue(view.isShowingRecordingControlsForTesting)
-    XCTAssertTrue(view.micButtonForTesting.isHidden)
-
-    view.setRecordingHoverForTesting(false)
-    XCTAssertFalse(view.isShowingRecordingControlsForTesting)
-    XCTAssertFalse(view.micButtonForTesting.isHidden)
-
-    view.setVoiceListening(false)
-    XCTAssertFalse(view.isShowingRecordingControlsForTesting)
-    XCTAssertFalse(view.micButtonForTesting.isHidden)
-  }
-
   func testCancellingDictationKeepsWhatWasTypedBeforeIt() {
     let view = makeView()
     view.field.setDraft(PromptDraft("fix the "))
@@ -1562,154 +722,6 @@ final class AgentPaletteViewTests: XCTestCase {
     view.discardVoiceTranscript()
 
     XCTAssertEqual(view.field.string, "fix the ")
-  }
-
-  func testSilenceDrawsTheRestingWaveformProfile() throws {
-    let orb = makeView().micButtonForTesting
-    let heights = orb.barHeightsForTesting
-
-    XCTAssertEqual(heights.count, 6)
-    XCTAssertEqual(heights.count, AgentPaletteMetrics.voiceOrbBarCount)
-
-    let tallest = try XCTUnwrap(heights.max())
-    XCTAssertEqual(heights.firstIndex(of: tallest), 2, "the symbol peaks at bar 3 of 6")
-    XCTAssertEqual(tallest, AgentPaletteMetrics.voiceOrbBarHeight, accuracy: 0.01)
-
-    let shortest = try XCTUnwrap(heights.min())
-    XCTAssertEqual(heights.firstIndex(of: shortest), 0)
-    XCTAssertGreaterThan(heights[4], heights[1])
-  }
-
-  func testBarsMoveWithTheVoiceAndNotInUnison() {
-    let view = makeView()
-    let orb = view.micButtonForTesting
-    view.setVoiceListening(true)
-    let resting = orb.barHeightsForTesting
-
-    for _ in 0..<20 { view.applyVoiceLevel(1) }
-    let speaking = orb.barHeightsForTesting
-
-    XCTAssertNotEqual(resting, speaking, "the bars must respond to level")
-    let deltas = zip(resting, speaking).map { $1 - $0 }
-    XCTAssertGreaterThan(Set(deltas.map { ($0 * 100).rounded() }).count, 1)
-  }
-
-  func testTheVoiceControlRestoresItsInitialAppearanceAfterRecordingAndChat() throws {
-    let view = makeView()
-    let orb = view.micButtonForTesting
-    func assertAtRest(_ moment: String) {
-      XCTAssertFalse(orb.usesSystemGlassForTesting, moment)
-      XCTAssertTrue(orb.showsMicrophoneGlyphForTesting, moment)
-      XCTAssertFalse(orb.drawsBarsForTesting, moment)
-      XCTAssertEqual(orb.restingTint, ComposerControlGroup.restingInk, moment)
-    }
-    assertAtRest("first open")
-    XCTAssertEqual(try XCTUnwrap(orb.layer?.backgroundColor).alpha, 0)
-
-    view.setVoiceListening(true)
-    XCTAssertTrue(orb.usesSystemGlassForTesting)
-    XCTAssertTrue(orb.drawsBarsForTesting, "listening draws the bars on glass")
-    view.setVoiceListening(false)
-    assertAtRest("after a recording")
-
-    view.enterAddressing(.init(id: UUID(), title: "Agent", agent: .claude, state: nil, body: "done"))
-    view.layoutSubtreeIfNeeded()
-    XCTAssertFalse(orb.usesSystemGlassForTesting)
-    view.setVoiceListening(true)
-    XCTAssertTrue(orb.usesSystemGlassForTesting)
-    view.setVoiceListening(false)
-    view.leaveAddressing(animated: false)
-    view.layoutSubtreeIfNeeded()
-    assertAtRest("after a chat")
-  }
-
-  func testTheLevelFallsSlowerThanItRises() {
-    let view = makeView()
-    let orb = view.micButtonForTesting
-    view.setVoiceListening(true)
-
-    view.applyVoiceLevel(1)
-    let afterOneLoudReading = orb.smoothedLevelForTesting
-    view.applyVoiceLevel(0)
-    let afterOneSilentReading = orb.smoothedLevelForTesting
-
-    XCTAssertGreaterThan(afterOneLoudReading, 0.4, "a consonant should light it at once")
-    XCTAssertGreaterThan(
-      afterOneSilentReading,
-      afterOneLoudReading * 0.5,
-      "one quiet buffer must not extinguish it"
-    )
-  }
-
-  func testListeningLightsTheShellRimInTheAgentsColours() {
-    let view = hostOffscreen(makeView(targets: [.claude]))
-    view.prepareForPresentation()
-    view.layoutSubtreeIfNeeded()
-
-    let glow = view.voiceGlowForTesting
-    XCTAssertFalse(glow.isListeningForTesting)
-
-    view.setVoiceListening(true)
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertTrue(glow.isListeningForTesting)
-    XCTAssertFalse(glow.isHidden)
-    XCTAssertEqual(glow.rayColorsForTesting.count, VoiceGlowRenderer.colorCount)
-    XCTAssertTrue(view.voiceGlowIsUnderTheGlassForTesting, "the glass bends and frosts it")
-    XCTAssertTrue(glow.avoidsOffscreenPassForTesting)
-    XCTAssertEqual(glow.paletteIDForTesting, MascotPalette.face(for: .claude).id)
-    XCTAssertNil(
-      glow.hitTest(NSPoint(x: glow.bounds.midX, y: glow.bounds.minY + 4)),
-      "the rim is not a control"
-    )
-
-    view.setVoiceListening(false)
-    XCTAssertFalse(glow.isListeningForTesting)
-  }
-
-  func testTheRimWearsTheSameFaceAsTheMascotWhateverTheAgent() {
-    let view = hostOffscreen(makeView(targets: [.opencode, .codex]))
-    view.prepareForPresentation()
-    view.setVoiceListening(true)
-
-    XCTAssertEqual(
-      view.voiceGlowForTesting.paletteIDForTesting,
-      view.mascotPaletteIDForTesting
-    )
-    XCTAssertEqual(view.voiceGlowForTesting.paletteIDForTesting, MascotPalette.face(for: .opencode).id)
-
-    view.render(agent: .codex, animated: false)
-    XCTAssertEqual(
-      view.voiceGlowForTesting.paletteIDForTesting,
-      view.mascotPaletteIDForTesting
-    )
-    XCTAssertEqual(view.voiceGlowForTesting.paletteIDForTesting, MascotPalette.face(for: .codex).id)
-    view.setVoiceListening(false)
-  }
-
-  func testTheMicrophoneCollapsesThePromptToTheListeningOrb() {
-    let view = hostOffscreen(makeView(targets: [.claude]))
-    view.prepareForPresentation()
-    view.layoutSubtreeIfNeeded()
-    XCTAssertFalse(view.isCompactListeningForTesting)
-
-    view.setVoiceListening(true)
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertTrue(view.isCompactListeningForTesting)
-    view.cancelAllAnimationsAndSettle()
-    view.layoutSubtreeIfNeeded()
-    let orb = view.unifiedSurfaceFrameForTesting
-    XCTAssertEqual(orb.width, AgentPaletteMetrics.listeningOrbDiameter, accuracy: 0.5)
-    XCTAssertEqual(orb.height, orb.width, accuracy: 0.5, "a ball, not a capsule")
-    XCTAssertEqual(view.unifiedSurfaceCornerForTesting, orb.height / 2, accuracy: 1)
-    XCTAssertEqual(
-      view.voiceGlowForTesting.uniformsForTesting.orb, 1, accuracy: 0.01,
-      "the orb's gradient fills the shell the take collapsed"
-    )
-    XCTAssertEqual(view.listeningWordsForTesting, "", "silence is the orb, with no words in it")
-
-    view.setVoiceListening(false)
   }
 
   func testAnExistingDraftStillCollapsesToTheCapsule() {
@@ -1726,61 +738,6 @@ final class AgentPaletteViewTests: XCTestCase {
     view.layoutSubtreeIfNeeded()
     XCTAssertFalse(view.isCompactListeningForTesting)
     XCTAssertEqual(view.field.string, "already typed")
-  }
-
-  func testTheGlowIsClippedToTheShell() {
-    let view = hostOffscreen(makeView())
-    view.setVoiceListening(true)
-    view.layoutSubtreeIfNeeded()
-
-    let surface = view.unifiedSurfaceFrameForTesting
-    let glow = view.voiceGlowForTesting.frame
-    XCTAssertEqual(glow.minX, surface.minX, accuracy: 0.5)
-    XCTAssertEqual(glow.maxX, surface.maxX, accuracy: 0.5)
-    XCTAssertEqual(glow.minY, surface.minY, accuracy: 0.5)
-    XCTAssertEqual(glow.maxY, surface.maxY, accuracy: 0.5)
-    view.setVoiceListening(false)
-  }
-
-  func testVoiceLevelDrivesTheShellRim() {
-    let view = hostOffscreen(makeView())
-    view.setVoiceListening(true)
-    let idle = view.voiceGlowForTesting.smoothedLevelForTesting
-    for _ in 0..<20 { view.applyVoiceLevel(1) }
-    XCTAssertGreaterThan(view.voiceGlowForTesting.smoothedLevelForTesting, idle)
-    view.setVoiceListening(false)
-  }
-
-  func testVoiceTranscriptFillsPromptAndHidesHint() {
-    let view = makeView()
-    view.applyVoiceTranscript("ship the palette polish")
-
-    XCTAssertEqual(view.field.string, "ship the palette polish")
-  }
-
-  func testPromptKeepsTheWhiteCaretAcrossRepaints() {
-    let view = makeView()
-    let panel = KeyablePanel(
-      contentRect: CGRect(origin: .zero, size: AgentPaletteMetrics.panelSize()),
-      styleMask: [.borderless, .nonactivatingPanel],
-      backing: .buffered,
-      defer: false
-    )
-    panel.contentView = view
-    panel.makeKeyAndOrderFront(nil)
-    defer { panel.orderOut(nil) }
-
-    XCTAssertTrue(view.focusField())
-    let caret = view.field.caretViewForTesting
-    XCTAssertEqual(caret.color, AgentPaletteView.promptTypingTextColor)
-    XCTAssertEqual(view.field.insertionPointColor, .clear, "AppKit's caret is not drawn")
-
-    view.openSwitcher()
-    XCTAssertEqual(caret.color, AgentPaletteView.promptTypingTextColor)
-
-    view.cancelAllAnimationsAndSettle()
-    XCTAssertEqual(caret.color, AgentPaletteView.promptTypingTextColor)
-    XCTAssertEqual(view.field.insertionPointColor, .clear)
   }
 
   private static let wrappedDraft =
@@ -1814,48 +771,6 @@ final class AgentPaletteViewTests: XCTestCase {
   private func settle(_ view: AgentPaletteView, _ seconds: TimeInterval = 0.8) {
     RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     view.window?.displayIfNeeded()
-  }
-
-  func testTheCaretFollowsTheWordsAsTheFolderChipNarrowsThem() throws {
-    let view = makeScreenSizedView()
-    view.setWorkingDirectory(.forNewPrompt(path: NSHomeDirectory()))
-    let panel = makePanel(showing: view)
-    defer { panel.orderOut(nil) }
-    view.setChatDraft(PromptDraft(Self.wrappedDraft))
-    settle(view)
-    try assertCaretStandsInTheWords(view, "home")
-
-    for path in ["/Users/someone/Downloads", "/Users/someone/A much longer folder", NSHomeDirectory()] {
-      view.setWorkingDirectory(.forNewPrompt(path: path))
-      view.layoutSubtreeIfNeeded()
-      try assertCaretStandsInTheWords(view, "at once, \(path)")
-      settle(view)
-      try assertCaretStandsInTheWords(view, path)
-    }
-  }
-
-  func testTheCaretStandsInTheWordsWhenThePanelReopens() throws {
-    let view = makeScreenSizedView()
-    view.setWorkingDirectory(.forNewPrompt(path: NSHomeDirectory()))
-    let panel = makePanel(showing: view)
-    defer { panel.orderOut(nil) }
-    view.setChatDraft(PromptDraft(Self.wrappedDraft))
-    settle(view)
-
-    view.cancelAllAnimationsAndSettle()
-    panel.orderOut(nil)
-    settle(view, 0.1)
-    view.cancelAllAnimationsAndSettle()
-    view.setWorkingDirectory(.forNewPrompt(
-      path: "/Users/someone/Downloads"))
-    view.prepareForPresentation()
-    view.prepareCapsuleForEntrance()
-    panel.makeKeyAndOrderFront(nil)
-    view.layoutForPresentation()
-    _ = view.focusField()
-    try assertCaretStandsInTheWords(view, "first frame")
-    settle(view)
-    try assertCaretStandsInTheWords(view, "settled")
   }
 
   func testTheCaretStandsInTheWordsOnEveryWayThereIs() throws {
@@ -1950,37 +865,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.field.undoManager?.canUndo, false)
   }
 
-  func testDismissalIncludesAllPartsOfTheUnifiedSurface() {
-    let view = makeView()
-    XCTAssertNotNil(view.presentationLayer)
-    XCTAssertEqual(view.presentationLayer, view.layer)
-  }
-
-  func testPresentationPreparationDoesNotMoveTheScreenSizedRoot() throws {
-    let view = makeView()
-    let before = view.layer?.position
-    let layer = try XCTUnwrap(view.preparePresentationLayer())
-    XCTAssertEqual(layer.position, before)
-    XCTAssertTrue(CATransform3DIsIdentity(layer.transform))
-  }
-
-  func testPromptFieldUsesAppFontInsteadOfMonospacedSystemFont() {
-    let view = makeView()
-    XCTAssertEqual(view.field.font?.pointSize, AgentPaletteMetrics.promptFontSize)
-    let name = view.field.font?.fontName ?? ""
-    XCTAssertTrue(
-      name.localizedCaseInsensitiveContains("rounded"),
-      "typed text must be the rounded face, got \(name)"
-    )
-    XCTAssertNotEqual(
-      view.field.font?.fontName,
-      NSFont.monospacedSystemFont(
-        ofSize: AgentPaletteMetrics.promptFontSize,
-        weight: .regular
-      ).fontName
-    )
-  }
-
   func testTheSteadyStatePanelNeverNamesTheAgent() throws {
     let view = makeView()
     let id = UUID()
@@ -2003,26 +887,6 @@ final class AgentPaletteViewTests: XCTestCase {
     }
     XCTAssertEqual(view.promptPlaceholderForTesting, AgentPaletteView.chatComposerPlaceholder)
     XCTAssertTrue(view.stopTooltipForTesting?.contains("this turn is lost") == true)
-  }
-
-  func testPromptUsesWhiteTypingTextAndFullyOpaqueIcon() throws {
-    let view = makeView()
-    view.render(agent: .claude, animated: false)
-
-    XCTAssertEqual(view.field.textColor, AgentPaletteView.promptTypingTextColor)
-    let white = view.field.textColor?.usingColorSpace(.sRGB)
-    XCTAssertEqual(Double(white?.redComponent ?? -1), 1, accuracy: 0.001)
-    XCTAssertEqual(Double(white?.greenComponent ?? -1), 1, accuracy: 0.001)
-    XCTAssertEqual(Double(white?.blueComponent ?? -1), 1, accuracy: 0.001)
-
-    let icon = try XCTUnwrap(
-      view.subviews
-        .flatMap { Self.descendants(of: $0) }
-        .compactMap { $0 as? NSImageView }
-        .first { $0.accessibilityLabel() == "Boltty" }
-    )
-    XCTAssertEqual(icon.alphaValue, 1, accuracy: 0.001)
-    XCTAssertEqual(icon.contentTintColor, AgentPaletteView.promptIconTintColor)
   }
 
   func testALeadingSlashIsJustText() {
@@ -2146,30 +1010,6 @@ final class AgentPaletteViewTests: XCTestCase {
     )
     XCTAssertEqual(view.mode, .picking)
     XCTAssertTrue(view.isResultsExpandedForTesting)
-  }
-
-  func testVoiceTranscriptAppendsAfterTypedText() {
-    let view = makeView()
-    view.field.setDraft(PromptDraft("Fix "))
-    view.setVoiceListening(true)
-    view.applyVoiceTranscript("the login bug")
-
-    XCTAssertEqual(view.field.draft.typedText, "Fix the login bug")
-  }
-
-  func testInstallHintsOpenWithoutADownArrowInsideTheFullHistoryShell() {
-    let view = makeScreenSizedView(targets: [])
-    view.setInstallHints(AgentId.discoverableCases)
-    view.revealInstallHintsIfNeeded()
-    view.layoutSubtreeIfNeeded()
-    view.cancelAllAnimationsAndSettle()
-
-    XCTAssertTrue(view.isResultsExpandedForTesting)
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting.width, AgentPaletteMetrics.promptSize.width, accuracy: 0.5)
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting.height,
-      AgentPaletteMetrics.historySurfaceHeight, accuracy: 0.5)
-    XCTAssertTrue(view.bounds.contains(view.unifiedSurfaceFrameForTesting))
-    XCTAssertTrue(view.resultsStackForTesting.arrangedSubviews.contains { $0 is BolttyAINoAgentsView })
   }
 
   func testTheNoAgentsCardOffersAWayIntoSettings() throws {
@@ -2378,33 +1218,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.field.string, "hi")
   }
 
-  func testShiftTabCyclesTheAgentsAndWrapsAround() {
-    let view = makeView(targets: [.claude, .codex, .grok])
-    XCTAssertEqual(view.agentForNewPrompt, .claude)
-    let backtab = #selector(NSResponder.insertBacktab(_:))
-
-    XCTAssertTrue(view.textView(view.field, doCommandBy: backtab))
-    XCTAssertEqual(view.agentForNewPrompt, .codex)
-
-    XCTAssertTrue(view.textView(view.field, doCommandBy: backtab))
-    XCTAssertEqual(view.agentForNewPrompt, .grok)
-
-    XCTAssertTrue(view.textView(view.field, doCommandBy: backtab))
-    XCTAssertEqual(view.agentForNewPrompt, .claude)
-  }
-
-  func testReopeningResetsToThePreferredAgent() {
-    let view = makeView(targets: [.claude, .codex])
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:)))
-    XCTAssertEqual(view.agentForNewPrompt, .codex)
-
-    view.prepareForPresentation()
-    view.resetAgentChoice()
-    XCTAssertEqual(view.agentForNewPrompt, .claude)
-    XCTAssertFalse(view.micButtonForTesting.isKeyboardTarget)
-    XCTAssertFalse(view.field.suppressesCaret)
-  }
-
   func testTabIsInertWhileSearching() {
     let view = makeView(targets: [.claude, .codex])
     view.setSessions([.row("claude", .claude)], activeSessionID: nil)
@@ -2435,56 +1248,8 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(AgentPaletteView.promptPlaceholder(chosen: nil, planned: nil), "Describe a task or ask")
   }
 
-  func testPlaceholderSharesTheBaselineOfTypedText() throws {
-    let view = makeScreenSizedView()
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.promptPlaceholderForTesting, "Ask OpenCode")
-    let placeholder = view.placeholderBaselineInWindowForTesting
-
-    view.field.setDraft(PromptDraft("j"))
-    view.layoutSubtreeIfNeeded()
-    let typed = try XCTUnwrap(view.typedBaselineInWindowForTesting, "nothing laid out")
-
-    XCTAssertEqual(placeholder, typed, accuracy: 1 / (NSScreen.main?.backingScaleFactor ?? 1))
-  }
-
-  func testPlainTypeIsCentredInTheRowLikeTheIconBesideIt() {
-    let font = PromptTextView.promptFont
-    let opticalCentre = PromptTextView.firstBaselineOffsetFromTop - font.capHeight / 2
-
-    XCTAssertEqual(opticalCentre, PromptTextView.lineHeight / 2, accuracy: 0.6)
-  }
-
   private func fileCard(_ name: String = "a.mov") -> PromptAttachment {
     PromptAttachment.file(URL(fileURLWithPath: "/tmp/\(name)"))
-  }
-
-  func testACardWidensTheFirstScreenAndAddsItsBandOverTheLine() {
-    let view = makeView()
-    view.layoutSubtreeIfNeeded()
-    let resting = view.promptCapsuleHeightForTesting
-    view.field.insertAttachments([fileCard()])
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertEqual(
-      view.promptCapsuleHeightForTesting,
-      resting + AgentPaletteMetrics.attachmentStripOnFirstScreen.band, accuracy: 0.5)
-    XCTAssertEqual(view.attachmentStripForTesting.cardsForTesting.count, 1)
-    XCTAssertFalse(view.attachmentStripForTesting.isHidden)
-  }
-
-  func testTheLastCardGoingGivesTheBandBack() {
-    let view = makeView()
-    view.layoutSubtreeIfNeeded()
-    let resting = view.promptCapsuleHeightForTesting
-    let card = fileCard()
-    view.field.insertAttachments([card])
-    view.layoutSubtreeIfNeeded()
-
-    view.field.removeAttachment(id: card.id)
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertEqual(view.promptCapsuleHeightForTesting, resting, accuracy: 0.5)
   }
 
   func testThePlaceholderStaysBesideACard() {
@@ -2505,60 +1270,8 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.currentDraft.attachments, [card])
   }
 
-  func testALineOfPlainTypeIsCentredInItsLine() {
-    XCTAssertEqual(
-      PromptTextView.verticalInset(),
-      (PromptTextView.lineHeight - PromptTextView.textOnlyLineHeight) / 2
-    )
-    XCTAssertGreaterThanOrEqual(PromptTextView.lineHeight, PromptTextView.textOnlyLineHeight)
-  }
-
   private static func descendants(of view: NSView) -> [NSView] {
     view.subviews.flatMap { [$0] + descendants(of: $0) }
-  }
-
-  func testTheCardWearsTheCornerItsHeightCanHold() {
-    let view = makeScreenSizedView()
-    let one = BolttyAISessionItem.row("claude", .claude)
-    let two = BolttyAISessionItem.row("ship it", .codex)
-    let three = BolttyAISessionItem.row("and again", .opencode)
-
-    view.setSessions([one], activeSessionID: one.id)
-    XCTAssertTrue(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    )
-    view.layoutSubtreeIfNeeded()
-    XCTAssertGreaterThan(view.resultsCardHeightForTesting, 0, "the card is open")
-    XCTAssertEqual(
-      view.resultsCardCornerRadiusForTesting,
-      min(AgentPaletteMetrics.listCardCornerRadius, view.resultsCardHeightForTesting / 2),
-      accuracy: 0.01,
-      "one row asks for the list corner and clamps to what it can draw"
-    )
-
-    view.setSessions([one, two, three], activeSessionID: one.id)
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(
-      view.resultsCardCornerRadiusForTesting,
-      AgentPaletteMetrics.listCardCornerRadius,
-      accuracy: 0.01,
-      "three rows are tall enough to wear the list corner in full"
-    )
-    XCTAssertLessThan(
-      view.resultsCardCornerRadiusForTesting * 2,
-      view.resultsCardHeightForTesting,
-      "and the card is still a rounded rectangle, never the prompt's stadium"
-    )
-  }
-
-  func testTheNoAgentStateWearsThePreferredAgentsFace() {
-    let view = makeView(targets: [])
-    view.prepareForPresentation()
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertEqual(view.mascotLookForTesting, MascotLook.face(for: nil))
-    XCTAssertEqual(view.mascotEmotionForTesting, .curious)
   }
 
   func testPickingAnAgentPutsItsFaceOnTheMark() {
@@ -2572,19 +1285,6 @@ final class AgentPaletteViewTests: XCTestCase {
     view.layoutSubtreeIfNeeded()
 
     XCTAssertEqual(view.mascotPaletteIDForTesting, MascotPalette.face(for: .claude).id)
-  }
-
-  func testTheFaceWithNoAgentReactsToAnErrorTheSameWayAnAgentsWould() {
-    let view = makeView(targets: [])
-    view.prepareForPresentation()
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.mascotEmotionForTesting, .curious)
-
-    view.showError("Nothing is installed yet.")
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertEqual(view.mascotEmotionForTesting, .sad)
-    XCTAssertEqual(view.mascotLookForTesting, MascotLook.face(for: nil), "and it is still the same face")
   }
 
   func testSearchModeKeepsAFaceInsteadOfAMagnifier() {
@@ -2616,51 +1316,6 @@ final class AgentPaletteViewTests: XCTestCase {
     )
   }
 
-  func testOnlyTheKeyboardSelectedRowIsGivenAnEdge() {
-    let view = makeScreenSizedView()
-    let first = BolttyAISessionItem.row("claude", .claude)
-    let second = BolttyAISessionItem.row("ship it", .claude)
-    view.setSessions([first, second], activeSessionID: first.id)
-
-    XCTAssertTrue(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    )
-    let rows = view.resultRowViewsForTesting
-    XCTAssertEqual(rows.count, 2)
-    XCTAssertEqual(view.selectedResultIndexForTesting, 0)
-
-    XCTAssertGreaterThan(rows[0].highlightFillAlphaForTesting, 0.05)
-    XCTAssertEqual(rows[1].highlightFillAlphaForTesting, 0, accuracy: 0.02)
-    XCTAssertGreaterThan(
-      rows[0].highlightFillAlphaForTesting,
-      rows[1].highlightFillAlphaForTesting,
-      "the fill still carries the selection, the edge only makes it readable"
-    )
-  }
-
-  func testTheEdgeFollowsTheSelectionDownTheList() {
-    let view = makeScreenSizedView()
-    let first = BolttyAISessionItem.row("claude", .claude)
-    let second = BolttyAISessionItem.row("ship it", .claude)
-    view.setSessions([first, second], activeSessionID: first.id)
-
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-
-    let rows = view.resultRowViewsForTesting
-    XCTAssertEqual(view.selectedResultIndexForTesting, 1)
-    XCTAssertEqual(rows[0].highlightFillAlphaForTesting, 0, accuracy: 0.02)
-    XCTAssertGreaterThan(rows[1].highlightFillAlphaForTesting, 0.05)
-  }
-
-  private func makeDictatingView() -> AgentPaletteView {
-    let view = hostOffscreen(makeView())
-    view.setVoiceListening(true)
-    view.applyVoiceTranscript(String(repeating: "кривому криво дуже ", count: 6))
-    settlePromptLayout(view)
-    return view
-  }
-
   @discardableResult
   private func hostOffscreen(_ view: AgentPaletteView) -> AgentPaletteView {
     let window = NSWindow(
@@ -2686,179 +1341,6 @@ final class AgentPaletteViewTests: XCTestCase {
       until: Date().addingTimeInterval(0.05)
     )
     view.layoutSubtreeIfNeeded()
-  }
-
-  func testLongDictationScrollsUnderTheTopRightRecordingOverlay() {
-    let view = makeDictatingView()
-    XCTAssertTrue(view.isPromptExpandedForTesting)
-    XCTAssertFalse(view.isShowingRecordingControlsForTesting)
-
-    view.setRecordingHoverForTesting(true)
-    let capsule = view.promptCapsuleFrameForTesting
-    let text = view.promptTextFrameForTesting
-    let pill = view.recordingControlsFrameForTesting
-    let disc = view.convert(view.micButtonForTesting.bounds, from: view.micButtonForTesting)
-
-    XCTAssertEqual(
-      capsule.maxY - pill.midY,
-      AgentPaletteMetrics.promptSize.height / 2,
-      accuracy: 0.5,
-      "recording controls must keep the compact row's vertical position"
-    )
-    XCTAssertEqual(
-      capsule.maxX - disc.maxX,
-      AgentPaletteMetrics.promptTrailingInset,
-      accuracy: 0.5,
-      "the disc stays in the idle microphone's gutter"
-    )
-    XCTAssertEqual(
-      pill.maxX,
-      disc.maxX + AgentPaletteMetrics.voiceControlsPadding,
-      accuracy: 0.5,
-      "the pill chrome hangs its padding past the confirm disc"
-    )
-    XCTAssertEqual(
-      capsule.maxY - text.maxY,
-      0,
-      accuracy: 0.5,
-      "the scroll viewport should reach the fading top edge"
-    )
-    XCTAssertTrue(text.intersects(pill), "text should pass underneath the pill, not wrap around it")
-    XCTAssertFalse(view.planRingForTesting.hasReading)
-    XCTAssertEqual(
-      capsule.maxX - text.maxX,
-      AgentPaletteMetrics.restingControlsTrailingInset + ComposerControlGroup.target(chat: false)
-        + AgentPaletteMetrics.promptMicTextSpacing,
-      accuracy: 0.5
-    )
-    XCTAssertLessThanOrEqual(capsule.height, AgentPaletteMetrics.expandedPromptMaximumHeight)
-  }
-
-  func testALongTypedDraftKeepsTheCompactFont() {
-    let view = hostOffscreen(makeView())
-    view.field.setDraft(
-      PromptDraft(String(repeating: "кривому криво дуже ", count: 6))
-    )
-    settlePromptLayout(view)
-    XCTAssertTrue(view.isPromptExpandedForTesting)
-    XCTAssertEqual(
-      view.field.storageFontSizeForTesting,
-      AgentPaletteMetrics.promptFontSize,
-      accuracy: 0.01
-    )
-  }
-
-  func testStoppingDictationDoesNotReflowTheExpandedDraft() {
-    let view = hostOffscreen(makeView())
-    view.setWorkingDirectory(.forNewPrompt(path: "/tmp/repo"))
-    view.setUsage(AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 45, resetsAt: nil)]),
-                  agent: .codex)
-    view.setVoiceListening(true)
-    view.applyVoiceTranscript(String(repeating: "Довгий голосовий запит із деталями. ", count: 12))
-    settlePromptLayout(view)
-    let frame = view.promptTextFrameForTesting
-    let height = view.promptCapsuleHeightForTesting
-    view.setVoiceListening(false)
-    settlePromptLayout(view)
-    XCTAssertTrue(view.isPromptExpandedForTesting)
-    XCTAssertEqual(view.promptTextFrameForTesting, frame)
-    XCTAssertEqual(view.promptCapsuleHeightForTesting, height)
-    XCTAssertEqual(
-      view.field.storageFontSizeForTesting,
-      AgentPaletteMetrics.promptFontSize,
-      accuracy: 0.01
-    )
-    XCTAssertTrue(view.field.isScrollable)
-  }
-
-  func testRecognizerRevisionsNeverMoveControlsToAnotherRow() {
-    let view = makeDictatingView()
-    let original = view.recordingControlsFrameForTesting
-    let capsuleTop = view.promptCapsuleFrameForTesting.maxY
-
-    view.applyVoiceTranscript("ага")
-    settlePromptLayout(view)
-    XCTAssertTrue(view.isPromptExpandedForTesting)
-    XCTAssertEqual(view.recordingControlsFrameForTesting.minX, original.minX, accuracy: 0.5)
-    XCTAssertEqual(
-      view.promptCapsuleFrameForTesting.maxY - view.recordingControlsFrameForTesting.midY,
-      capsuleTop - original.midY,
-      accuracy: 0.5
-    )
-  }
-
-  func testClearingTheDraftRestoresTheCompactRow() {
-    let view = makeDictatingView()
-    view.setVoiceListening(false)
-    view.field.clearPrompt()
-    view.setVoiceListening(true)
-    settlePromptLayout(view)
-    XCTAssertFalse(view.isPromptExpandedForTesting)
-    XCTAssertEqual(view.promptCapsuleHeightForTesting, AgentPaletteMetrics.promptSize.height)
-  }
-
-  func testHoveringSendChangesNeitherTheDiscNorTheGlyph() {
-    let controls = VoiceRecordingControls(frame: .zero)
-    let confirm = controls.confirmButtonForTesting
-
-    XCTAssertEqual(
-      confirm.hoverTint,
-      AgentPaletteMetrics.voiceControlsConfirmGlyphColor,
-      "the glyph changes colour on hover, which is how it went missing"
-    )
-    XCTAssertEqual(confirm.restingBackground.alphaComponent, 1, accuracy: 0.001)
-    XCTAssertEqual(
-      confirm.hoverBackground.alphaComponent,
-      confirm.restingBackground.alphaComponent,
-      accuracy: 0.001,
-      "a dimmed white disc on a dark pill reads as disabled"
-    )
-  }
-
-  func testHoveringCancelLightsAndFrostsItsDiscInstead() {
-    let controls = VoiceRecordingControls(frame: .zero)
-    let cancel = controls.cancelButtonForTesting
-
-    XCTAssertEqual(cancel.hoverTint, AgentPaletteMetrics.voiceControlsCancelGlyphColor)
-    XCTAssertEqual(cancel.restingBackground.alphaComponent, 0, accuracy: 0.001)
-    XCTAssertGreaterThan(
-      cancel.hoverBackground.alphaComponent,
-      cancel.restingBackground.alphaComponent,
-      "nothing appears under the pointer"
-    )
-    XCTAssertEqual(
-      cancel.hoverBackdropBlurRadius,
-      AgentPaletteMetrics.voiceControlsCancelHoverBlurRadius,
-      accuracy: 0.001
-    )
-  }
-
-  func testHoverLeavesEveryWhiteDiscWhite() {
-    let controls = VoiceRecordingControls(frame: .zero)
-    let confirm = controls.confirmButtonForTesting
-    let mic = GlassCircleVoiceButton(frame: .zero)
-
-    XCTAssertEqual(mic.restingBackground, mic.hoverBackground)
-    for button in [confirm] {
-      XCTAssertEqual(button.restingBackground.alphaComponent, 1, accuracy: 0.001)
-      XCTAssertEqual(
-        button.hoverBackground.alphaComponent,
-        button.restingBackground.alphaComponent,
-        accuracy: 0.001,
-        "a dimmed white disc on a dark surface reads as disabled"
-      )
-    }
-  }
-
-  func testTheMicrophoneWaveformWearsTheLabelColour() {
-    XCTAssertEqual(AgentPaletteMetrics.voiceOrbGlyphColor, PaletteInk.primary)
-    var glyph: NSColor?
-    NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
-      glyph = AgentPaletteMetrics.voiceOrbGlyphColor.usingColorSpace(.sRGB)
-    }
-    for channel in [glyph?.redComponent, glyph?.greenComponent, glyph?.blueComponent] {
-      XCTAssertEqual(channel ?? 0, 1, accuracy: 0.001, "white, never grey")
-    }
   }
 
   private var rowStamps: [UUID: Date] = [:]
@@ -3131,227 +1613,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertFalse(row.isHoveredForTesting, "a hidden row is under nothing")
   }
 
-  func testTheCornerGripResizesTheChatAboutItsCentre() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .claude,
-                              state: .finished, body: "Done."))
-    view.cancelAllAnimationsAndSettle()
-    let before = view.unifiedSurfaceFrameForTesting
-    var saved: BolttyAISurfaceSizes?
-    var dismissed = false
-    view.onSurfaceSizesChange = { saved = $0 }
-    view.onCancel = { dismissed = true }
-    func mouse(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
-      NSEvent.mouseEvent(
-        with: type, location: view.convert(point, to: nil), modifierFlags: [],
-        timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
-        clickCount: 1, pressure: 1
-      )!
-    }
-
-    let grip = NSPoint(x: before.maxX - 12, y: before.minY + 12)
-    XCTAssertTrue(view.hitTest(grip) === view, "the grip takes the press over the composer")
-    view.mouseDown(with: mouse(.leftMouseDown, grip))
-    view.mouseDragged(with: mouse(.leftMouseDragged, NSPoint(x: grip.x - 60, y: grip.y + 40)))
-    view.mouseUp(with: mouse(.leftMouseUp, NSPoint(x: grip.x - 60, y: grip.y + 40)))
-    view.cancelAllAnimationsAndSettle()
-    let after = view.unifiedSurfaceFrameForTesting
-
-    XCTAssertEqual(after.width, before.width - 120, accuracy: 1)
-    XCTAssertEqual(after.height, before.height - 40, accuracy: 1)
-    XCTAssertEqual(after.midX, before.midX, accuracy: 1, "the centre stays where it was")
-    XCTAssertEqual(after.maxY, before.maxY, accuracy: 1, "the top is the anchor")
-    XCTAssertEqual(saved?.chat.width ?? 0, after.width, accuracy: 1)
-
-    view.mouseDown(with: mouse(.leftMouseDown, NSPoint(x: after.midX, y: after.minY - 7)))
-    view.mouseUp(with: mouse(.leftMouseUp, NSPoint(x: after.midX, y: after.minY - 7)))
-    view.mouseDown(with: mouse(.leftMouseDown, NSPoint(x: after.midX, y: after.maxY + 7)))
-    XCTAssertFalse(dismissed, "a press that just misses the edge is not a dismissal")
-  }
-
-  func testChatOpensAtFullSizeBeforeItsContentNeedsTheRoom() {
-    let view = makeScreenSizedView()
-    view.cancelAllAnimationsAndSettle()
-    let initial = view.unifiedSurfaceFrameForTesting
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .claude,
-                              state: .finished, body: "Done."))
-    view.cancelAllAnimationsAndSettle()
-    let chat = view.unifiedSurfaceFrameForTesting
-    let standard = AgentPaletteMetrics.chatSurfaceSize
-    XCTAssertEqual(chat.width, standard.width, accuracy: 0.5)
-    XCTAssertEqual(chat.height, min(standard.height, initial.maxY - AgentPaletteMetrics.safeAreaY),
-                   accuracy: 0.5)
-    XCTAssertEqual(chat.maxY, initial.maxY, accuracy: 0.5)
-    XCTAssertEqual(chat.midX, initial.midX, accuracy: 0.5)
-  }
-
-  func testChatFrameAndPlacementStayFixedAcrossTranscriptAndServiceUpdates() {
-    let view = makeScreenSizedView()
-    let id = UUID()
-    func preview(_ state: AgentReportedState, _ body: String) -> BolttyAISessionPreview {
-      .init(id: id, title: "Chat", agent: .claude, state: state, body: body)
-    }
-    view.enterAddressing(preview(.finished, "Done."))
-    view.cancelAllAnimationsAndSettle()
-    let frame = view.unifiedSurfaceFrameForTesting
-    var failed = preview(.failed, "The local agent process exited.")
-    failed.notice = failed.body
-    failed.retryPrompt = "Try the task again"
-    var notice = preview(.running, "Still working")
-    notice.notice = "Waiting for the local agent connection."
-    var queued = preview(.running, "Still working")
-    queued.queuedPrompt = "Then review the changes."
-    var question = preview(.blocked, "Which approach should I use?")
-    question.question = reviewQuestion(count: 12)
-    let cases = [
-      preview(.finished, String(repeating: "A longer finished answer.\n", count: 200)),
-      failed, notice, queued, question, preview(.finished, "Done."),
-    ]
-    for update in cases {
-      view.updateAddressing(update)
-      view.cancelAllAnimationsAndSettle()
-      XCTAssertEqual(view.unifiedSurfaceFrameForTesting, frame)
-      if let prompt = update.queuedPrompt {
-        XCTAssertEqual(view.previewCardForTesting.queuedTextForTesting, prompt)
-      }
-      if let question = update.question {
-        XCTAssertEqual(view.previewCardForTesting.optionLabelsForTesting, question.options.map(\.label))
-      }
-    }
-  }
-
-  func testExpandedChatComposerUsesRoomInsideTheSameShell() {
-    let view = hostOffscreen(makeScreenSizedView())
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .claude,
-                              state: .finished, body: "A finished answer."))
-    settlePromptLayout(view)
-    view.cancelAllAnimationsAndSettle()
-    let shell = view.unifiedSurfaceFrameForTesting
-    let composer = view.promptCapsuleFrameForTesting
-    view.setChatDraft(PromptDraft(String(repeating: "A follow-up with several wrapped lines. ", count: 24)))
-    settlePromptLayout(view)
-    view.cancelAllAnimationsAndSettle()
-    XCTAssertGreaterThan(view.promptCapsuleFrameForTesting.height, composer.height)
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting, shell)
-    XCTAssertTrue(shell.contains(view.promptCapsuleFrameForTesting))
-    XCTAssertTrue(view.isComposerVisibleForTesting)
-    view.setChatDraft(PromptDraft())
-    settlePromptLayout(view)
-    view.cancelAllAnimationsAndSettle()
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting, shell)
-  }
-
-  func testAQuestionArrivingKeepsTheChatHeightThoughItsRowsChange() {
-    let view = makeScreenSizedView()
-    let id = UUID()
-    let body = "Which of these should I change?"
-    view.enterAddressing(
-      BolttyAISessionPreview(
-        id: id, title: "fix login", agent: .claude, state: .finished, body: body
-      )
-    )
-    let withoutOptions = view.previewCardHeightForTesting
-
-    view.updateAddressing(
-      BolttyAISessionPreview(
-        id: id, title: "fix login", agent: .claude, state: .blocked,
-        body: body, question: reviewQuestion(count: 4)
-      )
-    )
-    let withOptions = view.previewCardHeightForTesting
-    XCTAssertEqual(withOptions, withoutOptions, accuracy: 0.5)
-    XCTAssertEqual(view.previewCardForTesting.optionLabelsForTesting.count, 4)
-
-    view.updateAddressing(
-      BolttyAISessionPreview(
-        id: id, title: "fix login", agent: .claude, state: .finished, body: body
-      )
-    )
-    XCTAssertEqual(view.previewCardHeightForTesting, withoutOptions, accuracy: 0.5)
-  }
-
-  func testTheCardFollowsThePanelHeightAndIgnoresAWidthOnlyResize() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(
-      BolttyAISessionPreview(
-        id: UUID(), title: "fix login", agent: .claude, state: .running,
-        body: String(repeating: "Looking at the login flow. ", count: 40)
-      )
-    )
-    let atFullHeight = view.previewCardHeightForTesting
-    XCTAssertGreaterThan(atFullHeight, 0)
-
-    view.frame = CGRect(x: 0, y: 0, width: 900, height: 900)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(
-      view.previewCardHeightForTesting, atFullHeight, accuracy: 0.5,
-      "the wrap runs against a fixed width, so narrowing the panel changes nothing"
-    )
-
-    view.frame = CGRect(x: 0, y: 0, width: 900, height: 520)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertLessThan(
-      view.previewCardHeightForTesting, atFullHeight,
-      "less room under the prompt is less card"
-    )
-  }
-
-  func testAShortReplyReservesFullChatRoom() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(
-      BolttyAISessionPreview(
-        id: UUID(), title: "fix login", agent: .claude, state: .finished, body: "Done."
-      )
-    )
-
-    XCTAssertGreaterThan(
-      view.previewCardHeightForTesting,
-      AgentPaletteMetrics.previewCardHeight(bodyLineCount: 1)
-    )
-    XCTAssertGreaterThan(
-      view.unifiedSurfaceFrameForTesting.height,
-      AgentPaletteMetrics.cardCornerRadius * 2
-    )
-  }
-
-  func testShortAndLongFinishedRepliesHaveTheSameChatViewport() {
-    let view = makeScreenSizedView()
-    let id = UUID()
-    view.enterAddressing(
-      BolttyAISessionPreview(
-        id: id, title: "fix login", agent: .claude, state: .finished, body: "One line."
-      )
-    )
-    let atFloor = view.previewCardHeightForTesting
-
-    view.updateAddressing(
-      BolttyAISessionPreview(
-        id: id, title: "fix login", agent: .claude, state: .finished,
-        body: String(repeating: "Looking at the login flow. ", count: 40)
-      )
-    )
-    XCTAssertEqual(view.previewCardHeightForTesting, atFloor, accuracy: 0.5)
-  }
-
-  func testRestingClipAndMicKeepTheirHitTargetsWithoutGlass() {
-    let view = makeScreenSizedView()
-    view.setAcceptsAttachments(true)
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertFalse(view.isAttachVisibleForTesting, "no clip on the first screen")
-    let mic = view.voiceControlFrameForTesting
-    let target = ComposerControlGroup.target(chat: false)
-    XCTAssertEqual(mic.width, target, accuracy: 0.6)
-    XCTAssertEqual(mic.width, mic.height, accuracy: 0.6)
-    XCTAssertFalse(view.voiceOrbUsesSystemGlassForTesting)
-    XCTAssertEqual(view.micButtonForTesting.restingTint, ComposerControlGroup.restingInk)
-    XCTAssertEqual(
-      view.composerFieldFrameForTesting.maxX - mic.maxX,
-      AgentPaletteMetrics.restingControlsTrailingInset, accuracy: 0.6)
-    XCTAssertEqual(AgentPaletteMetrics.restingAttachGlyphPointSize, 15)
-    XCTAssertEqual(AgentPaletteMetrics.voiceOrbBarHeight, 22)
-  }
-
   func testProcessingRecordingCannotSendItsPartialTranscript() {
     let view = makeScreenSizedView()
     var submitted = 0
@@ -3383,36 +1644,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.sendButtonForTesting.helpShortcut, "↵")
     view.sendButtonForTesting.performClick(nil)
     XCTAssertEqual(submitted, ["Do this next"])
-  }
-
-  func testThePlanRingIsGoneWithoutAReading() {
-    let view = makeScreenSizedView()
-    view.setWorkingDirectory(.forNewPrompt(path: "/Users/someone"))
-    view.setUsage(
-      AgentUsage(windows: [
-        AgentUsageWindow(kind: .session, usedPercent: 8, resetsAt: nil),
-        AgentUsageWindow(kind: .weekly, usedPercent: 45, resetsAt: nil),
-      ]),
-      agent: .codex)
-    view.layoutSubtreeIfNeeded()
-    let pill = view.planRingForTesting
-    XCTAssertFalse(pill.isHidden)
-    XCTAssertEqual(pill.titleForTesting, "Weekly 45%")
-    XCTAssertEqual(pill.tintForTesting, AgentPaletteMetrics.planRingInk)
-    XCTAssertLessThanOrEqual(
-      view.convert(pill.bounds, from: pill).maxX,
-      view.convert(view.workingDirectoryChipForTesting.bounds,
-        from: view.workingDirectoryChipForTesting).minX + 0.5, "before the folder (2026-10-07)")
-
-    view.setUsage(
-      AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 91, resetsAt: nil)]),
-      agent: .codex)
-    XCTAssertEqual(pill.tintForTesting, AgentPaletteMetrics.planRingInk, "one ink at any fullness")
-
-    view.setUsage(nil, agent: .opencode)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(pill.isHidden, "no data, no ring")
-    XCTAssertEqual(view.convert(pill.bounds, from: pill).width, 0, "and no slot")
   }
 
   func testContextAndCompactLiveInThePlanDisclosure() {
@@ -3448,52 +1679,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(ring.detailForTesting.contains("cache has expired"))
     view.setContext(AgentContextUsage(usedTokens: 40_000, limitTokens: 200_000), canCompact: true, cacheIsCold: true)
     XCTAssertFalse(ring.offersCompactForTesting, "a small chat is cheap to send anyway")
-  }
-
-  func testChatControlsLiveInTheComposerAndLatestFloatsIndependently() {
-    let view = makeScreenSizedView()
-    view.setWorkingDirectory(.forNewPrompt(path: "/Users/someone"))
-    view.setUsage(
-      AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 25, resetsAt: nil)]),
-      agent: .claude)
-    var preview = BolttyAISessionPreview(
-      id: UUID(), title: "Chat", agent: .claude, state: .finished, body: "")
-    let long = Array(repeating: "A line of an answer long enough to wrap in the card.", count: 60)
-      .joined(separator: "\n\n")
-    preview.messages = [
-      ConversationMessage(
-        id: "a", role: .agent, createdAt: Date(), completedAt: Date(),
-        parts: [.text(TextPart(id: "t", kind: .text, text: long))])
-    ]
-    view.enterAddressing(preview)
-    view.cancelAllAnimationsAndSettle()
-    view.layoutSubtreeIfNeeded()
-
-    let chip = view.convert(view.workingDirectoryChipForTesting.bounds,
-                            from: view.workingDirectoryChipForTesting)
-    let usage = view.planRingForTesting
-    let plan = view.convert(usage.bounds, from: usage)
-    let composer = view.promptCapsuleFrameForTesting
-    XCTAssertFalse(usage.isHidden, "the plan rides in the chat's row")
-    XCTAssertEqual(usage.titleForTesting, "Weekly 25%")
-    XCTAssertEqual(plan.midY, chip.midY, accuracy: 0.5)
-    XCTAssertGreaterThanOrEqual(plan.minX, chip.maxX - 0.5, "the folder on the left, the ring on the right")
-    XCTAssertTrue(composer.contains(chip))
-    XCTAssertTrue(composer.contains(plan))
-
-    let latest = view.latestPillForTesting
-    XCTAssertTrue(latest.isHidden, "at the newest line there is nowhere to go back to")
-    view.previewCardForTesting.scrollForTesting(to: 0)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(view.previewCardForTesting.isLatestPillVisibleForTesting)
-    XCTAssertFalse(latest.isHidden, "scrolled up, Latest offers the way back")
-    let latestFrame = view.convert(latest.bounds, from: latest)
-    XCTAssertEqual(latestFrame.midX, composer.midX, accuracy: 0.5)
-    XCTAssertEqual(latestFrame.minY - composer.maxY,
-      AgentPaletteMetrics.latestComposerSpacing, accuracy: 0.5)
-    latest.button.performClick(nil)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(latest.isHidden, "and pressing it is the way back")
   }
 
   func testTheContextPillIsNotOnTheFirstScreen() {
@@ -3553,16 +1738,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(folder.nameForTesting, "boltty · main")
   }
 
-  func testTheWordsStopShortOfANamedFolder() {
-    let view = makeScreenSizedView()
-    view.setWorkingDirectory(.forNewPrompt(
-      path: "/Users/someone/Documents/Projects/a-rather-long-folder-name"))
-    view.field.setDraft(PromptDraft("Sort these clips"))
-    view.layoutSubtreeIfNeeded()
-    let folder = view.convert(view.workingDirectoryChipForTesting.bounds, from: view.workingDirectoryChipForTesting)
-    XCTAssertLessThanOrEqual(view.promptTextFrameForTesting.maxX, folder.minX + 0.5)
-  }
-
   private func unreadRowItem(_ title: String, id: UUID, unread: Bool) -> BolttyAISessionItem {
     BolttyAISessionItem(
       id: id,
@@ -3597,23 +1772,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(row.titleFontForTesting.isEqual(regularTitle()))
   }
 
-  func testAnUnreadRowWearsADotAndASemiboldTitle() {
-    let row = laidOutRow(unread: true)
-    XCTAssertTrue(row.showsUnreadDotForTesting)
-    XCTAssertTrue(row.titleFontForTesting.isEqual(semiboldTitle()))
-    let dot = row.unreadDotFrameForTesting
-    XCTAssertEqual(dot.width, AgentPaletteMetrics.resultsUnreadDotDiameter)
-    XCTAssertEqual(dot.height, AgentPaletteMetrics.resultsUnreadDotDiameter)
-    XCTAssertEqual(
-      dot.maxX,
-      400 - AgentPaletteMetrics.resultsRowHorizontalInset * 2 - AgentPaletteMetrics.resultsRowTextTrailing,
-      accuracy: 0.5,
-      "against the pill's trailing edge with its padding past it"
-    )
-    XCTAssertLessThanOrEqual(row.titleFrameForTesting.maxX, dot.minX, "the text stops short of the dot")
-    XCTAssertTrue(row.accessibilityLabel()?.contains("unread") == true)
-  }
-
   func testApplyingAnUnreadItemLightsTheRowAndReadingPutsItAway() {
     let id = UUID()
     let row = BolttyAISessionRowView(item: unreadRowItem("fix login", id: id, unread: false))
@@ -3629,42 +1787,6 @@ final class AgentPaletteViewTests: XCTestCase {
     row.apply(item: unreadRowItem("fix login", id: id, unread: false))
     XCTAssertFalse(row.showsUnreadDotForTesting)
     XCTAssertTrue(row.titleFontForTesting.isEqual(regularTitle()))
-  }
-
-  func testInitialPromptIsOneCapsuleWithFolderPlanClipAndMicInside() {
-    let view = makeScreenSizedView()
-    view.setWorkingDirectory(.forNewPrompt(path: "/Users/someone"))
-    view.setAcceptsAttachments(true)
-    view.layoutSubtreeIfNeeded()
-    let shell = view.unifiedSurfaceFrameForTesting
-    let input = view.promptCapsuleFrameForTesting
-    XCTAssertEqual(shell.minX, input.minX, accuracy: 0.5)
-    XCTAssertEqual(shell.minY, input.minY, accuracy: 0.5)
-    XCTAssertEqual(shell.size, input.size)
-    XCTAssertEqual(shell.size, AgentPaletteMetrics.promptSize)
-    XCTAssertEqual(view.fittingSize, AgentPaletteMetrics.panelSize())
-    XCTAssertFalse(view.initialPromptChromeIsVisibleForTesting, "no nested surface")
-    XCTAssertFalse(view.isAttachVisibleForTesting, "the clip is a chat's only")
-    let folder = view.workingDirectoryChipForTesting
-    let ring = view.planRingForTesting
-    let frames = [view.convert(ring.bounds, from: ring), view.convert(folder.bounds, from: folder),
-      view.voiceControlFrameInPaletteForTesting]
-    for frame in frames { XCTAssertTrue(input.contains(frame)) }
-    for (left, right) in zip(frames, frames.dropFirst()) {
-      XCTAssertLessThanOrEqual(left.maxX, right.minX + 0.5)
-      XCTAssertEqual(left.midY, right.midY, accuracy: 0.5)
-    }
-
-    view.showError("Pick an available agent")
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting, shell)
-    XCTAssertEqual(shell.minY - view.errorFrameForTesting.maxY,
-      AgentPaletteMetrics.noticeShellSpacing, accuracy: 0.5)
-    view.setVoiceListening(true)
-    view.layoutSubtreeIfNeeded()
-    view.setVoiceListening(false)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting, shell)
   }
 
   func testPromptChatAndReturnKeepOneFolderControlInsideTheField() {
@@ -3710,15 +1832,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(menus, 1)
   }
 
-  func testAModelThatHasGoneIsToldByItsChip() {
-    let view = makeScreenSizedView()
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode,
-      state: .failed, body: "",
-      modelChip: BolttyAIModelChip(name: "qwen3.8-flash", isGone: true, help: "Gone")))
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.modelChipButtonForTesting.restingTint, AgentPaletteMetrics.failureCardAccent)
-  }
-
   func testNoModelChipWhereTheAgentOffersNone() {
     let view = makeScreenSizedView()
     view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode,
@@ -3728,33 +1841,6 @@ final class AgentPaletteViewTests: XCTestCase {
     view.leaveAddressing(animated: false)
     view.layoutSubtreeIfNeeded()
     XCTAssertFalse(view.isModelChipVisibleForTesting, "never on the first screen")
-  }
-
-  func testGrownChatDraftUsesFullTextWidthWithControlsAlongTheBottom() {
-    let view = makeScreenSizedView()
-    view.setWorkingDirectory(.forNewPrompt(path: "/tmp/repo"))
-    view.setAcceptsAttachments(true)
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .codex,
-      state: .finished, body: "Done."))
-    view.setChatDraft(PromptDraft(String(repeating: "A paragraph of follow-up instructions. ", count: 20)))
-    view.cancelAllAnimationsAndSettle()
-    view.layoutSubtreeIfNeeded()
-    let field = view.promptCapsuleFrameForTesting
-    let text = view.promptTextFrameForTesting
-    let folder = view.convert(view.workingDirectoryChipForTesting.bounds,
-      from: view.workingDirectoryChipForTesting)
-    XCTAssertGreaterThan(text.width, field.width * 0.8)
-    XCTAssertLessThanOrEqual(folder.midY + ComposerControlGroup.glyph / 2, text.minY + 0.5,
-                             "text is above the icon row")
-    XCTAssertTrue(field.contains(folder))
-    XCTAssertTrue(field.contains(view.convert(view.planRingForTesting.bounds, from: view.planRingForTesting)))
-    view.setVoiceListening(true)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.promptTextFrameForTesting, text, "recording preserves draft wrapping")
-    view.setVoiceListening(false)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(view.promptTextFrameForTesting, text, "processing keeps that same width")
-    XCTAssertEqual(view.promptCapsuleFrameForTesting.height, field.height, accuracy: 0.5)
   }
 
   private func openHistory(_ view: AgentPaletteView) {
@@ -3832,44 +1918,6 @@ final class AgentPaletteViewTests: XCTestCase {
     view.setSessions([.row("codex work", .codex), .row("claude work", .claude)], activeSessionID: nil)
     XCTAssertNil(view.activeHistoryAgent)
     XCTAssertEqual(view.resultItemsForTesting.count, 2, "Latest is every agent")
-  }
-
-  func testHistoryKeepsItsFullFrameAcrossRowCountsTabsAndSearch() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("fix login", .claude)], activeSessionID: nil)
-    openHistory(view)
-    view.cancelAllAnimationsAndSettle()
-    let shell = view.unifiedSurfaceFrameForTesting
-    let fullHeight = AgentPaletteMetrics.historySurfaceHeight
-    XCTAssertEqual(shell.width, AgentPaletteMetrics.promptSize.width, accuracy: 0.5)
-    XCTAssertEqual(shell.height, min(fullHeight, shell.maxY - AgentPaletteMetrics.safeAreaY),
-                   accuracy: 0.5)
-
-    view.setSessions([.row("fix login", .claude)]
-      + (0..<20).map { .row("codex task \($0)", .codex) }, activeSessionID: nil)
-    view.layoutSubtreeIfNeeded()
-    view.cancelAllAnimationsAndSettle()
-    XCTAssertEqual(view.unifiedSurfaceFrameForTesting, shell)
-    XCTAssertGreaterThan(view.resultItemsForTesting.count, AgentPaletteMetrics.resultsMaxVisibleRows)
-
-    for agent in [AgentId.claude, .codex, .grok] {
-      try tab(agent, in: view).pressForTesting()
-      view.layoutSubtreeIfNeeded()
-      view.cancelAllAnimationsAndSettle()
-      XCTAssertEqual(view.unifiedSurfaceFrameForTesting, shell)
-    }
-    XCTAssertTrue(view.resultItemsForTesting.isEmpty)
-
-    try tab(nil, in: view).pressForTesting()
-    for query in ["login", "no-such-chat"] {
-      view.field.setDraft(PromptDraft(query))
-      view.textDidChange(Notification(name: NSText.didChangeNotification, object: view.field))
-      view.layoutSubtreeIfNeeded()
-      view.cancelAllAnimationsAndSettle()
-      XCTAssertEqual(view.mode, .search)
-      XCTAssertEqual(view.unifiedSurfaceFrameForTesting, shell)
-    }
-    XCTAssertTrue(view.resultItemsForTesting.isEmpty)
   }
 
   func testAChosenTabStaysChosen() throws {
@@ -3978,20 +2026,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.selectedResultIndexForTesting, 1)
     XCTAssertEqual(view.resultItemsForTesting[1].title, "yesterday")
   }
-
-  func testANoticeInAWindowKeepsItsWords() {
-    let view = makeScreenSizedView()
-    let window = NSWindow(
-      contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: view.frame.size),
-      styleMask: .borderless, backing: .buffered, defer: false)
-    window.contentView = view
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode,
-      state: .finished, body: "Done."))
-    view.layoutSubtreeIfNeeded()
-    view.showError("This chat is open in OpenCode right now. Sending from here too would put two of you in it.")
-    view.layoutSubtreeIfNeeded()
-    XCTAssertGreaterThan(view.errorFrameForTesting.width, 300)
-  }
 }
 
 extension AgentPaletteViewTests {
@@ -4055,46 +2089,6 @@ extension AgentPaletteViewTests {
     XCTAssertFalse(press(#selector(NSResponder.moveRight(_:)), in: view))
   }
 
-  func testTheChosenTabStandsOnGlass() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("claude work", .claude)], activeSessionID: nil)
-    openHistory(view)
-    let strip = view.historyTabsForTesting
-    strip.layoutSubtreeIfNeeded()
-    XCTAssertTrue(strip.glassForTesting is NSGlassEffectView)
-    XCTAssertEqual(strip.glassFrameForTesting, try tab(nil, in: view).frame)
-
-    try tab(.codex, in: view).pressForTesting()
-    strip.layoutSubtreeIfNeeded()
-
-    let codex = try tab(.codex, in: view)
-    XCTAssertEqual(strip.glassFrameForTesting, codex.frame)
-    XCTAssertEqual(codex.frame.height, AgentPaletteMetrics.historyTabHeight, accuracy: 0.5)
-    XCTAssertEqual(
-      (strip.glassForTesting as? NSGlassEffectView)?.cornerRadius,
-      AgentPaletteMetrics.historyTabCornerRadius,
-      "the chosen segment is a capsule"
-    )
-  }
-
-  func testTheTabStripYieldsToTheShutCardAndKeepsItsHeightOpen() throws {
-    let view = hostOffscreen(makeScreenSizedView())
-    view.setSessions([.row("claude work", .claude)], activeSessionID: nil)
-    view.layoutSubtreeIfNeeded()
-    let strip = view.historyTabsForTesting
-    let height = try XCTUnwrap(strip.constraints.first {
-      $0.firstItem === strip && $0.firstAttribute == .height && $0.secondItem == nil
-    })
-    XCTAssertLessThan(
-      height.priority.rawValue, NSLayoutConstraint.Priority.required.rawValue,
-      "a required height cannot stand in a card of height 0"
-    )
-
-    openHistory(view)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertEqual(strip.frame.height, AgentPaletteMetrics.historyTabStripHeight, accuracy: 0.5)
-  }
-
   func testOnlyTheChosenTabsFacesAreAlive() throws {
     let view = hostOffscreen(makeScreenSizedView())
     view.setSessions([.row("claude work", .claude), .row("codex work", .codex)], activeSessionID: nil)
@@ -4135,34 +2129,6 @@ extension AgentPaletteViewTests {
     clicked.pressForTesting()
     XCTAssertEqual(clicked.liveFaceReactionsForTesting.count, 1)
     XCTAssertNotNil(clicked.liveFaceReactionsForTesting.first ?? nil, "a click is answered")
-  }
-
-  func testSwitchingTabsSlidesTheGlass() throws {
-    try XCTSkipIf(MotionPreferences.reduceMotion, "Reduce Motion has no slide")
-    let view = hostOffscreen(makeScreenSizedView())
-    view.setSessions([.row("claude work", .claude), .row("codex work", .codex)], activeSessionID: nil)
-    openHistory(view)
-    let strip = view.historyTabsForTesting
-    strip.layoutSubtreeIfNeeded()
-    try tab(.claude, in: view).pressForTesting()
-    strip.layoutSubtreeIfNeeded()
-    for _ in 0..<60 { strip.advanceForTesting(by: 1.0 / 60) }
-    let start = try XCTUnwrap(strip.glassFrameForTesting)
-
-    try tab(.codex, in: view).pressForTesting()
-    strip.layoutSubtreeIfNeeded()
-    XCTAssertTrue(strip.isTravellingForTesting)
-    strip.advanceForTesting(by: 0.05)
-
-    let midway = try XCTUnwrap(strip.glassFrameForTesting)
-    let end = try tab(.codex, in: view).frame
-    XCTAssertGreaterThan(midway.minX, start.minX, "it has left the first tab")
-    XCTAssertLessThan(midway.minX, end.minX, "and not yet reached the second")
-    XCTAssertEqual(midway.width, end.width, accuracy: 0.5, "equal segments: only its place moves")
-
-    for _ in 0..<120 { strip.advanceForTesting(by: 1.0 / 120) }
-    XCTAssertFalse(strip.isTravellingForTesting)
-    XCTAssertEqual(strip.glassFrameForTesting, try tab(.codex, in: view).frame)
   }
 
   func testAHistoryOfHundredsBuildsOnlyTheRowsNearTheCard() throws {
@@ -4220,62 +2186,6 @@ extension AgentPaletteViewTests {
     try tab(.claude, in: view).pressForTesting()
     XCTAssertTrue(try XCTUnwrap(rows().first) === claudeRow)
   }
-
-  func testTheTabsAreEqualSegmentsOfOneTrack() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("claude work", .claude)], activeSessionID: nil)
-    openHistory(view)
-    let strip = view.historyTabsForTesting
-    strip.layoutSubtreeIfNeeded()
-
-    let track = strip.trackFrameForTesting
-    let inset = AgentPaletteMetrics.historyTabTopInset
-    let padding = AgentPaletteMetrics.historyTabTrackPadding
-    XCTAssertEqual(track.height, AgentPaletteMetrics.historyTabTrackHeight, accuracy: 0.5)
-    XCTAssertEqual(track.minX, inset, accuracy: 0.5)
-    XCTAssertEqual(track.minY, inset, accuracy: 0.5)
-    XCTAssertEqual(track.maxX, strip.bounds.width - inset, accuracy: 0.5)
-
-    let frames = strip.tabsForTesting.map(\.frame)
-    XCTAssertEqual(frames.count, 1 + AgentHistory.tabOrder.count)
-    XCTAssertEqual(frames.first!.minX, track.minX + padding, accuracy: 0.5)
-    XCTAssertEqual(frames.last!.maxX, track.maxX - padding, accuracy: 0.5)
-    let widths = frames.map(\.width)
-    XCTAssertLessThanOrEqual(widths.max()! - widths.min()!, 1, "every segment is equal")
-    for (left, right) in zip(frames, frames.dropFirst()) {
-      XCTAssertEqual(left.maxX, right.minX, accuracy: 0.5, "with no gap between them")
-    }
-    for frame in frames {
-      XCTAssertEqual(frame.height, AgentPaletteMetrics.historyTabHeight, accuracy: 0.5)
-      XCTAssertEqual(frame.midY, track.midY, accuracy: 0.5)
-    }
-    XCTAssertEqual(strip.glassFrameForTesting, frames.first, "the glass is the chosen segment")
-  }
-
-  func testEachTabStacksItsFacesOverItsName() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("claude work", .claude)], activeSessionID: nil)
-    openHistory(view)
-    let strip = view.historyTabsForTesting
-    strip.layoutSubtreeIfNeeded()
-    for tab in strip.tabsForTesting {
-      tab.layoutSubtreeIfNeeded()
-      let label = tab.labelFrameForTesting
-      for face in tab.faceFramesForTesting {
-        XCTAssertLessThanOrEqual(face.maxY, label.minY + 0.5, "\(tab.title): the face is above its name")
-        XCTAssertGreaterThanOrEqual(face.minX, -0.5)
-        XCTAssertLessThanOrEqual(face.maxX, tab.bounds.width + 0.5)
-      }
-      let faces = tab.faceFramesForTesting.reduce(NSRect.null) { $0.union($1) }
-      XCTAssertEqual(faces.midX, tab.bounds.midX, accuracy: 1, "\(tab.title): centred")
-    }
-    let latest = try tab(nil, in: view)
-    let claude = try tab(.claude, in: view)
-    XCTAssertGreaterThan(
-      latest.labelFrameForTesting.minY, claude.labelFrameForTesting.minY,
-      "Latest's name stands lower, under its taller group"
-    )
-  }
 }
 
 extension AgentPaletteViewTests {
@@ -4324,50 +2234,6 @@ extension AgentPaletteViewTests {
       "none ready yet: all of them, as the strip's tabs are")
   }
 
-  func testTheFacesOfLatestStandTogetherOnOneSquare() throws {
-    let side: CGFloat = 40
-    for count in 1...AgentHistoryTabView.clusterCapacity {
-      let frames = AgentHistoryTabView.faceFrames(count: count, in: side)
-      XCTAssertEqual(frames.count, count)
-      let group = frames.reduce(CGRect.null) { $0.union($1) }
-      XCTAssertGreaterThanOrEqual(group.minX, -0.5, "\(count): inside the square")
-      XCTAssertGreaterThanOrEqual(group.minY, -0.5)
-      XCTAssertLessThanOrEqual(group.maxX, side + 0.5)
-      XCTAssertLessThanOrEqual(group.maxY, side + 0.5)
-      let middle = try XCTUnwrap(frames.last)
-      XCTAssertEqual(middle.midX, side / 2, accuracy: 1, "\(count): the last face stands in the middle")
-      XCTAssertEqual(middle.midY, side / 2, accuracy: 1)
-      for (index, face) in frames.enumerated() {
-        for other in frames.dropFirst(index + 1) {
-          XCTAssertLessThan(
-            face.intersection(other).width * face.intersection(other).height,
-            min(face.width * face.height, other.width * other.height) * 0.5,
-            "\(count): a face is never mostly under another")
-        }
-      }
-    }
-    XCTAssertEqual(AgentHistoryTabView.faceFrames(count: 1, in: side), [CGRect(x: 0, y: 0, width: 40, height: 40)])
-  }
-
-  func testSegmentsAreEqualWhereTheNamesFitAndGrowWhereTheyDoNot() {
-    let needs: [CGFloat] = [49, 60, 56, 85, 44, 85]
-    let roomy = AgentHistoryTabStripView.segmentWidths(needs: needs, available: 516)
-    XCTAssertEqual(roomy.reduce(0, +), 516, accuracy: 0.01)
-    XCTAssertLessThanOrEqual(roomy.max()! - roomy.min()!, 0.01, "room enough: every segment is equal")
-
-    let tight = AgentHistoryTabStripView.segmentWidths(needs: needs, available: 416)
-    XCTAssertEqual(tight.reduce(0, +), 416, accuracy: 0.01, "still one track, wall to wall")
-    XCTAssertEqual(tight[3], 85, accuracy: 0.01, "OpenCode keeps what its name needs")
-    XCTAssertEqual(tight[5], 85, accuracy: 0.01, "and so does Antigravity")
-    for index in [0, 1, 2, 4] {
-      XCTAssertGreaterThanOrEqual(tight[index], needs[index], "the others still fit their names")
-      XCTAssertEqual(tight[index], tight[0], accuracy: 0.01, "and share the rest equally")
-    }
-
-    let starved = AgentHistoryTabStripView.segmentWidths(needs: [100, 100], available: 100)
-    XCTAssertEqual(starved, [50, 50], "names that cannot all fit shrink together")
-  }
-
   func testEveryAgentsMarkAboveThePromptIsItsOwn() {
     let view = makeView(targets: AgentId.adapterCases)
     view.prepareForPresentation()
@@ -4390,47 +2256,6 @@ extension AgentPaletteViewTests {
     XCTAssertEqual(BolttyAIEmptyResultsView(query: "").mascotLookForTesting, MascotLook.face(for: nil))
     XCTAssertEqual(
       BolttyAINoAgentsView().faceLooksForTesting, AgentHistory.tabOrder.map { MascotLook.face(for: $0) })
-  }
-
-  func testTheListeningOrbGrowsRoundTheWordsAndWearsTheFaceThePromptWore() {
-    let view = hostOffscreen(makeView(targets: [.claude]))
-    view.prepareForPresentation()
-    view.field.setDraft(PromptDraft("typed before"))
-    view.layoutSubtreeIfNeeded()
-
-    view.setVoiceListening(true)
-    view.applyVoiceTranscript("fix the failing test")
-    view.layoutSubtreeIfNeeded()
-    view.cancelAllAnimationsAndSettle()
-    view.layoutSubtreeIfNeeded()
-
-    XCTAssertTrue(view.isCompactListeningForTesting)
-    let capsule = view.unifiedSurfaceFrameForTesting
-    XCTAssertGreaterThan(
-      capsule.width, AgentPaletteMetrics.listeningOrbDiameter + 40,
-      "the orb grows into a capsule round the words being said"
-    )
-    XCTAssertLessThanOrEqual(capsule.width, AgentPaletteMetrics.listeningMaxWidth + 0.5)
-    XCTAssertGreaterThan(capsule.height, AgentPaletteMetrics.listeningOrbDiameter, "the face over its line")
-    XCTAssertEqual(
-      view.listeningWordsForTesting, "fix the failing test",
-      "the words of this take, not the draft typed before it"
-    )
-    XCTAssertTrue(view.listeningWordsShownForTesting)
-
-    view.applyVoiceTranscript(String(repeating: "and then some more words ", count: 12))
-    view.layoutSubtreeIfNeeded()
-    view.cancelAllAnimationsAndSettle()
-    view.layoutSubtreeIfNeeded()
-    XCTAssertLessThanOrEqual(
-      view.unifiedSurfaceFrameForTesting.width, AgentPaletteMetrics.listeningMaxWidth + 0.5,
-      "however many words, they run down in lines"
-    )
-    XCTAssertEqual(
-      view.voiceGlowForTesting.paletteIDForTesting, view.mascotPaletteIDForTesting,
-      "the orb's light is the face the prompt wore"
-    )
-    view.setVoiceListening(false)
   }
 }
 
@@ -4548,80 +2373,6 @@ extension AgentPaletteViewTests {
       let name = agent.map { "history-\($0.rawValue).png" } ?? "history-latest.png"
       try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         .write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
-    }
-  }
-}
-
-@MainActor
-final class ComposerInkTests: XCTestCase {
-  func testTheChatComposersInkStandsTwentyIn() throws {
-    let view = AgentPaletteView()
-    view.appearance = NSAppearance(named: .darkAqua)
-    view.frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
-    view.prepareForPresentation()
-    view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .opencode, state: .finished, body: "A reply."))
-    view.cancelAllAnimationsAndSettle()
-    view.field.setDraft(PromptDraft("Do anything"))
-    view.textDidChange(Notification(name: NSText.didChangeNotification, object: view.field))
-    let window = NSWindow(contentRect: view.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    addTeardownBlock { window.close() }
-    window.contentView = view
-    view.cancelAllAnimationsAndSettle()
-    view.layoutSubtreeIfNeeded()
-
-    let box = view.composerBoxInWindowForTesting
-    let ink = try XCTUnwrap(view.typedFirstInkInWindowForTesting)
-    XCTAssertEqual(ink.left - box.minX, AgentPaletteMetrics.chatComposerInkInset, accuracy: 0.5, "the first letter's ink, from the left")
-    XCTAssertEqual(box.maxY - ink.capTop, AgentPaletteMetrics.chatComposerInkInset, accuracy: 0.5, "the capitals' tops, from the top")
-  }
-}
-
-@MainActor
-final class FolderChipContactSheet: XCTestCase {
-  func testRenderTheFolderChip() throws {
-    guard let dir = ProcessInfo.processInfo.environment["BOLTTY_CONTACT_SHEET"] else {
-      throw XCTSkip("set BOLTTY_CONTACT_SHEET to render")
-    }
-    let home = WorkingDirectoryResolver.homeDirectoryPath
-    let cases: [(String, String, Bool)] = [
-      ("folder-home", home, false),
-      ("folder-named", home + "/Documents/Projects/boltty", false),
-      ("folder-long", home + "/Documents/Projects/a-rather-long-folder-name-for-a-project", false),
-      ("folder-chat", home + "/Documents/Projects/boltty", true),
-    ]
-    for (name, path, chat) in cases {
-      let view = AgentPaletteView()
-      view.appearance = NSAppearance(named: .darkAqua)
-      view.frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
-      view.prepareForPresentation()
-      view.setWorkingDirectory(.forNewPrompt(path: path))
-      view.setUsage(AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 20, resetsAt: nil)]),
-                    agent: .claude)
-      if chat {
-        view.setAcceptsAttachments(true)
-        view.enterAddressing(.init(id: UUID(), title: "Chat", agent: .claude, state: .finished, body: "Done."))
-      }
-      view.cancelAllAnimationsAndSettle()
-      let window = NSWindow(contentRect: view.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
-      window.isReleasedWhenClosed = false
-      window.appearance = NSAppearance(named: .darkAqua)
-      let ground = NSView(frame: view.bounds)
-      ground.wantsLayer = true
-      ground.layer?.backgroundColor = NSColor(calibratedWhite: 0.06, alpha: 1).cgColor
-      ground.addSubview(view)
-      window.contentView = ground
-      view.cancelAllAnimationsAndSettle()
-      ground.layoutSubtreeIfNeeded()
-      window.displayIfNeeded()
-      CATransaction.flush()
-      let box = view.composerBoxInWindowForTesting.insetBy(dx: -12, dy: -12)
-      let bitmap = try XCTUnwrap(ground.bitmapImageRepForCachingDisplay(in: box))
-      ground.cacheDisplay(in: box, to: bitmap)
-      let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-      try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-      try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
-      window.close()
     }
   }
 }

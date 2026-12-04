@@ -18,7 +18,6 @@ final class VoiceRecordingControls: NSView {
   private var startedAt: Date?
   private var tick: Timer?
 
-  var confirmButtonForTesting: PaletteIconButton { confirmButton }
   var cancelButtonForTesting: PaletteIconButton { cancelButton }
 
   override init(frame frameRect: NSRect) {

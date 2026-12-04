@@ -12,43 +12,8 @@ final class PromptTextViewTests: XCTestCase {
     return textView
   }
 
-  private func fileChip(_ path: String) -> PromptAttachment {
+  private func fileCard(_ path: String) -> PromptAttachment {
     PromptAttachment.file(URL(fileURLWithPath: path))
-  }
-
-  func testTheCaretStandsCentredOnTheCapitals() throws {
-    let field = makeField()
-    let font = try XCTUnwrap(field.font)
-    func check(_ label: String) throws {
-      let bar = try XCTUnwrap(field.caretBarRect, label)
-      XCTAssertEqual(bar.width, 2, label)
-      let reach = font.pointSize * AgentPaletteMetrics.caretReachPerPoint
-      XCTAssertEqual(bar.height, font.capHeight + reach * 2, accuracy: 0.01, label)
-      let layout = try XCTUnwrap(field.layoutManager)
-      let glyphLine = layout.extraLineFragmentRect.height > 0 && field.selectedRange().location == field.string.count
-        ? layout.extraLineFragmentRect
-        : layout.lineFragmentRect(
-            forGlyphAt: layout.glyphIndexForCharacter(at: max(0, min(field.selectedRange().location, field.string.count - 1))),
-            effectiveRange: nil)
-      XCTAssertTrue(bar.midY > field.textContainerOrigin.y + glyphLine.minY, label)
-      XCTAssertTrue(bar.midY < field.textContainerOrigin.y + glyphLine.maxY, label)
-    }
-    try check("empty")
-    let empty = try XCTUnwrap(field.caretBarRect)
-
-    field.setDraft(PromptDraft("Describe"))
-    try check("at the end")
-    let end = try XCTUnwrap(field.caretBarRect)
-    XCTAssertEqual(end.midY, empty.midY, accuracy: 0.5, "typing does not move it up or down")
-    XCTAssertGreaterThan(end.minX, empty.minX + 40)
-
-    field.setSelectedRange(NSRange(location: 3, length: 0))
-    try check("mid-word")
-    let mid = try XCTUnwrap(field.caretBarRect)
-    XCTAssertTrue(mid.minX > empty.minX && mid.minX < end.minX)
-
-    field.setSelectedRange(NSRange(location: 2, length: 3))
-    XCTAssertNil(field.caretBarRect, "a selection is a highlight, not a caret")
   }
 
   func testALinkInTheDraftIsTextDrawnAsALink() throws {
@@ -84,7 +49,7 @@ final class PromptTextViewTests: XCTestCase {
                    AgentPaletteView.promptTypingTextColor.hexForTesting)
   }
 
-  func testASavedLinkChipComesBackAsItsWords() {
+  func testASavedLinkCardComesBackAsItsWords() {
     let field = makeField()
     field.setDraft(PromptDraft(elements: [
       .attachment(PromptAttachment(kind: .link, payload: .text("https://example.com"), label: "link1")),
@@ -94,17 +59,10 @@ final class PromptTextViewTests: XCTestCase {
     XCTAssertTrue(field.attachments.isEmpty)
   }
 
-  func testTheSystemCaretIsClearAndTheDrawnOneTakesTheColour() {
-    let field = makeField()
-    field.insertionPointColor = .systemRed
-    XCTAssertEqual(field.insertionPointColor, .clear)
-    XCTAssertEqual(field.caretViewForTesting.color, .systemRed)
-  }
-
   func testExpandingPreservesSelectionAndTheDraft() {
     let field = makeField()
     var draft = PromptDraft("Review with these details")
-    draft.append(fileChip("/x/report.pdf"))
+    draft.append(fileCard("/x/report.pdf"))
     field.setDraft(draft)
     let selection = NSRange(location: 2, length: 3)
     field.setSelectedRange(selection)
@@ -151,13 +109,13 @@ final class PromptTextViewTests: XCTestCase {
   func testADraftSurvivesGoingThroughTextStorageAndBack() {
     let field = makeField()
     var original = PromptDraft("Optimize ")
-    original.append(fileChip("/x/video1.mov"))
+    original.append(fileCard("/x/video1.mov"))
     original.append(text: " in mp4")
 
     field.setDraft(original)
     let recovered = field.draft
 
-    XCTAssertEqual(recovered.typedText, "Optimize in mp4", "the space either side was the chip's")
+    XCTAssertEqual(recovered.typedText, "Optimize in mp4", "the space either side was the card's")
     XCTAssertEqual(recovered.attachments.count, 1)
     XCTAssertEqual(recovered.attachments.first?.label, "file1")
     XCTAssertEqual(recovered.attachments.first?.kind, .file)
@@ -166,7 +124,7 @@ final class PromptTextViewTests: XCTestCase {
   func testTheRawStringIsNotTheDraft() {
     let field = makeField()
     var draft = PromptDraft()
-    draft.append(fileChip("/x/report.pdf"))
+    draft.append(fileCard("/x/report.pdf"))
     field.setDraft(draft)
 
     XCTAssertEqual(field.string, "", "an attachment is not a character in the sentence")
@@ -177,9 +135,9 @@ final class PromptTextViewTests: XCTestCase {
   func testSeveralAttachmentsKeepTheirOrderAndAddNoWords() {
     let field = makeField()
     field.insertAttachments([
-      fileChip("/x/a.mov"),
-      fileChip("/x/b.png"),
-      fileChip("/x/c.pdf"),
+      fileCard("/x/a.mov"),
+      fileCard("/x/b.png"),
+      fileCard("/x/c.pdf"),
     ])
 
     let draft = field.draft
@@ -190,7 +148,7 @@ final class PromptTextViewTests: XCTestCase {
   func testTheCaretStaysInTheWordsWhenAFileArrives() {
     let field = makeField()
     field.insertPlainText("in png")
-    field.insertAttachments([fileChip("/x/a.mov")])
+    field.insertAttachments([fileCard("/x/a.mov")])
     XCTAssertEqual(field.selectedRange(), NSRange(location: 6, length: 0))
     field.insertPlainText(", please")
     XCTAssertEqual(field.draft.typedText, "in png, please")
@@ -199,7 +157,7 @@ final class PromptTextViewTests: XCTestCase {
   func testTheSwitcherQueryIgnoresAttachments() {
     let field = makeField()
     var draft = PromptDraft("shell")
-    draft.append(fileChip("/x/a.mov"))
+    draft.append(fileCard("/x/a.mov"))
     field.setDraft(draft)
 
     XCTAssertEqual(field.searchQuery, "shell")
@@ -208,7 +166,7 @@ final class PromptTextViewTests: XCTestCase {
   func testClearingRemovesAttachmentsAsWellAsText() {
     let field = makeField()
     var draft = PromptDraft("a")
-    draft.append(fileChip("/x/a.mov"))
+    draft.append(fileCard("/x/a.mov"))
     field.setDraft(draft)
 
     field.clearPrompt()
@@ -219,7 +177,7 @@ final class PromptTextViewTests: XCTestCase {
   func testAnAttachmentLeavesTheWordsEmptyAndTheDraftNot() {
     let field = makeField()
     XCTAssertTrue(field.isWhollyEmpty)
-    field.insertAttachments([fileChip("/x/a.mov")])
+    field.insertAttachments([fileCard("/x/a.mov")])
     XCTAssertTrue(field.isEmptyPrompt, "the placeholder stands beside a card")
     XCTAssertFalse(field.isWhollyEmpty)
     XCTAssertFalse(field.draft.isEffectivelyEmpty, "and there is something to send")

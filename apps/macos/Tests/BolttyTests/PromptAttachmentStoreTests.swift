@@ -66,13 +66,13 @@ final class PromptAttachmentStoreTests: XCTestCase {
     )
   }
 
-  func testTwoChipsWithTheSameNameDoNotCollide() throws {
+  func testTwoCardsWithTheSameNameDoNotCollide() throws {
     let make = {
       PromptAttachment(kind: .image, payload: .imageData(Data([0x01]), type: .png), label: "image1")
     }
     let first = try store.fileURL(for: make())
     let second = try store.fileURL(for: make())
-    XCTAssertNotEqual(first, second, "identity is the chip, not its generated name")
+    XCTAssertNotEqual(first, second, "identity is the card, not its generated name")
   }
 
   func testAWriteFailureSurfacesAsSomethingTheUserCanRead() {

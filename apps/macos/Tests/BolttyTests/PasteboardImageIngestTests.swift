@@ -20,28 +20,28 @@ final class PasteboardImageIngestTests: XCTestCase {
     return (tiff, png)
   }
 
-  func testPastedScreenshotBecomesAChip() throws {
+  func testPastedScreenshotBecomesACard() throws {
     let board = makePasteboard()
     board.setData(makeImageData().tiff, forType: .tiff)
 
     let outcome = PasteboardIngest.read(board, into: PromptDraft())
 
-    guard case let .attachments(chips) = outcome else {
-      return XCTFail("expected a chip for pasted image data, got \(outcome)")
+    guard case let .attachments(cards) = outcome else {
+      return XCTFail("expected a card for pasted image data, got \(outcome)")
     }
-    XCTAssertEqual(chips.count, 1)
+    XCTAssertEqual(cards.count, 1)
   }
 
-  func testPastedPNGDataBecomesAChip() throws {
+  func testPastedPNGDataBecomesACard() throws {
     let board = makePasteboard()
     board.setData(makeImageData().png, forType: .png)
 
     let outcome = PasteboardIngest.read(board, into: PromptDraft())
 
-    guard case let .attachments(chips) = outcome else {
-      return XCTFail("expected a chip for pasted PNG data, got \(outcome)")
+    guard case let .attachments(cards) = outcome else {
+      return XCTFail("expected a card for pasted PNG data, got \(outcome)")
     }
-    XCTAssertEqual(chips.count, 1)
+    XCTAssertEqual(cards.count, 1)
   }
 }
 

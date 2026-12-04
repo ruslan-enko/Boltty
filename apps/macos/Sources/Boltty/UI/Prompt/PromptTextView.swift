@@ -627,11 +627,6 @@ final class PromptTextView: NSTextView {
     return layoutManager.usedRect(for: textContainer).height > Self.textOnlyLineHeight + 0.5
   }
 
-  var storageFontSizeForTesting: CGFloat {
-    guard let textStorage, textStorage.length > 0 else { return Self.promptFont.pointSize }
-    let font = textStorage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
-    return font?.pointSize ?? Self.promptFont.pointSize
-  }
 
   var isScrollable: Bool {
     guard let layoutManager, let textContainer else { return false }
@@ -943,8 +938,6 @@ final class PromptKeyHintView: NSView {
     guard !keys.isEmpty else { return .zero }
     return NSSize(width: ceil(text(of: keys, font: font).size().width), height: height(font))
   }
-
-  var drawnText: String { Self.text(of: keys, font: font).string }
 
   override func draw(_ dirtyRect: NSRect) {
     Self.text(of: keys, font: font).draw(

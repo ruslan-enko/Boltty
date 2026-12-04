@@ -57,34 +57,13 @@ final class PromptDraftTests: XCTestCase {
     )
   }
 
-  func testFileChipsAreNamedByKindNotByPath() {
-    let chip = PromptAttachment.file(
+  func testFileCardsAreNamedByKindNotByPath() {
+    let card = PromptAttachment.file(
       URL(fileURLWithPath: "/Users/e/clips/IMG_4821.mov"),
       label: "file1"
     )
-    XCTAssertEqual(chip.label, "file1")
-    XCTAssertEqual(chip.displayLabel(), "file1")
-    XCTAssertEqual(chip.tooltip, "/Users/e/clips/IMG_4821.mov", "the path is still reachable")
-  }
-
-  func testNoChipIsDrawnInBrackets() {
-    let pasted = PromptAttachment(kind: .text, payload: .text("hello"), label: "text1")
-    let onDisk = PromptAttachment.file(URL(fileURLWithPath: "/x/a.png"), label: "image1")
-
-    XCTAssertEqual(pasted.displayLabel(), "text1")
-    XCTAssertEqual(onDisk.displayLabel(), "image1")
-  }
-
-  func testLongNamesLoseTheirMiddleNotTheirExtension() {
-    let chip = PromptAttachment(
-      kind: .file,
-      payload: .text("x"),
-      label: "a-very-long-recording-name-from-the-camera.mov"
-    )
-    let shown = chip.displayLabel()
-    XCTAssertEqual(shown.count, PromptAttachment.defaultLabelLimit)
-    XCTAssertTrue(shown.contains("…"))
-    XCTAssertTrue(shown.hasSuffix(".mov"), "the extension is the informative part: \(shown)")
+    XCTAssertEqual(card.label, "file1")
+    XCTAssertEqual(card.tooltip, "/Users/e/clips/IMG_4821.mov", "the path is still reachable")
   }
 
   func testOnlyAWholeURLWithASchemeAndHostIsALink() {
@@ -140,7 +119,7 @@ final class PromptDraftTests: XCTestCase {
     )
   }
 
-  func testFileChipExpandsToItsAbsolutePath() throws {
+  func testFileCardExpandsToItsAbsolutePath() throws {
     var draft = PromptDraft("Optimize ")
     draft.append(PromptAttachment.file(URL(fileURLWithPath: "/Users/e/clips/video1.mov")))
     draft.append(text: " in mp4")
@@ -217,7 +196,7 @@ final class PromptDraftTests: XCTestCase {
     XCTAssertEqual(draft.separated.attachments, [first, second])
   }
 
-  func testADraftStoredWithChipsInTheSentenceLosesTheirSpaces() {
+  func testADraftStoredWithCardsInTheSentenceLosesTheirSpaces() {
     let first = PromptAttachment.file(URL(fileURLWithPath: "/x/a.mov"))
     let second = PromptAttachment.file(URL(fileURLWithPath: "/x/b.mov"))
     let draft = PromptDraft(elements: [
@@ -228,7 +207,7 @@ final class PromptDraftTests: XCTestCase {
     XCTAssertEqual(draft.separated.attachments, [first, second])
   }
 
-  func testAnOwnTrailingSpaceIsNotAChipsSpace() {
+  func testAnOwnTrailingSpaceIsNotACardsSpace() {
     var draft = PromptDraft("Compare ")
     draft.append(PromptAttachment.file(URL(fileURLWithPath: "/x/a.mov")))
     XCTAssertEqual(draft.separated.words, "Compare ", "a word being typed stays as it was typed")
@@ -301,7 +280,7 @@ final class PromptDraftTests: XCTestCase {
     XCTAssertEqual(try PromptExpansion.expand(filed, store: store), "/tmp/boltty-stub/pasted.txt")
   }
 
-  func testEveryChipThatBecameAPathIsRememberedAsASentFile() throws {
+  func testEveryCardThatBecameAPathIsRememberedAsASentFile() throws {
     let report = PromptAttachment.file(
       URL(fileURLWithPath: "/Users/e/Boltty copies/3f2a1b2c-Report final.pdf"), label: "file1")
     let picture = PromptAttachment(
@@ -390,7 +369,7 @@ final class PromptDraftTests: XCTestCase {
     XCTAssertEqual(try PromptExpansion.expand(draft, store: store), "/Users/e/clip.mov")
   }
 
-  func testAChipWithNoWordsIsAValidPrompt() throws {
+  func testACardWithNoWordsIsAValidPrompt() throws {
     var draft = PromptDraft()
     draft.append(PromptAttachment.file(URL(fileURLWithPath: "/Users/e/report.pdf")))
 
@@ -412,7 +391,7 @@ final class PromptDraftTests: XCTestCase {
     XCTAssertEqual(draft.typedText, "Optimize")
   }
 
-  func testTypedTextIgnoresChips() {
+  func testTypedTextIgnoresCards() {
     var draft = PromptDraft("a ")
     draft.append(PromptAttachment.file(URL(fileURLWithPath: "/x/b.png")))
     draft.append(text: " c")
@@ -473,7 +452,7 @@ final class SentFileTests: XCTestCase {
     }
   }
 
-  func testARequestSentWithChipsInItsSentenceStillReadsAsIt() {
+  func testARequestSentWithCardsInItsSentenceStillReadsAsIt() {
     let lifted = SentFile.lift(
       request("Compare \"\(picture.path)\" with \(report.path), please"),
       files: [report, picture])
@@ -507,7 +486,7 @@ final class SentFileTests: XCTestCase {
     XCTAssertEqual(files(lifted).map(\.displayName), ["text1.txt"])
   }
 
-  func testARequestOfOnlyChipsKeepsNoWords() {
+  func testARequestOfOnlyCardsKeepsNoWords() {
     let lifted = SentFile.lift(request("\(report.path) \n"), files: [report])
 
     XCTAssertEqual(words(lifted), [])
@@ -543,7 +522,7 @@ final class SentFileTests: XCTestCase {
 
   private let store = FixedStore()
 
-  private func screenChip(context: String? = "Figma — “Boltty”", text: String? = "Sessions 161") -> PromptAttachment {
+  private func screenCard(context: String? = "Figma — “Boltty”", text: String? = "Sessions 161") -> PromptAttachment {
     PromptAttachment(
       kind: .image,
       payload: .screen(ScreenSelection(
@@ -552,9 +531,9 @@ final class SentFileTests: XCTestCase {
       label: "image1")
   }
 
-  func testAScreenChipBecomesBothPicturesWhereTheyWereTakenAndItsText() throws {
+  func testAScreenCardBecomesBothPicturesWhereTheyWereTakenAndItsText() throws {
     var draft = PromptDraft("What is this? ")
-    draft.append(screenChip())
+    draft.append(screenCard())
 
     let (text, files) = try PromptExpansion.expandRecordingFiles(draft, store: store)
 
@@ -572,7 +551,7 @@ final class SentFileTests: XCTestCase {
 
   func testARegionWithNoTextAndNoWindowIsThePicturesAlone() throws {
     var draft = PromptDraft()
-    draft.append(screenChip(context: nil, text: nil))
+    draft.append(screenCard(context: nil, text: nil))
 
     let text = try PromptExpansion.expandRecordingFiles(draft, store: store).text
 
@@ -582,9 +561,9 @@ final class SentFileTests: XCTestCase {
         + "The screen, the selection outlined and all but its window hidden: /tmp/boltty-stub/pasted-screen.png]")
   }
 
-  func testALiftedScreenRequestReadsAsTheChipWithBothPictures() throws {
+  func testALiftedScreenRequestReadsAsTheCardWithBothPictures() throws {
     var draft = PromptDraft("What is this? ")
-    draft.append(screenChip())
+    draft.append(screenCard())
     let (text, sent) = try PromptExpansion.expandRecordingFiles(draft, store: store)
 
     let lifted = SentFile.lift(request(text), files: sent.map(\.file).reversed())
@@ -593,9 +572,9 @@ final class SentFileTests: XCTestCase {
     XCTAssertEqual(files(lifted).map(\.displayName), ["image1.png", "image1-screen.png"])
   }
 
-  func testAScreenChipStoredBeforeExpansionDecodesAsItself() throws {
-    let chip = screenChip()
-    let decoded = try JSONDecoder().decode(PromptAttachment.self, from: JSONEncoder().encode(chip))
-    XCTAssertEqual(decoded, chip)
+  func testAScreenCardStoredBeforeExpansionDecodesAsItself() throws {
+    let card = screenCard()
+    let decoded = try JSONDecoder().decode(PromptAttachment.self, from: JSONEncoder().encode(card))
+    XCTAssertEqual(decoded, card)
   }
 }

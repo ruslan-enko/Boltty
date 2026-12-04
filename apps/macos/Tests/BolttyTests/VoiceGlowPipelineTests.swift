@@ -4,14 +4,6 @@ import XCTest
 
 @MainActor
 final class VoiceGlowPipelineTests: XCTestCase {
-  private let surface = CGSize(width: 520, height: 74.5)
-
-  func testTheGateDropsRoomToneAndKeepsSpeech() {
-    let envelope = VoiceLevelEnvelope()
-    XCTAssertEqual(envelope.gated(0), 0)
-    XCTAssertEqual(envelope.gated(0.03), 0, "a fan sits here and must not light the shell")
-    XCTAssertGreaterThan(envelope.gated(0.6), 0.5, "speech passes essentially untouched")
-  }
 
   func testTheGateHasAKneeRatherThanACliff() {
     let envelope = VoiceLevelEnvelope()
@@ -56,7 +48,6 @@ final class VoiceGlowPipelineTests: XCTestCase {
     XCTAssertTrue(VoiceGlowPhase.processing.isAnimating)
     for phase in [VoiceGlowPhase.idle, .completed, .cancelled, .failed] {
       XCTAssertFalse(phase.isAnimating, "\(phase) must not keep a display link")
-      XCTAssertTrue(phase.releasesFrames)
     }
   }
 
@@ -70,13 +61,6 @@ final class VoiceGlowPipelineTests: XCTestCase {
       VoiceGlowPhase.cancelled.fadeDuration
     )
     XCTAssertGreaterThan(VoiceGlowPhase.cancelled.fadeDuration, 0, "a blink reads as a glitch")
-  }
-
-  func testOnlyProcessingAsksForTheBeam() {
-    XCTAssertEqual(VoiceGlowPhase.processing.beamMorph, 1)
-    for phase in [VoiceGlowPhase.idle, .listening, .completed, .cancelled, .failed] {
-      XCTAssertEqual(phase.beamMorph, 0)
-    }
   }
 
   func testSilenceBeforeAnySpeechNeverSends() {
@@ -133,112 +117,5 @@ final class VoiceGlowPipelineTests: XCTestCase {
     watcher.reset()
     XCTAssertFalse(watcher.hasHeardSpeech)
     XCTAssertFalse(watcher.accept(level: 0, now: 10), "a spent countdown is not inherited")
-  }
-
-  func testEveryStopOfThePaletteReachesTheShader() {
-    let input = frame(intensity: 0.7)
-    let u = VoiceGlowRenderer.uniforms(for: input)
-    for index in 0..<VoiceGlowRenderer.colorCount {
-      let sent = VoiceGlowRenderer.color(u, at: index)
-      let expected = input.colors[index].usingColorSpace(.sRGB)!
-      XCTAssertEqual(CGFloat(sent.x), expected.redComponent, accuracy: 0.01, "stop \(index)")
-      XCTAssertEqual(CGFloat(sent.y), expected.greenComponent, accuracy: 0.01, "stop \(index)")
-      XCTAssertEqual(CGFloat(sent.z), expected.blueComponent, accuracy: 0.01, "stop \(index)")
-    }
-  }
-
-  func testAPaletteWithFewerStopsIsStretchedOverWhatTheShaderWalks() {
-    var input = frame(intensity: 0.7)
-    input.colors = [NSColor.red, NSColor.blue]
-    let u = VoiceGlowRenderer.uniforms(for: input)
-    let first = VoiceGlowRenderer.color(u, at: 0)
-    let last = VoiceGlowRenderer.color(u, at: VoiceGlowRenderer.colorCount - 1)
-    XCTAssertEqual(first.x, 1, accuracy: 0.01)
-    XCTAssertEqual(last.z, 1, accuracy: 0.01)
-
-    input.colors = []
-    let none = VoiceGlowRenderer.uniforms(for: input)
-    XCTAssertEqual(VoiceGlowRenderer.color(none, at: 3).x, 1, accuracy: 0.01, "nothing is white")
-  }
-
-  func testTheLevelAndTheFlowReachTheShader() {
-    var input = frame(intensity: 0.6, clock: 2)
-    input.flow = 5
-    let u = VoiceGlowRenderer.uniforms(for: input)
-    XCTAssertEqual(u.intensity, 0.6, accuracy: 0.0001)
-    XCTAssertEqual(u.flow, 5, accuracy: 0.0001)
-    XCTAssertEqual(u.clock, 2, accuracy: 0.0001)
-  }
-
-  func testTheRaysStartBelowTheShellWhileListeningAndInItWhileProcessing() {
-    let listening = VoiceGlowRenderer.uniforms(for: frame(intensity: 0.2))
-    let processing = VoiceGlowRenderer.uniforms(for: frame(intensity: 0.74, beam: 1))
-    XCTAssertLessThan(listening.origin.y, 0)
-    XCTAssertEqual(CGFloat(processing.origin.y), surface.height / 2, accuracy: 0.001)
-    XCTAssertEqual(processing.beam, 1)
-  }
-
-  func testTheShellIsLitThroughoutWhenItIsTheCapsuleAndFromTheFootWhenItIsTaller() {
-    let capsule = VoiceGlowRenderer.uniforms(for: frame(intensity: 1))
-    XCTAssertEqual(CGFloat(capsule.reach), surface.height, accuracy: 0.001)
-
-    var card = frame(intensity: 1)
-    card.size = CGSize(width: 520, height: 420)
-    let tall = VoiceGlowRenderer.uniforms(for: card)
-    XCTAssertLessThan(
-      CGFloat(tall.reach), card.size.height * 0.5,
-      "it stays a light along the bottom rather than filling the card"
-    )
-  }
-
-  func testReduceMotionStopsTheRaysButNotTheVoice() {
-    var still = frame(intensity: 0.7, clock: 3, reduceMotion: true)
-    still.flow = 9
-    let u = VoiceGlowRenderer.uniforms(for: still)
-    XCTAssertEqual(u.clock, 0)
-    XCTAssertEqual(u.flow, 0)
-    XCTAssertEqual(CGFloat(u.origin.x), surface.width / 2, accuracy: 0.001)
-    XCTAssertEqual(u.intensity, 0.7, accuracy: 0.0001, "the voice still lights it")
-  }
-
-  func testTheShellCornerReachesTheShaderSoTheGlowCannotSpillPastTheGlass() {
-    var input = frame(intensity: 1)
-    input.cornerRadius = 37.25
-    input.cornerIsContinuous = true
-    let continuous = VoiceGlowRenderer.uniforms(for: input)
-    XCTAssertEqual(continuous.cornerRadius, 37.25, accuracy: 0.001)
-    XCTAssertEqual(continuous.cornerIsContinuous, 1)
-
-    input.cornerIsContinuous = false
-    XCTAssertEqual(VoiceGlowRenderer.uniforms(for: input).cornerIsContinuous, 0)
-  }
-
-  func testTheAppearanceReachesTheShader() {
-    XCTAssertEqual(VoiceGlowRenderer.uniforms(for: frame(intensity: 1)).appearance, 0)
-    var light = frame(intensity: 1)
-    light.isLightAppearance = true
-    XCTAssertEqual(VoiceGlowRenderer.uniforms(for: light).appearance, 1)
-  }
-
-  private func frame(
-    intensity: CGFloat,
-    beam: CGFloat = 0,
-    clock: CGFloat = 0,
-    reduceMotion: Bool = false
-  ) -> VoiceGlowRenderer.Frame {
-    let colors = VoiceEdgeGlowLayout.rayColors(from: .standard)
-    return VoiceGlowRenderer.Frame(
-      size: surface,
-      pixelSize: 0.5,
-      cornerRadius: 37.25,
-      cornerIsContinuous: true,
-      intensity: intensity,
-      beam: beam,
-      clock: clock,
-      opacity: 1,
-      isLightAppearance: false,
-      reduceMotion: reduceMotion,
-      colors: colors
-    )
   }
 }

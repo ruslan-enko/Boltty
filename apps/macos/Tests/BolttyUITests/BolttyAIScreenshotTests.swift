@@ -261,7 +261,7 @@ final class BolttyAIScreenshotTests: XCTestCase {
     try save(XCUIScreen.main.screenshot(), as: "ask-reply-options")
   }
 
-  func testCaptureChips() throws {
+  func testCaptureCards() throws {
     XCTAssertTrue(waitForApp(timeout: 10))
     app.windows["boltty.settings.window"].click()
     app.typeKey(UITestKeyboard.key(kVK_ANSI_P, fallback: "p"), modifierFlags: [.command, .shift])
@@ -302,7 +302,7 @@ final class BolttyAIScreenshotTests: XCTestCase {
     }
 
     Thread.sleep(forTimeInterval: 1.0)
-    try save(XCUIScreen.main.screenshot(), as: "ask-chips")
+    try save(XCUIScreen.main.screenshot(), as: "ask-cards")
 
     app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
   }

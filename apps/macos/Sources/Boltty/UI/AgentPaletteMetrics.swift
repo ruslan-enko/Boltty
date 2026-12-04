@@ -313,8 +313,6 @@ enum AgentPaletteMetrics {
 
   static let voiceConfirmGraceInterval: TimeInterval = 2.0
 
-  static let restingAttachGlyphPointSize: CGFloat = 15
-
   static var previewCloseDiameter: CGFloat { 36 }
   static let previewHeaderTitleGap: CGFloat = 12
   static var previewCloseGlyphPointSize: CGFloat { 18 }
@@ -721,11 +719,6 @@ enum AgentPaletteMetrics {
 
   static var previewMinHeight: CGFloat { previewHeaderHeight + previewContentVerticalPadding + previewBodyLineHeight }
 
-  static func previewCardHeight(bodyLineCount: Int) -> CGFloat {
-    previewHeaderHeight + previewContentVerticalPadding
-      + previewBodyLineHeight * CGFloat(max(bodyLineCount, 1))
-  }
-
   static let resultsShadowBleed: CGFloat = 32
 
   static var promptNoteFontSize: CGFloat { typeMeta }
@@ -862,10 +855,6 @@ enum AgentPaletteMetrics {
     }
     let visible = min(itemCount, resultsMaxVisibleRows)
     return resultsVerticalInset * 2 + CGFloat(visible) * resultsRowHeight
-  }
-
-  static func resultsCardHeight(contentHeight: CGFloat) -> CGFloat {
-    min(max(contentHeight, resultsListHeight(itemCount: 1)), resultsListHeight(itemCount: resultsMaxVisibleRows))
   }
 
   static func panelSize(extraHeight: CGFloat = 0) -> CGSize {

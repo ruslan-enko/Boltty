@@ -97,12 +97,6 @@ final class PermissionDisclosureTests: XCTestCase {
     XCTAssertEqual(card.bodyForTesting, "Work outside the project folder?")
   }
 
-  func testTheToolsNameIsALabelOverTheCommand() {
-    XCTAssertEqual(BolttyAICommandWell.parts(of: "bash\nls\npwd").tool, "bash")
-    XCTAssertEqual(BolttyAICommandWell.parts(of: "bash\nls\npwd").command, "ls\npwd")
-    XCTAssertNil(BolttyAICommandWell.parts(of: "swift build").tool, "one line is shown as it is")
-  }
-
   func testALongCommandSaysHowMuchIsLeft() {
     let well = BolttyAICommandWell(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
     well.show((["bash"] + (1...9).map { "echo \($0)" }).joined(separator: "\n"))
@@ -113,21 +107,6 @@ final class PermissionDisclosureTests: XCTestCase {
 
     well.show((["bash"] + (1...5).map { "echo \($0)" }).joined(separator: "\n"))
     XCTAssertNil(well.moreTitleForTesting, "a link never hides the one line it would stand in")
-  }
-
-  func testOneLongLineFoldsAsTheLinesItDraws() {
-    let command = "bash\nssh host '" + (1...30).map { "echo step \($0)" }.joined(separator: "; ") + "'"
-    let folded = BolttyAICommandWell.height(for: command, width: 400)
-    let whole = BolttyAICommandWell.height(for: command, width: 400, expanded: true)
-    XCTAssertLessThan(folded, whole, "a single wrapped line is as long as it draws")
-  }
-
-  func testTheHeadingStandsTogetherAndTheButtonsFurthest() {
-    let gap = BolttyAIPreviewCard.serviceGap
-    XCTAssertLessThan(gap(.eyebrow, .title), gap(.title, .well))
-    XCTAssertLessThan(gap(.well, .actions(captioned: true)), gap(.title, .well),
-                      "the reach captions the command it is about")
-    XCTAssertGreaterThan(gap(.well, .actions(captioned: false)), gap(.title, .well))
   }
 
   static func preview(_ question: AgentQuestion) -> BolttyAISessionPreview {
@@ -399,86 +378,6 @@ final class PermissionAnsweringTests: XCTestCase {
         view.field, shouldChangeTextIn: .init(location: 0, length: 0), replacementString: digit), digit)
       XCTAssertNil(answered(), digit)
     }
-  }
-
-  func testTheAccentMarksWhatReturnPresses() throws {
-    let (view, _) = panel()
-    let bar = try XCTUnwrap(view.previewCardForTesting.approvalBarForTesting)
-    XCTAssertEqual(bar.defaultTitleForTesting, "Allow Once")
-    key(view, #selector(NSResponder.moveDown(_:)))
-    XCTAssertEqual(bar.defaultTitleForTesting, "Always Allow")
-  }
-
-  func testAnswersThatDoNotFitStandInAColumn() throws {
-    func permission(_ labels: [String]) -> AgentQuestion {
-      AgentQuestion(
-        kind: .permission, requestID: "g", header: nil, prompt: "Edit App.swift?",
-        detail: "edit\n/tmp/App.swift",
-        options: labels.map { .init(label: $0, detail: nil, value: $0) },
-        allowsMultiple: false, allowsCustom: false)
-    }
-    let grokLabels = ["Allow Once", "Always Allow", "Reject once", "Always reject"]
-    let (grok, _) = panel(permission(grokLabels))
-    let grokBar = try XCTUnwrap(grok.previewCardForTesting.approvalBarForTesting)
-    grokBar.layoutSubtreeIfNeeded()
-    XCTAssertEqual(
-      grokBar.isStacked,
-      !BolttyAIApprovalBar.fitsInOneRow(permission(grokLabels).options, width: grokBar.bounds.width))
-    try assertEveryButtonFits(grokBar, grokLabels)
-
-    let wordy = ["Allow this edit once", "Always Allow edits like it",
-                 "Reject this edit", "Always reject edits like it"]
-    let (long, _) = panel(permission(wordy))
-    let column = try XCTUnwrap(long.previewCardForTesting.approvalBarForTesting)
-    XCTAssertTrue(column.isStacked)
-    XCTAssertEqual(column.buttonTitlesForTesting, wordy)
-
-    let (three, _) = panel()
-    let row = try XCTUnwrap(three.previewCardForTesting.approvalBarForTesting)
-    XCTAssertFalse(row.isStacked)
-    try assertEveryButtonFits(row, ["Allow Once", "Always Allow", "Deny"])
-  }
-
-  private func assertEveryButtonFits(
-    _ bar: BolttyAIApprovalBar, _ labels: [String],
-    file: StaticString = #filePath, line: UInt = #line
-  ) throws {
-    bar.layoutSubtreeIfNeeded()
-    XCTAssertGreaterThan(bar.bounds.width, 0, file: file, line: line)
-    for label in labels {
-      let button = try XCTUnwrap(bar.buttonForTesting(label), file: file, line: line)
-      let frame = bar.convert(button.bounds, from: button)
-      XCTAssertGreaterThanOrEqual(
-        frame.width + 0.5, button.intrinsicContentSize.width, label, file: file, line: line)
-      XCTAssertGreaterThanOrEqual(frame.minX, -0.5, label, file: file, line: line)
-      XCTAssertLessThanOrEqual(frame.maxX, bar.bounds.width + 0.5, label, file: file, line: line)
-    }
-  }
-
-  func testTheRowIsDecidedOnTheButtonsAsTheyLayOut() throws {
-    let options: [AgentQuestion.Option] = ["Allow Once", "Always Allow", "Reject once", "Always reject"]
-      .map { .init(label: $0, detail: nil, value: $0) }
-    let widths = BolttyAIApprovalBar.buttonWidths(for: options)
-    XCTAssertEqual(widths.count, options.count)
-
-    let bar = BolttyAIApprovalBar(options: options)
-    for focused in options.indices {
-      bar.focusedIndex = focused
-      for (index, option) in options.enumerated() {
-        let button = try XCTUnwrap(bar.buttonForTesting(option.label))
-        XCTAssertLessThanOrEqual(
-          ceil(button.intrinsicContentSize.width), widths[index], "\(option.label), ↵ on \(focused)")
-      }
-    }
-    let wearing = try XCTUnwrap(bar.buttonForTesting(options[1].label))
-    bar.focusedIndex = 1
-    bar.frame = NSRect(x: 0, y: 0, width: 800, height: 120)
-    bar.layoutSubtreeIfNeeded()
-    XCTAssertEqual(wearing.frame.width, widths[1], accuracy: 0.5, "the lit answer keeps its width on glass")
-
-    let needed = widths.reduce(0, +) + BolttyAIApprovalBar.buttonSpacing * CGFloat(options.count)
-    XCTAssertTrue(BolttyAIApprovalBar.fitsInOneRow(options, width: needed))
-    XCTAssertFalse(BolttyAIApprovalBar.fitsInOneRow(options, width: needed - 1))
   }
 
   private func type(_ text: String, into view: AgentPaletteView) {

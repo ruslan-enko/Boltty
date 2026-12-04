@@ -57,20 +57,20 @@ final class ConversationPersistenceTests: XCTestCase {
       "… 20 more lines")
   }
 
-  func testPanelDraftKeepsFileChipsAfterTheOriginalIsDeletedAndRelaunches() throws {
+  func testPanelDraftKeepsFileCardsAfterTheOriginalIsDeletedAndRelaunches() throws {
     let first = newStore()
     let conversation = first.createConversation(title: "Files", workingDirectory: "/tmp")
     let source = root.appendingPathComponent("source.txt")
     try Data("persistent attachment".utf8).write(to: source)
-    let chip = PromptAttachment.file(source, label: "file1")
-    first.setPanelDraft(PromptDraft(elements: [.text("Read "), .attachment(chip)]), for: conversation.id)
+    let card = PromptAttachment.file(source, label: "file1")
+    first.setPanelDraft(PromptDraft(elements: [.text("Read "), .attachment(card)]), for: conversation.id)
     first.close()
     try FileManager.default.removeItem(at: source)
     let second = newStore()
     defer { second.close() }
     let draft = try XCTUnwrap(second.conversation(id: conversation.id)?.panelDraft)
     XCTAssertEqual(draft.typedText, "Read ")
-    XCTAssertEqual(draft.attachments.first?.id, chip.id)
+    XCTAssertEqual(draft.attachments.first?.id, card.id)
     guard case let .file(url) = draft.attachments.first?.payload else { return XCTFail("Missing saved file") }
     XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "persistent attachment")
   }

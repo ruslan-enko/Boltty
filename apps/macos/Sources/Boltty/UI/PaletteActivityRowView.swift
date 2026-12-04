@@ -17,7 +17,6 @@ final class PaletteActivityRowView: NSView {
   private var rowHeight: NSLayoutConstraint!
 
   var headlineForTesting: String { headline.stringValue }
-  var countsForTesting: String { counts.isHidden ? "" : counts.stringValue }
   var detailForTesting: String { detail.attributedStringValue.string }
   var isDetailVisibleForTesting: Bool { !detail.isHidden }
   var hasDisclosureForTesting: Bool { !chevron.isHidden }

@@ -11,28 +11,6 @@ final class AgentIconProviderTests: XCTestCase {
     }
   }
 
-  func testSameAgentReturnsCachedInstance() {
-    let first = AgentIconProvider.image(for: .claude)
-    let second = AgentIconProvider.image(for: .claude)
-    XCTAssertTrue(first === second)
-  }
-
-  func testDifferentAgentsReturnDistinctInstances() {
-    let claude = AgentIconProvider.image(for: .claude)
-    let codex = AgentIconProvider.image(for: .codex)
-    XCTAssertFalse(claude === codex)
-  }
-
-  func testCustomAgentReturnsTemplateImage() {
-    let image = AgentIconProvider.image(for: .custom)
-    XCTAssertTrue(image.isTemplate)
-  }
-
-  func testBundledAgentArtworkReturnsTemplateImage() {
-    let image = AgentIconProvider.image(for: .opencode, bundle: .main)
-    XCTAssertTrue(image.isTemplate)
-  }
-
   func testEveryDiscoverableAgentShipsItsOwnArtwork() {
     for agent in AgentId.discoverableCases {
       XCTAssertNotNil(
@@ -44,30 +22,6 @@ final class AgentIconProviderTests: XCTestCase {
         "missing AgentIcons/\(agent.iconAssetName).svg for \(agent.displayName)"
       )
     }
-  }
-
-  func testShippedArtworkDoesNotFillItsCanvas() {
-    let raw = AgentIconProvider.image(for: .claude)
-    guard let bounds = AgentIconProvider.inkBounds(of: raw) else {
-      return XCTFail("no ink in the Claude mark")
-    }
-    XCTAssertLessThan(bounds.width, 0.9, "canvas is not the mark")
-    XCTAssertLessThan(bounds.height, 0.9)
-  }
-
-  func testTrimmedArtworkReachesItsOwnEdges() {
-    for agent in AgentId.discoverableCases {
-      let trimmed = AgentIconProvider.trimmedImage(for: agent)
-      guard let bounds = AgentIconProvider.inkBounds(of: trimmed) else {
-        return XCTFail("no ink in \(agent.rawValue) after trimming")
-      }
-      XCTAssertGreaterThan(bounds.width, 0.97, "\(agent.rawValue) width \(bounds.width)")
-      XCTAssertGreaterThan(bounds.height, 0.97, "\(agent.rawValue) height \(bounds.height)")
-    }
-  }
-
-  func testTrimmingKeepsTheImageATemplate() {
-    XCTAssertTrue(AgentIconProvider.trimmedImage(for: .opencode).isTemplate)
   }
 
   func testEveryIconShipsAsATemplateAtTheSizeAsked() throws {

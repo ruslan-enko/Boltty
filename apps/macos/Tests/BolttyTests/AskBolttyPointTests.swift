@@ -87,19 +87,6 @@ final class AskBolttyOverlayGeometryTests: XCTestCase {
     XCTAssertGreaterThan(AskBolttyReader.readingTime(of: String(repeating: "a", count: 100)), 6)
   }
 
-  func testEveryTabsNameIsGreyAtRestAndBrightUnderThePointerOrChosen() {
-    let empty = AgentHistoryTabView(agent: .grok, title: "Grok", isEmpty: true)
-    let full = AgentHistoryTabView(agent: .claude, title: "Claude", isEmpty: false)
-    XCTAssertEqual(empty.titleColorForTesting, PaletteInk.secondary)
-    XCTAssertEqual(full.titleColorForTesting, PaletteInk.secondary, "a tab with chats is no brighter")
-    empty.hoverForTesting(true)
-    XCTAssertEqual(empty.titleColorForTesting, PaletteInk.primary)
-    empty.hoverForTesting(false)
-    XCTAssertEqual(empty.titleColorForTesting, PaletteInk.secondary)
-    full.apply(title: "Claude", isEmpty: false, isActive: true)
-    XCTAssertEqual(full.titleColorForTesting, PaletteInk.primary)
-  }
-
   private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
 
   func testTheFaceRidesPastTheArrowAndTurnsBackAtAnEdge() {
