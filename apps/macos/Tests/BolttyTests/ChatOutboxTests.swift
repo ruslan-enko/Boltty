@@ -39,7 +39,8 @@ final class ChatOutboxTests: XCTestCase {
   }
 
   private func settle(until done: () -> Bool) async {
-    for _ in 0..<400 where !done() { await Task.yield() }
+    let end = Date().addingTimeInterval(5)
+    while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(5)) }
   }
 
   func testAFirstTurnThatFailsBeforeAnythingIsSaidGoesToTheNextAgentInTheSameChat() async throws {

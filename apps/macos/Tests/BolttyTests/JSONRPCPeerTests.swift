@@ -28,7 +28,8 @@ final class JSONRPCPeerTests: XCTestCase {
   }
 
   private func written(_ channel: MemoryChannel, count: Int) async {
-    for _ in 0..<200 where channel.written.count < count { await Task.yield() }
+    let end = Date().addingTimeInterval(5)
+    while channel.written.count < count, Date() < end { try? await Task.sleep(for: .milliseconds(5)) }
   }
 
   func testACallIsAnsweredByItsID() async throws {
