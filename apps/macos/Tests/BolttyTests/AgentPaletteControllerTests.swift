@@ -1093,7 +1093,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     let controller = AgentPaletteController(
       model: model,
       conversations: conversations,
-      sendAnswer: { (_: AgentQuestion, _: [String]) in
+      sendAnswer: { (_: AgentQuestion, _: CardAnswer) in
         sends += 1
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
           pending = continuation
@@ -1504,7 +1504,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     for _ in 0..<100 where conversations.answered.isEmpty { await Task.yield() }
 
     XCTAssertNil(conversations.queued[chat.id])
-    XCTAssertEqual(conversations.answered.map(\.values), [["reject", "Never mind that"]])
+    XCTAssertEqual(conversations.answered.map(\.answer.values), [["reject", "Never mind that"]])
   }
 
   private func askingPlan(_ conversations: FakeBolttyAIConversations) -> UUID {
@@ -1527,7 +1527,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     _ = panel.textView(panel.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     for _ in 0..<100 where conversations.answered.isEmpty { await Task.yield() }
 
-    XCTAssertEqual(conversations.answered.map(\.values), [["approve"]])
+    XCTAssertEqual(conversations.answered.map(\.answer.values), [["approve"]])
   }
 
   func testReturnWithWordsRequestsChangesToAPlan() async throws {
@@ -1544,7 +1544,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     for _ in 0..<100 where conversations.answered.isEmpty { await Task.yield() }
 
     XCTAssertNil(conversations.queued[id])
-    XCTAssertEqual(conversations.answered.map(\.values), [["requestChanges", "smaller steps"]])
+    XCTAssertEqual(conversations.answered.map(\.answer.values), [["requestChanges", "smaller steps"]])
   }
 
   func testRequestChangesClickedTakesTheComposersWords() async throws {
@@ -1560,7 +1560,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     bar.pressForTesting(1)
     for _ in 0..<100 where conversations.answered.isEmpty { await Task.yield() }
 
-    XCTAssertEqual(conversations.answered.map(\.values), [["requestChanges", "smaller steps"]])
+    XCTAssertEqual(conversations.answered.map(\.answer.values), [["requestChanges", "smaller steps"]])
   }
 
   func testChangesThatWereNotDeliveredKeepTheirWords() async throws {
@@ -1576,7 +1576,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     _ = panel.textView(panel.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     for _ in 0..<100 where panel.visibleErrorForTesting == nil { await Task.yield() }
 
-    XCTAssertEqual(conversations.answered.map(\.values), [["requestChanges", "smaller steps"]])
+    XCTAssertEqual(conversations.answered.map(\.answer.values), [["requestChanges", "smaller steps"]])
     XCTAssertEqual(panel.currentDraft.typedText, "smaller steps")
   }
 
@@ -1620,8 +1620,8 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     let controller = AgentPaletteController(
       model: AppModel(settings: AppSettings(bolttyAIHotkey: .optionSpace)),
       conversations: conversations,
-      sendAnswer: { (_: AgentQuestion, values: [String]) in
-        sent.append(values)
+      sendAnswer: { (_: AgentQuestion, answer: CardAnswer) in
+        sent.append(answer.values)
         conversations.previews[id]?.question = nil
         return false
       }
@@ -1653,7 +1653,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     _ = panel.textView(panel.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     for _ in 0..<100 where panel.visibleErrorForTesting == nil { await Task.yield() }
 
-    XCTAssertEqual(conversations.answered.map(\.values), [["reject", "use pnpm"]])
+    XCTAssertEqual(conversations.answered.map(\.answer.values), [["reject", "use pnpm"]])
     XCTAssertEqual(panel.currentDraft.typedText, "use pnpm")
     XCTAssertEqual(panel.visibleErrorForTesting, "That reply was not delivered. Try again.")
   }

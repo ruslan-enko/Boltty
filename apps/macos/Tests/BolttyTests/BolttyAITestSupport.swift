@@ -13,7 +13,7 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   private(set) var startedPrompts: [String] = []
   private(set) var startedIdentities: [(id: UUID, providerID: String)] = []
   private(set) var followUps: [(prompt: String, id: UUID)] = []
-  private(set) var answered: [(question: AgentQuestion, values: [String])] = []
+  private(set) var answered: [(question: AgentQuestion, answer: CardAnswer)] = []
   private(set) var observed: Set<UUID> = []
   private(set) var startedDirectories: [String] = []
   private(set) var directoryChanges: [(id: UUID, path: String)] = []
@@ -100,7 +100,7 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
     _ prompt: String, pictures: [ConversationAttachment], to id: UUID
   ) -> BolttyAIFollowUp.QueuedSend {
     let outcome: BolttyAIFollowUp.QueuedSend = queued[id] == nil ? .queued : .added
-    queued[id] = [queued[id], prompt].compactMap { $0 }.joined(separator: "\n\n")
+    queued[id] = QueuedWords.adding(prompt, to: queued[id])
     queuedPictures[id, default: []] += pictures
     previews[id]?.queuedPrompt = queued[id]
     changes.send()
@@ -162,8 +162,8 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   var answerDelivers = true
 
   @discardableResult
-  func answer(_ question: AgentQuestion, with values: [String]) async throws -> Bool {
-    answered.append((question, values))
+  func answer(_ question: AgentQuestion, with answer: CardAnswer) async throws -> Bool {
+    answered.append((question, answer))
     return answerDelivers
   }
 
@@ -247,5 +247,54 @@ extension AgentPaletteView {
       },
       transcripts: transcripts
     )
+  }
+}
+
+extension FakeBolttyAIConversations {
+  func usesComputer(providerID: String?) -> Bool { false }
+  func deleteChat(id: UUID) async {}
+  func awaitsUsage(providerID: String) -> Bool { false }
+  func commands(providerID: String, folder: String) async -> [AgentCommand] { [] }
+  func canFork(_ id: UUID) -> Bool { false }
+  func fork(_ id: UUID, after messageID: String?) -> UUID? { nil }
+  func forkAgents(for id: UUID) -> [AgentId] { [] }
+  func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID? { nil }
+  func canSideChat(_ id: UUID) -> Bool { false }
+  func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? { nil }
+  func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error> {
+    .failure(AgentClientError.sessionNotFound)
+  }
+  func undoChanges(_ id: UUID, from questionID: String) async -> String? { nil }
+  func contextUsage(for id: UUID) -> AgentContextUsage? { nil }
+  func canCompact(_ id: UUID) -> Bool { false }
+  func refreshContext(for id: UUID) {}
+  func compact(_ id: UUID) {}
+  func refreshUsage() {}
+  func refreshModelsIfStale() {}
+  var usageChanged: AnyPublisher<Void, Never> { Empty().eraseToAnyPublisher() }
+  func sessionTranscripts() -> [UUID: ConversationTranscript] { [:] }
+  func transcriptForSearch(_ id: UUID) -> ConversationTranscript? { nil }
+  func panelDidHide() {}
+  func listedProviderIDs() -> [String] { [] }
+  func keepChat(_ id: UUID) {}
+  @discardableResult
+  func steerFollowUp(
+    _ prompt: String, pictures: [ConversationAttachment], to id: UUID
+  ) -> BolttyAIFollowUp.QueuedSend {
+    queueFollowUp(prompt, pictures: pictures, to: id)
+  }
+  func canSteer(_ id: UUID) -> Bool { false }
+  func cyclePermissionMode(for id: UUID) {}
+  func chooseModel(_ option: AgentModelOption, for id: UUID) {}
+  func chooseEffort(_ effort: String?, for id: UUID) {}
+}
+
+extension CardAnswer {
+  var values: [String] {
+    switch self {
+    case let .choices(values): values
+    case let .permission(decision, words): words.isEmpty ? [decision.rawValue] : [decision.rawValue, words]
+    case let .plan(answer, words): [answer.rawValue] + (words.map { [$0] } ?? [])
+    }
   }
 }

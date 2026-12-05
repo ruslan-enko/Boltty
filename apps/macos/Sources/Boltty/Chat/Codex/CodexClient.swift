@@ -15,14 +15,8 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private let log = Logger(subsystem: "com.boltty", category: "codex-client")
   private let lock = NSLock()
 
-  private var process: JSONLineProcess?
-  private var startTask: Task<JSONLineProcess, Error>?
-  private var nextRequestID = 0
-  private struct PendingRequest {
-    let server: JSONLineProcess
-    let continuation: CheckedContinuation<JSONObject, Error>
-  }
-  private var pending: [Int: PendingRequest] = [:]
+  private var process: JSONRPCPeer?
+  private var startTask: Task<JSONRPCPeer, Error>?
   private var threads: [String: ThreadState] = [:]
   private var contextByThread: [String: AgentContextUsage] = [:]
   private var limitHits: [String: RateLimitHit] = [:]
@@ -34,7 +28,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private var skillsByFolder: [String: (read: Date, skills: [Skill])] = [:]
   var idleUnloadDelay: TimeInterval = 600
   var idleExitDelay: TimeInterval = 600
-  private var restToken: UUID?
+  private let reaper = IdleReaper()
   private var eventContinuation: AsyncStream<AgentEventEnvelope>.Continuation?
   private var conversationResolver: (@Sendable (String) -> UUID?)?
 
@@ -68,7 +62,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     /// its `turn/start` is read.
     var endedTurnID: String?
     var executionState: ConversationExecutionState = .idle
-    weak var loadedOn: JSONLineProcess?
+    weak var loadedOn: JSONRPCPeer?
 
     init(
       id: String,
@@ -92,7 +86,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     let rpcID: JSONRPCID
     let method: String
     let threadID: String
-    let server: JSONLineProcess
+    let server: JSONRPCPeer
     var persistsForSession = false
     var permissions: [String: Any] = [:]
     var decisions: [PermissionDecision: Any] = [:]
@@ -188,7 +182,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   func prepareSession(_ id: String, options: AgentSessionOptions) async throws {
-    let reload = lock.withLock { () -> JSONLineProcess? in
+    let reload = lock.withLock { () -> JSONRPCPeer? in
       defer { wanted[id] = (options.directory, options.computerUseSocket) }
       guard wanted[id]?.computerUseSocket != options.computerUseSocket, threads[id]?.currentTurnID == nil else {
         return nil
@@ -217,8 +211,8 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   func loadSession(id: String) async throws -> RemoteSessionSnapshot {
-    let live = lock.withLock { () -> (directory: String, model: ModelSelection?, state: ConversationExecutionState)? in
-      threads[id].map { ($0.directory, $0.model, $0.executionState) }
+    let live = lock.withLock {
+      threads[id].map { RemoteSessionSnapshot.Live(directory: $0.directory, model: $0.model, state: $0.executionState) }
     }
     let found: DiskTranscript?
     do {
@@ -226,26 +220,10 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     } catch {
       throw AgentClientError.transport(String(describing: error))
     }
-    guard let disk = found else {
-      guard let live else { throw AgentClientError.sessionNotFound }
-      return RemoteSessionSnapshot(
-        info: RemoteSessionInfo(id: id, title: "Codex", directory: live.directory, model: live.model),
-        messages: [],
-        state: live.state,
-        openInteractions: openInteractions(in: id)
-      )
-    }
-    return RemoteSessionSnapshot(
-      info: RemoteSessionInfo(
-        id: id,
-        title: disk.title ?? "Codex",
-        directory: live?.directory ?? disk.directory ?? NSHomeDirectory(),
-        model: live?.model
-      ),
-      messages: disk.messages,
-      state: live?.state ?? .idle,
-      openInteractions: openInteractions(in: id)
-    )
+    return try RemoteSessionSnapshot.assemble(
+      id: id, name: "Codex",
+      record: found.map { .init(title: $0.title, directory: $0.directory, messages: $0.messages) },
+      live: live, open: openInteractions(in: id))
   }
 
   func activityHistory() async -> AgentActivityHistory? {
@@ -312,7 +290,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   private func unloadIfIdle(_ threadID: String, token: UUID) async {
-    let server: JSONLineProcess? = lock.withLock {
+    let server: JSONRPCPeer? = lock.withLock {
       guard unloadTokens[threadID] == token,
             let thread = threads[threadID], thread.currentTurnID == nil,
             !approvals.values.contains(where: { $0.threadID == threadID })
@@ -328,18 +306,12 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   private func scheduleRest() {
-    let token = UUID()
-    lock.withLock { restToken = token }
-    let delay = idleExitDelay
-    Task { [weak self] in
-      try? await Task.sleep(for: .seconds(delay))
-      self?.restIfUnused(token)
-    }
+    reaper.arm(after: idleExitDelay) { [weak self] in self?.restIfUnused() }
   }
 
-  private func restIfUnused(_ token: UUID) {
-    let running = lock.withLock { () -> JSONLineProcess? in
-      guard restToken == token, let running = process, pending.isEmpty, approvals.isEmpty,
+  private func restIfUnused() {
+    let running = lock.withLock { () -> JSONRPCPeer? in
+      guard let running = process, !running.isAwaitingAnswers, approvals.isEmpty,
             !threads.values.contains(where: { $0.loadedOn != nil || $0.currentTurnID != nil })
       else { return nil }
       process = nil
@@ -348,17 +320,16 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     }
     guard let running else { return }
     log.debug("letting the idle app-server go")
-    running.closeInput()
-    running.terminate()
+    running.close()
   }
 
-  private func ensureThread(id: String, on server: JSONLineProcess) async throws {
+  private func ensureThread(id: String, on server: JSONRPCPeer) async throws {
     guard !lock.withLock({ threads[id]?.loadedOn === server }) else { return }
     _ = try await resumeThread(id: id, on: server)
   }
 
   @discardableResult
-  private func resumeThread(id: String, on server: JSONLineProcess) async throws -> JSONObject {
+  private func resumeThread(id: String, on server: JSONRPCPeer) async throws -> JSONObject {
     let resumed: JSONObject
     var params: [String: Any] = ["threadId": id, "excludeTurns": true]
     let wanted = lock.withLock { self.wanted[id] }
@@ -674,15 +645,14 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   func shutdown() async {
-    let running = lock.withLock { () -> JSONLineProcess? in
+    let running = lock.withLock { () -> JSONRPCPeer? in
       let value = process
       process = nil
       startTask = nil
       return value
     }
     if let running { serverExited(running, status: 0, stderr: String(localized: "Codex was shut down.")) }
-    running?.closeInput()
-    running?.terminate()
+    running?.close()
   }
 
   func restartIdleProcess() async { await shutdown() }
@@ -691,10 +661,10 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     executableOverride ?? JSONLineProcess.locate(provider.program)
   }
 
-  private func server() async throws -> JSONLineProcess {
-    let task = lock.withLock { () -> Task<JSONLineProcess, Error> in
+  private func server() async throws -> JSONRPCPeer {
+    let task = lock.withLock { () -> Task<JSONRPCPeer, Error> in
       if let existing = startTask { return existing }
-      let task = Task { [self] () throws -> JSONLineProcess in
+      let task = Task { [self] () throws -> JSONRPCPeer in
         guard let executable = locate() else { throw AgentClientError.notInstalled }
         let started = JSONLineProcess(
           executable: executable,
@@ -702,19 +672,23 @@ final class CodexClient: AgentClient, @unchecked Sendable {
           directory: NSHomeDirectory(),
           category: "codex-app-server"
         )
-        started.onExit = { [weak self, weak started] status, stderr in
-          guard let started else { return }
-          self?.serverExited(started, status: status, stderr: stderr)
+        let peer = JSONRPCPeer(started, name: "Codex")
+        peer.onRequest = { [weak self, weak peer] method, id, params in
+          guard let peer else { return }
+          self?.handleServerRequest(method: method, rpcID: id, params: params, server: peer)
         }
-        lock.withLock { process = started }
-        let lines = started.lines
+        peer.onNotification = { [weak self, weak peer] method, params in
+          guard let self, let peer else { return }
+          if method == "serverRequest/resolved" { return self.requestResolved(params, on: peer) }
+          self.handleNotification(method: method, params: params)
+        }
+        started.onExit = { [weak self, weak peer] status, stderr in
+          guard let peer else { return }
+          self?.serverExited(peer, status: status, stderr: stderr)
+        }
+        lock.withLock { process = peer }
         try started.start()
-        Task { [weak self, weak started] in
-          for await line in lines {
-            guard let started else { return }
-            self?.handle(line: line, from: started)
-          }
-        }
+        peer.listen()
         _ = try await requestUnchecked(
           "initialize",
           params: [
@@ -723,11 +697,11 @@ final class CodexClient: AgentClient, @unchecked Sendable {
               "optOutNotificationMethods": Self.unreadNotifications, "experimentalApi": true,
             ],
           ],
-          on: started
+          on: peer
         )
-        notify("initialized", params: [:], on: started)
+        notify("initialized", params: [:], on: peer)
         scheduleRest()
-        return started
+        return peer
       }
       startTask = task
       return task
@@ -758,11 +732,8 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
   }
 
-  private func serverExited(_ server: JSONLineProcess, status: Int32, stderr: String) {
-    let (waiting, cutOff, unanswered) = lock.withLock {
-      () -> ([CheckedContinuation<JSONObject, Error>], [String], [(String, String)]) in
-      let ids = pending.keys.filter { pending[$0]?.server === server }
-      let values = ids.compactMap { pending.removeValue(forKey: $0)?.continuation }
+  private func serverExited(_ server: JSONRPCPeer, status: Int32, stderr: String) {
+    let (cutOff, unanswered) = lock.withLock { () -> ([String], [(String, String)]) in
       if process === server {
         process = nil
         startTask = nil
@@ -777,11 +748,10 @@ final class CodexClient: AgentClient, @unchecked Sendable {
         thread.executionState = .failed
         cutOff.append(thread.id)
       }
-      return (values, cutOff, asked.map { ($0.value.threadID, $0.key) })
+      return (cutOff, asked.map { ($0.value.threadID, $0.key) })
     }
     let detail = stderr.isEmpty ? String(localized: "Codex exited (status \(status)).") : stderr
-    let error = AgentClientError.serverStartFailed(detail)
-    for continuation in waiting { continuation.resume(throwing: error) }
+    server.failCalls(with: AgentClientError.serverStartFailed(detail))
     for (threadID, requestID) in unanswered {
       emit(.interactionResolved(sessionID: threadID, requestID: requestID, resolution: .expired))
     }
@@ -793,10 +763,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     }
   }
 
-  private struct RPCFailure: Error {
-    let code: Int?
-    let message: String
-  }
+  private typealias RPCFailure = JSONRPCPeer.Failure
 
   @discardableResult
   private func request(_ method: String, params: [String: Any]) async throws -> JSONObject {
@@ -804,7 +771,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     return try await request(method, params: params, on: server)
   }
 
-  private func request(_ method: String, params: [String: Any], on server: JSONLineProcess) async throws -> JSONObject {
+  private func request(_ method: String, params: [String: Any], on server: JSONRPCPeer) async throws -> JSONObject {
     do {
       return try await requestUnchecked(method, params: params, on: server)
     } catch let error as RPCFailure {
@@ -815,84 +782,23 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private func requestUnchecked(
     _ method: String,
     params: [String: Any],
-    on server: JSONLineProcess
+    on server: JSONRPCPeer
   ) async throws -> JSONObject {
-    let id: Int = lock.withLock {
-      nextRequestID += 1
-      return nextRequestID
-    }
-    guard let line = JSONObject.encode([
-      "jsonrpc": "2.0", "id": id, "method": method, "params": params
-    ]) else { throw AgentClientError.transport(String(localized: "That request could not be encoded.")) }
-
-    return try await withCheckedThrowingContinuation { continuation in
-      lock.withLock { pending[id] = PendingRequest(server: server, continuation: continuation) }
-      do {
-        try server.writeLine(line)
-      } catch {
-        let stored: CheckedContinuation<JSONObject, Error>? = lock.withLock {
-          pending.removeValue(forKey: id)?.continuation
-        }
-        stored?.resume(throwing: error)
-        return
-      }
-      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.requestDeadline) {
-        [weak self] in
-        let stored: CheckedContinuation<JSONObject, Error>? = self?.lock.withLock {
-          self?.pending.removeValue(forKey: id)?.continuation
-        }
-        stored?.resume(throwing: AgentClientError.transport(String(localized: "Codex did not answer \(method) in time.")))
-      }
-    }
+    try await server.call(method, params: params, deadline: Self.requestDeadline)
   }
 
-  static let requestDeadline: TimeInterval = 120
+  static let requestDeadline = JSONRPCPeer.deadline
 
-  private func notify(_ method: String, params: [String: Any], on server: JSONLineProcess) {
-    guard let line = JSONObject.encode(["jsonrpc": "2.0", "method": method, "params": params])
-    else { return }
-    try? server.writeLine(line)
+  private func notify(_ method: String, params: [String: Any], on server: JSONRPCPeer) {
+    server.notify(method, params: params)
   }
 
-  private func respond(to rpcID: JSONRPCID, result: [String: Any], on server: JSONLineProcess) {
-    guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": rpcID.json, "result": result])
-    else { return }
-    try? server.writeLine(line)
-  }
-
-  private func handle(line: String, from server: JSONLineProcess) {
-    guard let frame = JSONObject(line: line) else { return }
-
-    if let id = frame.int("id"), frame["method"] == nil {
-      let continuation: CheckedContinuation<JSONObject, Error>? = lock.withLock {
-        pending.removeValue(forKey: id)?.continuation
-      }
-      if let error = frame.object("error") {
-        continuation?.resume(throwing: RPCFailure(
-          code: error.int("code"), message: error.string("message") ?? String(localized: "Codex refused that request.")
-        ))
-      } else {
-        continuation?.resume(returning: frame.object("result") ?? JSONObject([:]))
-      }
-      return
-    }
-
-    guard let method = frame.string("method") else { return }
-    let params = frame.object("params") ?? JSONObject([:])
-
-    if let id = JSONRPCID(frame["id"]) {
-      handleServerRequest(method: method, rpcID: id, params: params, server: server)
-      return
-    }
-    if method == "serverRequest/resolved" {
-      requestResolved(params, on: server)
-      return
-    }
-    handleNotification(method: method, params: params)
+  private func respond(to rpcID: JSONRPCID, result: [String: Any], on server: JSONRPCPeer) {
+    try? server.respond(to: rpcID, result: result)
   }
 
   private func handleServerRequest(
-    method: String, rpcID: JSONRPCID, params: JSONObject, server: JSONLineProcess
+    method: String, rpcID: JSONRPCID, params: JSONObject, server: JSONRPCPeer
   ) {
     guard let threadID = params.string("threadId") else {
       respond(to: rpcID, result: [:], on: server)
@@ -1167,7 +1073,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     }
   }
 
-  private func requestResolved(_ params: JSONObject, on server: JSONLineProcess) {
+  private func requestResolved(_ params: JSONObject, on server: JSONRPCPeer) {
     guard let rpcID = JSONRPCID(params["requestId"]), let threadID = params.string("threadId") else { return }
     let gone = lock.withLock {
       approvals.first {

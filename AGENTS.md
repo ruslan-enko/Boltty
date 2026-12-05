@@ -83,14 +83,15 @@ where Boltty names that agent (a picker row, a status line, an error).
 |---|---|
 | Conversation model | `Chat/Model/` |
 | Store, ordering, persistence | `Chat/Store/Conversation{Store,Persistence}.swift` |
+| A chat's outbox: send, queue, retry, hand over | `Chat/Store/ChatOutbox.swift` (`ChatOutbox`, `QueuedWords`) |
 | Engine — the one seam between store and adapters | `Chat/Store/ConversationEngine.swift` |
 | Adapter protocol, capabilities, registry | `Chat/Agent/AgentClient.swift`, `AgentCapabilities.swift`, `AgentRegistry.swift` (`FakeAgentClient` drives tests) |
-| Line-protocol plumbing | `Chat/Agent/JSONLineProcess.swift`, `OneShotCommand.swift`, `JSONObject.swift` |
+| Line-protocol plumbing | `Chat/Agent/JSONLineProcess.swift`, `JSONRPCPeer.swift` (calls, deadlines, requests and `IdleReaper` for Codex and ACP), `OneShotCommand.swift`, `JSONObject.swift` |
 | Adapters | `Chat/OpenCode/`, `Chat/ClaudeCode/`, `Chat/Codex/`, `Chat/Grok/`, `Chat/Antigravity/` |
 | CLI records, transcript readers, usage stats | `Chat/Native/` |
 | Agents' installers | `Services/AgentInstaller.swift`, `UI/Settings/AgentInstallButton.swift` |
-| Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`) |
-| Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift` |
+| Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
+| Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`, what the shell is and what Escape does in `UI/PaletteSurface.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
 | Notch face | `UI/NotchMascotController.swift` |
 | Mascot | `Chat/UI/ConversationAvatar.swift`, `MascotRenderer.swift`, `MascotShaders.metal`; `Models/MascotShape.swift`, `MascotPalette.swift`, `MascotLook.swift` |
@@ -101,7 +102,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Backdrops | `UI/Backdrop/`, `Models/ChatBackdrop.swift`, chosen under the panel's glass in `UI/Settings/ChatBackdropPicker.swift` (`AppearancePicker`) |
 | First run | `UI/FirstRunShowController.swift`, `UI/Settings/SetupWindow.swift` |
 | Permissions window | `Services/AccessPermissions.swift`, `UI/Settings/AccessPermissionsWindow.swift` |
-| Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `ChatWorkspaceCoordinator.routingOrder` / `handOverIfDue` |
+| Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `ChatWorkspaceCoordinator.routingOrder`, `ChatOutbox` (`AgentHandOver.verdict`) |
 | Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift` |
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/`, `UI/AskBolttyOverlayController.swift`, `UI/AskBolttyDrawingLayer.swift`; the region is the panel's (`AgentPaletteController.beginScreenAsk`) |
 | Computer Use | `Services/ComputerUse/` (`ComputerUseServer`, `MacControl`), `Chat/ComputerUseController.swift`, `UI/ComputerUseIndicator.swift`, `Models/ComputerUseMention.swift` |
@@ -179,7 +180,7 @@ do, a spent one last (soonest back first). A request with pictures goes only
 among agents that take them. The first screen wears the face of who would get
 it, and ⇧Tab still fixes one agent for one chat.
 **A first turn that fails before the agent says or does anything is handed
-over** (`ChatWorkspaceCoordinator.handOverIfDue`): the same words and files go
+over** (`ChatOutbox.handOverIfDue`, its reason `AgentHandOver.verdict`, shared with Ask Boltty): the same words and files go
 to the next agent in that order, each once, in the same chat — its dead session
 is released, its transcript cleared, its name and sent files kept
 (`ConversationEngine.handOver`, `ConversationStore.moveToProvider`). One line
@@ -264,6 +265,9 @@ a directory they guard is missing or a rule's regex does not compile.
   reporting the exit. A CLI that refuses its arguments says why on stderr and
   exits; `createSession` throws `serverStartFailed` with that line.
 - An exit handler checks it is still current before clearing state.
+- Codex and ACP talk through one `JSONRPCPeer` per process: it holds the calls and their
+  deadlines, and fails every call when its lines end or the process exits; each adapter keeps
+  its own cards and turns.
 - A process kept for many chats (Codex, Grok) that dies ends every turn it was
   running with a failure, takes its open cards away, and forgets which sessions
   it had loaded; nothing else would say the turn ended.
@@ -538,7 +542,9 @@ implementation first. Versions say what was measured.
 
 ### Antigravity
 
-Measured on agy 1.5.18 over `agy acp` (`AntigravityClient` over `ACPClient`,
+Measured on agy 1.5.18 over `agy acp` (`AntigravityClient.make()`: `ACPAgent.antigravity`, whose
+version, models, limits, skills and chat names are its CLI's one-shot commands, `ACPAgent.Reads`,
+in `ModeSplitClient` over two `ACPClient`s;
 `AntigravityTranscript`). Print mode with a hook of Boltty's own was used before; it
 could not ask, so Boltty decided every call.
 
@@ -1126,7 +1132,7 @@ The loop that must keep working:
   with the answer typed to it. It becomes late (`Resolution.askGone`, from a quit,
   a relaunch, a gone ask, or a read that no longer lists it with no turn working):
   its card stays, holds nothing up, and its answer goes as the chat's next message
-  saying what it answers (`QuestionPrompt.lateAnswer`, `deliverLateAnswer`), by the
+  saying what it answers (`QuestionPrompt.lateAnswer`, `PendingCards`), by the
   path any message takes. Another message or a Stop lets it go; a later read that
   lists the ask reopens it, as after a crash with the service up. Permissions and
   plans are never answered late: a yes to a tool no longer waiting means nothing.

@@ -99,7 +99,7 @@ protocol BolttyAIConversations: AnyObject {
   func observePreview(of id: UUID, _ handler: (@Sendable () -> Void)?)
 
   @discardableResult
-  func answer(_ question: AgentQuestion, with values: [String]) async throws -> Bool
+  func answer(_ question: AgentQuestion, with answer: CardAnswer) async throws -> Bool
 
   var providerAvailability: AgentAvailability? { get }
   var hasInstalledAgent: Bool { get }
@@ -119,57 +119,6 @@ protocol BolttyAIConversations: AnyObject {
 }
 
 extension BolttyAIConversations {
-  func usesComputer(providerID: String?) -> Bool { false }
-
-  func finderLocation(forRow id: UUID) -> URL? { nil }
-  func canDeleteChat(_ id: UUID) -> Bool { false }
-  func deleteChat(id: UUID) async {}
-  func usage(providerID: String) -> AgentUsage? { nil }
-  func awaitsUsage(providerID: String) -> Bool { false }
-  func commands(providerID: String, folder: String) async -> [AgentCommand] { [] }
-  func canFork(_ id: UUID) -> Bool { false }
-  func fork(_ id: UUID, after messageID: String?) -> UUID? { nil }
-  func forkAgents(for id: UUID) -> [AgentId] { [] }
-  func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID? { nil }
-  func canSideChat(_ id: UUID) -> Bool { false }
-  func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? { nil }
-  func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error> {
-    .failure(AgentClientError.sessionNotFound)
-  }
-  func undoChanges(_ id: UUID, from questionID: String) async -> String? { nil }
-  func contextUsage(for id: UUID) -> AgentContextUsage? { nil }
-  func canCompact(_ id: UUID) -> Bool { false }
-  func refreshContext(for id: UUID) {}
-  func compact(_ id: UUID) {}
-  func refreshUsage() {}
-  func refreshModelsIfStale() {}
-  var usageChanged: AnyPublisher<Void, Never> { Empty().eraseToAnyPublisher() }
-
-  func sessionTranscripts() -> [UUID: ConversationTranscript] { [:] }
-  func transcriptForSearch(_ id: UUID) -> ConversationTranscript? { nil }
-  func earlierRequests() -> [String] { [] }
-  func rememberSentRequest(_ words: String) {}
-  func panelDidHide() {}
-
-  func listedProviderIDs() -> [String] { [] }
-
-  func keepChat(_ id: UUID) {}
-
-  func recentWorkingDirectories() -> [String] { [] }
-
-  @discardableResult
-  func steerFollowUp(
-    _ prompt: String, pictures: [ConversationAttachment], to id: UUID
-  ) -> BolttyAIFollowUp.QueuedSend {
-    queueFollowUp(prompt, pictures: pictures, to: id)
-  }
-  func canSteer(_ id: UUID) -> Bool { false }
-  func setPermissionMode(_ mode: String?, for id: UUID) {}
-  func cyclePermissionMode(for id: UUID) {}
-  func modelMenu(for id: UUID) -> BolttyAIModelMenu? { nil }
-  func chooseModel(_ option: AgentModelOption, for id: UUID) {}
-  func chooseEffort(_ effort: String?, for id: UUID) {}
-
   func startConversation(prompt: String, id: UUID, workingDirectory: String) -> UUID? {
     startConversation(
       prompt: prompt, id: id, workingDirectory: workingDirectory, providerID: nil, pictures: [])
@@ -232,10 +181,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   func saveDraft(_ draft: PromptDraft, for id: UUID) { store.setPanelDraft(draft, for: id) }
 
   func stopConversation(id: UUID) async {
-    if let queued = cancelQueuedFollowUp(for: id) {
-      failedPanelPrompts[id] = queued
-    }
-    abandonPanelSend(for: id)
+    outbox.stop(id)
     await engine.stop(conversationID: id)
   }
 
@@ -475,7 +421,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     let lastAgentText = transcript.messages
       .last { $0.role == .agent && !$0.plainText.isEmpty }?
       .plainText
-    let pending = pendingPanelPrompts[id]
+    let pending = outbox.pending(id)
     let capabilities = engine.registry.capabilities(forProviderID: conversation.providerID)
     var messages = transcript.messages
     if let pending, messages.count == pending.messageCount {
@@ -495,7 +441,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       body: lastAgentText ?? store.subtitle(for: id),
       question: (transcript.openInteraction
         ?? (pending != nil || conversation.lastKnownState.blocksSending ? nil : transcript.lateQuestion))
-        .flatMap { question(from: $0, in: id) },
+        .flatMap { cards.card(for: $0, in: id) },
       messages: messages,
       canStop: pending != nil
         || (conversation.remoteSessionID != nil && capabilities.canEndTurn),
@@ -505,11 +451,11 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       notice: engine.notices[id]?.text,
       folderIsGone: engine.notices[id]?.folderIsGone == true,
       canChooseFolder: canChangeWorkingDirectory(of: id),
-      handOverNote: handOvers[id]?.sentence,
-      retryPrompt: failedPanelPrompts[id]
+      handOverNote: outbox.handOver(id)?.sentence,
+      retryPrompt: outbox.failedPrompt(id)
         ?? (pending == nil && !conversation.draft.isEmpty ? conversation.draft : nil)
         ?? requestToRetryOnAnotherModel(in: id),
-      queuedPrompt: queuedPanelPrompts[id],
+      queuedPrompt: outbox.queuedPrompt(id),
       canFork: engine.canFork(id),
       forkAgents: forkAgents(for: id),
       canUndo: engine.canUndoChanges(id)
@@ -542,66 +488,8 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   }
 
   @discardableResult
-  func answer(_ question: AgentQuestion, with values: [String]) async throws -> Bool {
-    guard let conversationID = store.conversations
-      .first(where: { conversation in
-        store.transcript(id: conversation.id)
-          .interactions.contains { $0.id == question.requestID }
-      })?.id
-    else { return false }
-
-    switch question.kind {
-    case .question:
-      let transcript = store.transcript(id: conversationID)
-      guard let interaction = transcript.openInteraction ?? transcript.lateQuestion,
-            interaction.id == question.requestID,
-            case let .question(prompt) = interaction.kind,
-            self.question(from: interaction, in: conversationID) == question else { return false }
-      var answers = questionAnswers[conversationID]?[question.requestID] ?? []
-      answers.append(values)
-      if answers.count < prompt.items.count {
-        questionAnswers[conversationID, default: [:]][question.requestID] = answers
-        store.objectWillChange.send()
-        return true
-      }
-      if interaction.isLate {
-        return deliverLateAnswer(answers, to: prompt, interactionID: question.requestID, in: conversationID)
-      }
-      let delivered = await engine.answer(
-        interactionID: question.requestID,
-        in: conversationID,
-        answers: answers
-      )
-      if !delivered,
-         store.transcript(id: conversationID).interactions
-           .first(where: { $0.id == question.requestID })?.isLate == true {
-        return deliverLateAnswer(answers, to: prompt, interactionID: question.requestID, in: conversationID)
-      }
-      if store.transcript(id: conversationID).openInteraction?.id != question.requestID {
-        questionAnswers[conversationID]?[question.requestID] = nil
-      }
-      return delivered
-    case .permission:
-      guard let decision = values.first.flatMap(PermissionDecision.init(rawValue:)) else { return false }
-      let words = values.dropFirst().first?
-        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-      if decision == .reject, !words.isEmpty {
-        return await refuse(permissionID: question.requestID, in: conversationID, saying: words)
-      }
-      return await engine.reply(
-        permissionID: question.requestID,
-        in: conversationID,
-        decision: decision
-      )
-    case .plan:
-      guard let answer = values.first.flatMap(PlanAnswer.init(rawValue:)) else { return false }
-      return await engine.reply(
-        planID: question.requestID,
-        in: conversationID,
-        answer: answer,
-        feedback: values.dropFirst().first
-      )
-    }
+  func answer(_ question: AgentQuestion, with answer: CardAnswer) async throws -> Bool {
+    await cards.answer(question, with: answer)
   }
 
   private static func planBubble(
@@ -622,84 +510,6 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       id: "plan-\(id)", role: .agent, createdAt: Date(),
       parts: [.text(TextPart(id: "plan-\(id)-text", kind: .text, text: plan.markdown))]
     )
-  }
-
-  private func question(from interaction: PendingInteraction, in conversationID: UUID) -> AgentQuestion? {
-    guard interaction.isOpen || interaction.isLate else { return nil }
-
-    switch interaction.kind {
-    case let .question(prompt):
-      let index = questionAnswers[conversationID]?[interaction.id]?.count ?? 0
-      guard prompt.items.indices.contains(index) else { return nil }
-      let item = prompt.items[index]
-      return AgentQuestion(
-        kind: .question,
-        requestID: interaction.id,
-        header: prompt.items.count > 1 ? "\(index + 1)/\(prompt.items.count) · \(item.header)" : item.header,
-        prompt: item.question,
-        options: item.choices.map {
-          AgentQuestion.Option(label: $0.label, detail: $0.detail, value: $0.value)
-        },
-        allowsMultiple: item.allowsMultiple,
-        allowsCustom: item.allowsCustom,
-        isLate: interaction.isLate
-      )
-
-    case let .permission(prompt):
-      return AgentQuestion(
-        kind: .permission,
-        requestID: interaction.id,
-        header: String(localized: "Permission"),
-        prompt: PermissionSentence.sentence(
-          action: prompt.action,
-          resources: prompt.resources
-        ),
-        detail: PermissionSentence.detail(
-          action: prompt.action,
-          resources: prompt.resources
-        ),
-        options: [
-          AgentQuestion.Option(
-            label: String(localized: "Allow Once"),
-            detail: nil,
-            value: PermissionDecision.once.rawValue
-          ),
-          AgentQuestion.Option(
-            label: String(localized: "Always Allow"),
-            detail: prompt.alwaysReach ?? AgentQuestion.alwaysAllowScope(savePatterns: prompt.savePatterns),
-            value: PermissionDecision.always.rawValue
-          ),
-          AgentQuestion.Option(
-            label: String(localized: "Deny"),
-            detail: nil,
-            value: PermissionDecision.reject.rawValue
-          ),
-          AgentQuestion.Option(
-            label: String(localized: "Never Allow"),
-            detail: nil,
-            value: PermissionDecision.rejectAlways.rawValue
-          ),
-        ].filter {
-          ($0.value != PermissionDecision.always.rawValue || prompt.offersAlways != false)
-            && ($0.value != PermissionDecision.rejectAlways.rawValue || prompt.offersRejectAlways == true)
-        },
-        allowsMultiple: false,
-        allowsCustom: false
-      )
-
-    case let .plan(plan):
-      let empty = plan.markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      return AgentQuestion(
-        kind: .plan,
-        requestID: interaction.id,
-        header: plan.title,
-        prompt: empty ? PlanPrompt.emptyText : "",
-        options: plan.offered.map { AgentQuestion.Option(label: $0.title, detail: nil, value: $0.rawValue) },
-        allowsMultiple: false,
-        allowsCustom: false,
-        copyText: empty ? nil : plan.markdown
-      )
-    }
   }
 }
 

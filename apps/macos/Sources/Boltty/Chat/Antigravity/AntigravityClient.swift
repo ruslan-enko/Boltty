@@ -1,32 +1,30 @@
 import Foundation
 
-final class AntigravityClient: AgentClient, @unchecked Sendable {
-  let provider = AgentId.antigravity
+enum AntigravityClient {
+  static let skipMode = "skip"
 
-  let capabilities: AgentCapabilities = [
+  static let capabilities: AgentCapabilities = [
     .modelSelection, .modelSwitching, .reasoningEffort, .resumeSession, .workingDirectory, .attachments,
     .images, .interrupt, .rereadableTranscript, .permissions,
     .usageLimits, .folderMoving, .commands, .planMode, .computerUse, .contextUsage,
   ]
 
-  static let skipMode = "skip"
-
-  private let lock = NSLock()
-  private var skillsByFolder: [String: (read: Date, skills: [AgentCommand])] = [:]
-  private let executableOverride: String?
-  private let acp: ModeSplitClient
-
-  init(executable: String? = nil, transcriptRoot: URL = AntigravityTranscript.defaultRoot) {
-    executableOverride = executable
-    acp = ModeSplitClient(
-      main: ACPClient(agent: .antigravity(transcriptRoot: transcriptRoot, skipsPermissions: false), executable: executable),
-      second: ACPClient(agent: .antigravity(transcriptRoot: transcriptRoot, skipsPermissions: true), executable: executable),
-      runsInSecond: { $0 == AntigravityClient.skipMode }
+  static func make(
+    executable: String? = nil, transcriptRoot: URL = AntigravityTranscript.defaultRoot
+  ) -> ModeSplitClient {
+    let skills = SkillLists()
+    return ModeSplitClient(
+      main: ACPClient(
+        agent: .antigravity(transcriptRoot: transcriptRoot, skipsPermissions: false, skills: skills),
+        executable: executable),
+      second: ACPClient(
+        agent: .antigravity(transcriptRoot: transcriptRoot, skipsPermissions: true, skills: skills),
+        executable: executable),
+      runsInSecond: { $0 == skipMode }
     )
   }
 
-  func probe() async -> AgentAvailability {
-    guard let executable = locate() else { return .notInstalled }
+  static func availability(_ executable: String) async -> AgentAvailability {
     guard let answer = await OneShotCommand.run(
       executable, ["--version"], deadline: OneShotCommand.versionDeadline
     ), answer.exitCode == 0,
@@ -38,14 +36,13 @@ final class AntigravityClient: AgentClient, @unchecked Sendable {
     return .available(version: version)
   }
 
-  func availableModels() async throws -> [AgentModelOption] {
-    guard let executable = locate() else { throw AgentClientError.notInstalled }
+  static func models(_ executable: String) async throws -> [AgentModelOption] {
     guard let answer = await OneShotCommand.run(
       executable, ["models"], deadline: OneShotCommand.versionDeadline * 2
     ), answer.exitCode == 0 else {
       throw AgentClientError.transport("`agy models` did not answer.")
     }
-    let models = Self.models(fromListing: answer.output, provider: provider.rawValue)
+    let models = Self.models(fromListing: answer.output, provider: AgentId.antigravity.rawValue)
     guard !models.isEmpty else { throw AgentClientError.transport("`agy models` listed nothing.") }
     return models
   }
@@ -80,11 +77,10 @@ final class AntigravityClient: AgentClient, @unchecked Sendable {
     return (id, nil)
   }
 
-  func usageLimits() async -> AgentUsage? {
-    guard let executable = locate(),
-          let answer = await OneShotCommand.run(
-            executable, ["-p=/usage", "--output-format", "json"], deadline: Self.usageDeadline
-          ), answer.exitCode == 0
+  static func limits(_ executable: String) async -> AgentUsage? {
+    guard let answer = await OneShotCommand.run(
+      executable, ["-p=/usage", "--output-format", "json"], deadline: Self.usageDeadline
+    ), answer.exitCode == 0
     else { return nil }
     let result = answer.output.split(whereSeparator: \.isNewline).lazy
       .compactMap { JSONObject(line: String($0)) }.first
@@ -95,21 +91,25 @@ final class AntigravityClient: AgentClient, @unchecked Sendable {
 
   static let skillListLifetime: TimeInterval = 300
 
-  func commands(folder: String) async -> [AgentCommand] {
-    if let cached = lock.withLock({ skillsByFolder[folder] }),
-       Date().timeIntervalSince(cached.read) < Self.skillListLifetime {
-      return cached.skills
+  final class SkillLists: @unchecked Sendable {
+    private let lock = NSLock()
+    private var byFolder: [String: (read: Date, skills: [AgentCommand])] = [:]
+
+    func commands(_ executable: String, folder: String) async -> [AgentCommand] {
+      if let cached = lock.withLock({ byFolder[folder] }),
+         Date().timeIntervalSince(cached.read) < AntigravityClient.skillListLifetime {
+        return cached.skills
+      }
+      guard let answer = await OneShotCommand.run(
+        executable, ["-p=/skills", "--output-format", "json"], deadline: AntigravityClient.usageDeadline,
+        directory: URL(fileURLWithPath: folder, isDirectory: true)
+      ), answer.exitCode == 0
+      else { return [] }
+      let found = answer.output.split(whereSeparator: \.isNewline).lazy
+        .compactMap { JSONObject(line: String($0)) }.first.map(AntigravityClient.skills(in:)) ?? []
+      lock.withLock { byFolder[folder] = (Date(), found) }
+      return found
     }
-    guard let executable = locate(),
-          let answer = await OneShotCommand.run(
-            executable, ["-p=/skills", "--output-format", "json"], deadline: Self.usageDeadline,
-            directory: URL(fileURLWithPath: folder, isDirectory: true)
-          ), answer.exitCode == 0
-    else { return [] }
-    let found = answer.output.split(whereSeparator: \.isNewline).lazy
-      .compactMap { JSONObject(line: String($0)) }.first.map(Self.skills(in:)) ?? []
-    lock.withLock { skillsByFolder[folder] = (Date(), found) }
-    return found
   }
 
   static func skills(in result: JSONObject) -> [AgentCommand] {
@@ -132,67 +132,8 @@ final class AntigravityClient: AgentClient, @unchecked Sendable {
       && (path as NSString).standardizingPath.hasPrefix(brain + "/")
   }
 
-  func makeSessionID() -> String { acp.makeSessionID() }
-
-  func createSession(id: String, options: AgentSessionOptions) async throws -> RemoteSessionInfo {
-    try await acp.createSession(id: id, options: options)
-  }
-
-  func prepareSession(_ id: String, options: AgentSessionOptions) async throws {
-    try await acp.prepareSession(id, options: options)
-  }
-
-  func loadSession(id: String) async throws -> RemoteSessionSnapshot { try await acp.loadSession(id: id) }
-
-  func send(messageID: String, text: String, attachments: [OutgoingAttachment], to sessionID: String) async throws {
-    try await acp.send(messageID: messageID, text: text, attachments: attachments, to: sessionID)
-  }
-
-  func messageExists(id: String, in sessionID: String) async throws -> Bool {
-    try await acp.messageExists(id: id, in: sessionID)
-  }
-
-  func stop(sessionID: String) async throws { try await acp.stop(sessionID: sessionID) }
-
-  func answerQuestion(requestID: String, sessionID: String, answers: [[String]]) async throws {
-    try await acp.answerQuestion(requestID: requestID, sessionID: sessionID, answers: answers)
-  }
-
-  func rejectQuestion(requestID: String, sessionID: String) async throws {
-    try await acp.rejectQuestion(requestID: requestID, sessionID: sessionID)
-  }
-
-  func answerPermission(
-    requestID: String, sessionID: String, decision: PermissionDecision, message: String?
-  ) async throws {
-    try await acp.answerPermission(requestID: requestID, sessionID: sessionID, decision: decision, message: message)
-  }
-
-  func answerPlan(requestID: String, sessionID: String, decision: PlanDecision, feedback: String?) async throws {
-    try await acp.answerPlan(requestID: requestID, sessionID: sessionID, decision: decision, feedback: feedback)
-  }
-
-  func events() -> AsyncStream<AgentEventEnvelope> { acp.events() }
-
-  func setPermissionMode(_ mode: String?, sessionID: String) async throws {
-    try await acp.setPermissionMode(mode, sessionID: sessionID)
-  }
-
-  func missedAnything(sessionID: String) async -> Bool? { await acp.missedAnything(sessionID: sessionID) }
-
-  func contextUsage(sessionID: String) async -> AgentContextUsage? { await acp.contextUsage(sessionID: sessionID) }
-
-  func release(sessionID: String) async { await acp.release(sessionID: sessionID) }
-
-  func restartIdleProcess() async { await acp.restartIdleProcess() }
-
-  func setConversationResolver(_ resolve: @escaping @Sendable (String) -> UUID?) {
-    acp.setConversationResolver(resolve)
-  }
-
-  func chatTitle(sessionID: String, material: ChatNaming.Material) async -> String? {
-    guard let executable = locate(),
-          let models = try? await availableModels(),
+  static func chatTitle(_ executable: String, material: ChatNaming.Material) async -> String? {
+    guard let models = try? await models(executable),
           let model = models.first(where: { $0.selection.modelID.contains("flash") })
             ?? models.first(where: \.isDefault)
     else { return nil }
@@ -228,8 +169,6 @@ final class AntigravityClient: AgentClient, @unchecked Sendable {
     return nil
   }
 
-  func shutdown() async { await acp.shutdown() }
-
   static func removeOldGate() {
     let manager = FileManager.default
     let home = URL(fileURLWithPath: NSHomeDirectory())
@@ -245,21 +184,26 @@ final class AntigravityClient: AgentClient, @unchecked Sendable {
     try? manager.removeItem(at: support.appendingPathComponent("antigravity-permission-gate.sh"))
     try? manager.removeItem(at: support.appendingPathComponent("computer-use-bridge.sh"))
   }
-
-  private func locate() -> String? {
-    executableOverride ?? JSONLineProcess.locate(provider.program)
-  }
 }
 
 extension ACPAgent {
-  static func antigravity(transcriptRoot: URL, skipsPermissions: Bool) -> ACPAgent {
+  static func antigravity(
+    transcriptRoot: URL, skipsPermissions: Bool,
+    skills: AntigravityClient.SkillLists = AntigravityClient.SkillLists()
+  ) -> ACPAgent {
     var agent = ACPAgent(
       provider: .antigravity,
       displayName: "Antigravity",
       arguments: skipsPermissions ? ["acp", "--dangerously-skip-permissions"] : ["acp"],
-      capabilities: [],
+      capabilities: AntigravityClient.capabilities,
       history: { try AntigravityTranscript.transcript(sessionID: $0, in: transcriptRoot) }
     )
+    agent.reads = ACPAgent.Reads(
+      availability: AntigravityClient.availability,
+      models: AntigravityClient.models,
+      limits: AntigravityClient.limits,
+      commands: { await skills.commands($0, folder: $1) },
+      title: AntigravityClient.chatTitle)
     agent.effortConfigID = "thought_level"
     agent.modelConfigID = "model"
     agent.modeID = { options in

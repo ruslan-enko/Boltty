@@ -6,12 +6,8 @@ import Foundation
 final class ChatWorkspaceCoordinator {
   let store: ConversationStore
   let engine: ConversationEngine
-  var pendingPanelPrompts: [UUID: (text: String, messageCount: Int, sentAt: Date)] = [:]
-  private var panelSendTasks: [UUID: Task<Void, Never>] = [:]
-  var failedPanelPrompts: [UUID: String] = [:]
-  var queuedPanelPrompts: [UUID: String] = [:]
-  var queuedPanelPictures: [UUID: [ConversationAttachment]] = [:]
-  var questionAnswers: [UUID: [String: [[String]]]] = [:]
+  private(set) lazy var outbox = makeOutbox()
+  private(set) lazy var cards = PendingCards(store: store, engine: engine, outbox: outbox)
 
   private var cancellables: Set<AnyCancellable> = []
   private var previousStates: [UUID: ConversationExecutionState] = [:]
@@ -34,6 +30,20 @@ final class ChatWorkspaceCoordinator {
     self.store = store
     self.engine = engine
     observe()
+  }
+
+  private func makeOutbox() -> ChatOutbox {
+    let outbox = ChatOutbox(
+      store: store, engine: engine,
+      routing: ChatOutbox.Routing(
+        next: { [unowned self] tried, forPictures in
+          routingOrder(forPictures: forPictures).first { !tried.contains($0) && !isSpent($0) }
+        },
+        markSpent: { [unowned self] providerID, until in markSpent(providerID, until: until) },
+        settings: { [unowned self] providerID in newChatSettings(for: providerID) }))
+    outbox.beforeSend = { [unowned self] prompt, id in takeComputerUse(prompt, in: id) }
+    outbox.onHandOver = { [unowned self] id in previousStates[id] = .idle }
+    return outbox
   }
 
   var statusSnapshot: StatusBarSnapshot {
@@ -167,75 +177,11 @@ final class ChatWorkspaceCoordinator {
       preferred: preferredProviderID())
   }
 
-  private struct AutomaticSend {
-    var prompt: String
-    var pictures: [ConversationAttachment]
-    var tried: [String]
-  }
-
-  private var automaticSends: [UUID: AutomaticSend] = [:]
-  private(set) var handOvers: [UUID: AgentHandOver] = [:]
-
-  @discardableResult
-  private func handOverIfDue(_ id: UUID) -> Bool {
-    guard let send = automaticSends[id], let conversation = store.conversation(id: id) else { return false }
-    guard pendingPanelPrompts[id] == nil, !store.isReadOnly else { return false }
-    guard engine.notices[id]?.folderIsGone != true else {
-      automaticSends[id] = nil
-      return false
-    }
-    let state = conversation.lastKnownState
-    let neverSent = failedPanelPrompts[id] != nil && !state.blocksSending
-    guard state == .failed || state == .rateLimited || neverSent else { return false }
-    let messages = store.transcript(id: id).messages
-    let answered = messages.contains { message in
-      message.role == .agent && message.parts.contains { part in
-        if case .reasoning = part { false } else { true }
-      }
-    }
-    let failure = messages.last { $0.failure != nil }?.failure
-    guard !answered, failure?.isAbort != true else {
-      automaticSends[id] = nil
-      return false
-    }
-    let reason: AgentHandOver.Reason
-    if let hit = failure?.rateLimit {
-      reason = .spent
-      markSpent(conversation.providerID, until: hit.resetsAt)
-    } else if state == .rateLimited {
-      reason = .spent
-      markSpent(conversation.providerID, until: nil)
-    } else if failure.map(AgentFailureReport.saysModelIsGone) == true {
-      reason = .modelGone
-    } else {
-      reason = .failed
-    }
-    let next = routingOrder(forPictures: !send.pictures.isEmpty)
-      .first { !send.tried.contains($0) && !isSpent($0) }
-    guard let next, let from = AgentId(rawValue: conversation.providerID),
-          let to = AgentId(rawValue: next)
-    else {
-      automaticSends[id] = nil
-      return false
-    }
-    automaticSends[id]?.tried.append(next)
-    handOvers[id] = AgentHandOver(from: from, to: to, reason: reason)
-    let start = newChatSettings(for: next)
-    engine.handOver(
-      conversationID: id, to: next, model: start.model, effort: start.effort,
-      permissionMode: start.permissionMode)
-    previousStates[id] = .idle
-    sendPanelPrompt(send.prompt, pictures: send.pictures, to: id)
-    return true
-  }
-
-  private func newChatSettings(
-    for provider: String
-  ) -> (model: ModelSelection?, effort: String?, permissionMode: String?) {
+  private func newChatSettings(for provider: String) -> ChatOutbox.ChatStart {
     var model = resolvedDefaultModel(for: provider)
     let effort = resolvedDefaultEffort(for: provider, model: model)
     if model == nil, effort != nil { model = modelOption(for: provider, model: nil)?.selection }
-    return (model, effort, defaultPermissionMode(provider))
+    return ChatOutbox.ChatStart(model: model, effort: effort, permissionMode: defaultPermissionMode(provider))
   }
 
   func forkAgents(for id: UUID) -> [AgentId] {
@@ -292,7 +238,7 @@ final class ChatWorkspaceCoordinator {
   }
 
   func discardAskBolttyConversation(_ id: UUID) {
-    guard store.transcript(id: id).messages.isEmpty, pendingPanelPrompts[id] == nil else { return }
+    guard store.transcript(id: id).messages.isEmpty, !outbox.isSending(id) else { return }
     forgetAskBolttyChat(id)
   }
 
@@ -301,7 +247,7 @@ final class ChatWorkspaceCoordinator {
     where conversation.id != kept && Self.isAskBoltty(conversation)
       && !conversation.lastKnownState.blocksSending {
       if !conversation.isAskBoltty || store.transcript(id: conversation.id).messages.isEmpty
-        && pendingPanelPrompts[conversation.id] == nil && conversation.sentFiles.isEmpty {
+        && !outbox.isSending(conversation.id) && conversation.sentFiles.isEmpty {
         forgetAskBolttyChat(conversation.id)
       } else {
         engine.releaseSession(of: conversation.id)
@@ -317,8 +263,7 @@ final class ChatWorkspaceCoordinator {
     let pictures = (store.conversation(id: id)?.sentFiles ?? [])
       .map { URL(fileURLWithPath: $0.path) }
       .filter { $0.lastPathComponent.hasPrefix("talk-") }
-    pendingPanelPrompts[id] = nil
-    failedPanelPrompts[id] = nil
+    outbox.forget(id)
     engine.forgetConversation(id: id)
     Task.detached(priority: .utility) {
       for picture in pictures { try? FileManager.default.removeItem(at: picture) }
@@ -345,149 +290,38 @@ final class ChatWorkspaceCoordinator {
       reasoningEffort: start.effort,
       permissionMode: start.permissionMode
     )
-    if handsOver {
-      automaticSends[conversation.id] = AutomaticSend(prompt: prompt, pictures: pictures, tried: [provider])
-    }
-    sendPanelPrompt(prompt, pictures: pictures, to: conversation.id)
+    outbox.start(prompt, pictures: pictures, in: conversation.id, routedFrom: handsOver ? provider : nil)
     return conversation
   }
 
   func sendFollowUp(
     _ prompt: String, pictures: [ConversationAttachment] = [], to conversationID: UUID
   ) -> Bool {
-    guard let conversation = store.conversation(id: conversationID),
-          !conversation.lastKnownState.blocksSending,
-          pendingPanelPrompts[conversationID] == nil
-    else { return false }
-    automaticSends[conversationID] = nil
-    handOvers[conversationID] = nil
-    sendPanelPrompt(prompt, pictures: pictures, to: conversationID)
-    return true
+    outbox.sendFollowUp(prompt, pictures: pictures, to: conversationID)
   }
 
   @discardableResult
   func queueFollowUp(
     _ prompt: String, pictures: [ConversationAttachment] = [], to id: UUID
   ) -> BolttyAIFollowUp.QueuedSend {
-    let outcome: BolttyAIFollowUp.QueuedSend =
-      queuedPanelPrompts[id] == nil ? .queued : .added
-    queuedPanelPrompts[id] = [queuedPanelPrompts[id], prompt]
-      .compactMap { $0 }.joined(separator: "\n\n")
-    if !pictures.isEmpty { queuedPanelPictures[id, default: []] += pictures }
-    store.objectWillChange.send()
-    flushQueuedPrompts(store.conversations)
-    return outcome
+    outbox.queue(prompt, pictures: pictures, to: id)
   }
 
   @discardableResult
   func steerFollowUp(
     _ prompt: String, pictures: [ConversationAttachment] = [], to id: UUID
   ) -> BolttyAIFollowUp.QueuedSend {
-    guard pictures.isEmpty, engine.canSteer(id) else {
-      return queueFollowUp(prompt, pictures: pictures, to: id)
-    }
-    Task { @MainActor [weak self] in
-      guard let self, await !self.engine.steer(text: prompt, in: id) else { return }
-      self.queueFollowUp(prompt, to: id)
-    }
-    return .steered
+    outbox.steer(prompt, pictures: pictures, to: id)
   }
 
   func canSteer(_ id: UUID) -> Bool { engine.canSteer(id) }
 
   @discardableResult
-  func cancelQueuedFollowUp(for id: UUID) -> String? {
-    guard let prompt = queuedPanelPrompts.removeValue(forKey: id) else { return nil }
-    queuedPanelPictures[id] = nil
-    store.objectWillChange.send()
-    return prompt
-  }
+  func cancelQueuedFollowUp(for id: UUID) -> String? { outbox.cancelQueued(id) }
 
   @discardableResult
   func refuse(permissionID: String, in id: UUID, saying words: String) async -> Bool {
-    guard let conversation = store.conversation(id: id) else { return false }
-    let carried = ConversationEngine.isBolttyAsk(permissionID)
-      || engine.registry.capabilities(forProviderID: conversation.providerID).contains(.permissionMessage)
-    let delivered = await engine.reply(
-      permissionID: permissionID, in: id, decision: .reject, message: words
-    )
-    let gone = !delivered && store.transcript(id: id).interactions
-      .first(where: { $0.id == permissionID })?.resolution == .expired
-    guard delivered || gone else { return false }
-    guard gone || !carried else { return true }
-    queuedPanelPrompts[id] = [queuedPanelPrompts[id], words]
-      .compactMap { $0 }.joined(separator: "\n\n")
-    store.objectWillChange.send()
-    if !gone, store.conversation(id: id)?.lastKnownState.blocksSending == true {
-      await engine.stop(conversationID: id)
-    }
-    flushQueuedPrompts(store.conversations)
-    return true
-  }
-
-  func deliverLateAnswer(
-    _ answers: [[String]],
-    to prompt: QuestionPrompt,
-    interactionID: String,
-    in id: UUID
-  ) -> Bool {
-    guard store.answerLateQuestion(id: interactionID, in: id, answers: answers) else { return false }
-    questionAnswers[id]?[interactionID] = nil
-    let words = prompt.lateAnswer(answers)
-    if !sendFollowUp(words, to: id) {
-      queuedPanelPrompts[id] = [queuedPanelPrompts[id], words]
-        .compactMap { $0 }.joined(separator: "\n\n")
-      store.objectWillChange.send()
-      flushQueuedPrompts(store.conversations)
-    }
-    return true
-  }
-
-  private func flushQueuedPrompts(_ conversations: [Conversation]) {
-    guard !queuedPanelPrompts.isEmpty else { return }
-    let live = Set(conversations.map(\.id))
-    queuedPanelPrompts = queuedPanelPrompts.filter { live.contains($0.key) }
-    queuedPanelPictures = queuedPanelPictures.filter { queuedPanelPrompts[$0.key] != nil }
-    for conversation in conversations {
-      guard let prompt = queuedPanelPrompts[conversation.id],
-            !conversation.lastKnownState.blocksSending,
-            pendingPanelPrompts[conversation.id] == nil
-      else { continue }
-      queuedPanelPrompts[conversation.id] = nil
-      let pictures = queuedPanelPictures.removeValue(forKey: conversation.id) ?? []
-      _ = sendFollowUp(prompt, pictures: pictures, to: conversation.id)
-    }
-  }
-
-  private func sendPanelPrompt(
-    _ request: String, pictures: [ConversationAttachment] = [], to id: UUID
-  ) {
-    let prompt = request
-    guard !prompt.isEmpty || !pictures.isEmpty else { return }
-    takeComputerUse(prompt, in: id)
-    pendingPanelPrompts[id] = (prompt, store.transcript(id: id).messages.count, Date())
-    failedPanelPrompts[id] = nil
-    store.setDraft(prompt, for: id)
-    store.objectWillChange.send()
-    panelSendTasks[id]?.cancel()
-    panelSendTasks[id] = Task { [weak self] in
-      defer {
-        if let self {
-          self.pendingPanelPrompts[id] = nil
-          self.panelSendTasks[id] = nil
-          self.store.objectWillChange.send()
-          self.flushQueuedPrompts(self.store.conversations)
-        }
-      }
-      guard let engine = self?.engine else { return }
-      let sent = await engine.send(text: prompt, attachments: pictures, in: id)
-      guard let self, !Task.isCancelled else { return }
-      if !sent { self.failedPanelPrompts[id] = prompt }
-      if self.automaticSends[id] != nil {
-        // After this task has let go of the chat: the hand-over sends again.
-        Task { @MainActor [weak self] in self?.handOverIfDue(id) }
-      }
-    }
+    await cards.answer(permissionID: permissionID, in: id, refusingWith: words)
   }
 
   private func takeComputerUse(_ prompt: String, in id: UUID) {
@@ -499,19 +333,7 @@ final class ChatWorkspaceCoordinator {
   }
 
   @discardableResult
-  func abandonPanelSend(for id: UUID) -> Bool {
-    guard let task = panelSendTasks[id] else { return false }
-    automaticSends[id] = nil
-    failedPanelPrompts[id] = pendingPanelPrompts[id]?.text
-    task.cancel()
-    panelSendTasks[id] = nil
-    pendingPanelPrompts[id] = nil
-    if store.conversation(id: id)?.lastKnownState.blocksSending == true {
-      store.setExecutionState(.failed, for: id)
-    }
-    store.objectWillChange.send()
-    return true
-  }
+  func abandonPanelSend(for id: UUID) -> Bool { outbox.abandon(id) }
 
   func observePreview(
     of conversationID: UUID,
@@ -549,7 +371,7 @@ final class ChatWorkspaceCoordinator {
       .receive(on: RunLoop.main)
       .sink { [weak self] conversations in
         guard let self else { return }
-        flushQueuedPrompts(conversations)
+        outbox.flush()
         announceIfNeeded(conversations)
         onStatusSnapshotChange?(statusSnapshot)
       }
@@ -562,6 +384,7 @@ final class ChatWorkspaceCoordinator {
       let state = conversation.lastKnownState
       previousStates[conversation.id] = state
       guard let old, old != state else { continue }
+      if outbox.stateChanged(conversation, from: old) { continue }
       let status: String
       var kind = SystemAttentionNotification.Kind.needsYou
       switch state {
@@ -570,21 +393,16 @@ final class ChatWorkspaceCoordinator {
         guard old.blocksSending else { continue }
         status = String(localized: "Done")
         kind = .finished
-        automaticSends[conversation.id] = nil
         if !conversation.isAskBoltty { onTurnFinished?(conversation) }
       case .waiting:
-        automaticSends[conversation.id] = nil
         let transcript = store.transcript(id: conversation.id)
         status = SystemAttentionNotification.needsWords(
           for: (transcript.openInteraction ?? transcript.interactions.last)?.kind)
       case .failed:
-        if handOverIfDue(conversation.id) { continue }
         status = String(localized: "Didn't finish")
       case .interrupted:
-        automaticSends[conversation.id] = nil
         continue
       case .rateLimited:
-        if handOverIfDue(conversation.id) { continue }
         status = String(localized: "Rate limited")
       }
       guard store.selectedConversationID != conversation.id, !conversation.isAskBoltty else { continue }
@@ -598,8 +416,7 @@ final class ChatWorkspaceCoordinator {
     }
     let ids = Set(conversations.map(\.id))
     previousStates = previousStates.filter { ids.contains($0.key) }
-    automaticSends = automaticSends.filter { ids.contains($0.key) }
-    handOvers = handOvers.filter { ids.contains($0.key) }
+    outbox.keepOnly(ids)
   }
 
   func spokenReply(of id: UUID) -> (messageID: String, text: String)? {
@@ -614,7 +431,7 @@ final class ChatWorkspaceCoordinator {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, store.conversation(id: id) != nil else { return false }
     guard store.transcript(id: id).openInteraction == nil else { return false }
-    if !sendFollowUp(trimmed, to: id) { queueFollowUp(trimmed, to: id) }
+    outbox.sendOrQueue(trimmed, to: id)
     return true
   }
 

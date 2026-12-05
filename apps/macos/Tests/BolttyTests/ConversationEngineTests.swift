@@ -35,7 +35,7 @@ final class ConversationEngineTests: XCTestCase {
     let panel: any BolttyAIConversations = coordinator
     XCTAssertTrue(try XCTUnwrap(panel.preview(for: conversation.id)).isBusy)
     XCTAssertFalse(coordinator.sendFollowUp("duplicate", to: conversation.id))
-    for _ in 0..<100 where coordinator.pendingPanelPrompts[conversation.id] != nil { await Task.yield() }
+    for _ in 0..<100 where coordinator.outbox.isSending(conversation.id) { await Task.yield() }
     let preview = try XCTUnwrap(panel.preview(for: conversation.id))
     XCTAssertFalse(preview.isBusy)
     XCTAssertEqual(preview.retryPrompt, "Keep this prompt")
@@ -58,7 +58,7 @@ final class ConversationEngineTests: XCTestCase {
     XCTAssertFalse(coordinator.sendFollowUp("anything", to: conversation.id))
 
     await panel.stopConversation(id: conversation.id)
-    for _ in 0..<200 where coordinator.pendingPanelPrompts[conversation.id] != nil {
+    for _ in 0..<200 where coordinator.outbox.isSending(conversation.id) {
       await Task.yield()
     }
 
@@ -83,11 +83,11 @@ final class ConversationEngineTests: XCTestCase {
     let panel: any BolttyAIConversations = coordinator
     let first = try XCTUnwrap(panel.preview(for: id)?.question)
     XCTAssertEqual(first.prompt, "Language?")
-    try await panel.answer(first, with: ["one"])
+    try await panel.answer(first, with: .choices(["one"]))
     XCTAssertTrue(client.questionReplies.isEmpty)
     let second = try XCTUnwrap(panel.preview(for: id)?.question)
     XCTAssertEqual(second.prompt, "Framework?")
-    try await panel.answer(second, with: ["two"])
+    try await panel.answer(second, with: .choices(["two"]))
     XCTAssertEqual(client.questionReplies.count, 1)
     XCTAssertEqual(client.questionReplies.first?.answers, [["one"], ["two"]])
     XCTAssertNil(panel.preview(for: id)?.question)
@@ -530,13 +530,13 @@ final class ConversationEngineTests: XCTestCase {
     let (id, _, question) = try await askedQuestion(coordinator)
     client.questionError = .transport("HTTP 400: Expected string for form field: q0")
 
-    let refused = try await coordinator.answer(question, with: ["AppKit"])
+    let refused = try await coordinator.answer(question, with: .choices(["AppKit"]))
 
     XCTAssertFalse(refused)
     XCTAssertEqual(coordinator.preview(for: id)?.question, question, "still there to answer")
     XCTAssertNotNil(engine.notices[id])
     client.questionError = nil
-    let sent = try await coordinator.answer(question, with: ["AppKit"])
+    let sent = try await coordinator.answer(question, with: .choices(["AppKit"]))
     XCTAssertTrue(sent)
     XCTAssertEqual(client.questionReplies.map { $0.answers }, [[["AppKit"]]])
   }
@@ -547,7 +547,7 @@ final class ConversationEngineTests: XCTestCase {
     client.questionError = .requestGone
     client.snapshots[remote] = snapshot(remote: remote, state: .idle)
 
-    let sent = try await coordinator.answer(question, with: ["in the app itself?"])
+    let sent = try await coordinator.answer(question, with: .choices(["in the app itself?"]))
 
     XCTAssertTrue(sent)
     XCTAssertNil(coordinator.preview(for: id)?.question, "it has its answer")
@@ -563,8 +563,8 @@ final class ConversationEngineTests: XCTestCase {
     let late = try XCTUnwrap(coordinator.preview(for: id)?.question)
     XCTAssertTrue(late.isLate)
 
-    let sent = try await coordinator.answer(late, with: ["AppKit"])
-    let again = try await coordinator.answer(late, with: ["AppKit"])
+    let sent = try await coordinator.answer(late, with: .choices(["AppKit"]))
+    let again = try await coordinator.answer(late, with: .choices(["AppKit"]))
 
     XCTAssertTrue(sent)
     XCTAssertFalse(again, "a second press sends nothing")
@@ -733,7 +733,7 @@ final class ConversationEngineTests: XCTestCase {
     XCTAssertNil(engine.notices[id])
     for _ in 0..<200 where client.sentMessages.count < 2 { await Task.yield() }
     XCTAssertEqual(client.sentMessages.map(\.text), ["go", "use pnpm"])
-    XCTAssertNil(coordinator.queuedPanelPrompts[id])
+    XCTAssertNil(coordinator.outbox.queuedPrompt(id))
   }
 
   func testAReplyToAnAskAlreadyResolvedReportsThatNothingWasSent() async throws {
@@ -869,7 +869,7 @@ final class ConversationEngineTests: XCTestCase {
     let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
     let (_, _, question) = try await askedPlan(coordinator)
 
-    let sent = try await coordinator.answer(question, with: ["quit", "never mind"])
+    let sent = try await coordinator.answer(question, with: .plan(.quit, words: "never mind"))
 
     XCTAssertTrue(sent)
     XCTAssertEqual(client.planReplies.map(\.decision), [.abandoned])
@@ -897,7 +897,7 @@ final class ConversationEngineTests: XCTestCase {
     client.planError = .requestGone
     client.snapshots[remote] = snapshot(remote: remote, state: .idle)
 
-    let sent = try await coordinator.answer(question, with: ["approve"])
+    let sent = try await coordinator.answer(question, with: .plan(.approve))
 
     XCTAssertFalse(sent)
     XCTAssertEqual(store.transcript(id: id).interactions.first?.resolution, .expired)
@@ -916,14 +916,14 @@ final class ConversationEngineTests: XCTestCase {
     XCTAssertEqual(client.permissionReplies.map(\.decision), [.reject])
     XCTAssertEqual(client.permissionMessages, ["use pnpm"])
     XCTAssertTrue(client.stopped.isEmpty, "the turn goes on, with the words")
-    XCTAssertNil(coordinator.queuedPanelPrompts[id])
+    XCTAssertNil(coordinator.outbox.queuedPrompt(id))
     XCTAssertNil(store.transcript(id: id).openInteraction)
   }
 
   func testARefusalInWordsStopsTheTurnAndSendsThemNextWhereTheAgentCannot() async throws {
     let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
     let (id, remote, question) = try await askedPermission(coordinator)
-    coordinator.queuedPanelPrompts[id] = "and run the tests"
+    coordinator.outbox.queue("and run the tests", to: id)
     client.snapshots[remote] = snapshot(remote: remote, state: .idle)
 
     try await coordinator.answer(question, with: AgentQuestion.refusal(saying: "use pnpm"))
@@ -933,7 +933,7 @@ final class ConversationEngineTests: XCTestCase {
     XCTAssertEqual(client.stopped, [remote])
     for _ in 0..<200 where client.sentMessages.count < 2 { await Task.yield() }
     XCTAssertEqual(client.sentMessages.map(\.text), ["go", "and run the tests\n\nuse pnpm"])
-    XCTAssertNil(coordinator.queuedPanelPrompts[id])
+    XCTAssertNil(coordinator.outbox.queuedPrompt(id))
   }
 
   func testAnUndeliveredRefusalInWordsLeavesEverythingWhereItWas() async throws {
@@ -944,7 +944,7 @@ final class ConversationEngineTests: XCTestCase {
     try await coordinator.answer(question, with: AgentQuestion.refusal(saying: "use pnpm"))
 
     XCTAssertTrue(client.stopped.isEmpty)
-    XCTAssertNil(coordinator.queuedPanelPrompts[id])
+    XCTAssertNil(coordinator.outbox.queuedPrompt(id))
     XCTAssertNotNil(store.transcript(id: id).openInteraction)
   }
 
@@ -959,7 +959,7 @@ final class ConversationEngineTests: XCTestCase {
 
     XCTAssertTrue(client.permissionReplies.isEmpty)
     XCTAssertTrue(client.stopped.isEmpty, "the turn goes on")
-    XCTAssertNil(coordinator.queuedPanelPrompts[id])
+    XCTAssertNil(coordinator.outbox.queuedPrompt(id))
   }
 
   func testARefusalSaysWhetherItWasDelivered() async throws {
@@ -989,7 +989,7 @@ final class ConversationEngineTests: XCTestCase {
     let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
     let (_, _, question) = try await askedPermission(coordinator)
 
-    try await coordinator.answer(question, with: [PermissionDecision.once.rawValue, "stray"])
+    try await coordinator.answer(question, with: .permission(.once, words: "stray"))
 
     XCTAssertEqual(client.permissionReplies.map(\.decision), [.once])
     XCTAssertEqual(client.permissionMessages, [nil])

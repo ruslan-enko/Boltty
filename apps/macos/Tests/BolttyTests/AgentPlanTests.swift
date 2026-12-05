@@ -197,9 +197,9 @@ final class SteeringTests: XCTestCase {
       mimeType: "image/png")
     XCTAssertEqual(coordinator.steerFollowUp("look at this", pictures: [picture], to: id), .queued,
                    "a picture cannot join a running turn, so it waits")
-    XCTAssertEqual(coordinator.queuedPanelPictures[id], [picture])
+    XCTAssertEqual(coordinator.outbox.queuedPictures(id), [picture])
     _ = coordinator.cancelQueuedFollowUp(for: id)
-    XCTAssertNil(coordinator.queuedPanelPictures[id])
+    XCTAssertTrue(coordinator.outbox.queuedPictures(id).isEmpty)
   }
 
   func testAnAgentThatCannotSteerQueuesAsBefore() async throws {

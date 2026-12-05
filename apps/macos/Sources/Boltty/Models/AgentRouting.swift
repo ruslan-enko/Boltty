@@ -90,6 +90,32 @@ struct AgentHandOver: Equatable, Sendable {
 
   var sentence: String { Self.sentence(skipped: from.displayName, why: reason, next: to.displayName) }
 
+  struct Verdict: Equatable {
+    var reason: Reason
+    var resetsAt: Date? = nil
+  }
+
+  static func verdict(state: ConversationExecutionState, failure: MessageFailure?) -> Verdict {
+    if let hit = failure?.rateLimit { return Verdict(reason: .spent, resetsAt: hit.resetsAt) }
+    if state == .rateLimited { return Verdict(reason: .spent) }
+    if failure.map(AgentFailureReport.saysModelIsGone) == true { return Verdict(reason: .modelGone) }
+    return Verdict(reason: .failed)
+  }
+
+  static func agentHasActed(
+    in messages: some Sequence<ConversationMessage>, countingWords: Bool, countingWork: Bool
+  ) -> Bool {
+    messages.contains { message in
+      message.role == .agent && message.parts.contains { part in
+        switch part {
+        case .reasoning: false
+        case .activity: countingWork
+        case .text, .attachment: countingWords && !part.isEmpty
+        }
+      }
+    }
+  }
+
   static func sentence(skipped: String, why: Reason, next: String) -> String {
     switch why {
     case .spent: String(localized: "\(skipped)'s limit is used up · \(next) answers")

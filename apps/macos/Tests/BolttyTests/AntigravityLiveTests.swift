@@ -8,7 +8,7 @@ final class AntigravityLiveTests: XCTestCase {
       ProcessInfo.processInfo.environment["BOLTTY_LIVE_AGY"] != nil,
       "set BOLTTY_LIVE_AGY to spend one Antigravity turn"
     )
-    let client = AntigravityClient()
+    let client = AntigravityClient.make()
     addTeardownBlock { await client.shutdown() }
     guard case .available = await client.probe() else { throw XCTSkip("agy is not installed") }
     let models = try await client.availableModels()
@@ -49,7 +49,7 @@ final class AntigravityLiveTests: XCTestCase {
       ProcessInfo.processInfo.environment["BOLTTY_LIVE_AGY"] != nil,
       "set BOLTTY_LIVE_AGY to spend one Antigravity turn"
     )
-    let client = AntigravityClient()
+    let client = AntigravityClient.make()
     addTeardownBlock { await client.shutdown() }
     guard case .available = await client.probe() else { throw XCTSkip("agy is not installed") }
     client.setConversationResolver { _ in UUID() }
@@ -96,7 +96,7 @@ final class AntigravityLiveTests: XCTestCase {
       ProcessInfo.processInfo.environment["BOLTTY_LIVE_AGY"] != nil,
       "set BOLTTY_LIVE_AGY to ask agy for its limits"
     )
-    let client = AntigravityClient()
+    let client = AntigravityClient.make()
     guard case .available = await client.probe() else { throw XCTSkip("agy is not installed") }
     let read = await client.usageLimits()
     let usage = try XCTUnwrap(read)
