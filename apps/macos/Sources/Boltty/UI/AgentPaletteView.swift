@@ -62,7 +62,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     previewCard.prepareFileFlights(origins)
   }
 
-  var onAnswerQuestion: ((UUID, AgentQuestion, [String]) -> Void)?
+  var onAnswerQuestion: ((UUID, AgentQuestion, CardAnswer) -> Void)?
   var onRefused: (() -> Void)?
   private var noticeQuestion: String?
   var onRetryPrompt: ((UUID, String) -> Void)?
@@ -349,17 +349,25 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     self?.drawSurface(at: rect)
   }
   private lazy var promptWidthConstraint = promptCapsule.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.promptSize.width)
-  private var showsCompactListening: Bool {
-    (isVoiceListening || (isVoiceProcessing && voiceGlow.fillsShell) || isHandingOver
-      || holdsQuestionWords || asksByVoice)
-      && !isResultsExpanded
-      && addressedPreview == nil
+  private var surfaceState: PaletteSurface {
+    PaletteSurface(
+      hasChat: addressedPreview != nil,
+      listIsOpen: isResultsExpanded,
+      fieldIsPrompt: mode == .prompt,
+      isListening: isVoiceListening,
+      isProcessingVoice: isVoiceProcessing,
+      glowFillsShell: voiceGlow.fillsShell,
+      isHandingOver: isHandingOver,
+      holdsQuestionWords: holdsQuestionWords,
+      asksByVoice: asksByVoice,
+      hasRegion: screenSelectionPhase != .idle,
+      isRecalling: recall != nil,
+      showsNoAgents: showsNoAgentsState,
+      takesRegions: onScreenSelectionBegan != nil)
   }
 
-  private var dictatesInChat: Bool {
-    (isVoiceListening || isVoiceProcessing) && addressedPreview != nil && !asksByVoice
-      && !isResultsExpanded
-  }
+  private var showsCompactListening: Bool { surfaceState.showsCompactListening }
+  private var dictatesInChat: Bool { surfaceState.dictatesInChat }
 
   private func syncChatDictation() {
     let on = dictatesInChat
@@ -1178,10 +1186,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     menu.popUp(positioning: nil, at: below, in: directoryChip)
   }
 
-  private var composerIsUp: Bool {
-    !showsCompactListening
-      && !(isResultsExpanded && addressedPreview == nil)
-  }
+  private var composerIsUp: Bool { surfaceState.composerIsUp }
 
   private func syncDirectoryChipVisibility() {
     let composerIsUp = self.composerIsUp
@@ -1208,7 +1213,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private var asksAboutRegion: Bool {
-    screenSelectionPhase != .idle && addressedPreview == nil
+    surfaceState.asksAboutRegion
   }
 
   private func syncModelChip() {
@@ -1685,14 +1690,14 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     max(0, chatSurfaceSize.height - chatComposerBand)
   }
 
-  private var isOpenChat: Bool { addressedPreview != nil && !showsCompactListening }
+  private var isOpenChat: Bool { surfaceState.isOpenChat }
 
   private var promptSurfaceWidth: CGFloat {
     isDraftExpanded && !asksAboutRegion
       ? AgentPaletteMetrics.promptGrownWidth : AgentPaletteMetrics.promptSize.width
   }
 
-  private var isHistoryOpen: Bool { isResultsExpanded && addressedPreview == nil }
+  private var isHistoryOpen: Bool { surfaceState.isHistoryOpen }
 
   private var surfaceTopInset: CGFloat {
     topReserve + AgentPaletteMetrics.lockedTopGap
@@ -1801,7 +1806,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
           self.onAnswerQuestion?(id, question, question.refusing(with: typed))
           return
         }
-        self.onAnswerQuestion?(id, question, answers)
+        guard let answer = question.answer(choosing: answers) else { return }
+        self.onAnswerQuestion?(id, question, answer)
       }
       previewForeground.addSubview(previewCard)
       NSLayoutConstraint.activate([
@@ -2385,7 +2391,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         }
         let typed = field.draft.typedText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !typed.isEmpty, question.allowsCustom {
-          onAnswerQuestion?(addressedPreview.id, question, [typed])
+          onAnswerQuestion?(addressedPreview.id, question, .choices([typed]))
           return
         }
         if !typed.isEmpty, question.takesWordsAsRefusal {
@@ -2542,9 +2548,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private var composerKeyTarget: ComposerKeyTarget = .text
 
-  private var isFirstScreen: Bool {
-    mode == .prompt && addressedPreview == nil && !isResultsExpanded
-  }
+  private var isFirstScreen: Bool { surfaceState.isFirstScreen }
 
   private var composerKeyStops: [ComposerKeyTarget] {
     var stops: [ComposerKeyTarget] = [.text]
@@ -3385,9 +3389,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
   }
 
-  private var showsInitialPrompt: Bool {
-    addressedPreview == nil && !isResultsExpanded && !showsCompactListening
-  }
+  private var showsInitialPrompt: Bool { surfaceState.showsInitialPrompt }
 
   private func updateUnifiedSurface() {
     guard bounds.width > 1, bounds.height > 1 else { return }
@@ -4097,11 +4099,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     return true
   }
 
-  private var acceptsScreenSelection: Bool {
-    onScreenSelectionBegan != nil && mode == .prompt && !showsNoAgentsState
-      && !isVoiceListening && !showsCompactListening
-      && !isResultsExpanded
-  }
+  private var acceptsScreenSelection: Bool { surfaceState.acceptsScreenSelection }
 
   private var selectsOnDrag: Bool {
     acceptsScreenSelection && screenSelectionPhase == .idle
@@ -5105,27 +5103,14 @@ extension AgentPaletteView: NSTextViewDelegate {
       return true
     }
     if commandSelector == #selector(cancelOperation(_:)) {
-      if dictatesInChat {
-        onVoiceCancel?()
-        return true
+      switch surfaceState.escape {
+      case .endDictation: onVoiceCancel?()
+      case .letGoOfRegion: letGoOfRegion()
+      case .letRecallGo: letRecallGo()
+      case .leaveChat: goBack()
+      case .closeList: closeSwitcher()
+      case .hide: onCancel?()
       }
-      if screenSelectionPhase != .idle {
-        letGoOfRegion()
-        return true
-      }
-      if recall != nil {
-        letRecallGo()
-        return true
-      }
-      if addressedPreview != nil {
-        goBack()
-        return true
-      }
-      if isResultsExpanded {
-        closeSwitcher()
-        return true
-      }
-      onCancel?()
       return true
     }
     return false

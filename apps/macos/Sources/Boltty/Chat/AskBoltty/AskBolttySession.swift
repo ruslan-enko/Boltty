@@ -316,10 +316,10 @@ final class AskBolttySession: ObservableObject {
       }
     }
 
-    if coordinator.failedPanelPrompts[id] != nil {
+    if coordinator.outbox.failedPrompt(id) != nil {
       return handOver(from: conversation, failure: nil)
     }
-    if coordinator.pendingPanelPrompts[id] != nil { return }
+    if coordinator.outbox.isSending(id) { return }
     let failure = coordinator.store.transcript(id: id).messages.dropFirst(baseline)
       .last { $0.failure.map { !$0.isAbort } == true }?.failure
     if conversation.lastKnownState == .working || !spokenText.isEmpty || failure != nil {
@@ -370,18 +370,9 @@ final class AskBolttySession: ObservableObject {
 
   private func handOver(from conversation: Conversation, failure: MessageFailure?) {
     let who = name(of: conversation)
-    let why: HandOverReason
-    if let hit = failure?.rateLimit {
-      why = .spent
-      onSpent?(conversation.providerID, hit.resetsAt)
-    } else if conversation.lastKnownState == .rateLimited {
-      why = .spent
-      onSpent?(conversation.providerID, nil)
-    } else if failure.map(AgentFailureReport.saysModelIsGone) == true {
-      why = .modelGone
-    } else {
-      why = .failed
-    }
+    let verdict = AgentHandOver.verdict(state: conversation.lastKnownState, failure: failure)
+    let why = verdict.reason
+    if why == .spent { onSpent?(conversation.providerID, verdict.resetsAt) }
     guard let asked, !fallbacks.isEmpty, !hasActed(conversation) else {
       switch why {
       case .spent:
@@ -409,13 +400,9 @@ final class AskBolttySession: ObservableObject {
   }
 
   private func hasActed(_ conversation: Conversation) -> Bool {
-    !conversation.readOnly && coordinator.store.transcript(id: conversation.id).messages
-      .dropFirst(baseline)
-      .contains { message in
-        message.role == .agent && message.parts.contains { part in
-          if case .activity = part { true } else { false }
-        }
-      }
+    AgentHandOver.agentHasActed(
+      in: coordinator.store.transcript(id: conversation.id).messages.dropFirst(baseline),
+      countingWords: false, countingWork: !conversation.readOnly)
   }
 
   private func decideVoice(for text: String) {

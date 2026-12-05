@@ -1,0 +1,121 @@
+import XCTest
+@testable import Boltty
+
+@MainActor
+final class ChatOutboxTests: XCTestCase {
+  private var root: URL!
+  private var store: ConversationStore!
+  private var claude: FakeAgentClient!
+  private var codex: FakeAgentClient!
+  private var engine: ConversationEngine!
+  private var chat: ChatWorkspaceCoordinator!
+
+  override func setUp() async throws {
+    try await super.setUp()
+    try makeTestFolders("/tmp/work")
+    root = URL(fileURLWithPath: NSTemporaryDirectory())
+      .appendingPathComponent("boltty-outbox-\(UUID().uuidString)")
+    store = ConversationStore(persistence: ConversationPersistence(
+      root: root, trash: { try FileManager.default.removeItem(at: $0) }))
+    claude = FakeAgentClient()
+    claude.provider = .claude
+    codex = FakeAgentClient()
+    codex.provider = .codex
+    engine = ConversationEngine(store: store, registry: AgentRegistry(clients: [claude, codex]))
+    await engine.refreshAvailability()
+    chat = ChatWorkspaceCoordinator(store: store, engine: engine)
+    chat.routesAutomatically = { true }
+    chat.preferredProviderID = { AgentId.claude.rawValue }
+  }
+
+  override func tearDown() async throws {
+    try? FileManager.default.removeItem(at: root)
+    try await super.tearDown()
+  }
+
+  private func start(_ prompt: String) throws -> UUID {
+    try XCTUnwrap(chat.startConversation(
+      prompt: prompt, id: UUID(), workingDirectory: "/tmp/work", providerID: nil, pictures: []))
+  }
+
+  private func settle(until done: () -> Bool) async {
+    for _ in 0..<400 where !done() { await Task.yield() }
+  }
+
+  func testAFirstTurnThatFailsBeforeAnythingIsSaidGoesToTheNextAgentInTheSameChat() async throws {
+    claude.createSessionError = .transport("offline")
+    let id = try start("tidy my downloads")
+    XCTAssertEqual(store.conversation(id: id)?.providerID, AgentId.claude.rawValue)
+
+    await settle { !codex.sentMessages.isEmpty }
+
+    XCTAssertEqual(store.conversation(id: id)?.providerID, AgentId.codex.rawValue)
+    XCTAssertEqual(codex.sentMessages.map(\.text), ["tidy my downloads"])
+    XCTAssertEqual(chat.outbox.handOver(id), AgentHandOver(from: .claude, to: .codex, reason: .failed))
+  }
+
+  func testEachAgentIsTriedOnceAndTheLastFailureStands() async throws {
+    claude.createSessionError = .transport("offline")
+    codex.createSessionError = .transport("offline")
+    let id = try start("tidy my downloads")
+
+    await settle { store.conversation(id: id)?.providerID == AgentId.codex.rawValue && !chat.outbox.isSending(id) }
+    for _ in 0..<50 { await Task.yield() }
+
+    XCTAssertEqual(store.conversation(id: id)?.providerID, AgentId.codex.rawValue)
+    XCTAssertEqual(chat.outbox.failedPrompt(id), "tidy my downloads")
+    XCTAssertTrue(claude.sentMessages.isEmpty)
+    XCTAssertTrue(codex.sentMessages.isEmpty)
+  }
+
+  func testAnAgentChosenByThePersonFailsAsItDid() async throws {
+    claude.createSessionError = .transport("offline")
+    let id = try XCTUnwrap(chat.startConversation(
+      prompt: "tidy my downloads", id: UUID(), workingDirectory: "/tmp/work",
+      providerID: AgentId.claude.rawValue, pictures: []))
+
+    await settle { !chat.outbox.isSending(id) }
+    for _ in 0..<50 { await Task.yield() }
+
+    XCTAssertEqual(store.conversation(id: id)?.providerID, AgentId.claude.rawValue)
+    XCTAssertNil(chat.outbox.handOver(id))
+    XCTAssertEqual(chat.outbox.failedPrompt(id), "tidy my downloads")
+    XCTAssertTrue(codex.createdSessions.isEmpty)
+  }
+
+  func testAStopIsNotAFailure() async throws {
+    claude.sendHangs = true
+    let id = try start("tidy my downloads")
+    await settle { !claude.createdSessions.isEmpty }
+
+    await chat.stopConversation(id: id)
+    for _ in 0..<100 { await Task.yield() }
+
+    XCTAssertEqual(store.conversation(id: id)?.providerID, AgentId.claude.rawValue)
+    XCTAssertNil(chat.outbox.handOver(id))
+    XCTAssertTrue(codex.createdSessions.isEmpty)
+  }
+
+  func testWordsQueuedTwiceStandABlankLineApart() {
+    XCTAssertEqual(QueuedWords.adding("and the tests", to: "run the build"), "run the build\n\nand the tests")
+    XCTAssertEqual(QueuedWords.adding("run the build", to: nil), "run the build")
+  }
+
+  func testTheVerdictNamesASpentPlanAndItsReset() {
+    let reset = Date(timeIntervalSince1970: 1_000)
+    let hit = MessageFailure(name: "limit", message: "used up", rateLimit: RateLimitHit(resetsAt: reset))
+    XCTAssertEqual(
+      AgentHandOver.verdict(state: .failed, failure: hit),
+      AgentHandOver.Verdict(reason: .spent, resetsAt: reset))
+    XCTAssertEqual(AgentHandOver.verdict(state: .rateLimited, failure: nil), AgentHandOver.Verdict(reason: .spent))
+    XCTAssertEqual(AgentHandOver.verdict(state: .failed, failure: nil), AgentHandOver.Verdict(reason: .failed))
+  }
+
+  func testWorkInAReadOnlyAskDoesNotCountAsActing() {
+    let read = ConversationMessage(
+      id: "a", role: .agent, createdAt: Date(),
+      parts: [.activity(AgentActivity(id: "t", name: "Read", state: .completed))])
+    XCTAssertFalse(AgentHandOver.agentHasActed(in: [read], countingWords: false, countingWork: false))
+    XCTAssertTrue(AgentHandOver.agentHasActed(in: [read], countingWords: true, countingWork: true))
+  }
+}

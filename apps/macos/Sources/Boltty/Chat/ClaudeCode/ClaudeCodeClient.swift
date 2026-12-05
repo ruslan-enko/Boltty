@@ -187,31 +187,14 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
 
   func loadSession(id: String) async throws -> RemoteSessionSnapshot {
     let live = lock.withLock { sessions[id] }
-    guard let transcript = ClaudeCodeTranscript.locate(sessionID: id) else {
-      guard let live else { throw AgentClientError.sessionNotFound }
-      return RemoteSessionSnapshot(
-        info: RemoteSessionInfo(id: id, title: "Claude Code", directory: live.directory, model: live.model),
-        messages: [],
-        state: live.executionState,
-        openInteractions: live.openInteractions
-      )
+    let record = ClaudeCodeTranscript.locate(sessionID: id).map { found in
+      let parsed = ClaudeCodeTranscript.read(at: found.url)
+      return RemoteSessionSnapshot.Record(title: parsed.title, directory: found.directory, messages: parsed.messages)
     }
-    let parsed = ClaudeCodeTranscript.read(at: transcript.url)
-    let state: ConversationExecutionState = {
-      guard let live else { return .idle }
-      return live.executionState
-    }()
-    return RemoteSessionSnapshot(
-      info: RemoteSessionInfo(
-        id: id,
-        title: parsed.title ?? "Claude Code",
-        directory: live?.directory ?? transcript.directory,
-        model: live?.model
-      ),
-      messages: parsed.messages,
-      state: state,
-      openInteractions: live?.openInteractions ?? []
-    )
+    return try RemoteSessionSnapshot.assemble(
+      id: id, name: "Claude Code", record: record,
+      live: live.map { .init(directory: $0.directory, model: $0.model, state: $0.executionState) },
+      open: live?.openInteractions ?? [])
   }
 
   func send(

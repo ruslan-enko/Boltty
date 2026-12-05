@@ -18,6 +18,15 @@ struct ACPAgent: Sendable {
   var modeID: @Sendable (AgentSessionOptions) -> String = { $0.planMode && !$0.readOnly ? "plan" : "default" }
   var planFile: (@Sendable (JSONObject) -> String?)? = nil
   var turnLimit: (@Sendable (String) -> MessageFailure?)? = nil
+  var reads = Reads()
+
+  struct Reads: Sendable {
+    var availability: (@Sendable (_ executable: String) async -> AgentAvailability)?
+    var models: (@Sendable (_ executable: String) async throws -> [AgentModelOption])?
+    var limits: (@Sendable (_ executable: String) async -> AgentUsage?)?
+    var commands: (@Sendable (_ executable: String, _ folder: String) async -> [AgentCommand])?
+    var title: (@Sendable (_ executable: String, _ material: ChatNaming.Material) async -> String?)?
+  }
 
   static let grok = ACPAgent(
     provider: .grok,
@@ -49,6 +58,10 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   var provider: AgentId { agent.provider }
 
   func chatTitle(sessionID: String, material: ChatNaming.Material) async -> String? {
+    if let title = agent.reads.title {
+      guard let executable = locate() else { return nil }
+      return await title(executable, material)
+    }
     guard let read = agent.recordedName else { return nil }
     return await ChatNaming.fromRecord { read(sessionID) }
   }
@@ -58,11 +71,9 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   private let log = Logger(subsystem: "com.boltty", category: "acp-client")
   private let lock = NSLock()
   private var process: JSONLineProcess?
+  private var peer: JSONRPCPeer?
   private var startTask: Task<JSONObject, Error>?
-  private var readerTask: Task<Void, Never>?
   private var eventContinuation: AsyncStream<AgentEventEnvelope>.Continuation?
-  private var pending: [Int: CheckedContinuation<JSONObject, Error>] = [:]
-  private var rpcCounter = 0
   private var sessions: [String: LiveSession] = [:]
   private var commandsByFolder: [String: [AgentCommand]] = [:]
   private var commandsBySession: [String: [AgentCommand]] = [:]
@@ -75,7 +86,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   private var conversationResolver: (@Sendable (String) -> UUID?)?
   private let executableOverride: String?
   var idleExitDelay: TimeInterval = 600
-  private var restToken: UUID?
+  private let reaper = IdleReaper()
 
   init(agent: ACPAgent = .grok, executable: String? = nil) {
     self.agent = agent
@@ -129,7 +140,8 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func probe() async -> AgentAvailability {
-    guard locate() != nil else { return .notInstalled }
+    guard let executable = locate() else { return .notInstalled }
+    if let availability = agent.reads.availability { return await availability(executable) }
     do {
       let result = try await connect()
       _ = result
@@ -143,6 +155,10 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func availableModels() async throws -> [AgentModelOption] {
+    if let models = agent.reads.models {
+      guard let executable = locate() else { throw AgentClientError.notInstalled }
+      return try await models(executable)
+    }
     let initialized = try await connect()
     let models: JSONObject
     if let state = initialized.object("_meta")?.object("modelState"),
@@ -174,6 +190,10 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func usageLimits() async -> AgentUsage? {
+    if let limits = agent.reads.limits {
+      guard let executable = locate() else { return nil }
+      return await limits(executable)
+    }
     guard let usage = agent.usage,
           (try? await connect()) != nil,
           let result = try? await request(usage.method, params: [:])
@@ -313,17 +333,13 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     }
     if let disk = found {
       let turn = lock.withLock { (live?.messages ?? [], live?.pendingMessageID) }
-      return RemoteSessionSnapshot(
-        info: RemoteSessionInfo(
-          id: id,
-          title: disk.title ?? provider.shortDisplayName,
-          directory: live?.directory ?? disk.directory ?? NSHomeDirectory(),
-          model: live?.model
-        ),
-        messages: Self.record(disk.messages, joinedWith: turn.0, running: turn.1),
-        state: state,
-        openInteractions: openInteractions(in: id)
-      )
+      return try RemoteSessionSnapshot.assemble(
+        id: id, name: provider.shortDisplayName,
+        record: .init(
+          title: disk.title, directory: disk.directory,
+          messages: Self.record(disk.messages, joinedWith: turn.0, running: turn.1)),
+        live: live.map { .init(directory: $0.directory, model: $0.model, state: state) },
+        open: openInteractions(in: id))
     }
     if agent.history != nil, live == nil { throw AgentClientError.sessionNotFound }
     if live == nil { try await ensureLoaded(id) }
@@ -620,14 +636,14 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func shutdown() async {
-    let (task, process) = lock.withLock { (readerTask, self.process) }
-    task?.cancel()
+    let (peer, process) = lock.withLock { (self.peer, self.process) }
+    peer?.stopListening()
     process?.closeInput()
     process?.terminate()
     lock.withLock {
       self.process = nil
+      self.peer = nil
       self.startTask = nil
-      self.readerTask = nil
       sessions.removeAll()
       permissions.removeAll()
       plans.removeAll()
@@ -667,27 +683,32 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       arguments: agent.arguments,
       category: agent.provider.rawValue
     )
-    process.onExit = { [weak self, weak process] status, stderr in
+    let peer = JSONRPCPeer(process, name: agent.displayName)
+    peer.onRequest = { [weak self] method, id, params in self?.handleRequest(method, id: id, params: params) }
+    peer.onNotification = { [weak self] method, params in self?.handleNotification(method, params: params) }
+    peer.onEnd = { [weak self, weak process] in
+      guard let self, let process else { return }
+      self.ended(process)
+    }
+    process.onExit = { [weak self, weak process, weak peer] status, stderr in
       guard let self else { return }
       self.lock.withLock {
         if let process, self.process === process {
           self.process = nil
+          self.peer = nil
           self.startTask = nil
         }
       }
-      self.failPending(with: AgentClientError.serverStartFailed(
+      peer?.failCalls(with: AgentClientError.serverStartFailed(
         JSONLineProcess.exitDetail(status: status, stderr: stderr)
       ))
     }
     try process.start()
-    let task = Task { [weak self] in
-      guard let self else { return }
-      await self.read(process)
-    }
     lock.withLock {
       self.process = process
-      self.readerTask = task
+      self.peer = peer
     }
+    peer.listen()
 
     let answer = try await request("initialize", params: [
       "protocolVersion": 1,
@@ -698,18 +719,12 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   private func scheduleRest() {
-    let token = UUID()
-    lock.withLock { restToken = token }
-    let delay = idleExitDelay
-    Task { [weak self] in
-      try? await Task.sleep(for: .seconds(delay))
-      await self?.restIfUnused(token)
-    }
+    reaper.arm(after: idleExitDelay) { [weak self] in await self?.restIfUnused() }
   }
 
-  private func restIfUnused(_ token: UUID) async {
+  private func restIfUnused() async {
     let unused = lock.withLock {
-      restToken == token && process != nil && pending.isEmpty && permissions.isEmpty
+      process != nil && peer?.isAwaitingAnswers != true && permissions.isEmpty
         && plans.isEmpty && asks.isEmpty && !sessions.values.contains { $0.pendingMessageID != nil }
     }
     guard unused else { return }
@@ -717,19 +732,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     await shutdown()
   }
 
-  private func read(_ process: JSONLineProcess) async {
-    for await line in process.lines {
-      guard let frame = JSONObject(line: line) else { continue }
-      if let id = frame.int("id"), frame["method"] == nil {
-        resolve(id: id, frame: frame)
-      } else if let method = frame.string("method") {
-        if let id = JSONRPCID(frame["id"]) {
-          handleRequest(method, id: id, params: frame.object("params") ?? JSONObject([:]))
-        } else {
-          handleNotification(method, params: frame.object("params") ?? JSONObject([:]))
-        }
-      }
-    }
+  private func ended(_ process: JSONLineProcess) {
     let asked = lock.withLock { () -> [(sessionID: String, requestID: String)]? in
       guard self.process == nil || self.process === process else { return nil }
       let asked = permissions.map { ($0.value.sessionID, $0.key) }
@@ -745,28 +748,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     for ask in asked {
       emit(.interactionResolved(sessionID: ask.sessionID, requestID: ask.requestID, resolution: .expired))
     }
-    failPending(with: AgentClientError.transport("\(agent.displayName) stopped responding."))
     emit(.connection(.offline))
-  }
-
-  private func failPending(with error: Error) {
-    let waiting = lock.withLock { () -> [CheckedContinuation<JSONObject, Error>] in
-      let values = Array(pending.values)
-      pending.removeAll()
-      return values
-    }
-    for continuation in waiting { continuation.resume(throwing: error) }
-  }
-
-  private func resolve(id: Int, frame: JSONObject) {
-    guard let continuation = lock.withLock({ pending.removeValue(forKey: id) }) else { return }
-    if let error = frame.object("error") {
-      continuation.resume(throwing: AgentClientError.transport(
-        error.string("message") ?? "\(agent.displayName) refused the call."
-      ))
-    } else {
-      continuation.resume(returning: frame.object("result") ?? JSONObject([:]))
-    }
   }
 
   private func handleRequest(_ method: String, id: JSONRPCID, params: JSONObject) {
@@ -983,7 +965,11 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func commands(folder: String) async -> [AgentCommand] {
-    lock.withLock {
+    if let commands = agent.reads.commands {
+      guard let executable = locate() else { return [] }
+      return await commands(executable, folder)
+    }
+    return lock.withLock {
       if let known = commandsByFolder[folder] { return known }
       for (id, session) in sessions where session.directory == folder {
         if let listed = commandsBySession[id] { return listed }
@@ -1146,70 +1132,40 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     }
   }
 
-  static let requestDeadline: TimeInterval = 120
+  static let requestDeadline = JSONRPCPeer.deadline
 
   private func request(
     _ method: String,
     params: [String: Any],
     deadline: TimeInterval? = requestDeadline
   ) async throws -> JSONObject {
-    let id: Int = lock.withLock {
-      rpcCounter += 1
-      return rpcCounter
+    guard let peer = lock.withLock({ peer }) else {
+      throw AgentClientError.transport("\(agent.displayName) is not running.")
     }
-    guard let line = JSONObject.encode([
-      "jsonrpc": "2.0", "id": id, "method": method, "params": params
-    ]) else {
-      throw AgentClientError.transport(String(localized: "That call could not be encoded."))
-    }
-    return try await withCheckedThrowingContinuation { continuation in
-      lock.withLock { pending[id] = continuation }
-      do {
-        guard let process = lock.withLock({ process }) else {
-          throw AgentClientError.transport("\(agent.displayName) is not running.")
-        }
-        try process.writeLine(line)
-      } catch {
-        lock.withLock { _ = pending.removeValue(forKey: id) }
-        continuation.resume(throwing: error)
-        return
-      }
-      guard let deadline else { return }
-      let name = agent.displayName
-      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + deadline) { [weak self] in
-        guard let waiting = self?.lock.withLock({ self?.pending.removeValue(forKey: id) }) else { return }
-        waiting.resume(throwing: AgentClientError.transport("\(name) did not answer \(method) in time."))
-      }
+    do {
+      return try await peer.call(method, params: params, deadline: deadline)
+    } catch let failure as JSONRPCPeer.Failure {
+      throw AgentClientError.transport(failure.message)
     }
   }
 
   private func notify(_ method: String, params: [String: Any]) {
-    guard let line = JSONObject.encode(["jsonrpc": "2.0", "method": method, "params": params])
-    else { return }
-    try? lock.withLock({ process })?.writeLine(line)
+    lock.withLock({ peer })?.notify(method, params: params)
   }
 
   private func respond(to id: JSONRPCID, result: [String: Any]) {
-    guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": id.json, "result": result])
-    else { return }
-    try? lock.withLock({ process })?.writeLine(line)
+    try? lock.withLock({ peer })?.respond(to: id, result: result)
   }
 
   private func deliver(to id: JSONRPCID, result: [String: Any]) throws {
-    guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": id.json, "result": result]) else {
-      throw AgentClientError.transport(String(localized: "That answer could not be encoded."))
-    }
-    guard let process = lock.withLock({ process }) else {
+    guard let peer = lock.withLock({ peer }) else {
       throw AgentClientError.transport("\(agent.displayName) stopped responding.")
     }
-    try process.writeLine(line)
+    try peer.respond(to: id, result: result)
   }
 
   private func respond(to id: JSONRPCID, errorCode: Int, message: String) {
-    guard let line = JSONObject.encode([
-      "jsonrpc": "2.0", "id": id.json, "error": ["code": errorCode, "message": message]
-    ]) else { return }
-    try? lock.withLock({ process })?.writeLine(line)
+    lock.withLock({ peer })?.respond(to: id, errorCode: errorCode, message: message)
   }
 
   func contextUsage(sessionID: String) async -> AgentContextUsage? {

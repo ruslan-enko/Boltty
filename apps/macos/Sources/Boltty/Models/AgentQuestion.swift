@@ -63,8 +63,10 @@ struct AgentQuestion: Equatable, Sendable {
     return options.first { PlanAnswer(rawValue: $0.value)?.takesWords == true }
   }
 
-  func refusing(with words: String) -> [String] {
-    if let option = planWordsOption { return [option.value, words] }
+  func refusing(with words: String) -> CardAnswer {
+    if let option = planWordsOption, let answer = PlanAnswer(rawValue: option.value) {
+      return .plan(answer, words: words)
+    }
     return Self.refusal(saying: words)
   }
 
@@ -79,14 +81,19 @@ struct AgentQuestion: Equatable, Sendable {
 
   static let typedAnswerFooter = String(localized: "↵ sends what you typed as the answer")
 
-  static func answer(_ values: [String], carries typed: String) -> Bool {
-    let words = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !words.isEmpty else { return false }
-    return values.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines) == words }
+  static func refusal(saying words: String) -> CardAnswer {
+    .permission(.reject, words: words)
   }
 
-  static func refusal(saying words: String) -> [String] {
-    [PermissionDecision.reject.rawValue, words]
+  func answer(choosing values: [String]) -> CardAnswer? {
+    switch kind {
+    case .question:
+      return .choices(values)
+    case .permission:
+      return values.first.flatMap(PermissionDecision.init(rawValue:)).map { .permission($0) }
+    case .plan:
+      return values.first.flatMap(PlanAnswer.init(rawValue:)).map { .plan($0) }
+    }
   }
 
   static func alwaysAllowScope(savePatterns: [String]) -> String {
@@ -97,5 +104,23 @@ struct AgentQuestion: Equatable, Sendable {
     return patterns.count == 1
       ? String(localized: "this chat, for \(patterns[0])")
       : String(localized: "this chat, for \(patterns.count) rules")
+  }
+}
+
+enum CardAnswer: Equatable, Sendable {
+  case choices([String])
+  case permission(PermissionDecision, words: String = "")
+  case plan(PlanAnswer, words: String? = nil)
+
+  func carries(_ typed: String) -> Bool {
+    let words = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !words.isEmpty else { return false }
+    let said: [String]
+    switch self {
+    case let .choices(values): said = values
+    case let .permission(_, words): said = [words]
+    case let .plan(_, words): said = words.map { [$0] } ?? []
+    }
+    return said.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines) == words }
   }
 }

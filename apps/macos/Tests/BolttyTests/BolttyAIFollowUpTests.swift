@@ -137,10 +137,10 @@ final class PermissionCardTextTests: XCTestCase {
   }
 
   func testOnlyAnAnswerThatTookTheWordsEmptiesTheComposer() {
-    XCTAssertTrue(AgentQuestion.answer(["в самому застосунку?"], carries: " в самому застосунку? "))
-    XCTAssertTrue(AgentQuestion.answer(AgentQuestion.refusal(saying: "use pnpm"), carries: "use pnpm"))
-    XCTAssertFalse(AgentQuestion.answer(["Keychain (macOS)"], carries: "в самому застосунку?"))
-    XCTAssertFalse(AgentQuestion.answer(["Keychain (macOS)"], carries: ""))
+    XCTAssertTrue(CardAnswer.choices(["в самому застосунку?"]).carries(" в самому застосунку? "))
+    XCTAssertTrue(AgentQuestion.refusal(saying: "use pnpm").carries("use pnpm"))
+    XCTAssertFalse(CardAnswer.choices(["Keychain (macOS)"]).carries("в самому застосунку?"))
+    XCTAssertFalse(CardAnswer.choices(["Keychain (macOS)"]).carries(""))
   }
 
   @MainActor
