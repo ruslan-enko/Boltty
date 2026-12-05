@@ -134,7 +134,7 @@ final class AgentPaletteViewTests: XCTestCase {
     view.enterAddressing(.init(id: UUID(), title: "Agent", agent: .opencode,
                               state: .blocked, body: "Choose", question: reviewQuestion(multiple: true)))
     var answers: [String] = []
-    view.onAnswerQuestion = { _, _, chosen in answers = chosen }
+    view.onAnswerQuestion = { _, _, chosen in answers = chosen.values }
     XCTAssertFalse(view.textView(view.field, shouldChangeTextIn: .init(location: 0, length: 0),
                                  replacementString: " "))
     _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))

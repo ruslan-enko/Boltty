@@ -28,7 +28,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private weak var conversations: BolttyAIConversations?
   private let panelView: AgentPaletteView
   private let voiceDictation: VoiceDictationService
-  private let sendAnswer: @MainActor (AgentQuestion, [String]) async throws -> Bool
+  private let sendAnswer: @MainActor (AgentQuestion, CardAnswer) async throws -> Bool
   private var answerTask: Task<Void, Never>?
   private(set) var isShowing = false
   private var suppressResignHide = false
@@ -85,13 +85,13 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     model: AppModel,
     conversations: BolttyAIConversations? = nil,
     voiceDictation: VoiceDictationService = VoiceDictationService(),
-    sendAnswer: (@MainActor (AgentQuestion, [String]) async throws -> Bool)? = nil
+    sendAnswer: (@MainActor (AgentQuestion, CardAnswer) async throws -> Bool)? = nil
   ) {
     self.model = model
     self.conversations = conversations
-    self.sendAnswer = sendAnswer ?? { [weak conversations] (question: AgentQuestion, values: [String]) in
+    self.sendAnswer = sendAnswer ?? { [weak conversations] (question: AgentQuestion, answer: CardAnswer) in
       guard let conversations else { return false }
-      return try await conversations.answer(question, with: values)
+      return try await conversations.answer(question, with: answer)
     }
     self.voiceDictation = voiceDictation
     self.panelView = AgentPaletteView()
@@ -1802,7 +1802,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case .added:
       guard var queued = queuedDrafts[sessionID] else { return }
       queued.draft.append(draft)
-      queued.prompt += "\n\n" + prompt
+      queued.prompt = QueuedWords.adding(prompt, to: queued.prompt)
       queuedDrafts[sessionID] = queued
     case .steered:
       break
@@ -1837,7 +1837,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
   }
 
-  private func answer(_ question: AgentQuestion, with answers: [String], in sessionID: UUID) {
+  private func answer(_ question: AgentQuestion, with answers: CardAnswer, in sessionID: UUID) {
     guard isShowing, !isSubmitting, panelView.addressedSessionID == sessionID else { return }
     guard let current = conversations?.preview(for: sessionID), current.question == question, !current.isBusy else {
       panelView.showError(String(localized: "This question is no longer waiting for an answer."))
@@ -1869,7 +1869,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
                 : String(localized: "This question is no longer waiting for an answer.")
             )
           } else if self.panelView.currentDraft == submittedDraft,
-                    AgentQuestion.answer(answers, carries: submittedDraft.typedText) {
+                    answers.carries(submittedDraft.typedText) {
             self.panelView.setChatDraft(PromptDraft())
             self.conversations?.saveDraft(PromptDraft(), for: sessionID)
           }

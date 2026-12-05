@@ -34,7 +34,7 @@ final class AgentRegistry: ObservableObject {
         second: ACPClient(agent: .grokAutoReview),
         runsInSecond: { $0 == "auto" }
       ),
-      AntigravityClient(),
+      AntigravityClient.make(),
     ])
   }
 

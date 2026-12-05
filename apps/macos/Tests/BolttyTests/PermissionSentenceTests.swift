@@ -308,7 +308,7 @@ final class PermissionAnsweringTests: XCTestCase {
     view.cancelAllAnimationsAndSettle()
     view.layoutSubtreeIfNeeded()
     var answered: [String]?
-    view.onAnswerQuestion = { _, _, values in answered = values }
+    view.onAnswerQuestion = { _, _, answer in answered = answer.values }
     return (view, { answered })
   }
 
@@ -606,7 +606,7 @@ final class PlanCardTests: XCTestCase {
     let plan = Self.plan()
     XCTAssertTrue(plan.takesWordsAsRefusal)
     XCTAssertFalse(plan.answersByNumber)
-    XCTAssertEqual(plan.refusing(with: "smaller"), ["requestChanges", "smaller"])
+    XCTAssertEqual(plan.refusing(with: "smaller"), .plan(.requestChanges, words: "smaller"))
     XCTAssertEqual(plan.refusalWords, "Request Changes", "as the button says it")
     XCTAssertEqual(
       AgentPaletteView.composerPlaceholder(for: BolttyAISessionPreview(

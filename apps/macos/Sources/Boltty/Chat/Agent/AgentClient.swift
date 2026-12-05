@@ -292,6 +292,37 @@ struct RemoteSessionSnapshot: Equatable, Sendable {
   var openInteractions: [PendingInteraction]
 }
 
+extension RemoteSessionSnapshot {
+  struct Record {
+    var title: String?
+    var directory: String?
+    var messages: [ConversationMessage]
+  }
+
+  struct Live {
+    var directory: String
+    var model: ModelSelection?
+    var state: ConversationExecutionState
+  }
+
+  static func assemble(
+    id: String, name: String, record: Record?, live: Live?, open: [PendingInteraction]
+  ) throws -> RemoteSessionSnapshot {
+    guard let record else {
+      guard let live else { throw AgentClientError.sessionNotFound }
+      return RemoteSessionSnapshot(
+        info: RemoteSessionInfo(id: id, title: name, directory: live.directory, model: live.model),
+        messages: [], state: live.state, openInteractions: open)
+    }
+    return RemoteSessionSnapshot(
+      info: RemoteSessionInfo(
+        id: id, title: record.title ?? name,
+        directory: live?.directory ?? record.directory ?? NSHomeDirectory(),
+        model: live?.model),
+      messages: record.messages, state: live?.state ?? .idle, openInteractions: open)
+  }
+}
+
 struct OutgoingAttachment: Equatable, Sendable {
   var url: URL
   var displayName: String
