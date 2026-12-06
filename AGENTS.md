@@ -2369,7 +2369,9 @@ processes, so it is Boltty's to give.
    the `…ForTesting` hook only it used.
 4. Commit when asked. "Push" means commit on `main` and push. Other sessions
    may be editing the same checkout: check before committing, and commit only
-   your own files.
+   your own files. A commit's author is the maintainer: never add a
+   `Co-Authored-By:` line (GitHub lists each one as a contributor) or any
+   other attribution to an agent, in a commit or a pull request.
 5. A resource folder is a folder reference: in both `project.yml` and the
    pbxproj. `Resources/Sounds` is listed file by file on purpose (banners look
    sounds up at the bundle's top level).
