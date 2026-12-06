@@ -2,6 +2,14 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.20.1
+
+- Help tags in the panel name the action and its key, in a word or two
+  ("Attach ⇧⌘A"), in place of a sentence.
+- Send over a running turn lists what it can do: Queue ↵, Send Now ⌘↵ where the
+  agent takes words mid-turn, and Stop ⌘..
+- An attachment card's tag is the panel's own, like every button's.
+
 ## 0.20.0
 
 **What the agent changed**
