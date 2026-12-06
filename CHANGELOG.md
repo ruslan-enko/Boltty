@@ -2,6 +2,24 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.20.3
+
+**Notifications**
+- A banner is titled as the chat's row is, without Boltty's paths, and leaves
+  Notification Center once the chat is opened or deleted.
+- A failure marks the chat unread; a Stop you asked for says nothing.
+- A reply typed into a banner while a card waits goes to the chat's composer.
+
+**Chats**
+- Stop is asked for once: the Send slot says Stopping… until the turn ends.
+- An answer sent from a card holds its buttons, so it is not sent twice.
+- Show All Output says Reading Output… while it reads.
+- The speaker turns into Stop while an answer is read aloud.
+
+**Settings**
+- Copy Command says Copied.
+- The voice being played can be stopped from its circle.
+
 ## 0.20.2
 
 **What the agent ran**
