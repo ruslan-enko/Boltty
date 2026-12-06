@@ -2,6 +2,27 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.20.2
+
+**What the agent ran**
+- A command's row shows what was run over its output, with its exit code and
+  how long it took, for every agent; a failed one ends its line with the error.
+- A cut output offers Show All Output, read again from the agent's own record.
+- While a command runs, its last lines of output stand under the working line.
+- Retries and servers that did not start are said on the working line.
+- A subagent is one row with its steps and what it found (Claude Code, Codex).
+- Output is cleaned of terminal colour codes.
+
+**Chats**
+- Edit (a pencil beside a question) goes on in a new chat from before that
+  question, its words in the composer; Try Again asks the last question again.
+
+**Ask Boltty**
+- While it works, the last two steps done stand under what it is doing.
+
+**Also**
+- The chat list's tab names sit at one height.
+
 ## 0.20.1
 
 - Help tags in the panel name the action and its key, in a word or two
