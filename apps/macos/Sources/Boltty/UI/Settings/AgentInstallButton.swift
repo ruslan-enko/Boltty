@@ -27,11 +27,20 @@ struct AgentInstallButton: View {
 
 struct CopyCommandButton: View {
   let command: String
+  @State private var copied = false
+  @State private var confirmation: CopyConfirmation?
 
   var body: some View {
-    Button("Copy Command") {
-      NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(command, forType: .string)
+    Button {
+      let confirmation = confirmation ?? CopyConfirmation { shown in copied = shown }
+      self.confirmation = confirmation
+      confirmation.copy(command)
+    } label: {
+      ZStack {
+        Text("Copy Command").opacity(copied ? 0 : 1)
+        Text("Copied").opacity(copied ? 1 : 0)
+      }
     }
+    .accessibilityLabel(copied ? Text("Copied") : Text("Copy Command"))
   }
 }

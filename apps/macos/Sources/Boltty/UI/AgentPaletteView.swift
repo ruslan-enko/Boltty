@@ -28,7 +28,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onUndoFromMessage: ((ConversationMessage) -> Void)?
   var onEditQuestion: ((ConversationMessage) -> Void)?
   var onRegenerate: ((ConversationMessage) -> Void)?
-  var onShowAllOutput: ((AgentActivity, NSView) -> Void)?
+  var onShowAllOutput: ((AgentActivity, NSView, @escaping () -> Void) -> Void)?
   var onSideChat: ((ConversationMessage, String) -> Void)?
   var offersSideChat: (() -> Bool)?
 
@@ -85,9 +85,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private var regionIsAsking = false
   private let hearingEnvelope = VoiceLevelEnvelope()
   private var selectionPointerHintTimer: Timer?
-  var onSelectSession: ((UUID) -> Void)?
   var onWillShowSessions: (() -> Void)?
-  var onConfirmSession: ((UUID) -> Void)?
+  var onOpenSession: ((UUID) -> Void)?
   var onSessionContextMenu: ((UUID, NSEvent, NSView) -> Void)?
   var onContentSizeChange: (() -> Void)?
   var onVoiceToggle: (() -> Void)?
@@ -184,8 +183,29 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func stopFromKeyboard() -> Bool {
     guard stopIsAvailable else { return false }
-    onStop?()
+    requestStop()
     return true
+  }
+
+  private func requestStop() {
+    guard !stopIsPending else { return }
+    stopIsPending = true
+    syncSendButton()
+    onStop?()
+    stopPendingExpiry?.cancel()
+    let expiry = DispatchWorkItem { [weak self] in
+      guard let self, self.stopIsPending else { return }
+      self.stopIsPending = false
+      self.syncSendButton()
+    }
+    stopPendingExpiry = expiry
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopPendingLimit, execute: expiry)
+  }
+
+  private func letStopPendingGo() {
+    stopPendingExpiry?.cancel()
+    stopPendingExpiry = nil
+    stopIsPending = false
   }
   private let notice = PaletteNoticeView()
   private let bottomBar = NSStackView()
@@ -211,7 +231,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var sendSlotStopsForTesting: Bool { sendSlotStops }
   @objc private func sendButtonPressed() {
     if dictatesInChat { onVoiceConfirm?(); return }
-    if sendSlotStops { onStop?() } else { confirmSelectionOrSubmit() }
+    if sendSlotStops { requestStop() } else { confirmSelectionOrSubmit() }
   }
   private var sendSlotStops = false
   private let returnGlyph = ComposerControlGroup.sendIcon(.keyReturn, description: String(localized: "Send message"))
@@ -260,9 +280,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     sendSlotStops = stopIsAvailable && !answering && field.draft.isEffectivelyEmpty
     if sendSlotStops {
       sendButton.button.image = stopGlyph
-      setSendDiscEnabled(true)
-      sendButton.button.toolTip = stopTooltip
-      sendButton.button.helpShortcut = "⌘."
+      setSendDiscEnabled(!stopIsPending)
+      sendButton.button.toolTip = stopIsPending ? String(localized: "Stopping…") : stopTooltip
+      sendButton.button.helpShortcut = stopIsPending ? nil : "⌘."
       sendButton.button.helpRows = []
       sendButton.button.setAccessibilityLabel(String(localized: "Stop"))
       return
@@ -354,7 +374,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private lazy var micHeight = micButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.voiceOrbDiameter)
   private lazy var hintBaseline = hintLabel.firstBaselineAnchor.constraint(equalTo: promptScroll.topAnchor, constant: PromptTextView.firstBaselineOffsetFromTop)
   private var stopIsAvailable = false
-  private var returnToSessionID: UUID?
+  private var stopIsPending = false
+  private var stopPendingExpiry: DispatchWorkItem?
+  private static let stopPendingLimit: TimeInterval = 8
   private var surfaceFrame: CGRect = .zero
   private var surfaceReady = false
   private lazy var surfaceMotion = PaletteSurfaceMotion { [weak self] rect in
@@ -526,29 +548,21 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private var promptRemeasureWorkItem: DispatchWorkItem?
   private var isPerformingLayout = false
 
-  private var sessionItems: [BolttyAISessionItem] = []
-  private var sessionTranscripts: [UUID: ConversationTranscript] = [:]
-  var searchTranscript: ((UUID) -> ConversationTranscript?)?
-  private var resultItems: [BolttyAISessionItem] = []
-  private var resultSections: [AgentHistory.Section] = []
-  private(set) var activeHistoryAgent: AgentId?
-  private var headersByDay: [String: AgentHistorySectionHeaderView] = [:]
-  private var selectedResultIndex = -1
-  private var isResultsExpanded = false {
-    didSet {
-      guard isResultsExpanded != oldValue else { return }
-      heldSessionItems = isResultsExpanded ? sessionItems : nil
-    }
+  private var picker = ChatPicker()
+  private var shownRows: [BolttyAISessionItem] = []
+  private var shownSections: [AgentHistory.Section] = []
+  var searchTranscript: ((UUID) -> ConversationTranscript?)? {
+    get { picker.searchTranscript }
+    set { picker.searchTranscript = newValue }
   }
-  private var heldSessionItems: [BolttyAISessionItem]?
+  var activeHistoryAgent: AgentId? { picker.tab }
+  var listedAgents: [AgentId] { picker.listed }
+  private var isResultsExpanded: Bool { picker.isOpen }
+  private var headersByDay: [String: AgentHistorySectionHeaderView] = [:]
   private var resultLines: [ResultLine] = []
   private var resultLineIndexByRow: [Int] = []
   private var rowsByConversation: [UUID: BolttyAISessionRowView] = [:]
-  private var keyboardSelectionPointerAnchor: NSPoint?
-  var pointerLocationForTesting: NSPoint?
-  private var pointerLocation: NSPoint {
-    pointerLocationForTesting ?? NSEvent.mouseLocation
-  }
+  private var pointerLocation: NSPoint { NSEvent.mouseLocation }
   private var addressedPreview: BolttyAISessionPreview?
 
   private enum Mention {
@@ -642,18 +656,14 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var addressedPreviewForTesting: BolttyAISessionPreview? { addressedPreview }
   var shellUsesGlassForTesting: Bool { surface.isUsingGlassForTesting }
   var isResultsExpandedForTesting: Bool { isResultsExpanded }
-  var resultItemsForTesting: [BolttyAISessionItem] { resultItems }
-  var selectedResultIndexForTesting: Int { selectedResultIndex }
+  var resultItemsForTesting: [BolttyAISessionItem] { picker.rows }
+  var selectedResultIndexForTesting: Int { picker.selectedIndex ?? -1 }
   var emptyResultsTitleForTesting: String? {
     (resultsStack.arrangedSubviews.first as? BolttyAIEmptyResultsView)?.title
   }
   var commandModifierFlagsForTesting: NSEvent.ModifierFlags?
   var resultRowViewsForTesting: [BolttyAISessionRowView] {
-    resultItems.compactMap { rowsByConversation[$0.id] }
-  }
-  func hoverRowForTesting(at index: Int) {
-    guard resultItems.indices.contains(index) else { return }
-    rowsByConversation[resultItems[index].id]?.onHover?()
+    picker.rows.compactMap { rowsByConversation[$0.id] }
   }
   var promptPlaceholderForTesting: String { hintLabel.stringValue }
   var stopTooltipForTesting: String? { stopTooltip }
@@ -1430,6 +1440,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     hideNotice()
   }
 
+  func settleCardAnswer() { previewCard.settleAnswer() }
+
   func showError(_ message: String) {
     noticeQuestion = nil
     notice.message = message
@@ -1545,7 +1557,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     mentionPicker.reset()
     commandPicker.reset()
     commandList = nil
-    if !resumingChat { returnToSessionID = nil }
+    if !resumingChat { picker.forgetReturn() }
     surfaceReady = false
     pendingConversationID = UUID()
     if !resumingChat {
@@ -1578,16 +1590,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     _ items: [BolttyAISessionItem],
     transcripts: [UUID: ConversationTranscript] = [:]
   ) {
-    if isResultsExpanded, let held = heldSessionItems, !held.isEmpty {
-      self.sessionItems = BolttyAISessionList.holding(items, to: held)
-    } else {
-      self.sessionItems = items
-    }
-    if isResultsExpanded { heldSessionItems = sessionItems }
-    self.sessionTranscripts = transcripts
-    if isResultsExpanded {
-      refreshResults(keepingSelection: true)
-    }
+    picker.update(items, transcripts: transcripts)
+    if isResultsExpanded { presentResults() }
   }
 
   var resultsStackForTesting: ResultsListView { resultsStack }
@@ -1604,8 +1608,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func expandResults() {
     onWillShowSessions?()
-    isResultsExpanded = true
-    refreshResults(keepingSelection: false)
+    picker.open(query: mode == .search ? field.searchQuery : nil)
+    presentResults()
   }
 
   var isShowingSessions: Bool { isResultsExpanded && !showsNoAgentsState }
@@ -1613,10 +1617,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   /// Full geometry until the fade is over: zeroing the height crushes the still-opaque card for a
   /// frame.
   private func collapseResults(animated: Bool = true) {
-    isResultsExpanded = false
-    selectedResultIndex = -1
-    keyboardSelectionPointerAnchor = nil
-    resultItems = []
+    picker.close()
+    shownRows = []
+    shownSections = []
     discardResultRows()
     releaseResultsHeight()
     needsLayout = true
@@ -1635,7 +1638,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   func enterAddressing(_ preview: BolttyAISessionPreview) {
     setComposerKeyTarget(.text)
     if preview.id == pendingConversationID { pendingConversationID = UUID() }
-    if isResultsExpanded { returnToSessionID = preview.id }
+    picker.enteredChat(preview.id)
 
     if mode != .prompt {
       if mode == .search {
@@ -1648,6 +1651,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     addressedPreview = preview
     letQuestionNoticeGo(unless: preview.question)
     syncModelChip()
+    letStopPendingGo()
     stopIsAvailable = preview.isBusy && preview.canStop
     applyStopAffordance(preview)
     syncHandOverNote(preview)
@@ -1682,6 +1686,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     letQuestionNoticeGo(unless: preview.question)
     if preview.question != nil { letRecallGo() }
     syncModelChip()
+    if !preview.isBusy { letStopPendingGo() }
     stopIsAvailable = preview.isBusy && preview.canStop
     applyStopAffordance(preview)
     syncHandOverNote(preview)
@@ -1753,6 +1758,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     syncModelChip()
     onLeaveAddressing?(left)
     stopIsAvailable = false
+    letStopPendingGo()
     hidePreview(animated: animated)
     if mode == .prompt {
       renderPromptMark(animated: false)
@@ -1774,7 +1780,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       previewCard.onForkInto = { [weak self] in self?.onForkMessageInto?($0, $1) }
       previewCard.onUndo = { [weak self] in self?.onUndoFromMessage?($0) }
       previewCard.onEdit = { [weak self] in self?.onEditQuestion?($0) }
-      previewCard.onShowAllOutput = { [weak self] in self?.onShowAllOutput?($0, $1) }
+      previewCard.onShowAllOutput = { [weak self] in self?.onShowAllOutput?($0, $1, $2) }
       previewCard.onRegenerate = { [weak self] in self?.onRegenerate?($0) }
       previewCard.onOffersLatestChange = { [weak self] offers in
         self?.offersLatest = offers
@@ -1817,12 +1823,13 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       previewCard.onChoose = { [weak self] in self?.letQuestionNoticeGo(unless: nil) }
       previewCard.onAnswer = { [weak self] question, answers in
         guard let self, let id = self.addressedPreview?.id else { return }
+        guard self.onAnswerQuestion != nil else { return self.settleCardAnswer() }
         let typed = self.field.draft.typedText.trimmingCharacters(in: .whitespacesAndNewlines)
         if let words = question.planWordsOption, answers == [words.value], !typed.isEmpty {
           self.onAnswerQuestion?(id, question, question.refusing(with: typed))
           return
         }
-        guard let answer = question.answer(choosing: answers) else { return }
+        guard let answer = question.answer(choosing: answers) else { return self.settleCardAnswer() }
         self.onAnswerQuestion?(id, question, answer)
       }
       previewForeground.addSubview(previewCard)
@@ -1860,45 +1867,22 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func refreshResults(keepingSelection: Bool) {
-    let previousID = keepingSelection && selectedResultIndex >= 0
-      && selectedResultIndex < resultItems.count
-      ? resultItems[selectedResultIndex].id
-      : nil
+    picker.search(mode == .search ? field.searchQuery : nil, keepingSelection: keepingSelection)
+    presentResults()
+  }
 
-    let newSections: [AgentHistory.Section]
-    let newItems: [BolttyAISessionItem]
-    if showsHistoryChrome {
-      newSections = AgentHistory.sections(listedSessionItems, agent: activeHistoryAgent)
-      newItems = newSections.flatMap(\.items)
-    } else {
-      newSections = []
-      let kept = sessionTranscripts
-      let search = searchTranscript
-      newItems = BolttyAISessionList.filter(
-        listedSessionItems,
-        transcript: { kept[$0] ?? search?($0) },
-        query: resultsQuery
-      )
-    }
-    let contentChanged = newItems != resultItems || newSections != resultSections
-      || newItems.isEmpty
-    resultItems = newItems
-    resultSections = newSections
+  private func presentResults() {
+    let contentChanged = picker.rows != shownRows || picker.sections != shownSections
+      || picker.rows.isEmpty
+    shownRows = picker.rows
+    shownSections = picker.sections
     historyTabs.setVisible(showsHistoryChrome)
     setResultsOverlap(showsHistoryChrome ? AgentPaletteMetrics.historyTabOverlap : 0)
     setHistoryFootVisible(mode == .picking)
     if showsHistoryChrome {
       historyTabs.apply(
-        tabs: AgentHistory.tabs(listedSessionItems, agents: listedAgents), activeAgent: activeHistoryAgent,
+        tabs: picker.tabs, activeAgent: activeHistoryAgent,
         everyone: agentChoices)
-    }
-
-    if let previousID, let index = resultItems.firstIndex(where: { $0.id == previousID }) {
-      selectedResultIndex = index
-    } else if mode != .search, let currentIndex = resultItems.firstIndex(where: \.isCurrent) {
-      selectedResultIndex = currentIndex
-    } else {
-      selectedResultIndex = resultItems.isEmpty ? -1 : 0
     }
 
     if showInstallHintsIfNeeded() {
@@ -1945,8 +1929,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   func revealInstallHintsIfNeeded() {
     guard showsNoAgentsState, mode == .prompt, field.isEmptyPrompt else { return }
-    isResultsExpanded = true
-    refreshResults(keepingSelection: false)
+    picker.open()
+    presentResults()
   }
 
   func setCatalogScanning(_ scanning: Bool) {
@@ -1967,42 +1951,31 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     max(0, historySurfaceHeight - (mode == .search ? promptCapsuleHeightConstraint.constant : 0))
   }
 
-  private(set) var listedAgents = AgentHistory.tabOrder
-
-  private var listedSessionItems: [BolttyAISessionItem] {
-    guard listedAgents != AgentHistory.tabOrder else { return sessionItems }
-    let hidden = Set(AgentHistory.tabOrder).subtracting(listedAgents)
-    return sessionItems.filter { !hidden.contains($0.agent) }
-  }
-
   func setListedAgents(_ agents: [AgentId]) {
-    let listed = agents.isEmpty ? AgentHistory.tabOrder : agents
-    guard listed != listedAgents else { return }
-    listedAgents = listed
-    let stops = AgentHistory.stops(for: listed)
-    if !stops.contains(activeHistoryAgent) { activeHistoryAgent = stops.first ?? nil }
+    guard picker.setListed(agents) else { return }
     syncHistoryNewChat()
     syncHistoryLimits()
-    if isResultsExpanded { refreshResults(keepingSelection: true) }
+    if isResultsExpanded { presentResults() }
   }
 
   private func selectHistoryAgent(_ agent: AgentId?) {
-    guard agent != activeHistoryAgent else { return }
-    activeHistoryAgent = agent
+    guard picker.choose(tab: agent) else { return }
+    showChosenTab()
+  }
+
+  private func stepHistoryTab(by delta: Int) {
+    guard picker.stepTab(by: delta, pointer: pointerLocation) else { return }
+    setResultHoverQuiet(true)
+    showChosenTab()
+    announce(activeHistoryAgent?.shortDisplayName ?? String(localized: "All"))
+  }
+
+  private func showChosenTab() {
     syncBackdropPalette()
     syncHistoryLimits()
     resultsScroll.contentView.setBoundsOrigin(.zero)
     resultsScroll.reflectScrolledClipView(resultsScroll.contentView)
-    refreshResults(keepingSelection: false)
-  }
-
-  private func stepHistoryTab(by delta: Int) {
-    let agent = AgentHistory.adjacentTab(to: activeHistoryAgent, by: delta, among: listedAgents)
-    guard agent != activeHistoryAgent else { return }
-    keyboardSelectionPointerAnchor = pointerLocation
-    setResultHoverQuiet(true)
-    selectHistoryAgent(agent)
-    announce(agent?.shortDisplayName ?? String(localized: "All"))
+    presentResults()
   }
 
   private func showInstallHintsIfNeeded() -> Bool {
@@ -2011,8 +1984,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
     isShowingInstallHints = true
     discardResultRows()
-    resultItems = []
-    selectedResultIndex = -1
+    picker.showNothing()
+    shownRows = []
     let card = BolttyAINoAgentsView(areInstalled: noAgentsAreInstalled)
     card.onOpenSettings = { [weak self] in self?.onOpenSettings?() }
     resultsStack.addArrangedSubview(card)
@@ -2030,7 +2003,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private func syncResultRows() {
     isShowingInstallHints = false
 
-    guard !resultItems.isEmpty else {
+    guard !shownRows.isEmpty else {
       discardResultRows()
       resultsStack.addArrangedSubview(
         (showsHistoryChrome ? activeHistoryAgent : nil)
@@ -2040,12 +2013,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       return
     }
 
-    let live = Set(sessionItems.map(\.id)).union(resultItems.map(\.id))
+    let live = Set(picker.all.map(\.id)).union(shownRows.map(\.id))
     for (id, row) in rowsByConversation where !live.contains(id) {
       row.removeFromSuperview()
       rowsByConversation.removeValue(forKey: id)
     }
-    let liveDays = Set(resultSections.map(\.id))
+    let liveDays = Set(shownSections.map(\.id))
     for (day, header) in headersByDay where !liveDays.contains(day) {
       header.removeFromSuperview()
       headersByDay.removeValue(forKey: day)
@@ -2053,16 +2026,16 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
     var lines: [ResultLine] = []
     var rowLines: [Int] = []
-    lines.reserveCapacity(resultItems.count + resultSections.count)
-    rowLines.reserveCapacity(resultItems.count)
+    lines.reserveCapacity(shownRows.count + shownSections.count)
+    rowLines.reserveCapacity(shownRows.count)
     func appendRow(_ item: BolttyAISessionItem) {
       rowLines.append(lines.count)
       lines.append(.row(item))
     }
-    if resultSections.isEmpty {
-      resultItems.forEach(appendRow)
+    if shownSections.isEmpty {
+      shownRows.forEach(appendRow)
     } else {
-      for section in resultSections {
+      for section in shownSections {
         lines.append(.heading(section, followsRows: !lines.isEmpty))
         section.items.forEach(appendRow)
       }
@@ -2103,9 +2076,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
   }
 
-  private var selectedResultID: UUID? {
-    resultItems.indices.contains(selectedResultIndex) ? resultItems[selectedResultIndex].id : nil
-  }
+  private var selectedResultID: UUID? { picker.selectedID }
 
   private func syncResultRowHover() {
     guard let window else { return }
@@ -2267,7 +2238,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       guard let self, let row else { return }
       self.onSessionContextMenu?(id, event, row)
     }
-    row.hoverIsQuiet = keyboardSelectionPointerAnchor != nil
+    row.hoverIsQuiet = picker.hoverIsQuiet
     row.isCoveredAt = { [weak self] point in
       guard let self else { return false }
       return self.isUnderHistoryTabs(point) || self.isOnHistoryFoot(point)
@@ -2275,19 +2246,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func hoverMoved(to conversationID: UUID) {
-    guard let index = resultItems.firstIndex(where: { $0.id == conversationID }) else { return }
-
-    if let anchor = keyboardSelectionPointerAnchor {
-      let now = pointerLocation
-      let stationary = abs(anchor.x - now.x) < 0.1 && abs(anchor.y - now.y) < 0.1
-      if stationary { return }
-    }
-
-    keyboardSelectionPointerAnchor = nil
-    setResultHoverQuiet(false)
-    guard index != selectedResultIndex else { return }
-    selectedResultIndex = index
-    applySelectionHighlight(animated: true)
+    let changed = picker.hover(conversationID, pointer: pointerLocation)
+    setResultHoverQuiet(picker.hoverIsQuiet)
+    if changed { applySelectionHighlight(animated: true) }
   }
 
   private func applySelectionHighlight(animated: Bool) {
@@ -2301,12 +2262,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func renderAddressee() {
-    guard selectedResultIndex >= 0, selectedResultIndex < resultItems.count else {
+    guard let item = picker.selected else {
       renderPromptMark(animated: false)
       hintLabel.isHidden = !field.isEmptyPrompt
       return
     }
-    let item = resultItems[selectedResultIndex]
     render(agent: item.agent, conversationID: item.id, emotion: .focused, animated: false)
     selectedAgentImage.toolTip = String(localized: "Message \(item.title)")
     hintLabel.stringValue = String(localized: "Message this chat")
@@ -2314,8 +2274,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func moveResultSelection(by delta: Int) {
-    guard !resultItems.isEmpty else { return }
-    highlightResult(at: min(max(selectedResultIndex + delta, 0), resultItems.count - 1))
+    showHighlight(picker.move(by: delta, pointer: pointerLocation))
   }
 
   private var resultRowsPerPage: Int {
@@ -2326,13 +2285,15 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func highlightResult(at index: Int) {
-    guard resultItems.indices.contains(index), index != selectedResultIndex else { return }
-    selectedResultIndex = index
-    keyboardSelectionPointerAnchor = pointerLocation
+    showHighlight(picker.highlight(at: index, pointer: pointerLocation))
+  }
+
+  private func showHighlight(_ item: BolttyAISessionItem?) {
+    guard let item else { return }
     setResultHoverQuiet(true)
     applySelectionHighlight(animated: false)
     scrollSelectedResultVisible()
-    announce(resultItems[index].title)
+    announce(item.title)
   }
 
   private func setResultHoverQuiet(_ quiet: Bool) {
@@ -2340,7 +2301,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func scrollSelectedResultVisible() {
-    guard resultLineIndexByRow.indices.contains(selectedResultIndex) else { return }
+    guard let selectedResultIndex = picker.selectedIndex,
+          resultLineIndexByRow.indices.contains(selectedResultIndex) else { return }
     let clipView = resultsScroll.contentView
     resultsScroll.layoutSubtreeIfNeeded()
 
@@ -2370,11 +2332,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     resultsScroll.reflectScrolledClipView(clipView)
   }
 
-  private func selectResult(at index: Int) {
-    guard index >= 0, index < resultItems.count else { return }
-    selectResult(withID: resultItems[index].id)
-  }
-
   func openResult(withID id: UUID) {
     selectResult(withID: id)
   }
@@ -2385,12 +2342,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func selectResult(withID id: UUID) {
-    guard resultItems.contains(where: { $0.id == id }) else { return }
-    if let onConfirmSession {
-      onConfirmSession(id)
-    } else {
-      onSelectSession?(id)
-    }
+    guard picker.rows.contains(where: { $0.id == id }) else { return }
+    onOpenSession?(id)
   }
 
   private func confirmSelectionOrSubmit() {
@@ -2431,7 +2384,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       onSubmit?(field.draft)
       return
     }
-    guard selectedResultIndex >= 0, selectedResultIndex < resultItems.count else {
+    guard let selected = picker.selectedID else {
       if mode == .search {
         let query = field.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty { onSubmit?(PromptDraft(query)) }
@@ -2442,7 +2395,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       }
       return
     }
-    selectResult(at: selectedResultIndex)
+    selectResult(withID: selected)
   }
 
   func confirmCurrentDraft() {
@@ -3686,13 +3639,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   @objc private func goBack() {
     guard addressedPreview != nil else { closeSwitcher(); return }
-    let previous = returnToSessionID
-    returnToSessionID = nil
+    let previous = picker.takeReturn()
     leaveAddressing(animated: true)
     if let previous {
       openSwitcher()
-      if let index = resultItems.firstIndex(where: { $0.id == previous }) {
-        selectedResultIndex = index
+      if picker.reselect(previous) {
         applySelectionHighlight(animated: false)
         scrollSelectedResultVisible()
       }
@@ -5031,7 +4982,7 @@ extension AgentPaletteView: NSTextViewDelegate {
         highlightResult(at: 0)
         return true
       case #selector(moveToEndOfDocument(_:)), #selector(scrollToEndOfDocument(_:)):
-        highlightResult(at: resultItems.count - 1)
+        highlightResult(at: picker.rows.count - 1)
         return true
       case #selector(scrollPageUp(_:)), #selector(pageUp(_:)):
         moveResultSelection(by: -resultRowsPerPage)
@@ -5066,7 +5017,7 @@ extension AgentPaletteView: NSTextViewDelegate {
         return beginRecall()
       }
       if isResultsExpanded {
-        if selectedResultIndex <= 0 {
+        if picker.isAtTop {
           if mode != .prompt {
             closeSwitcher()
           } else {

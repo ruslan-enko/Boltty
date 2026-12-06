@@ -15,7 +15,7 @@ final class PaletteChatMessageView: NSView {
   private(set) var isFolded = false
   private var expandedActivities: Set<String> = []
   var onToggleActivity: ((String) -> Void)?
-  var onShowAllOutput: ((AgentActivity, NSView) -> Void)?
+  var onShowAllOutput: ((AgentActivity, NSView, @escaping () -> Void) -> Void)?
   var textFieldsForTesting: [NSTextField] { textViews }
   var answerViewsForTesting: [PaletteAnswerTextView] { answerViews }
   var activityGroupsForTesting: [PaletteActivityGroupView] { groupViews }
@@ -446,7 +446,7 @@ final class PaletteChatMessageView: NSView {
   private func applySpeakGlyph() {
     let label = isSpeaking ? String(localized: "Stop Reading") : String(localized: "Read Aloud")
     speakButton.restingTint = isSpeaking ? .white : ComposerControlGroup.restingInk
-    speakButton.image = BolttyIcon.speaker.image(
+    speakButton.image = (isSpeaking ? BolttyIcon.stop : .speaker).image(
       size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: label)
     speakButton.toolTip = label
     speakButton.setAccessibilityLabel(label)
@@ -623,14 +623,14 @@ final class PaletteChatMessageView: NSView {
             activity: activity, isExpanded: expandedActivities.contains(activity.id)
           )
           row.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
-          row.onShowAll = { [weak self] in self?.onShowAllOutput?($0, $1) }
+          row.onShowAll = { [weak self] in self?.onShowAllOutput?($0, $1, $2) }
           bodyStack.addArrangedSubview(row)
           row.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
           activityRows.append(row)
         case let .group(activities):
           let group = PaletteActivityGroupView(activities: activities, expanded: expandedActivities)
           group.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
-          group.onShowAll = { [weak self] in self?.onShowAllOutput?($0, $1) }
+          group.onShowAll = { [weak self] in self?.onShowAllOutput?($0, $1, $2) }
           bodyStack.addArrangedSubview(group)
           group.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
           groupViews.append(group)

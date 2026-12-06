@@ -332,8 +332,6 @@ final class AgentPaletteControllerTests: XCTestCase {
     controller.show()
 
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-    var selected: UUID?
-    controller.onSelectSession = { selected = $0 }
 
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
@@ -342,7 +340,6 @@ final class AgentPaletteControllerTests: XCTestCase {
       view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     )
 
-    XCTAssertNil(selected)
     XCTAssertTrue(conversations.startedPrompts.isEmpty)
     XCTAssertTrue(view.isAddressingForTesting)
     XCTAssertEqual(view.addressedSessionIDForTesting, existing.id)
@@ -384,8 +381,6 @@ final class AgentPaletteControllerTests: XCTestCase {
     controller.show()
 
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-    var selected: UUID?
-    controller.onSelectSession = { selected = $0 }
 
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
@@ -394,7 +389,6 @@ final class AgentPaletteControllerTests: XCTestCase {
       view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     )
 
-    XCTAssertNil(selected)
     XCTAssertTrue(conversations.startedPrompts.isEmpty)
     XCTAssertTrue(view.isAddressingForTesting)
     XCTAssertEqual(view.addressedSessionIDForTesting, agent.id)

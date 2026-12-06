@@ -2,7 +2,7 @@ import AppKit
 
 final class PaletteActivityRowView: NSView {
   var onToggle: ((String) -> Void)?
-  var onShowAll: ((AgentActivity, NSView) -> Void)?
+  var onShowAll: ((AgentActivity, NSView, @escaping () -> Void) -> Void)?
 
   private(set) var activity: AgentActivity
   private(set) var isExpanded: Bool
@@ -84,12 +84,7 @@ final class PaletteActivityRowView: NSView {
     allButton.isBordered = false
     allButton.target = self
     allButton.action = #selector(didPressAll)
-    allButton.attributedTitle = NSAttributedString(
-      string: String(localized: "Show All Output"),
-      attributes: [
-        .font: roundedAppFont(size: AgentPaletteMetrics.previewActivityDetailFontSize),
-        .foregroundColor: PaletteInk.secondary,
-      ])
+    setAllButtonReading(false)
     allButton.isHidden = true
     addSubview(allButton)
 
@@ -165,7 +160,21 @@ final class PaletteActivityRowView: NSView {
     onToggle?(activity.id)
   }
 
-  @objc private func didPressAll() { onShowAll?(activity, well) }
+  @objc private func didPressAll() {
+    guard allButton.isEnabled else { return }
+    setAllButtonReading(true)
+    onShowAll?(activity, well) { [weak self] in self?.setAllButtonReading(false) }
+  }
+
+  private func setAllButtonReading(_ reading: Bool) {
+    allButton.isEnabled = !reading
+    allButton.attributedTitle = NSAttributedString(
+      string: reading ? String(localized: "Reading Output…") : String(localized: "Show All Output"),
+      attributes: [
+        .font: roundedAppFont(size: AgentPaletteMetrics.previewActivityDetailFontSize),
+        .foregroundColor: reading ? PaletteInk.tertiary : PaletteInk.secondary,
+      ])
+  }
 
   static func isCut(_ activity: AgentActivity) -> Bool {
     guard !showsDiff(activity), activity.subagent == nil, !activity.isThought, let detail = activity.detail
@@ -503,7 +512,7 @@ final class PaletteActivityRowView: NSView {
 
 final class PaletteActivityGroupView: NSView {
   var onToggle: ((String) -> Void)?
-  var onShowAll: ((AgentActivity, NSView) -> Void)?
+  var onShowAll: ((AgentActivity, NSView, @escaping () -> Void) -> Void)?
 
   private(set) var activities: [AgentActivity]
   private(set) var isExpanded = false
@@ -629,7 +638,7 @@ final class PaletteActivityGroupView: NSView {
       rows = value.map { activity in
         let row = PaletteActivityRowView(activity: activity, isExpanded: expanded.contains(activity.id))
         row.onToggle = { [weak self] id in self?.onToggle?(id) }
-        row.onShowAll = { [weak self] in self?.onShowAll?($0, $1) }
+        row.onShowAll = { [weak self] in self?.onShowAll?($0, $1, $2) }
         list.addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
         return row

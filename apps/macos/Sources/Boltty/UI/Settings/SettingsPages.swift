@@ -1220,9 +1220,11 @@ struct VoicePicker: View {
     ChoiceStrip(title: String(localized: "Voice"), identifier: "boltty.settings.localVoice", chosen: model.localVoice) {
       ForEach(BolttyAISettingsModel.localVoices, id: \.id) { voice in
         let chosen = voice.id == model.localVoice
+        let playing = chosen && model.isPreviewingLocalVoice
         RingedChoice(
           title: voice.title, isChosen: chosen,
-          help: chosen ? String(localized: "Hear this voice again") : String(localized: "Use this voice")
+          help: playing ? String(localized: "Stop")
+            : chosen ? String(localized: "Hear this voice again") : String(localized: "Use this voice")
         ) {
           if chosen {
             model.previewLocalVoice()
@@ -1231,6 +1233,11 @@ struct VoicePicker: View {
           }
         } picture: { _ in
           VoiceSwatch(id: voice.id)
+            .overlay {
+              if playing {
+                BolttyIconView(icon: .stop, size: 16).foregroundStyle(.white)
+              }
+            }
         }
         .id(voice.id)
         .accessibilityIdentifier("boltty.settings.localVoice.\(voice.id)")

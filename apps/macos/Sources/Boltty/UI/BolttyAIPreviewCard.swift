@@ -77,7 +77,7 @@ final class BolttyAIPreviewCard: NSView {
   private var canUndo = false
   var onEdit: ((ConversationMessage) -> Void)?
   var onRegenerate: ((ConversationMessage) -> Void)?
-  var onShowAllOutput: ((AgentActivity, NSView) -> Void)?
+  var onShowAllOutput: ((AgentActivity, NSView, @escaping () -> Void) -> Void)?
   var speakingMessageID: String? {
     didSet {
       guard speakingMessageID != oldValue else { return }
@@ -1199,7 +1199,7 @@ final class BolttyAIPreviewCard: NSView {
             message: message, folded: folded, offersCopy: copies.contains(message.id))
           made.onUseFile = { [weak self] in self?.onUseFile?($0) }
           made.onToggleActivity = { [weak self] in self?.toggleActivity($0) }
-          made.onShowAllOutput = { [weak self] in self?.onShowAllOutput?($0, $1) }
+          made.onShowAllOutput = { [weak self] in self?.onShowAllOutput?($0, $1, $2) }
           made.onSpeak = { [weak self] in self?.onSpeak?($0) }
           made.onFork = { [weak self] message in self?.onFork?(message) }
           made.forks = { [weak self] in self?.canFork == true && self?.onFork != nil }
@@ -1513,9 +1513,13 @@ final class BolttyAIPreviewCard: NSView {
   @discardableResult
   func confirmOptions() -> Bool {
     guard let question, !chosenValues.isEmpty else { return false }
+    if approvalBar?.sentIndex != nil { return true }
+    approvalBar?.sentIndex = chosenOptions.min()
     onAnswer?(question, chosenValues)
     return true
   }
+
+  func settleAnswer() { approvalBar?.sentIndex = nil }
 
   private func clicked(_ index: Int) {
     focusedOption = index

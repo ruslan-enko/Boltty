@@ -501,6 +501,9 @@ final class BolttyAIApprovalBar: NSView {
   var returnPressesAnAnswer = true {
     didSet { if returnPressesAnAnswer != oldValue { refreshTitles() } }
   }
+  var sentIndex: Int? {
+    didSet { if sentIndex != oldValue { refreshTitles() } }
+  }
 
   private let options: [AgentQuestion.Option]
   private var buttons: [NSButton] = []
@@ -681,7 +684,8 @@ final class BolttyAIApprovalBar: NSView {
     for (index, button) in buttons.enumerated() {
       guard let glass = button as? GlassPillLabelButton else { continue }
       glass.title = options[index].label
-      Self.mark(glass, asDefault: returnPressesAnAnswer && index == focusedIndex)
+      glass.isEnabled = sentIndex == nil
+      Self.mark(glass, asDefault: sentIndex.map { $0 == index } ?? (returnPressesAnAnswer && index == focusedIndex))
     }
   }
 

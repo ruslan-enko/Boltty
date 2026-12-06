@@ -70,7 +70,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private var regionChoseAgent = false
 
   var onVisibilityChange: ((_ visible: Bool, _ screen: NSScreen?, _ conversationID: UUID?) -> Void)?
-  var onSelectSession: ((UUID) -> Void)?
   private var observingPreviewID: UUID?
   private var newPromptDraft = PromptDraft()
   private var queuedDrafts: [UUID: (draft: PromptDraft, prompt: String)] = [:]
@@ -161,9 +160,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       guard let self, self.isShowing, !self.isSubmitting else { return }
       self.sendFollowUp(prompt, to: sessionID)
     }
-    panelView.onSelectSession = { [weak self] sessionID in
-      self?.selectExistingSession(sessionID)
-    }
     panelView.usageForAgent = { [weak self] agent in
       self?.conversations?.usage(providerID: agent.rawValue)
     }
@@ -171,7 +167,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       self?.yieldToAppWindow()
       self?.onOpenSettings?()
     }
-    panelView.onConfirmSession = { [weak self] sessionID in
+    panelView.onOpenSession = { [weak self] sessionID in
       self?.confirmSession(sessionID)
     }
     panelView.onSessionContextMenu = { [weak self] sessionID, event, row in
@@ -242,7 +238,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     panelView.onEditQuestion = { [weak self] question in self?.branch(before: question, sending: false) }
     panelView.onRegenerate = { [weak self] question in self?.branch(before: question, sending: true) }
-    panelView.onShowAllOutput = { [weak self] activity, source in self?.showAllOutput(of: activity, from: source) }
+    panelView.onShowAllOutput = { [weak self] activity, source, done in
+      guard let self else { return done() }
+      self.showAllOutput(of: activity, from: source, done: done)
+    }
     panelView.onForkMessageInto = { [weak self] message, agent in
       guard let self, let id = self.panelView.addressedSessionID else { return }
       self.fork(id, after: message.id, into: agent)
@@ -1207,9 +1206,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     beginAddressing(forked)
   }
 
-  private func showAllOutput(of activity: AgentActivity, from source: NSView) {
-    guard let conversations, let id = panelView.addressedSessionID else { return }
+  private func showAllOutput(of activity: AgentActivity, from source: NSView, done: @escaping () -> Void) {
+    guard let conversations, let id = panelView.addressedSessionID else { return done() }
     Task { @MainActor [weak source] in
+      defer { done() }
       let whole = await conversations.fullOutput(of: activity.id, in: id) ?? activity.detail ?? ""
       guard let source, !whole.isEmpty, let file = Self.outputFile(for: activity, holding: whole)
       else { return NSSound.beep() }
@@ -1879,8 +1879,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func answer(_ question: AgentQuestion, with answers: CardAnswer, in sessionID: UUID) {
-    guard isShowing, !isSubmitting, panelView.addressedSessionID == sessionID else { return }
+    guard isShowing, !isSubmitting, panelView.addressedSessionID == sessionID else {
+      return panelView.settleCardAnswer()
+    }
     guard let current = conversations?.preview(for: sessionID), current.question == question, !current.isBusy else {
+      panelView.settleCardAnswer()
       panelView.showError(String(localized: "This question is no longer waiting for an answer."))
       return
     }
@@ -1889,6 +1892,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     let send = sendAnswer
     let submittedDraft = panelView.currentDraft
     answerTask = Task { @MainActor [weak self] in
+      defer { self?.panelView.settleCardAnswer() }
       do {
         let shown = self?.conversations?.preview(for: sessionID)
         var delivered = false
@@ -1926,15 +1930,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         self.panelView.showError(String(localized: "Could not reach the agent"))
       }
     }
-  }
-
-  private func selectExistingSession(_ sessionID: UUID) {
-    guard isShowing else { return }
-    previouslyActiveApplication = nil
-    panelView.reset()
-    hide()
-    onSelectSession?(sessionID)
-    NSApp.activate(ignoringOtherApps: true)
   }
 
   private func coverActiveScreen() {

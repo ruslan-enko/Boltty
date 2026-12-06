@@ -166,14 +166,14 @@ final class AgentPaletteViewTests: XCTestCase {
     }
   }
 
-  func testEnterWithHighlightedSessionSelectsItInsteadOfSubmitting() {
+  func testEnterOnAHighlightedRowOpensItInsteadOfSubmitting() {
     let view = makeView()
     let agent = BolttyAISessionItem.row("hello", .codex)
     view.setSessions([agent], activeSessionID: agent.id)
 
-    var selected: UUID?
+    var opened: UUID?
     var submitted: PromptDraft?
-    view.onSelectSession = { selected = $0 }
+    view.onOpenSession = { opened = $0 }
     view.onSubmit = { submitted = $0 }
 
     XCTAssertTrue(
@@ -184,26 +184,8 @@ final class AgentPaletteViewTests: XCTestCase {
       view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     )
 
-    XCTAssertEqual(selected, agent.id)
+    XCTAssertEqual(opened, agent.id)
     XCTAssertNil(submitted)
-  }
-
-  func testConfirmingASwitcherRowGoesThroughOnConfirmSession() {
-    let view = makeView()
-    let agent = BolttyAISessionItem.row("hello", .claude)
-    view.setSessions([agent], activeSessionID: agent.id)
-
-    var confirmed: UUID?
-    view.onConfirmSession = { confirmed = $0 }
-    view.onSelectSession = { _ in XCTFail("confirm should win over select") }
-
-    XCTAssertTrue(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    )
-    XCTAssertTrue(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
-    )
-    XCTAssertEqual(confirmed, agent.id)
   }
 
   func testCommandPeriodStopsARunningTurnAndIsOtherwiseEscape() throws {
@@ -223,9 +205,12 @@ final class AgentPaletteViewTests: XCTestCase {
     var running = BolttyAISessionPreview(id: UUID(), title: "Chat", agent: .codex, state: .running, body: "")
     running.canStop = true
     view.enterAddressing(running)
+    XCTAssertEqual(view.stopHelpShortcutForTesting, "⌘.")
     XCTAssertTrue(view.field.performKeyEquivalent(with: commandPeriod))
     XCTAssertEqual(stops, 1)
-    XCTAssertEqual(view.stopHelpShortcutForTesting, "⌘.")
+    XCTAssertNil(view.stopHelpShortcutForTesting, "a stop already asked for is not offered again")
+    XCTAssertTrue(view.field.performKeyEquivalent(with: commandPeriod))
+    XCTAssertEqual(stops, 1)
   }
 
   func testStopRequiresBothARunningTurnAndDeclaredSupport() {
@@ -1446,7 +1431,7 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(rows[1].item.state, .running)
 
     var confirmed: UUID?
-    view.onConfirmSession = { confirmed = $0 }
+    view.onOpenSession = { confirmed = $0 }
     rows[1].onActivate?()
     XCTAssertEqual(confirmed, second, "activation follows the conversation, not the slot")
 
@@ -1540,50 +1525,6 @@ final class AgentPaletteViewTests: XCTestCase {
 
     XCTAssertEqual(view.mode, .search)
     XCTAssertEqual(view.resultItemsForTesting.map(\.id), [billed.id])
-  }
-
-  func testHoveringARowMakesItTheSelection() {
-    let view = makeView()
-    view.pointerLocationForTesting = NSPoint(x: 100, y: 100)
-    view.setSessions([
-      sessionRow("first", id: UUID(), state: nil),
-      sessionRow("second", id: UUID(), state: nil),
-    ])
-    XCTAssertTrue(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    )
-    XCTAssertEqual(view.selectedResultIndexForTesting, 0)
-
-    view.pointerLocationForTesting = NSPoint(x: 140, y: 160)
-    view.hoverRowForTesting(at: 1)
-    XCTAssertEqual(view.selectedResultIndexForTesting, 1)
-  }
-
-  func testARowScrollingUnderAStationaryCursorDoesNotStealTheSelection() {
-    let view = makeView()
-    view.pointerLocationForTesting = NSPoint(x: 100, y: 100)
-    view.setSessions([
-      sessionRow("first", id: UUID(), state: nil),
-      sessionRow("second", id: UUID(), state: nil),
-      sessionRow("third", id: UUID(), state: nil),
-    ])
-    XCTAssertTrue(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    )
-    XCTAssertTrue(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    )
-    XCTAssertEqual(view.selectedResultIndexForTesting, 1)
-
-    view.hoverRowForTesting(at: 2)
-    XCTAssertEqual(
-      view.selectedResultIndexForTesting, 1,
-      "the keyboard keeps the selection until the pointer actually moves"
-    )
-
-    view.pointerLocationForTesting = NSPoint(x: 300, y: 400)
-    view.hoverRowForTesting(at: 2)
-    XCTAssertEqual(view.selectedResultIndexForTesting, 2)
   }
 
   func testARowScrolledOutFromUnderThePointerStopsBeingHovered() {
@@ -1908,32 +1849,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(Set(view.resultItemsForTesting.map(\.title)), ["mine", "other"])
   }
 
-  func testTheHistoryOpensOnLatest() {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("codex work", .codex)], activeSessionID: nil)
-    openHistory(view)
-    XCTAssertNil(view.activeHistoryAgent)
-    XCTAssertEqual(view.historyTabsForTesting.tabsForTesting.first?.title, "All")
-
-    view.setSessions([.row("codex work", .codex), .row("claude work", .claude)], activeSessionID: nil)
-    XCTAssertNil(view.activeHistoryAgent)
-    XCTAssertEqual(view.resultItemsForTesting.count, 2, "Latest is every agent")
-  }
-
-  func testAChosenTabStaysChosen() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("claude work", .claude), .row("codex work", .codex)], activeSessionID: nil)
-    openHistory(view)
-    try tab(.codex, in: view).pressForTesting()
-
-    view.setSessions([.row("claude work", .claude), .row("codex work", .codex),
-                      .row("more claude", .claude)], activeSessionID: nil)
-    XCTAssertEqual(view.activeHistoryAgent, .codex)
-    view.closeSwitcher()
-    openHistory(view)
-    XCTAssertEqual(view.activeHistoryAgent, .codex)
-  }
-
   func testLatestBringsEveryAgentBackAndTheLitTabIsNotAToggle() throws {
     let view = makeScreenSizedView()
     view.setSessions([
@@ -1994,22 +1909,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["fix login"])
   }
 
-  func testTheChosenTabIsStillChosenWhenTheHistoryIsReopened() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([
-      .row("claude work", .claude),
-      .row("codex work", .codex)
-    ], activeSessionID: nil)
-    openHistory(view)
-    try tab(.codex, in: view).pressForTesting()
-
-    view.closeSwitcher()
-    openHistory(view)
-
-    XCTAssertEqual(view.activeHistoryAgent, .codex)
-    XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["codex work"])
-  }
-
   func testHeadingsAreNotStepsInTheKeyboardWalk() {
     let view = makeScreenSizedView()
     view.setSessions([
@@ -2031,31 +1930,6 @@ final class AgentPaletteViewTests: XCTestCase {
 extension AgentPaletteViewTests {
   private func press(_ selector: Selector, in view: AgentPaletteView) -> Bool {
     view.textView(view.field, doCommandBy: selector)
-  }
-
-  func testArrowsWalkTheTabsAndStopAtTheEnds() {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("claude work", .claude), .row("codex work", .codex)], activeSessionID: nil)
-    openHistory(view)
-    XCTAssertNil(view.activeHistoryAgent, "it opens on Latest")
-    XCTAssertTrue(press(#selector(NSResponder.moveLeft(_:)), in: view))
-    XCTAssertNil(view.activeHistoryAgent, "← stops there")
-
-    var visited: [AgentId?] = []
-    for _ in 0...AgentHistory.tabOrder.count {
-      XCTAssertTrue(press(#selector(NSResponder.moveRight(_:)), in: view))
-      visited.append(view.activeHistoryAgent)
-    }
-    XCTAssertEqual(
-      visited,
-      AgentHistory.tabOrder.map { Optional($0) } + [AgentHistory.tabOrder.last],
-      "→ walks every tab in order and stops on the last"
-    )
-
-    for _ in 0...AgentHistory.tabOrder.count {
-      XCTAssertTrue(press(#selector(NSResponder.moveLeft(_:)), in: view))
-    }
-    XCTAssertNil(view.activeHistoryAgent, "← ends on Latest")
   }
 
   func testAnArrowFiltersTheListLikeAClick() {

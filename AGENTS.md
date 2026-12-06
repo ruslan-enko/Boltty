@@ -92,6 +92,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Agents' installers | `Services/AgentInstaller.swift`, `UI/Settings/AgentInstallButton.swift` |
 | Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
 | Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`, what the shell is and what Escape does in `UI/PaletteSurface.swift` |
+| Chat list: which rows, which tab, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); the view only draws it |
 | Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`; the growing paragraph: `UI/PaletteStreamingTail.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
 | Notch face | `UI/NotchMascotController.swift` |
@@ -1276,6 +1277,11 @@ The loop that must keep working:
   the CLIs' shimmer does. Nothing
   runs round the pill: an orbiting outline read as a border and a second
   selection.
+- **What the list holds and which row is chosen is `ChatPicker`'s**: the held order, the
+  tab, the search, the row chosen after a change (the same chat, else the current one
+  outside a search, else the first), the keyboard keeping the choice from a still pointer,
+  and the row Escape returns to from a chat. The view turns keys into its calls and draws
+  what it says; a rule of choosing added to the view is added there instead.
 - The order holds while the list is open.
 - **The chosen row is a flat fill, no edge.** A row works out its colours
   again once it stands in the panel: lit before, it took Light's black on a

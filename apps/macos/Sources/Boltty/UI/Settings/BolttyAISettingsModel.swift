@@ -548,12 +548,17 @@ final class BolttyAISettingsModel: ObservableObject {
     return SupertonicText.languages.contains(code) && Self.localSamples[code] != nil ? code : "en"
   }
 
+  var isPreviewingLocalVoice: Bool { speech?.speakingID == Self.voicePreviewID }
+
   func previewLocalVoice() {
+    if isPreviewingLocalVoice { return speech?.stop() ?? () }
     let language = localPreviewLanguage
     speech?.speak(
-      markdown: Self.localSamples[language] ?? Self.localSamples["en"]!, id: "settings-voice",
+      markdown: Self.localSamples[language] ?? Self.localSamples["en"]!, id: Self.voicePreviewID,
       language: language)
   }
+
+  private static let voicePreviewID = "settings-voice"
 
   private static let localSamples = [
     "en": "This is how Boltty reads its answers, on this Mac.",

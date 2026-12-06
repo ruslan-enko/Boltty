@@ -570,6 +570,10 @@ final class PlanCardTests: XCTestCase {
 
     bar.pressForTesting(0)
     bar.pressForTesting(1)
+    XCTAssertEqual(sent, [["approve"]], "a sent answer holds the card until it is settled")
+    card.settleAnswer()
+    bar.pressForTesting(1)
+    card.settleAnswer()
     bar.pressForTesting(2)
     XCTAssertEqual(sent, [["approve"], ["requestChanges"], ["quit"]])
   }

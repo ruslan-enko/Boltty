@@ -318,9 +318,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       .removeDuplicates()
       .sink { [weak palette] id in palette?.setSpeakingMessage(id) }
       .store(in: &cancellables)
-    palette.onSelectSession = { [weak self] conversationID in
-      self?.requirePalette()?.addressConversation(conversationID)
-    }
     self.palette = palette
     return palette
   }
