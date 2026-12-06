@@ -150,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     notifications.sound = { [weak sounds] kind in sounds?.notificationSound(for: kind) }
     self.sounds = sounds
     coordinator.notificationDelivery = { [weak notifications] in notifications?.deliver($0) }
+    coordinator.notificationWithdrawal = { [weak notifications] in notifications?.withdraw($0) }
     coordinator.onTurnFinished = { [weak self] conversation in self?.readFinishedTurn(conversation) }
     attentionNotifications = notifications
     chat = coordinator

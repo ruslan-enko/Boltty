@@ -216,7 +216,7 @@ final class AskBolttySessionTests: XCTestCase {
   }
 
   func testAnAskBolttyAnswerRaisesNoBannerAndLeavesNothingUnread() async throws {
-    var banners: [SystemAttentionNotification] = []
+    var banners: [Attention.Notice] = []
     coordinator.notificationDelivery = { banners.append($0) }
 
     try ask("what is this?")
@@ -232,7 +232,7 @@ final class AskBolttySessionTests: XCTestCase {
     client.streamReply(sessionID: otherRemote, messageID: "b1", chunks: ["Hello."])
     try await waitFor("the other chat's banner") { !banners.isEmpty }
 
-    XCTAssertEqual(banners.map(\.sessionID), [other.id], "only the ordinary chat says it is done")
+    XCTAssertEqual(banners.map(\.conversationID), [other.id], "only the ordinary chat says it is done")
     let askBolttyChat = try XCTUnwrap(store.conversation(id: id))
     XCTAssertTrue(askBolttyChat.isAskBoltty)
     XCTAssertFalse(askBolttyChat.hasUnread)

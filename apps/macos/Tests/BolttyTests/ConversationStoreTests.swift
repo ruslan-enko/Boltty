@@ -78,7 +78,9 @@ final class ConversationStoreTests: XCTestCase {
     store.select(selected.id)
     let unread = store.createConversation(title: "varenyky", workingDirectory: "/tmp")
     store.attachRemoteSession("ses_unread", to: unread.id, model: nil)
+    store.apply(envelope(.executionStateChanged(sessionID: "ses_unread", state: .working)))
     store.apply(envelope(.executionStateChanged(sessionID: "ses_unread", state: .idle)))
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 
     XCTAssertTrue(store.conversation(id: unread.id)?.hasUnread == true)
     XCTAssertEqual(chat.statusSnapshot.latestUnreadSessionID, unread.id)
@@ -91,7 +93,7 @@ final class ConversationStoreTests: XCTestCase {
 
   func testAFinishedTurnNotifiesWithAShortStatusAndNotTheReply() {
     let chat = ChatWorkspaceCoordinator(store: store, engine: ConversationEngine(store: store, client: FakeAgentClient()))
-    var delivered: [SystemAttentionNotification] = []
+    var delivered: [Attention.Notice] = []
     chat.notificationDelivery = { delivered.append($0) }
     let conversation = makeConversation()
 
@@ -113,15 +115,15 @@ final class ConversationStoreTests: XCTestCase {
     RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 
     let finished = delivered.last
-    XCTAssertEqual(finished?.sessionID, conversation.id)
+    XCTAssertEqual(finished?.conversationID, conversation.id)
     XCTAssertEqual(finished?.title, "Task", "the title names the chat")
-    XCTAssertEqual(finished?.body, "Done · OpenCode", "the body is the status and whose it is, not the reply")
-    XCTAssertEqual(finished?.kind, .finished, "an answer rings as done, not as a call")
+    XCTAssertEqual(finished?.status, "Done · OpenCode", "the body is the status and whose it is, not the reply")
+    XCTAssertEqual(finished?.event, .finished, "an answer rings as done, not as a call")
   }
 
   func testATurnWaitingOnAQuestionNotifiesAsNeedingThePerson() {
     let chat = ChatWorkspaceCoordinator(store: store, engine: ConversationEngine(store: store, client: FakeAgentClient()))
-    var delivered: [SystemAttentionNotification] = []
+    var delivered: [Attention.Notice] = []
     chat.notificationDelivery = { delivered.append($0) }
     _ = makeConversation()
 
@@ -129,19 +131,17 @@ final class ConversationStoreTests: XCTestCase {
     store.apply(envelope(.executionStateChanged(sessionID: "ses_1", state: .waiting)))
     RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 
-    XCTAssertEqual(delivered.last?.body, "Needs your answer · OpenCode")
-    XCTAssertEqual(delivered.last?.kind, .needsYou)
+    XCTAssertEqual(delivered.last?.status, "Needs your answer · OpenCode")
+    XCTAssertEqual(delivered.last?.event, .needsAnswer)
   }
 
   func testABannerIsOneShortLineWhateverTheChatIsCalled() {
-    let long = String(repeating: "дуже довга назва розмови ", count: 12)
     let service = SystemAttentionNotificationService.self
-    XCTAssertLessThanOrEqual(
-      DisplayTextSanitizer.truncate(long, limit: service.titleLimit).count, service.titleLimit + 1)
+    XCTAssertEqual(DisplayTextSanitizer.sanitize("Назва\nз  рядками"), "Назва з рядками")
     XCTAssertLessThanOrEqual(service.bodyLimit, 100, "Claude's own cap, and a status is far under it")
-    XCTAssertEqual(SystemAttentionNotification.statusLine("Done", agent: "Claude"), "Done · Claude")
-    XCTAssertEqual(SystemAttentionNotification.statusLine("Done", agent: nil), "Done")
-    XCTAssertEqual(SystemAttentionNotification.needsWords(for: nil), "Needs your answer")
+    XCTAssertEqual(Attention.statusLine("Done", name: "Claude"), "Done · Claude")
+    XCTAssertEqual(Attention.statusLine("Done", name: nil), "Done")
+    XCTAssertEqual(Attention.words(for: .waiting, ask: Attention.ask(for: nil)), "Needs your answer")
   }
 
   func testAReplyTypedIntoTheBannerReachesTheConversation() {
@@ -165,6 +165,10 @@ final class ConversationStoreTests: XCTestCase {
     XCTAssertFalse(
       store.transcript(id: conversation.id).messages.contains { $0.plainText.contains("так") },
       "the words must not be queued behind a turn that cannot end on its own"
+    )
+    XCTAssertEqual(
+      store.conversation(id: conversation.id)?.panelDraft?.typedText, "так",
+      "the words wait in the chat's composer, not lost"
     )
   }
 
@@ -734,12 +738,16 @@ final class ConversationStoreTests: XCTestCase {
   }
 
   func testACompletedReplyElsewhereMarksUnreadWithoutChangingSelection() {
+    let chat = ChatWorkspaceCoordinator(store: store, engine: ConversationEngine(store: store, client: FakeAgentClient()))
     let first = makeConversation(remote: "ses_1")
     let second = store.createConversation(title: "Other", workingDirectory: "/tmp")
     store.attachRemoteSession("ses_2", to: second.id, model: nil)
     store.select(first.id)
 
+    store.apply(envelope(.executionStateChanged(sessionID: "ses_2", state: .working)))
     store.apply(envelope(.executionStateChanged(sessionID: "ses_2", state: .idle)))
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    withExtendedLifetime(chat) {}
     XCTAssertEqual(store.selectedConversationID, first.id)
     XCTAssertTrue(store.conversation(id: second.id)?.hasUnread == true)
     XCTAssertFalse(store.conversation(id: first.id)?.hasUnread == true)

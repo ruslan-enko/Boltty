@@ -38,6 +38,7 @@ final class ConversationEngine: ObservableObject {
   private var modelReads: [String: Task<Void, Never>] = [:]
   private var settingsInForce: [String: AgentSessionOptions] = [:]
   var computerUseEndpoint: ((UUID) -> String?)?
+  var onStopRequested: ((UUID) -> Void)?
   private var bolttyAsks: [String: (conversationID: UUID, answer: CheckedContinuation<BolttyAnswer?, Never>)] = [:]
   nonisolated static let bolttyAskPrefix = "boltty-ask-"
   static let bolttyAskLifetime: TimeInterval = 300
@@ -1167,6 +1168,7 @@ final class ConversationEngine: ObservableObject {
   }
 
   func stop(conversationID: UUID) async {
+    onStopRequested?(conversationID)
     for (id, ask) in bolttyAsks where ask.conversationID == conversationID { endBolttyAsk(id, with: nil) }
     guard let remote = store.conversation(id: conversationID)?.remoteSessionID,
           let client = client(for: conversationID)

@@ -64,10 +64,10 @@ final class InterfaceSoundsTests: XCTestCase {
     var enabled = true
     let sounds = InterfaceSounds(isEnabled: { enabled })
     XCTAssertNotNil(sounds.notificationSound(for: .finished))
-    XCTAssertNotNil(sounds.notificationSound(for: .needsYou))
+    XCTAssertNotNil(sounds.notificationSound(for: .needsApproval))
 
     enabled = false
     XCTAssertNil(sounds.notificationSound(for: .finished))
-    XCTAssertNil(sounds.notificationSound(for: .needsYou))
+    XCTAssertNil(sounds.notificationSound(for: .needsApproval))
   }
 }

@@ -56,12 +56,9 @@ final class InterfaceSounds {
     AudioServicesPlaySystemSound(sendSounds[index])
   }
 
-  func notificationSound(for kind: SystemAttentionNotification.Kind) -> UNNotificationSound? {
+  func notificationSound(for event: Attention.Event) -> UNNotificationSound? {
     guard isEnabled() else { return nil }
-    let name = switch kind {
-    case .finished: Self.doneName
-    case .needsYou: Self.attentionName
-    }
+    let name = event == .finished ? Self.doneName : Self.attentionName
     return UNNotificationSound(named: UNNotificationSoundName("\(name).\(Self.fileExtension)"))
   }
 

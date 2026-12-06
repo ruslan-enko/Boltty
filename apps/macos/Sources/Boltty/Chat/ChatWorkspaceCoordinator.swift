@@ -10,10 +10,12 @@ final class ChatWorkspaceCoordinator {
   private(set) lazy var cards = PendingCards(store: store, engine: engine, outbox: outbox)
 
   private var cancellables: Set<AnyCancellable> = []
-  private var previousStates: [UUID: ConversationExecutionState] = [:]
+  private let attention: Attention
+  private var knownIDs: Set<UUID>
 
   var onStatusSnapshotChange: ((StatusBarSnapshot) -> Void)?
-  var notificationDelivery: ((SystemAttentionNotification) -> Void)?
+  var notificationDelivery: ((Attention.Notice) -> Void)?
+  var notificationWithdrawal: ((Set<UUID>) -> Void)?
   var onTurnFinished: ((Conversation) -> Void)?
 
   var isProviderEnabled: (String) -> Bool = { _ in true }
@@ -29,6 +31,9 @@ final class ChatWorkspaceCoordinator {
   ) {
     self.store = store
     self.engine = engine
+    attention = Attention(store.conversations)
+    knownIDs = Set(store.conversations.map(\.id))
+    engine.onStopRequested = { [unowned self] id in attention.stopRequested(id) }
     observe()
   }
 
@@ -42,7 +47,7 @@ final class ChatWorkspaceCoordinator {
         markSpent: { [unowned self] providerID, until in markSpent(providerID, until: until) },
         settings: { [unowned self] providerID in newChatSettings(for: providerID) }))
     outbox.beforeSend = { [unowned self] prompt, id in takeComputerUse(prompt, in: id) }
-    outbox.onHandOver = { [unowned self] id in previousStates[id] = .idle }
+    outbox.onHandOver = { [unowned self] id in attention.handedOver(id) }
     return outbox
   }
 
@@ -56,12 +61,16 @@ final class ChatWorkspaceCoordinator {
         AgentStatusRow(
           id: $0.id,
           agent: AgentId(rawValue: $0.providerID) ?? .opencode,
-          prompt: $0.title)
+          prompt: shownTitle(of: $0))
       },
       latestUnreadSessionID: unread?.id,
-      latestUnreadTitle: unread?.title,
+      latestUnreadTitle: unread.map(shownTitle(of:)),
       accessibilityLabel: unread == nil ? "Boltty" : String(localized: "Boltty — unread conversations")
     )
+  }
+
+  private func shownTitle(of conversation: Conversation) -> String {
+    Attention.title(conversation, transcript: store.transcripts[conversation.id] ?? ConversationTranscript())
   }
 
   func usageGlanceRows() -> [UsageGlanceRow] {
@@ -363,60 +372,35 @@ final class ChatWorkspaceCoordinator {
   }
 
   private func observe() {
-    previousStates = Dictionary(
-      store.conversations.map { ($0.id, $0.lastKnownState) },
-      uniquingKeysWith: { first, _ in first }
-    )
     store.$conversations
       .receive(on: RunLoop.main)
       .sink { [weak self] conversations in
         guard let self else { return }
         outbox.flush()
-        announceIfNeeded(conversations)
+        announce(conversations)
         onStatusSnapshotChange?(statusSnapshot)
       }
       .store(in: &cancellables)
   }
 
-  private func announceIfNeeded(_ conversations: [Conversation]) {
-    for conversation in conversations {
-      let old = previousStates[conversation.id]
-      let state = conversation.lastKnownState
-      previousStates[conversation.id] = state
-      guard let old, old != state else { continue }
-      if outbox.stateChanged(conversation, from: old) { continue }
-      let status: String
-      var kind = SystemAttentionNotification.Kind.needsYou
-      switch state {
-      case .working: continue
-      case .idle:
-        guard old.blocksSending else { continue }
-        status = String(localized: "Done")
-        kind = .finished
-        if !conversation.isAskBoltty { onTurnFinished?(conversation) }
-      case .waiting:
-        let transcript = store.transcript(id: conversation.id)
-        status = SystemAttentionNotification.needsWords(
-          for: (transcript.openInteraction ?? transcript.interactions.last)?.kind)
-      case .failed:
-        status = String(localized: "Didn't finish")
-      case .interrupted:
-        continue
-      case .rateLimited:
-        status = String(localized: "Rate limited")
+  private func announce(_ conversations: [Conversation]) {
+    let known = Set(conversations.map(\.id))
+    let notices = attention.notices(
+      in: conversations,
+      selected: store.selectedConversationID,
+      transcript: { [store] in store.transcript(id: $0) },
+      handsOver: { [outbox] conversation, old in outbox.stateChanged(conversation, from: old) })
+    for notice in notices {
+      if notice.marksUnread { store.markUnread(notice.conversationID) }
+      if notice.readsAloud, let conversation = store.conversation(id: notice.conversationID) {
+        onTurnFinished?(conversation)
       }
-      guard store.selectedConversationID != conversation.id, !conversation.isAskBoltty else { continue }
-      let agent = AgentId(rawValue: conversation.providerID)?.shortDisplayName
-      notificationDelivery?(SystemAttentionNotification(
-        sessionID: conversation.id,
-        title: conversation.title,
-        body: SystemAttentionNotification.statusLine(status, agent: agent),
-        kind: kind
-      ))
+      if notice.rings { notificationDelivery?(notice) }
     }
-    let ids = Set(conversations.map(\.id))
-    previousStates = previousStates.filter { ids.contains($0.key) }
-    outbox.keepOnly(ids)
+    let gone = knownIDs.subtracting(known)
+    knownIDs = known
+    if !gone.isEmpty { notificationWithdrawal?(gone) }
+    outbox.keepOnly(known)
   }
 
   func spokenReply(of id: UUID) -> (messageID: String, text: String)? {
@@ -429,8 +413,16 @@ final class ChatWorkspaceCoordinator {
   @discardableResult
   func replyFromNotification(_ text: String, to id: UUID) -> Bool {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty, store.conversation(id: id) != nil else { return false }
-    guard store.transcript(id: id).openInteraction == nil else { return false }
+    guard !trimmed.isEmpty, let conversation = store.conversation(id: id) else { return false }
+    guard store.transcript(id: id).openInteraction == nil else {
+      let kept = conversation.panelDraft?.typedText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      if !kept.contains(trimmed) {
+        var draft = conversation.panelDraft ?? PromptDraft()
+        draft.elements.append(.text(kept.isEmpty ? trimmed : "\n\n" + trimmed))
+        store.setPanelDraft(draft, for: id)
+      }
+      return false
+    }
     outbox.sendOrQueue(trimmed, to: id)
     return true
   }

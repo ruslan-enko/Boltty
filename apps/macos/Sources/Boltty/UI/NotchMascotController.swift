@@ -87,7 +87,7 @@ struct NotchMascotStatus: Equatable {
   var faces: [NotchMascotFace] = []
 
   private static func rank(_ conversation: Conversation) -> Int {
-    guard !conversation.isAskBoltty else { return 0 }
+    guard Attention.counts(conversation) else { return 0 }
     switch conversation.lastKnownState {
     case .waiting: return 5
     case .working: return 4
@@ -126,32 +126,19 @@ struct NotchMascotStatus: Equatable {
 
   private static func describe(_ conversation: Conversation,
                                waitingOn: [UUID: PendingInteraction.Kind]) -> Self {
-    let need = SystemAttentionNotification.needsWords(for: waitingOn[conversation.id])
-    let state: String
-    switch conversation.lastKnownState {
-    case .working: state = String(localized: "Working")
-    case .waiting: state = need
-    case .failed: state = String(localized: "Task failed")
-    case .interrupted: state = String(localized: "Interrupted")
-    case .rateLimited: state = String(localized: "Rate limited")
-    case .idle: state = String(localized: "Finished")
-    }
+    let state = conversation.lastKnownState
+    let words = Attention.words(for: state, ask: Attention.ask(for: waitingOn[conversation.id]))
     let agent = AgentId(rawValue: conversation.providerID)
-    let title = conversation.title.middleTruncated(to: lineTitleLimit)
-    let who = agent?.shortDisplayName ?? "Boltty"
-    let line: String
-    switch conversation.lastKnownState {
-    case .waiting: line = "\(need) · \(who)"
-    case .working: line = String(localized: "Working · \(who)")
-    case .failed: line = String(localized: "Didn't finish · \(title)")
-    case .interrupted: line = String(localized: "Interrupted · \(title)")
-    case .rateLimited: line = String(localized: "Rate limited · \(title)")
-    case .idle: line = String(localized: "Done · \(title)")
+    let title = Attention.title(conversation)
+    let named = switch state {
+    case .waiting, .working: agent?.shortDisplayName ?? "Boltty"
+    case .idle, .failed, .interrupted, .rateLimited: title.middleTruncated(to: lineTitleLimit)
     }
+    let line = Attention.statusLine(words, name: named)
     return Self(conversationID: conversation.id, agent: agent,
                 emotion: MascotEmotion(executionState: conversation.lastKnownState),
-                label: "\(state) — \(conversation.title)",
-                line: line, holdsLine: conversation.lastKnownState == .waiting)
+                label: "\(words) — \(title)",
+                line: line, holdsLine: state == .waiting)
   }
 
   static func asks(in transcripts: [UUID: ConversationTranscript]) -> [UUID: PendingInteraction.Kind] {

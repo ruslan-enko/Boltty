@@ -190,6 +190,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
 
   func setAddressedConversation(_ id: UUID?) {
     store.select(id)
+    if let id { notificationWithdrawal?([id]) }
   }
 
   func keepChat(_ id: UUID) {

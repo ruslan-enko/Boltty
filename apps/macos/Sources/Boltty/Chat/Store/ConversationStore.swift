@@ -539,12 +539,10 @@ final class ConversationStore: ObservableObject {
     }
     setTranscript(transcript, for: interaction.conversationID)
     if case let .plan(plan) = interaction.kind, plan.isAnsweredByMessage {
-      flagUnread(interaction.conversationID)
       saveTranscriptNow(interaction.conversationID)
       return
     }
     setExecutionState(.waiting, for: interaction.conversationID)
-    flagUnread(interaction.conversationID)
     saveTranscriptNow(interaction.conversationID)
   }
 
@@ -684,9 +682,6 @@ final class ConversationStore: ObservableObject {
 
     case let .messageUpdated(_, message):
       upsert(message, in: id)
-      if message.role == .agent, message.completedAt != nil {
-        flagUnread(id)
-      }
 
     case let .messageRemoved(_, messageID):
       var transcript = transcript(id: id)
@@ -710,7 +705,6 @@ final class ConversationStore: ObservableObject {
       setExecutionState(state, for: id)
       if state == .idle || state == .rateLimited {
         finishReplyInProgress(in: id)
-        flagUnread(id)
       }
 
     case let .sessionFailed(_, failure):
@@ -840,8 +834,8 @@ final class ConversationStore: ObservableObject {
     upsert(last, in: id)
   }
 
-  private func flagUnread(_ id: UUID) {
-    guard selectedConversationID != id, conversation(id: id)?.isAskBoltty != true else { return }
+  func markUnread(_ id: UUID) {
+    guard conversation(id: id)?.hasUnread == false else { return }
     updateWithoutTouching(id) { $0.hasUnread = true }
     scheduleIndexSave()
   }

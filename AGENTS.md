@@ -95,6 +95,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`; the growing paragraph: `UI/PaletteStreamingTail.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
 | Notch face | `UI/NotchMascotController.swift` |
+| What is told to the person (banner, unread, read aloud, the words for a state) | `Models/Attention.swift` (`Attention`, `Attention.Notice`) |
 | Mascot | `Chat/UI/ConversationAvatar.swift`, `MascotRenderer.swift`, `MascotShaders.metal`; `Models/MascotShape.swift`, `MascotPalette.swift`, `MascotLook.swift` |
 | Screen selection | `Services/ScreenRegionCapture.swift`, `ScreenTextReader.swift`, `RegionReading.swift`, `Models/ScreenSelection.swift`, `UI/ScreenSelectionOverlay.swift` |
 | Boltty's icons | `UI/BolttyIcon.swift`, `Resources/Icons`, drawn by `scripts/render-icons.py` and judged by `scripts/check-icons.py` |
@@ -1966,9 +1967,22 @@ processes, so it is Boltty's to give.
   banner's own sound), and the system alert for an empty Return. All synthesized
   by `scripts/render-sounds.py`. One switch silences all. No sound on hover or
   click.
-- **Banners**: title = chat name, body = `<status> · <agent>`, never the reply.
+- **Attention** decides, once per change of a chat's state, what the person is
+  told (`Attention.notices`): a finished turn, a failure, a spent limit, a wait for
+  approval or an answer, each a `Notice` that rings a banner, marks the chat unread
+  and, for a finished turn, may be read aloud. Nothing for Ask Boltty, a hand-over,
+  or a Stop Boltty asked for (`ConversationEngine.onStopRequested`: an adapter's
+  Stop often comes back as a plain idle). The chat on screen is read aloud but
+  neither rings nor turns unread. The store sets no unread of its own. The notch and
+  the tray take their words, titles and which chats count from it.
+- **Banners**: title = the chat's row title (`ChatTitle.forRow`: a Done comes
+  before the chat is named, and the raw request held Boltty's paths), body =
+  `<status> · <agent>`, never the reply. Opening the chat or deleting it takes its
+  banner out of Notification Center (`notificationWithdrawal`). A reply typed into
+  a banner while a card waits goes to the chat's composer, not away.
   Xcode registers every build product with LaunchServices; unregister scratch
-  builds (`lsregister -u`) or banners show a stale icon.
+  builds (`lsregister -u`) or banners show a stale icon. Notification Center keeps
+  the icon it first read for a bundle id until `usernoted` restarts.
 
 ## The mascot
 

@@ -8,12 +8,11 @@ final class SystemAttentionNotificationService: NSObject, UNUserNotificationCent
   nonisolated private static let categoryID = "boltty.agent.attention"
   nonisolated private static let replyActionID = "boltty.agent.reply"
   nonisolated private static let openActionID = "boltty.agent.open"
-  nonisolated static let titleLimit = 50
   nonisolated static let bodyLimit = 100
   private let center: UNUserNotificationCenter
   var onActivateSession: ((UUID) -> Void)?
   var onReplyToSession: ((UUID, String) -> Void)?
-  var sound: ((SystemAttentionNotification.Kind) -> UNNotificationSound?)?
+  var sound: ((Attention.Event) -> UNNotificationSound?)?
 
   init(center: UNUserNotificationCenter = .current()) {
     self.center = center
@@ -43,19 +42,19 @@ final class SystemAttentionNotificationService: NSObject, UNUserNotificationCent
     )
   }
 
-  func deliver(_ notification: SystemAttentionNotification) {
+  func deliver(_ notification: Attention.Notice) {
     let content = UNMutableNotificationContent()
-    content.title = DisplayTextSanitizer.truncate(notification.title, limit: Self.titleLimit)
-    content.body = DisplayTextSanitizer.truncate(notification.body, limit: Self.bodyLimit)
+    content.title = DisplayTextSanitizer.sanitize(notification.title)
+    content.body = DisplayTextSanitizer.truncate(notification.status, limit: Self.bodyLimit)
     if let sound {
-      content.sound = sound(notification.kind)
+      content.sound = sound(notification.event)
     } else {
       content.sound = .default
     }
-    content.threadIdentifier = "boltty.agent.\(notification.sessionID.uuidString)"
+    content.threadIdentifier = "boltty.agent.\(notification.conversationID.uuidString)"
     content.categoryIdentifier = Self.categoryID
-    content.userInfo = [Self.sessionIDKey: notification.sessionID.uuidString]
-    let identifier = "boltty.attention.\(notification.sessionID.uuidString)"
+    content.userInfo = [Self.sessionIDKey: notification.conversationID.uuidString]
+    let identifier = Self.identifier(of: notification.conversationID)
     let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
 
     Task { [center] in
@@ -75,6 +74,14 @@ final class SystemAttentionNotificationService: NSObject, UNUserNotificationCent
       center.removeDeliveredNotifications(withIdentifiers: [identifier])
       try? await center.add(request)
     }
+  }
+
+  func withdraw(_ sessionIDs: Set<UUID>) {
+    center.removeDeliveredNotifications(withIdentifiers: sessionIDs.map(Self.identifier(of:)))
+  }
+
+  nonisolated private static func identifier(of sessionID: UUID) -> String {
+    "boltty.attention.\(sessionID.uuidString)"
   }
 
   nonisolated func userNotificationCenter(
