@@ -346,7 +346,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       menu.efforts.first { $0.value == level }?.label ?? AgentEffortOption.title(for: level)
     }
     var help = menu.goneName == nil
-      ? String(localized: "Model and permissions for this chat")
+      ? String(localized: "Model")
       : String(localized: "\(menu.agent.shortDisplayName) no longer offers this model. Choose another.")
     let mode = menu.permissionMode.flatMap { $0 == menu.permissionModes.first ? nil : $0 }
     if let mode { help += "\n" + mode.summary }

@@ -74,7 +74,7 @@ final class PaletteAskedRegionView: NSView {
     wholeScreen.translatesAutoresizingMaskIntoConstraints = true
     wholeScreen.button.target = self
     wholeScreen.button.action = #selector(showWholeScreen)
-    wholeScreen.button.toolTip = String(localized: "The whole screen, as the agent saw it")
+    wholeScreen.button.toolTip = String(localized: "Whole Screen")
     wholeScreen.isHidden = region.area == nil
     addSubview(wholeScreen)
 

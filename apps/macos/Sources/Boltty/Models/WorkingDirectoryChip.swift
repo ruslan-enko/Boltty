@@ -42,11 +42,8 @@ struct WorkingDirectoryChip: Equatable, Sendable {
   var tooltip: String {
     var lines = [path]
     if isEditable {
-      lines.append(String(localized: "Click to choose the folder this chat works in."))
     } else {
-      lines.append(
-        String(localized: "Fixed when the conversation started — the session is rooted here. A new chat can start somewhere else.")
-      )
+      lines.append(String(localized: "This chat can't move to another folder"))
     }
     return lines.joined(separator: "\n")
   }

@@ -1,8 +1,14 @@
 import AppKit
 import CoreImage
 
+struct PaletteHelpRow: Equatable {
+  var title: String
+  var shortcut: String
+}
+
 class PaletteIconButton: NSButton {
   var helpShortcut: String?
+  var helpRows: [PaletteHelpRow] = []
   private var helpText: String?
   override var toolTip: String? {
     get { helpText }
@@ -122,7 +128,7 @@ class PaletteIconButton: NSButton {
     isHovered = true
     if let helpText {
       PaletteHelpPresenter.shared.schedule(
-        for: self, text: helpText, shortcut: helpShortcut)
+        for: self, text: helpText, shortcut: helpShortcut, rows: helpRows)
     }
   }
 
@@ -285,13 +291,13 @@ final class PaletteHelpPresenter {
   var bubbleForTesting: NSView? { bubble }
   var isWarmForTesting: Bool { CACurrentMediaTime() < warmUntil }
 
-  func schedule(for view: NSView, text: String, shortcut: String? = nil) {
+  func schedule(for view: NSView, text: String, shortcut: String? = nil, rows: [PaletteHelpRow] = []) {
     guard !isPinned else { return }
     let warm = bubble != nil || CACurrentMediaTime() < warmUntil
     tearDown()
     owner = view
     if warm, view.window != nil, !view.isOutOfSight {
-      show(for: view, text: text, shortcut: shortcut)
+      show(for: view, text: text, shortcut: shortcut, rows: rows)
       return
     }
     delay = Timer.scheduledTimer(
@@ -300,20 +306,20 @@ final class PaletteHelpPresenter {
       Task { @MainActor in
         guard let self, let view, self.owner === view, view.window != nil,
               !view.isOutOfSight else { return }
-        self.show(for: view, text: text, shortcut: shortcut)
+        self.show(for: view, text: text, shortcut: shortcut, rows: rows)
       }
     }
   }
 
   func show(
-    for view: NSView, text: String, shortcut: String? = nil,
+    for view: NSView, text: String, shortcut: String? = nil, rows: [PaletteHelpRow] = [],
     pinned: Bool = false, actionTitle: String? = nil, action: (() -> Void)? = nil
   ) {
     guard let host = view.window?.contentView else { return }
     dismiss()
     owner = view
     isPinned = pinned
-    let tag = PaletteHelpTag(text: text, shortcut: shortcut,
+    let tag = PaletteHelpTag(text: text, shortcut: shortcut, rows: rows,
                              actionTitle: actionTitle, action: action)
     tag.frame = Self.frame(
       of: tag.fittingSize,
@@ -487,31 +493,18 @@ private final class PaletteHelpTag: NSView {
   var isInteractive = false
   private var action: (() -> Void)?
 
-  init(text: String, shortcut: String?, actionTitle: String?, action: (() -> Void)?) {
+  init(text: String, shortcut: String?, rows: [PaletteHelpRow] = [], actionTitle: String?, action: (() -> Void)?) {
     self.action = action
-    let showsKeys = shortcut?.isEmpty == false
+    let showsKeys = shortcut?.isEmpty == false || rows.contains { !$0.shortcut.isEmpty }
     super.init(frame: .zero)
     wantsLayer = true
     PaletteHelpBackdrop.install(in: self)
 
     let lines = text.components(separatedBy: "\n")
     let maxWidth = AgentPaletteMetrics.helpTextMaxWidth
-    let title = Self.label(lines.first ?? "", ink: PaletteInk.primary, maxWidth: maxWidth)
-    let titleRow = NSStackView()
-    titleRow.orientation = .horizontal
-    titleRow.alignment = .centerY
-    titleRow.spacing = AgentPaletteMetrics.helpKeysGap
-    titleRow.setViews([title], in: .leading)
-    if let shortcut, !shortcut.isEmpty {
-      let caps = PaletteHelpPresenter.keys(of: shortcut).map { PaletteKeycapView(key: $0) }
-      let keys = NSStackView(views: caps)
-      keys.orientation = .horizontal
-      keys.spacing = AgentPaletteMetrics.helpKeycapSpacing
-      keys.setHuggingPriority(.required, for: .horizontal)
-      title.setContentHuggingPriority(.defaultLow, for: .horizontal)
-      titleRow.setViews([keys], in: .trailing)
-    }
-    let column = NSStackView(views: [titleRow])
+    let titleRow = Self.row(lines.first ?? "", shortcut: shortcut, maxWidth: maxWidth)
+    let moreRows = rows.map { Self.row($0.title, shortcut: $0.shortcut, maxWidth: maxWidth) }
+    let column = NSStackView(views: [titleRow] + moreRows)
     column.orientation = .vertical
     column.alignment = .leading
     column.spacing = AgentPaletteMetrics.helpLineSpacing
@@ -543,10 +536,27 @@ private final class PaletteHelpTag: NSView {
       column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: showsKeys ? -vertical : -horizontal),
       column.topAnchor.constraint(equalTo: topAnchor, constant: vertical),
       column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -vertical),
-      titleRow.widthAnchor.constraint(equalTo: column.widthAnchor),
-    ])
+    ] + ([titleRow] + moreRows).map { $0.widthAnchor.constraint(equalTo: column.widthAnchor) })
     setAccessibilityRole(.group)
-    setAccessibilityLabel(text)
+    setAccessibilityLabel(([text] + rows.map(\.title)).joined(separator: "\n"))
+  }
+
+  private static func row(_ title: String, shortcut: String?, maxWidth: CGFloat) -> NSStackView {
+    let label = Self.label(title, ink: PaletteInk.primary, maxWidth: maxWidth)
+    let row = NSStackView()
+    row.orientation = .horizontal
+    row.alignment = .centerY
+    row.spacing = AgentPaletteMetrics.helpKeysGap
+    row.setViews([label], in: .leading)
+    guard let shortcut, !shortcut.isEmpty else { return row }
+    let caps = PaletteHelpPresenter.keys(of: shortcut).map { PaletteKeycapView(key: $0) }
+    let keys = NSStackView(views: caps)
+    keys.orientation = .horizontal
+    keys.spacing = AgentPaletteMetrics.helpKeycapSpacing
+    keys.setHuggingPriority(.required, for: .horizontal)
+    label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    row.setViews([keys], in: .trailing)
+    return row
   }
 
   // The keys sit concentric in the corner, nearer the edge than words do.

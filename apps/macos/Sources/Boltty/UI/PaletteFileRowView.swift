@@ -76,7 +76,7 @@ final class PaletteFileRowView: NSView {
       icon: .folder,
       description: String(localized: "Reveal file in Finder"),
       identifier: "boltty.ask.chat.file.reveal",
-      tooltip: String(localized: "Reveal in Finder"),
+      tooltip: String(localized: "Show in Finder"),
       action: #selector(didPressReveal)
     )
     makeButton(
@@ -84,7 +84,7 @@ final class PaletteFileRowView: NSView {
       icon: .plus,
       description: String(localized: "Use file in a follow-up"),
       identifier: "boltty.ask.chat.file.use",
-      tooltip: String(localized: "Use in follow-up"),
+      tooltip: String(localized: "Use in Follow-up"),
       action: #selector(didPressUse)
     )
 

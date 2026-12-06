@@ -1899,7 +1899,7 @@ final class PaletteChatMessageView: NSView {
     copyButton.hoverBackground = .clear
     copyButton.target = self
     copyButton.action = #selector(copyText(_:))
-    copyButton.toolTip = String(localized: "Copy this answer")
+    copyButton.toolTip = String(localized: "Copy")
     copyButton.setAccessibilityIdentifier("boltty.ask.chat.message.copy")
     copyButton.setAccessibilityLabel(String(localized: "Copy this answer"))
     applyCopyGlyph(.copy)
@@ -1934,7 +1934,7 @@ final class PaletteChatMessageView: NSView {
   }
 
   private func setUpQuestionMeta() {
-    copyButton.toolTip = String(localized: "Copy this message")
+    copyButton.toolTip = String(localized: "Copy")
     copyButton.setAccessibilityLabel(String(localized: "Copy this message"))
     copyButton.setAccessibilityIdentifier("boltty.ask.chat.message.copyQuestion")
     questionStatus.contentTintColor = ComposerControlGroup.restingInk
@@ -2079,7 +2079,7 @@ final class PaletteChatMessageView: NSView {
   private var spokenAnswer: (words: String, speaks: Bool)?
 
   private func applySpeakGlyph() {
-    let label = isSpeaking ? String(localized: "Stop reading aloud") : String(localized: "Read this answer aloud")
+    let label = isSpeaking ? String(localized: "Stop Reading") : String(localized: "Read Aloud")
     speakButton.restingTint = isSpeaking ? .white : ComposerControlGroup.restingInk
     speakButton.image = BolttyIcon.speaker.image(
       size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: label)

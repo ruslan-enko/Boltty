@@ -886,7 +886,7 @@ final class AgentPaletteViewTests: XCTestCase {
       }
     }
     XCTAssertEqual(view.promptPlaceholderForTesting, AgentPaletteView.chatComposerPlaceholder)
-    XCTAssertTrue(view.stopTooltipForTesting?.contains("this turn is lost") == true)
+    XCTAssertTrue(view.stopTooltipForTesting?.localizedCaseInsensitiveContains("this turn is lost") == true)
   }
 
   func testALeadingSlashIsJustText() {
@@ -1729,7 +1729,7 @@ final class AgentPaletteViewTests: XCTestCase {
     view.setWorkingDirectory(.init(path: path, isEditable: false))
     XCTAssertTrue(folder.isEnabled)
     XCTAssertEqual(folder.nameForTesting, "boltty")
-    XCTAssertTrue(folder.toolTip?.contains("new chat") == true)
+    XCTAssertTrue(folder.toolTip?.contains("can't move to another folder") == true)
     XCTAssertTrue(folder.accessibilityPerformPress())
     XCTAssertEqual(menus, 2)
 

@@ -1266,7 +1266,7 @@ final class BolttyAIWorkingDirectoryTests: XCTestCase {
     controller.addressConversation(chat.id)
     let chip = try XCTUnwrap(panel.workingDirectoryChipForTesting.chip)
     XCTAssertFalse(chip.isEditable)
-    XCTAssertTrue(chip.tooltip.contains("Fixed when the conversation started"))
+    XCTAssertTrue(chip.tooltip.contains("can't move to another folder"))
 
     panel.onChooseWorkingDirectory?()
     XCTAssertTrue(
@@ -1297,7 +1297,7 @@ final class BolttyAIWorkingDirectoryTests: XCTestCase {
     let chip = try XCTUnwrap(panel.workingDirectoryChipForTesting.chip)
     XCTAssertEqual(chip.path, "/Users/someone")
     XCTAssertTrue(chip.isEditable)
-    XCTAssertFalse(chip.tooltip.contains("Fixed when the conversation started"))
+    XCTAssertFalse(chip.tooltip.contains("can't move to another folder"))
   }
 
   func testAChatWithNoSessionYetCanStillBeMoved() throws {

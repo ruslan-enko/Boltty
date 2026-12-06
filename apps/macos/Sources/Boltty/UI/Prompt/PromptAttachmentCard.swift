@@ -431,7 +431,21 @@ final class PromptAttachmentCard: NSView {
   }
   @objc private func didPressClose() { onRemove?() }
 
+  private var helpText: String?
+  override var toolTip: String? {
+    get { helpText }
+    set {
+      helpText = newValue
+      super.toolTip = nil
+    }
+  }
+
   private func setHovered(_ hovered: Bool) {
+    if hovered, let helpText {
+      PaletteHelpPresenter.shared.schedule(for: self, text: helpText)
+    } else if !hovered {
+      PaletteHelpPresenter.shared.dismiss(for: self)
+    }
     let shown = hovered && !look.isMissing
     guard shown != isHovered else { return }
     isHovered = shown

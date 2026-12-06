@@ -822,7 +822,7 @@ final class PaletteCodeBlockView: NSView {
     copyButton.hoverBackground = .clear
     copyButton.target = self
     copyButton.action = #selector(copyCode)
-    copyButton.toolTip = String(localized: "Copy code")
+    copyButton.toolTip = String(localized: "Copy")
     copyButton.setAccessibilityLabel(String(localized: "Copy code"))
     copyButton.isHidden = true
     applyCopyGlyph(.copy)

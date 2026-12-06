@@ -28,7 +28,7 @@ final class WorkingDirectoryChipTests: XCTestCase {
       conversation()
     )
     XCTAssertTrue(chip.isEditable, "no remote session yet — the store would accept a change")
-    XCTAssertTrue(chip.tooltip.contains("Click to choose"))
+    XCTAssertEqual(chip.tooltip, "/Users/someone/Code/thing")
   }
 
   func testASessionFixesTheFolderAndTheChipSaysWhy() {
@@ -37,10 +37,9 @@ final class WorkingDirectoryChipTests: XCTestCase {
     )
     XCTAssertFalse(chip.isEditable, "setWorkingDirectory would refuse this silently")
     XCTAssertTrue(
-      chip.tooltip.contains("Fixed when the conversation started"),
+      chip.tooltip.contains("can't move to another folder"),
       "a lock with no reason reads as a bug: \(chip.tooltip)"
     )
-    XCTAssertTrue(chip.tooltip.contains("A new chat can start somewhere else."))
     XCTAssertTrue(chip.accessibilityLabel.contains("fixed"))
   }
 

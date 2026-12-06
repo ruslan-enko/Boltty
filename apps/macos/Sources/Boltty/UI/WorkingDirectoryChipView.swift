@@ -322,7 +322,7 @@ final class PlanUsageRingView: PaletteIconButton {
     toolTip = PlanUsageRingReading.detail(
       usage: usage, agent: agent, context: context, chatIsOpen: chatIsOpen, isReading: awaitsReading)
       + (cacheIsCold && offersCompactForTesting
-        ? String(localized: "\n\nAway for over an hour, this chat's cache has expired: compacting first makes the next message cheaper.")
+        ? String(localized: "\n\nThe cache has expired: compacting makes the next message cheaper")
         : "")
     setAccessibilityValue(showsContext
       ? String(localized: "Chat context: \(shownPercent)% used") : titleForTesting)

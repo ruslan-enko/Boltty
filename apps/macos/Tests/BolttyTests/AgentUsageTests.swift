@@ -622,11 +622,11 @@ final class PaletteHelpPresenterTests: XCTestCase {
       throw XCTSkip("set BOLTTY_DESIGN_RENDER_DIR to render")
     }
     let tags: [(String, String, String?)] = [
-      ("send", "Send message", "↵"),
+      ("send", "Send", "↵"),
       ("stop", "Stop", "⌘."),
       ("back", "Back", "Esc"),
-      ("folder", "/Users/me\nClick to choose the folder this chat works in.", nil),
-      ("attach", "Attach a file", nil),
+      ("folder", "/Users/me", "⌘O"),
+      ("attach", "Attach", "⇧⌘A"),
     ]
     let presenter = PaletteHelpPresenter.shared
     try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)

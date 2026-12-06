@@ -133,8 +133,8 @@ final class VoiceRecordingControls: NSView {
       size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.voiceControlsIconSize),
       description: icon == .xmark ? String(localized: "Cancel dictation") : String(localized: "Send dictation")
     )
-    button.toolTip = icon == .xmark ? String(localized: "Cancel dictation — restore the draft") : String(localized: "Confirm and send recording")
-    button.helpShortcut = icon == .check ? "↵" : nil
+    button.toolTip = icon == .xmark ? String(localized: "Cancel") : String(localized: "Send")
+    button.helpShortcut = icon == .check ? "↵" : "esc"
     button.contentTintColor = tint
     button.restingTint = tint
     button.hoverTint = tint
@@ -261,14 +261,14 @@ final class ChatDictationBar: NSView {
     ComposerControlGroup.style(cancelDisc.button)
     cancelDisc.button.target = self
     cancelDisc.button.action = #selector(cancelPressed)
-    cancelDisc.button.toolTip = String(localized: "Cancel dictation")
+    cancelDisc.button.toolTip = String(localized: "Cancel")
     cancelDisc.button.helpShortcut = "esc"
     cancelDisc.button.setAccessibilityIdentifier("boltty.ask.voice.cancel")
     ComposerControlGroup.style(stopDisc.button)
     stopDisc.button.restingTint = ComposerControlGroup.hoverInk
     stopDisc.button.target = self
     stopDisc.button.action = #selector(stopPressed)
-    stopDisc.button.toolTip = String(localized: "Stop dictation")
+    stopDisc.button.toolTip = String(localized: "Stop Dictation")
     stopDisc.button.helpShortcut = ComposerChord.dictate.display
     stopDisc.button.setAccessibilityIdentifier("boltty.ask.voice.stop")
 

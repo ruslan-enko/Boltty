@@ -2086,7 +2086,12 @@ processes, so it is Boltty's to give.
   450 ms delay, instant when moving between controls. They stand on the
   system's glass with black density over it (`helpDensity`), as a Mac's
   popovers and menus are glass; a flat `#202020` read as a grey patch on the
-  shell.
+  shell. A tag names the action in a word or two, title case, with its key
+  ("Attach ⇧⌘A"), never a sentence about it; a line under it only where something
+  is lost or refused. More than one action is a row each, its keys on the right
+  (`PaletteHelpRow`): Send over a running turn is Queue ↵, Send Now ⌘↵ (where the
+  agent steers) and Stop ⌘.. An attachment card shows the panel's tag, not the
+  system's.
 - **A key is drawn one way** (`PaletteKeycapView`, `Keycap` in SwiftUI): a round
   cap of the system's glass, a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ as tall as a letter's
   capitals (full-height icons stood larger than the O beside them), at any size —

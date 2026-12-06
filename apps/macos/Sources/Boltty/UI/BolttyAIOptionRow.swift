@@ -576,7 +576,7 @@ final class BolttyAIApprovalBar: NSView {
       copyButton.title = Self.copyTitle
       copyButton.target = self
       copyButton.action = #selector(copyPressed)
-      copyButton.toolTip = String(localized: "Copy the plan as markdown")
+      copyButton.toolTip = String(localized: "Copy as Markdown")
       copyButton.setAccessibilityLabel(String(localized: "Copy the plan"))
       copyButton.translatesAutoresizingMaskIntoConstraints = false
       copyButton.setContentCompressionResistancePriority(.required, for: .horizontal)

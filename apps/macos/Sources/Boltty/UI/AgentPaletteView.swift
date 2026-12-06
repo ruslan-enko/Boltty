@@ -147,7 +147,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       diameter: AgentPaletteMetrics.previewCloseDiameter,
       size: AgentPaletteMetrics.discArrowGlyphPointSize
     )
-    disc.button.toolTip = String(localized: "Latest")
+    disc.button.toolTip = String(localized: "Jump to Latest")
     return disc
   }()
   private var offersLatest = false
@@ -169,7 +169,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var usageForAgent: ((AgentId) -> AgentUsage?)?
   private var showsHistoryFoot: Bool { !historyNewChatButton.isHidden }
   private var acceptsAttachments = false
-  private var stopTooltip = String(localized: "Stop response")
+  private var stopTooltip = String(localized: "Stop")
 
   private func submitSteeringFromKeyboard() -> Bool {
     guard mode == .prompt, let preview = addressedPreview, preview.isBusy,
@@ -248,9 +248,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       sendSlotStops = false
       sendButton.button.image = returnGlyph
       setSendDiscEnabled(!isVoiceProcessing && !field.draft.isEffectivelyEmpty)
-      sendButton.button.toolTip = addressedPreview?.isBusy == true
-        ? String(localized: "Queue message — sends when this turn finishes") : String(localized: "Send message")
+      sendButton.button.toolTip = addressedPreview?.isBusy == true ? Self.queueHelp : Self.sendHelp
       sendButton.button.helpShortcut = "↵"
+      sendButton.button.helpRows = []
       sendButton.button.setAccessibilityLabel(String(localized: "Send message"))
       return
     }
@@ -260,17 +260,26 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       setSendDiscEnabled(true)
       sendButton.button.toolTip = stopTooltip
       sendButton.button.helpShortcut = "⌘."
+      sendButton.button.helpRows = []
       sendButton.button.setAccessibilityLabel(String(localized: "Stop"))
       return
     }
     sendButton.button.image = returnGlyph
     sendButton.button.setAccessibilityLabel(String(localized: "Send message"))
     setSendDiscEnabled(!isVoiceProcessing && (!field.draft.isEffectivelyEmpty || answering))
+    let queues = !answering && addressedPreview?.isBusy == true
     sendButton.button.toolTip = refusing
       ? (previewCard.pendingQuestion?.kind == .plan ? Self.planChangesHelp : Self.refusalHelp)
-      : answering ? String(localized: "Answer question") : addressedPreview?.isBusy == true
-      ? String(localized: "Queue message — sends when this turn finishes") : String(localized: "Send message")
+      : answering ? String(localized: "Answer") : queues ? Self.queueHelp : Self.sendHelp
     sendButton.button.helpShortcut = "↵"
+    var rows: [PaletteHelpRow] = []
+    if queues, addressedPreview?.canSteer == true {
+      rows.append(PaletteHelpRow(title: String(localized: "Send Now"), shortcut: "⌘↵"))
+    }
+    if queues, stopIsAvailable {
+      rows.append(PaletteHelpRow(title: String(localized: "Stop"), shortcut: "⌘."))
+    }
+    sendButton.button.helpRows = rows
   }
   private func setSendDiscEnabled(_ enabled: Bool) {
     let button = sendButton.button
@@ -1322,8 +1331,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     return chatComposerPlaceholder
   }
 
-  static let refusalHelp = String(localized: "Deny, and send these words to the agent")
-  static let planChangesHelp = String(localized: "Request changes, and send these words to the agent")
+  static let refusalHelp = String(localized: "Deny and Send")
+  static let planChangesHelp = String(localized: "Request Changes")
+  static let sendHelp = String(localized: "Send")
+  static let queueHelp = String(localized: "Queue")
 
   private var draftHasWords: Bool {
     !field.draft.typedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1341,8 +1352,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func applyStopAffordance(_ preview: BolttyAISessionPreview) {
     stopTooltip = preview.stopIsAbrupt
-      ? String(localized: "Stop — this turn is lost, the chat is kept")
-      : String(localized: "Stop response")
+      ? String(localized: "Stop\nThis turn is lost, the chat stays")
+      : String(localized: "Stop")
   }
 
   private var showsHandOverNote = false
@@ -2678,11 +2689,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     selectedAgentImage.setAccessibilityLabel(
       agentForNewPrompt.map { String(localized: "Boltty AI — \($0.displayName)") } ?? "Boltty AI"
     )
-    selectedAgentImage.toolTip = agentForNewPrompt.map {
-      agentChoices.count > 1
-        ? String(localized: "Asking \($0.displayName) — press Shift-Tab for another agent")
-        : String(localized: "Asking \($0.displayName)")
-    } ?? String(localized: "Boltty AI — no agent selected yet")
+    selectedAgentImage.toolTip = agentForNewPrompt.map { String(localized: "Asking \($0.displayName)") }
+      ?? String(localized: "No agent yet")
+    selectedAgentImage.helpRows = agentChoices.count > 1
+      ? [PaletteHelpRow(title: String(localized: "Another Agent"), shortcut: "⇧⇥")] : []
     syncVoiceGlowPalette()
     applyPromptForegroundAppearance()
   }
@@ -4759,7 +4769,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     attachRestSlot.addSubview(attachRestDisc)
     attachRestDisc.button.target = self
     attachRestDisc.button.action = #selector(attachButtonPressed)
-    attachRestDisc.button.toolTip = String(localized: "Attach a file")
+    attachRestDisc.button.toolTip = String(localized: "Attach")
     attachRestDisc.button.helpShortcut = ComposerChord.attach.display
     attachRestDisc.setAccessibilityIdentifier("boltty.ask.attach")
     attachRestDisc.button.setAccessibilityIdentifier("boltty.ask.attach")
@@ -4787,9 +4797,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     micButton.setListening(isVoiceListening)
     micButton.setShowsGlass(isVoiceListening)
     micButton.isEnabled = !isVoiceProcessing
-    micButton.toolTip = isVoiceProcessing ? String(localized: "Processing recording…") : isVoiceListening
-      ? String(localized: "Listening — hover for controls")
-      : String(localized: "Dictate prompt")
+    micButton.toolTip = isVoiceProcessing ? String(localized: "Processing…") : isVoiceListening
+      ? String(localized: "Listening")
+      : String(localized: "Dictate")
     micButton.helpShortcut = isVoiceProcessing || isVoiceListening ? nil : ComposerChord.dictate.display
     micButton.setAccessibilityLabel(isVoiceProcessing ? String(localized: "Processing recording") : isVoiceListening ? String(localized: "Listening") : String(localized: "Dictate prompt"))
     micButton.setAccessibilityValue(isVoiceProcessing ? String(localized: "Processing") : isVoiceListening ? String(localized: "Listening") : String(localized: "Idle"))
@@ -5305,6 +5315,7 @@ private final class BolttyAIChromeView: NSView {
 }
 
 private final class BolttyAIMarkView: NSImageView {
+  var helpRows: [PaletteHelpRow] = []
   private var helpText: String?
   override var toolTip: String? {
     get { helpText }
@@ -5323,7 +5334,7 @@ private final class BolttyAIMarkView: NSImageView {
     helpArea = area
   }
   override func mouseEntered(with event: NSEvent) {
-    if let toolTip { PaletteHelpPresenter.shared.schedule(for: self, text: toolTip) }
+    if let toolTip { PaletteHelpPresenter.shared.schedule(for: self, text: toolTip, rows: helpRows) }
   }
   override func mouseExited(with event: NSEvent) { PaletteHelpPresenter.shared.dismiss(for: self) }
 
