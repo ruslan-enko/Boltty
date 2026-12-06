@@ -26,6 +26,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onForkMessage: ((ConversationMessage) -> Void)?
   var onForkMessageInto: ((ConversationMessage, AgentId) -> Void)?
   var onUndoFromMessage: ((ConversationMessage) -> Void)?
+  var onEditQuestion: ((ConversationMessage) -> Void)?
+  var onRegenerate: ((ConversationMessage) -> Void)?
+  var onShowAllOutput: ((AgentActivity, NSView) -> Void)?
   var onSideChat: ((ConversationMessage, String) -> Void)?
   var offersSideChat: (() -> Bool)?
 
@@ -1765,12 +1768,14 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     onContentSizeChange?()
 
     if previewCard.superview == nil {
-      previewCard.onStop = { [weak self] in self?.onStop?() }
       previewCard.onClose = { [weak self] in self?.goBack() }
       previewCard.onSpeak = { [weak self] in self?.onSpeakMessage?($0) }
       previewCard.onFork = { [weak self] in self?.onForkMessage?($0) }
       previewCard.onForkInto = { [weak self] in self?.onForkMessageInto?($0, $1) }
       previewCard.onUndo = { [weak self] in self?.onUndoFromMessage?($0) }
+      previewCard.onEdit = { [weak self] in self?.onEditQuestion?($0) }
+      previewCard.onShowAllOutput = { [weak self] in self?.onShowAllOutput?($0, $1) }
+      previewCard.onRegenerate = { [weak self] in self?.onRegenerate?($0) }
       previewCard.onOffersLatestChange = { [weak self] offers in
         self?.offersLatest = offers
         self?.syncDirectoryChipVisibility()

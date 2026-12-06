@@ -68,7 +68,8 @@ enum OpenCodeMapper {
       return .reasoning(TextPart(id: partID, kind: .reasoning, text: text))
     case "tool":
       let state = content.state
-      let outputs = state?.content?.compactMap(\.text).joined(separator: "\n")
+      let exit = exitCode(state?.metadata)
+      let outputs = output(state?.content?.compactMap(\.text) ?? [], exit: exit)
       let input = state?.input?.any as? [String: Any] ?? [:]
       if let steps = AgentPlan.todos(input) {
         return .activity(AgentPlan.activity(id: partID, steps: steps, at: date(content.time?.created)))
@@ -82,9 +83,12 @@ enum OpenCodeMapper {
           detail: (isInterruption(state?.error?.type) ? nil : state?.error?.message)
             ?? (outputs?.isEmpty == false ? outputs : nil),
           files: Array(Set((state?.outputPaths ?? []) + inputPaths(forTool: content.name, input: state?.input))).sorted(),
-          startedAt: date(content.time?.created),
+          startedAt: date(content.time?.ran ?? content.time?.created),
           endedAt: content.time?.completed.map { Date(timeIntervalSince1970: $0 / 1000) },
-          diff: FileDiff.forTool(content.name ?? "", input: input)
+          diff: FileDiff.forTool(content.name ?? "", input: input),
+          kind: kind(forTool: content.name),
+          input: Self.input(forTool: content.name, input: state?.input) ?? calls(in: state?.metadata),
+          exitCode: exit
         )
       )
     default:
@@ -114,7 +118,9 @@ enum OpenCodeMapper {
           state: activityState(state?.status, errorType: state?.error?.type),
           detail: (isInterruption(state?.error?.type) ? nil : state?.error?.text) ?? state?.output,
           files: filePaths(from: state),
-          diff: FileDiff.forTool(dto.tool ?? "", input: input)
+          diff: FileDiff.forTool(dto.tool ?? "", input: input),
+          kind: kind(forTool: dto.tool),
+          input: Self.input(forTool: dto.tool, input: state?.input)
         )
       )
     case "file":
@@ -165,6 +171,68 @@ enum OpenCodeMapper {
     let line = command.split(whereSeparator: \.isNewline).first
       .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
     return line.isEmpty ? nil : line
+  }
+
+  static func exitCode(_ metadata: JSONValue?) -> Int? {
+    metadata?["exit"]?.intValue
+  }
+
+  /// A failed shell call ends its output with a block that only repeats the exit code.
+  static func output(_ blocks: [String], exit: Int?) -> String? {
+    var blocks = blocks
+    if let exit, blocks.count > 1, blocks.last?.trimmingCharacters(in: .whitespacesAndNewlines) == "Exit code: \(exit)" {
+      blocks.removeLast()
+    }
+    let text = blocks.joined(separator: "\n")
+    return text.isEmpty ? nil : text
+  }
+
+  /// A cut output ends "[lines 1001-2000 of 3000 cut (5 KB); full output saved to <path>]" (2.4.5).
+  static func savedOutputPath(in output: String) -> String? {
+    guard let marker = output.range(of: "full output saved to ", options: .backwards) else { return nil }
+    let path = output[marker.upperBound...].prefix { $0 != "]" && !$0.isNewline }
+    return path.hasPrefix("/") ? String(path) : nil
+  }
+
+  /// A code-mode `execute` call names what its script called in `toolCalls`.
+  static func calls(in metadata: JSONValue?) -> String? {
+    let lines = (metadata?["toolCalls"]?.arrayValue ?? []).compactMap { call -> String? in
+      guard let tool = call["tool"]?.stringValue else { return nil }
+      let input = call["input"]
+      let what = input?["command"]?.stringValue ?? input?["url"]?.stringValue
+        ?? input?["query"]?.stringValue ?? input?["path"]?.stringValue ?? input?["filePath"]?.stringValue
+      return [tool, what].compactMap { $0 }.joined(separator: "  ")
+    }
+    return lines.isEmpty ? nil : lines.joined(separator: "\n")
+  }
+
+  /// `session.tool.called` carries no tool name since 2.4; its input still tells a shell call.
+  static func toolName(_ name: String?, input: JSONValue?) -> String? {
+    if let name, !name.isEmpty { return name }
+    return input?["command"]?.stringValue != nil ? "shell" : nil
+  }
+
+  static func kind(forTool name: String?) -> AgentActivity.Kind? {
+    switch name {
+    case "shell", "bash": .command
+    case "read", "list": .read
+    case "write", "edit", "multiedit", "patch", "apply_patch": .edit
+    case "grep", "glob", "codesearch": .search
+    case "webfetch", "websearch": .browse
+    case "task": .agent
+    case "todowrite", "todoread", "skill", "question": .other
+    default: nil
+    }
+  }
+
+  static func input(forTool name: String?, input: JSONValue?) -> String? {
+    switch name {
+    case "shell", "bash": input?["command"]?.stringValue
+    case "grep", "glob", "codesearch", "websearch": input?["pattern"]?.stringValue ?? input?["query"]?.stringValue
+    case "webfetch": input?["url"]?.stringValue
+    case "task": input?["prompt"]?.stringValue
+    default: nil
+    }
   }
 
   private static func inputPaths(forTool name: String?, input: JSONValue?) -> [String] {

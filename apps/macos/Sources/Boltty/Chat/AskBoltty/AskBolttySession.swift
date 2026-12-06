@@ -31,6 +31,7 @@ final class AskBolttySession: ObservableObject {
   @Published private(set) var phase: Phase = .idle
   @Published private(set) var caption = ""
   @Published private(set) var step: String?
+  @Published private(set) var trail: [String] = []
   @Published private(set) var providerID: String?
   @Published private(set) var conversationID: UUID?
   @Published private(set) var pointing: AskBolttyPointing?
@@ -135,6 +136,7 @@ final class AskBolttySession: ObservableObject {
     drawn = []
     caption = ""
     step = note
+    trail = []
     readsAloud = true
     phase = .thinking
     sendTask = Task { [weak self] in
@@ -336,8 +338,11 @@ final class AskBolttySession: ObservableObject {
         caption = ""
         sentencesSaid = 0
       }
-      let shown = (phase == .thinking && !conversation.readOnly ? live : nil) ?? note
+      let transcript = coordinator.store.transcript(id: id)
+      let shown = (phase == .thinking ? live : nil) ?? note
+      let done = phase == .thinking && live != nil ? BolttyAISessionList.liveTrail(in: transcript) : []
       if shown != step { step = shown }
+      if done != trail { trail = done }
       return
     case .waiting:
       if conversation.readOnly,
@@ -394,6 +399,7 @@ final class AskBolttySession: ObservableObject {
       Self.handOverNote(skipped: who, why: why, next: $0.displayName)
     }
     step = note
+    trail = []
     sendTask = Task { [weak self] in
       await self?.send(asked.words, about: asked.selection, on: asked.displayFrame)
     }
@@ -613,6 +619,7 @@ final class AskBolttySession: ObservableObject {
     storeWatch = nil
     note = nil
     step = nil
+    trail = []
     phase = .idle
   }
 
@@ -660,6 +667,7 @@ final class AskBolttySession: ObservableObject {
     storeWatch = nil
     note = nil
     step = nil
+    trail = []
     fallbacks = []
     phase = .failed(message)
     scheduleExpiry()

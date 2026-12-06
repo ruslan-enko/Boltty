@@ -1866,11 +1866,11 @@ final class PaletteTranscriptTests: XCTestCase {
 
   func testWhileItThinksTheWorkingLineSaysWhatAbout() {
     let thought = AgentActivityGroup.thought(id: "t", text: "**Planning the fix**\n\nThe test first.")
-    XCTAssertEqual(BolttyAIPreviewCard.liveWords([thought]), "Planning the fix")
+    XCTAssertEqual(ChatTimeline.liveWords([thought]), "Planning the fix")
     let running = AgentActivity(id: "c", name: "shell", summary: "ls", state: .running)
-    XCTAssertNotEqual(BolttyAIPreviewCard.liveWords([thought, running]), "Planning the fix",
+    XCTAssertNotEqual(ChatTimeline.liveWords([thought, running]), "Planning the fix",
                       "a tool since the thought says what it does")
-    XCTAssertEqual(BolttyAIPreviewCard.liveWords([]), "Thinking")
+    XCTAssertEqual(ChatTimeline.liveWords([]), "Thinking")
   }
 
   func testARunningReplyShowsItsWorkAndWithholdsOnlyItsLastSentence() {
@@ -1890,7 +1890,6 @@ final class PaletteTranscriptTests: XCTestCase {
       id: UUID(), title: "Chat", agent: .codex, state: .finished, body: "",
       messages: [user("u"), work("a")]))
     card.layoutSubtreeIfNeeded()
-    let folded = card.measuredHeight()
 
     XCTAssertEqual(card.transcriptOrderForTesting, ["u", "turn:u", "a"])
     XCTAssertEqual(card.turnHeaderTextsForTesting, ["Worked for 8m 3s"])
@@ -1902,6 +1901,5 @@ final class PaletteTranscriptTests: XCTestCase {
 
     XCTAssertFalse(header.isCollapsedForTesting)
     XCTAssertEqual(card.messageRowForTesting("a")?.activityGroupsForTesting.count, 1)
-    XCTAssertGreaterThan(card.measuredHeight(), folded, "the measure follows the open turn")
   }
 }

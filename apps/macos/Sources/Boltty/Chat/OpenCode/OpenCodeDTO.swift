@@ -136,7 +136,13 @@ enum OpenCodeDTO {
       var text: String?
       var name: String?
       var state: ToolState?
-      var time: Time?
+      var time: ToolTime?
+    }
+
+    struct ToolTime: Decodable {
+      var created: Double?
+      var ran: Double?
+      var completed: Double?
     }
 
     struct ToolState: Decodable {
@@ -145,6 +151,7 @@ enum OpenCodeDTO {
       var outputPaths: [String]?
       var error: ErrorInfo?
       var input: JSONValue?
+      var metadata: JSONValue?
     }
 
     struct ToolContent: Decodable {

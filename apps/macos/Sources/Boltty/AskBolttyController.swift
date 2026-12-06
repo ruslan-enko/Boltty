@@ -59,9 +59,9 @@ final class AskBolttyController {
       return await self.finderSelection.place(of: spot)
     }
 
-    Publishers.CombineLatest3(session.$phase, session.$caption, session.$step)
+    Publishers.CombineLatest4(session.$phase, session.$caption, session.$step, session.$trail)
       .receive(on: RunLoop.main)
-      .sink { [weak self] phase, caption, step in
+      .sink { [weak self] phase, caption, step, trail in
         guard let self else { return }
         if phase == .thinking || phase == .speaking, let id = self.session.conversationID,
            self.coordinator.store.selectedConversationID == id {
@@ -72,7 +72,7 @@ final class AskBolttyController {
         self.overlay.show(
           phase, caption: caption,
           agent: self.session.providerID.flatMap(AgentId.init(rawValue:)),
-          step: step)
+          step: step, trail: trail)
       }
       .store(in: &cancellables)
     session.$pointing

@@ -85,17 +85,25 @@ struct ConversationMessage: Identifiable, Codable, Equatable, Sendable {
 
   mutating func keepOnlyWhatIsShown() {
     if role == .user { leaveOutCarriedHistory() }
-    for index in parts.indices {
-      switch parts[index] {
-      case var .reasoning(part) where part.text.count > Self.keptReasoning:
-        part.text = String(part.text.prefix(Self.keptReasoning))
-        parts[index] = .reasoning(part)
-      case var .activity(activity) where activity.detailIsLong:
-        activity.keepOnlyShownDetail()
-        parts[index] = .activity(activity)
-      default:
-        break
-      }
+    for index in parts.indices { keepOnlyWhatIsShown(at: index) }
+  }
+
+  mutating func keepOnlyWhatIsShown(ofPart partID: String) {
+    if role == .user { leaveOutCarriedHistory() }
+    guard let index = parts.lastIndex(where: { $0.id == partID }) else { return }
+    keepOnlyWhatIsShown(at: index)
+  }
+
+  private mutating func keepOnlyWhatIsShown(at index: Int) {
+    switch parts[index] {
+    case var .reasoning(part) where part.text.count > Self.keptReasoning:
+      part.text = String(part.text.prefix(Self.keptReasoning))
+      parts[index] = .reasoning(part)
+    case var .activity(activity) where activity.detailIsLong:
+      activity.keepOnlyShownDetail()
+      parts[index] = .activity(activity)
+    default:
+      break
     }
   }
 
@@ -166,6 +174,10 @@ enum ConversationPart: Identifiable, Codable, Equatable, Sendable {
     if new.endedAt == nil { new.endedAt = old.endedAt }
     if new.plan == nil { new.plan = old.plan }
     if new.diff == nil { new.diff = old.diff }
+    if new.kind == nil { new.kind = old.kind }
+    if new.input == nil { new.input = old.input }
+    if new.exitCode == nil { new.exitCode = old.exitCode }
+    if new.subagent == nil { new.subagent = old.subagent }
     return .activity(new)
   }
 }
@@ -185,8 +197,16 @@ struct AgentActivity: Identifiable, Codable, Equatable, Sendable {
     case interrupted
   }
 
+  enum Kind: String, Codable, Equatable, Sendable, CaseIterable {
+    case edit, browse, read, search, command, agent, other
+  }
+
   let id: String
   var name: String
+  var kind: Kind?
+  var input: String?
+  var exitCode: Int?
+  var subagent: SubagentRun?
   var summary: String?
   var state: State
   var detail: String?
@@ -207,10 +227,18 @@ struct AgentActivity: Identifiable, Codable, Equatable, Sendable {
     startedAt: Date? = nil,
     endedAt: Date? = nil,
     plan: [PlanStep]? = nil,
-    diff: FileDiff? = nil
+    diff: FileDiff? = nil,
+    kind: Kind? = nil,
+    input: String? = nil,
+    exitCode: Int? = nil,
+    subagent: SubagentRun? = nil
   ) {
     self.id = id
     self.name = name
+    self.kind = kind
+    self.input = input.flatMap { $0.isEmpty ? nil : $0 }
+    self.exitCode = exitCode
+    self.subagent = subagent
     self.summary = summary
     self.state = state
     self.detail = detail
@@ -254,6 +282,13 @@ struct AgentActivity: Identifiable, Codable, Equatable, Sendable {
     let words = name.replacingOccurrences(of: "_", with: " ")
     return words.prefix(1).uppercased() + words.dropFirst()
   }
+}
+
+struct SubagentRun: Codable, Equatable, Sendable {
+  var steps: [String] = []
+  var doing: String?
+  var result: String?
+  var toolUses: Int?
 }
 
 struct PlanStep: Codable, Equatable, Sendable {

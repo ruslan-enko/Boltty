@@ -103,13 +103,39 @@ enum BolttyAISessionList {
     return plainPreview(message.plainText, limit: previewLimit)
   }
 
+  static func liveTrail(in transcript: ConversationTranscript, limit: Int = 2) -> [String] {
+    guard let asked = transcript.messages.lastIndex(where: { $0.role == .user }) else { return [] }
+    var done: [String] = []
+    for message in transcript.messages[(asked + 1)...] where message.role == .agent {
+      for part in message.parts {
+        switch part {
+        case let .reasoning(reasoning):
+          if let title = AgentActivityGroup.reasoning(reasoning.text)?.title { done.append(title) }
+        case let .activity(activity)
+          where activity.state != .running && activity.state != .pending && activity.plan == nil:
+          done.append(AgentActivityGroup.sentence(for: activity))
+        default:
+          continue
+        }
+      }
+    }
+    let now = liveStep(in: transcript)
+    if let now, done.last == now { done.removeLast() }
+    var shown: [String] = []
+    for line in done.reversed() where !shown.contains(line) && line != now {
+      shown.append(line)
+      if shown.count == limit { break }
+    }
+    return shown
+  }
+
   static func liveStep(in transcript: ConversationTranscript) -> String? {
     guard let reply = transcript.messages.last, reply.role == .agent,
           reply.completedAt == nil, let part = reply.parts.last
     else { return nil }
     switch part {
-    case .reasoning:
-      return String(localized: "Thinking…")
+    case let .reasoning(reasoning):
+      return AgentActivityGroup.reasoning(reasoning.text)?.title ?? String(localized: "Thinking…")
     case let .activity(activity) where activity.state == .running || activity.state == .pending:
       return AgentActivityGroup.progress(for: activity)
     default:

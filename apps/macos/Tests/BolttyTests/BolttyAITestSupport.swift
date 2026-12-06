@@ -260,6 +260,9 @@ extension FakeBolttyAIConversations {
   func forkAgents(for id: UUID) -> [AgentId] { [] }
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID? { nil }
   func canSideChat(_ id: UUID) -> Bool { false }
+  func canBranch(_ id: UUID) -> Bool { false }
+  func fullOutput(of activityID: String, in id: UUID) async -> String? { nil }
+  func branch(_ id: UUID, before questionID: String) -> UUID? { nil }
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? { nil }
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error> {
     .failure(AgentClientError.sessionNotFound)

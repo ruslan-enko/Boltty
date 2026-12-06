@@ -96,6 +96,8 @@ struct BolttyAISessionPreview: Equatable, Sendable {
   var canFork = false
   var forkAgents: [AgentId] = []
   var canUndo = false
+  var canBranch = false
+  var note: AgentNote? = nil
   var statusLabel: String { BolttyAIFollowUp.statusLabel(reported: state) }
   var isBusy: Bool { BolttyAIFollowUp.isBusy(reported: state) }
 

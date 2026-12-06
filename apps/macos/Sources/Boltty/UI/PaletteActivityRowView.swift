@@ -2,6 +2,7 @@ import AppKit
 
 final class PaletteActivityRowView: NSView {
   var onToggle: ((String) -> Void)?
+  var onShowAll: ((AgentActivity, NSView) -> Void)?
 
   private(set) var activity: AgentActivity
   private(set) var isExpanded: Bool
@@ -14,6 +15,7 @@ final class PaletteActivityRowView: NSView {
   private let well = NSView()
   private let steps = NSStackView()
   private let button = PaletteDisclosureButton()
+  private let allButton = NSButton(title: "", target: nil, action: nil)
   private var rowHeight: NSLayoutConstraint!
 
   var headlineForTesting: String { headline.stringValue }
@@ -78,6 +80,18 @@ final class PaletteActivityRowView: NSView {
     addSubview(detail)
     addSubview(steps)
     addSubview(button)
+    allButton.translatesAutoresizingMaskIntoConstraints = false
+    allButton.isBordered = false
+    allButton.target = self
+    allButton.action = #selector(didPressAll)
+    allButton.attributedTitle = NSAttributedString(
+      string: String(localized: "Show All Output"),
+      attributes: [
+        .font: roundedAppFont(size: AgentPaletteMetrics.previewActivityDetailFontSize),
+        .foregroundColor: PaletteInk.secondary,
+      ])
+    allButton.isHidden = true
+    addSubview(allButton)
 
     NSLayoutConstraint.activate([
       head.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -116,6 +130,9 @@ final class PaletteActivityRowView: NSView {
       steps.topAnchor.constraint(
         equalTo: head.bottomAnchor,
         constant: AgentPaletteMetrics.previewActivityDetailTopMargin),
+      allButton.leadingAnchor.constraint(equalTo: well.leadingAnchor),
+      allButton.topAnchor.constraint(equalTo: well.bottomAnchor),
+      allButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewActivityRowHeight),
     ])
 
     rowHeight = heightAnchor.constraint(
@@ -148,10 +165,53 @@ final class PaletteActivityRowView: NSView {
     onToggle?(activity.id)
   }
 
+  @objc private func didPressAll() { onShowAll?(activity, well) }
+
+  static func isCut(_ activity: AgentActivity) -> Bool {
+    guard !showsDiff(activity), activity.subagent == nil, !activity.isThought, let detail = activity.detail
+    else { return false }
+    if (activity.hiddenLines ?? 0) > 0 || detail.utf8.count >= AgentActivity.keptDetailCharacters { return true }
+    return detail.split(separator: "\n", omittingEmptySubsequences: false).count
+      > AgentPaletteMetrics.previewActivityDetailLineCap
+  }
+
   static func opens(_ activity: AgentActivity) -> Bool {
     if let plan = activity.plan, !plan.isEmpty { return activity.state == .completed }
-    if showsDiff(activity) { return true }
+    if showsDiff(activity) || activity.input != nil { return true }
+    if let run = activity.subagent, !run.steps.isEmpty || run.result != nil { return true }
     return !(activity.detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  static func facts(_ activity: AgentActivity) -> NSAttributedString {
+    let font = NSFont.monospacedDigitSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .medium)
+    var pieces: [NSAttributedString] = []
+    if let exit = activity.exitCode, exit != 0 {
+      pieces.append(NSAttributedString(
+        string: String(localized: "Exit \(exit)"),
+        attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.failureCardAccent]))
+    }
+    if activity.state != .running, let start = activity.startedAt, let end = activity.endedAt {
+      let seconds = end.timeIntervalSince(start)
+      if seconds >= 1, seconds < 24 * 3600 {
+        pieces.append(NSAttributedString(
+          string: PaletteTurnHeader.duration(Int(seconds.rounded())),
+          attributes: [.font: font, .foregroundColor: PaletteInk.tertiary]))
+      }
+    }
+    let words = NSMutableAttributedString()
+    for piece in pieces {
+      if words.length > 0 { words.append(NSAttributedString(string: "  ", attributes: [.font: font])) }
+      words.append(piece)
+    }
+    return words
+  }
+
+  static func failureReason(_ activity: AgentActivity) -> String? {
+    guard activity.state == .failed, activity.kind != .command, let detail = activity.detail else { return nil }
+    let line = detail.split(whereSeparator: \.isNewline)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .first { !$0.isEmpty }
+    return line.map { String($0.prefix(120)) }
   }
 
   static func showsDiff(_ activity: AgentActivity) -> Bool {
@@ -194,8 +254,9 @@ final class PaletteActivityRowView: NSView {
     )
     glyph.contentTintColor = tint
 
-    headline.stringValue = value.saysOnlyItsName && !value.isThought
+    let said = value.saysOnlyItsName && !value.isThought
       ? AgentActivityGroup.sentence(for: value) : value.headline
+    headline.stringValue = Self.failureReason(value).map { "\(said) · \($0)" } ?? said
     headline.toolTip = value.files.first ?? value.name
 
     let opens = Self.opens(value)
@@ -215,12 +276,13 @@ final class PaletteActivityRowView: NSView {
     }
     if Self.showsDiff(value), let diff = value.diff {
       counts.attributedStringValue = Self.diffCounts(diff)
-      counts.isHidden = counts.attributedStringValue.length == 0
     } else {
-      counts.isHidden = true
+      counts.attributedStringValue = Self.facts(value)
     }
+    counts.isHidden = counts.attributedStringValue.length == 0
     detail.isHidden = value.plan != nil || !(opens && expanded)
     well.isHidden = detail.isHidden
+    allButton.isHidden = detail.isHidden || !Self.isCut(value)
     detail.attributedStringValue = detail.isHidden ? NSAttributedString() : Self.wellText(for: value)
     setAccessibilityLabel(headline.stringValue)
     setAccessibilityValue(expanded ? String(localized: "expanded") : String(localized: "collapsed"))
@@ -235,7 +297,7 @@ final class PaletteActivityRowView: NSView {
   }
 
   static func shown(_ detail: String, hiddenLines: Int = 0) -> String {
-    let trimmed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = TerminalText.clean(detail).trimmingCharacters(in: .whitespacesAndNewlines)
     let lines = trimmed.split(separator: "\n", omittingEmptySubsequences: false)
     let cap = AgentPaletteMetrics.previewActivityDetailLineCap
     let more = max(0, lines.count - cap) + hiddenLines
@@ -246,7 +308,64 @@ final class PaletteActivityRowView: NSView {
 
   private static func wellText(for activity: AgentActivity) -> NSAttributedString {
     if showsDiff(activity), let diff = activity.diff { return diffText(diff) }
-    return detailText(activity.detail ?? "", hiddenLines: activity.hiddenLines ?? 0, isProse: activity.isThought)
+    let text = NSMutableAttributedString()
+    func add(_ piece: NSAttributedString) {
+      guard piece.length > 0 else { return }
+      if text.length > 0 { text.append(NSAttributedString(string: "\n", attributes: piece.attributes(at: 0, effectiveRange: nil))) }
+      text.append(piece)
+    }
+    if let input = activity.input { add(inputText(input, kind: AgentActivityGroup.kind(of: activity))) }
+    if let run = activity.subagent {
+      add(runText(run))
+    } else if let detail = activity.detail, !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      add(detailText(detail, hiddenLines: activity.hiddenLines ?? 0, isProse: activity.isThought))
+    }
+    return text
+  }
+
+  private static func inputText(_ input: String, kind: AgentActivityGroup.Kind) -> NSAttributedString {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakMode = .byCharWrapping
+    paragraph.paragraphSpacing = AgentPaletteMetrics.previewActivityInputSpacing
+    let isCode = kind == .command || kind == .search
+    let lineHeight = isCode
+      ? AgentPaletteMetrics.previewActivityDetailLineHeight : AgentPaletteMetrics.previewActivityThoughtLineHeight
+    paragraph.minimumLineHeight = lineHeight
+    paragraph.maximumLineHeight = lineHeight
+    let lines = input.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n", omittingEmptySubsequences: false)
+    var shown = lines.prefix(AgentPaletteMetrics.previewActivityInputLineCap).joined(separator: "\n")
+    if lines.count > AgentPaletteMetrics.previewActivityInputLineCap { shown += " …" }
+    return NSAttributedString(
+      string: kind == .command ? "$ " + shown : shown,
+      attributes: [
+        .font: isCode
+          ? NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .medium)
+          : roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize),
+        .foregroundColor: isCode ? PaletteInk.primary : PaletteInk.tertiary,
+        .paragraphStyle: paragraph,
+      ])
+  }
+
+  private static func runText(_ run: SubagentRun) -> NSAttributedString {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakMode = .byWordWrapping
+    paragraph.minimumLineHeight = AgentPaletteMetrics.previewActivityThoughtLineHeight
+    paragraph.maximumLineHeight = AgentPaletteMetrics.previewActivityThoughtLineHeight
+    let font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
+    let text = NSMutableAttributedString()
+    var lines = run.steps.map { "· " + $0 }
+    if let doing = run.doing, doing != run.steps.last { lines.append("· " + doing + "…") }
+    text.append(NSAttributedString(
+      string: lines.joined(separator: "\n"),
+      attributes: [.font: font, .foregroundColor: PaletteInk.secondary, .paragraphStyle: paragraph]))
+    if let result = run.result?.trimmingCharacters(in: .whitespacesAndNewlines), !result.isEmpty {
+      let spaced = paragraph.mutableCopy() as! NSMutableParagraphStyle
+      spaced.paragraphSpacingBefore = lines.isEmpty ? 0 : AgentPaletteMetrics.previewActivityInputSpacing
+      text.append(NSAttributedString(
+        string: (lines.isEmpty ? "" : "\n") + shown(result),
+        attributes: [.font: font, .foregroundColor: PaletteInk.primary, .paragraphStyle: spaced]))
+    }
+    return text
   }
 
   private static func diffText(_ diff: FileDiff) -> NSAttributedString {
@@ -378,11 +497,13 @@ final class PaletteActivityRowView: NSView {
     ).height)
     return head + AgentPaletteMetrics.previewActivityDetailTopMargin * 2
       + AgentPaletteMetrics.previewActivityDetailWellInset * 2 + measured
+      + (isCut(activity) ? AgentPaletteMetrics.previewActivityRowHeight : 0)
   }
 }
 
 final class PaletteActivityGroupView: NSView {
   var onToggle: ((String) -> Void)?
+  var onShowAll: ((AgentActivity, NSView) -> Void)?
 
   private(set) var activities: [AgentActivity]
   private(set) var isExpanded = false
@@ -508,6 +629,7 @@ final class PaletteActivityGroupView: NSView {
       rows = value.map { activity in
         let row = PaletteActivityRowView(activity: activity, isExpanded: expanded.contains(activity.id))
         row.onToggle = { [weak self] id in self?.onToggle?(id) }
+        row.onShowAll = { [weak self] in self?.onShowAll?($0, $1) }
         list.addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
         return row

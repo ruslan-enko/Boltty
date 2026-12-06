@@ -42,7 +42,9 @@ enum GrokChatHistoryTranscript {
               name: name,
               state: .completed,
               files: diff == nil ? [] : [file].compactMap { $0 },
-              diff: diff
+              diff: diff,
+              kind: kind(ofTool: name),
+              input: ACPToolCall.input(JSONObject(input))
             )))
           }
           openCalls[id] = (messages.count, id)
@@ -69,12 +71,13 @@ enum GrokChatHistoryTranscript {
               let open = openCalls.removeValue(forKey: callID),
               messages.indices.contains(open.messageIndex)
         else { return true }
-        let detail = Self.text(in: record["content"])
-        guard !detail.isEmpty else { return true }
+        let (exit, detail) = Self.exitLine(Self.text(in: record["content"]))
+        guard !detail.isEmpty || exit != nil else { return true }
         messages[open.messageIndex].parts = messages[open.messageIndex].parts.map { part in
           guard case var .activity(activity) = part, activity.id == open.activityID
           else { return part }
-          activity.detail = String(detail.prefix(4000))
+          if !detail.isEmpty { activity.detail = String(detail.prefix(4000)) }
+          activity.exitCode = exit
           return .activity(activity)
         }
 
@@ -84,6 +87,47 @@ enum GrokChatHistoryTranscript {
       return true
     }
     return messages
+  }
+
+  /// A command's result opens "exit: N" (1.0.104).
+  static func exitLine(_ text: String) -> (exit: Int?, rest: String) {
+    guard text.hasPrefix("exit: ") else { return (nil, text) }
+    let line = text.prefix { !$0.isNewline }
+    guard let code = Int(line.dropFirst("exit: ".count)) else { return (nil, text) }
+    return (code, String(text.dropFirst(line.count).drop { $0.isNewline }))
+  }
+
+  static func kind(ofTool name: String) -> AgentActivity.Kind? {
+    switch name {
+    case "run_terminal_command", "bash", "run_command": .command
+    case "read_file", "list_dir", "view_file": .read
+    case "search_replace", "write", "edit_file", "write_file": .edit
+    case "grep", "glob", "search", "codebase_search": .search
+    case "web_search", "web_fetch", "x_keyword_search", "x_semantic_search": .browse
+    case "todo_write", "image_gen", "image_edit": .other
+    default: nil
+    }
+  }
+
+  static func output(sessionID: String, toolID: String, root: URL = defaultRoot) -> String? {
+    guard let folder = locate(sessionID: sessionID, in: root) else { return nil }
+    let callID = toolID.range(of: "call-").map { String(toolID[$0.lowerBound...]) } ?? toolID
+    // A command's whole output is kept beside the record as terminal/<call>.log (1.0.104).
+    if let log = try? String(contentsOf: folder.appendingPathComponent("terminal/\(callID).log"), encoding: .utf8) {
+      return log
+    }
+    let url = folder.appendingPathComponent("chat_history.jsonl")
+    var found: String?
+    _ = try? FileTail.forEachLine(of: url, maxBytes: readLimit) { line in
+      guard let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+            record["type"] as? String == "tool_result",
+            let callID = record["tool_call_id"] as? String,
+            toolID == callID || toolID.hasSuffix("-" + callID)
+      else { return true }
+      found = Self.exitLine(Self.text(in: record["content"])).rest
+      return true
+    }
+    return found
   }
 
   static var defaultRoot: URL {

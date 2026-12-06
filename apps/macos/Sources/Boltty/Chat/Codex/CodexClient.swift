@@ -20,8 +20,20 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private var threads: [String: ThreadState] = [:]
   private var contextByThread: [String: AgentContextUsage] = [:]
   private var limitHits: [String: RateLimitHit] = [:]
+  private var liveOutput: [String: (text: String, shownAt: Date)] = [:]
+  private static let liveOutputBytes = 32_000
+  private static let liveOutputInterval: TimeInterval = 0.25
   private var replySegment: [String: String] = [:]
   private var partHome: [String: String] = [:]
+  private var subagents: [String: Subagent] = [:]
+
+  private struct Subagent {
+    let parentThreadID: String
+    let messageID: String
+    let activityID: String
+    var run = SubagentRun()
+    var state: AgentActivity.State = .running
+  }
   private var approvals: [String: PendingApproval] = [:]
   private var openAsks = OpenAsks()
   private var unloadTokens: [String: UUID] = [:]
@@ -35,10 +47,34 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private let executableOverride: String?
   private let codexHome: URL
 
+  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
+    let home = codexHome
+    return await Task.detached { CodexRolloutTranscript.output(ofTool: toolID, threadID: sessionID, codexHome: home) }.value
+  }
+
   init(executable: String? = nil, codexHome: URL? = nil) {
     self.executableOverride = executable
     self.codexHome = codexHome
       ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".codex")
+  }
+
+  static func appServerArguments(config: String?) -> [String] {
+    guard let config, notifiesComputerUse(config) else { return ["app-server"] }
+    return ["app-server", "-c", "notify=[]"]
+  }
+
+  // Run as Boltty's child, the ChatGPT app's turn-ended hook asks macOS to let Boltty control "Codex Computer Use".
+  static func notifiesComputerUse(_ config: String) -> Bool {
+    var topLevel = Substring(config)
+    if let table = config.range(of: #"(?m)^\s*\["#, options: .regularExpression) {
+      topLevel = config[..<table.lowerBound]
+    }
+    guard let start = topLevel.range(of: #"(?m)^\s*notify\s*="#, options: .regularExpression) else {
+      return false
+    }
+    let value = topLevel[start.upperBound...]
+    let end = value.firstIndex(of: "]") ?? value.endIndex
+    return value[..<end].contains("SkyComputerUseClient")
   }
 
   func setConversationResolver(_ resolve: @escaping @Sendable (String) -> UUID?) {
@@ -668,7 +704,9 @@ final class CodexClient: AgentClient, @unchecked Sendable {
         guard let executable = locate() else { throw AgentClientError.notInstalled }
         let started = JSONLineProcess(
           executable: executable,
-          arguments: ["app-server"],
+          arguments: Self.appServerArguments(
+            config: try? String(
+              contentsOf: codexHome.appendingPathComponent("config.toml"), encoding: .utf8)),
           directory: NSHomeDirectory(),
           category: "codex-app-server"
         )
@@ -716,7 +754,6 @@ final class CodexClient: AgentClient, @unchecked Sendable {
 
   static let unreadNotifications = [
     "turn/diff/updated",
-    "item/commandExecution/outputDelta",
     "item/commandExecution/terminalInteraction",
     "item/fileChange/outputDelta",
     "item/fileChange/patchUpdated",
@@ -920,6 +957,10 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   private func handleNotification(method: String, params: JSONObject) {
+    if let threadID = params.string("threadId"), lock.withLock({ subagents[threadID] != nil }) {
+      subagentDid(method, params: params, in: threadID)
+      return
+    }
     switch method {
     case "turn/started":
       if let threadID = params.string("threadId") { lock.withLock { unloadTokens[threadID] = UUID() } }
@@ -1024,15 +1065,45 @@ final class CodexClient: AgentClient, @unchecked Sendable {
         partID: itemID, kind: .reasoning, delta: delta
       ))
 
+    case "item/commandExecution/outputDelta":
+      guard let threadID = params.string("threadId"), let turnID = params.string("turnId"),
+            let itemID = params.string("itemId"), let delta = params.string("delta")
+      else { return }
+      let now = Date()
+      let due = lock.withLock { () -> String? in
+        var tail = (liveOutput[itemID]?.text ?? "") + delta
+        if tail.utf8.count > Self.liveOutputBytes {
+          tail = String(tail.suffix(Self.liveOutputBytes / 2))
+        }
+        let last = liveOutput[itemID]?.shownAt ?? .distantPast
+        let shows = now.timeIntervalSince(last) >= Self.liveOutputInterval
+        liveOutput[itemID] = (tail, shows ? now : last)
+        return shows ? tail : nil
+      }
+      guard let due else { return }
+      emit(.partUpdated(
+        sessionID: threadID, messageID: home(forPart: itemID, threadID: threadID, turnID: turnID),
+        part: .activity(AgentActivity(id: itemID, name: "", state: .running, detail: due))))
+
     case "item/started", "item/completed":
+      if method == "item/completed", let id = params.object("item")?.string("id") {
+        lock.withLock { liveOutput[id] = nil }
+      }
       guard let threadID = params.string("threadId"),
             let turnID = params.string("turnId"),
             let item = params.object("item"),
             let part = CodexMapper.part(from: item, completed: method == "item/completed")
       else { return }
-      emit(.partUpdated(
-        sessionID: threadID, messageID: home(forPart: part.id, threadID: threadID, turnID: turnID),
-        part: part))
+      let messageID = home(forPart: part.id, threadID: threadID, turnID: turnID)
+      if case let .activity(activity) = part, let child = item.string("agentThreadId") {
+        lock.withLock {
+          if subagents[child] == nil {
+            subagents[child] = Subagent(parentThreadID: threadID, messageID: messageID, activityID: activity.id)
+          }
+          subagents[child]?.state = activity.state
+        }
+      }
+      emit(.partUpdated(sessionID: threadID, messageID: messageID, part: part))
       if method == "item/completed", item.string("type") == "plan", let id = item.string("id") {
         askAboutPlan(item.string("text") ?? "", id: id, in: threadID)
       }
@@ -1054,8 +1125,19 @@ final class CodexClient: AgentClient, @unchecked Sendable {
         emit(.executionStateChanged(sessionID: threadID, state: .idle))
       }
 
+    case "mcpServer/startupStatus/updated":
+      guard let threadID = params.string("threadId"), let name = params.string("name"),
+            let reason = params.string("failureReason") ?? params.rendered("error")
+      else { return }
+      emit(.note(sessionID: threadID, note: AgentNote(
+        kind: .warning, text: String(localized: "\(name) did not start: \(reason)"))))
+
     case "error":
       log.debug("codex error: \(params.rendered("message") ?? "", privacy: .public)")
+      if params.bool("willRetry") == true, let threadID = params.string("threadId"),
+         let message = params.object("error")?.string("message") {
+        emit(.note(sessionID: threadID, note: AgentNote(kind: .retry, text: message)))
+      }
       if params.bool("willRetry") != true, let threadID = params.string("threadId"),
          RateLimitHit.isCodexLimit(params.object("error")?.raw["codexErrorInfo"]) {
         lock.withLock { limitHits[threadID] = RateLimitHit(resetsAt: nil) }
@@ -1064,6 +1146,35 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     default:
       break
     }
+  }
+
+  private func subagentDid(_ method: String, params: JSONObject, in threadID: String) {
+    guard method == "item/started" || method == "item/completed", let item = params.object("item") else { return }
+    let completed = method == "item/completed"
+    let changed = lock.withLock { () -> Subagent? in
+      guard var agent = subagents[threadID] else { return nil }
+      if item.string("type") == "agentMessage" {
+        guard completed, item.string("phase") != "commentary", let text = item.string("text"), !text.isEmpty
+        else { return nil }
+        agent.run.result = InjectedText.withoutCodexDirectives(text)
+      } else if case let .activity(activity)? = CodexMapper.part(from: item, completed: completed),
+                !activity.isThought {
+        if completed {
+          agent.run.steps.append(activity.headline)
+          agent.run.doing = nil
+        } else {
+          agent.run.doing = AgentActivityGroup.progress(for: activity)
+        }
+      } else {
+        return nil
+      }
+      subagents[threadID] = agent
+      return agent
+    }
+    guard let changed else { return }
+    emit(.partUpdated(
+      sessionID: changed.parentThreadID, messageID: changed.messageID,
+      part: .activity(AgentActivity(id: changed.activityID, name: "", state: changed.state, subagent: changed.run))))
   }
 
   private func rememberApproval(_ id: String, _ approval: PendingApproval) {

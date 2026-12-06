@@ -134,6 +134,10 @@ enum AntigravityTranscript {
       if step.status == failedStatus { failedCalls.insert(call) } else { cancelledCalls.insert(call) }
     }
 
+    let retried = retriedErrors(in: steps)
+    let runs = Dictionary(steps.filter { $0.type == StepType.toolCall }.compactMap(run(of:)).map { ($0.call, $0) },
+                          uniquingKeysWith: { $1 })
+
     var messages: [ConversationMessage] = []
     for step in steps {
       let fields = ProtoFields(step.payload)
@@ -165,15 +169,21 @@ enum AntigravityTranscript {
             continue
           }
           let call = input.map { described($0) }
+          let run = runs[callID]
           parts.append(.activity(AgentActivity(
             id: callID,
             name: name,
             summary: call?.summary,
             state: failedCalls.contains(callID) ? .failed
               : cancelledCalls.contains(callID) ? .interrupted : .completed,
-            detail: call?.detail,
+            detail: run?.output,
             files: call?.files ?? [],
-            diff: input.flatMap { FileDiff.forTool(name, input: $0.raw) }
+            startedAt: run?.started,
+            endedAt: run?.ended,
+            diff: input.flatMap { FileDiff.forTool(name, input: $0.raw) },
+            kind: kind(ofTool: name) ?? (call?.input == nil ? nil : .command),
+            input: call?.input,
+            exitCode: run?.exit
           )))
         }
         guard !parts.isEmpty else { continue }
@@ -182,7 +192,7 @@ enum AntigravityTranscript {
         ))
 
       case StepType.error:
-        guard let failure = failure(fields, at: created) else { continue }
+        guard !retried.contains(step.index), let failure = failure(fields, at: created) else { continue }
         messages.append(ConversationMessage(
           id: id, role: .agent, createdAt: created, completedAt: created, failure: failure
         ))
@@ -222,15 +232,78 @@ enum AntigravityTranscript {
     return failure
   }
 
+  /// An error the turn went on from was a retry ("API error (attempt 1): … 503", 1.5.25), never shown live.
+  static func retriedErrors(in steps: [Step]) -> Set<Int> {
+    var retried: Set<Int> = []
+    var waiting: [Int] = []
+    for step in steps {
+      switch step.type {
+      case StepType.userInput: waiting = []
+      case StepType.error: waiting.append(step.index)
+      case StepType.reply, StepType.toolCall:
+        retried.formUnion(waiting)
+        waiting = []
+      default: break
+      }
+    }
+    return retried
+  }
+
+  struct Run {
+    var call: String
+    var output: String?
+    var exit: Int?
+    var started: Date?
+    var ended: Date?
+    var saved: URL?
+  }
+
+  /// A call's run (step 132, 1.5.25): what the model read at 140.2.1, a command's own output at
+  /// 140.2.3.10.3.4 and its exit code at .3, the whole output's file at 140.2.7; started 5.6, ended 5.8.
+  static func run(of step: Step) -> Run? {
+    let fields = ProtoFields(step.payload)
+    guard let call = fields.message(5)?.message(4)?.string(1) else { return nil }
+    let result = fields.message(140)?.message(2)
+    let command = result?.message(3)?.message(10)?.message(3)
+    let failure = fields.message(31)?.string(2)
+    return Run(
+      call: call,
+      output: command?.string(4) ?? result?.string(1) ?? failure,
+      exit: command?.varint(3).map { Int(truncatingIfNeeded: $0) },
+      started: fields.message(5)?.message(6).flatMap(date(from:)),
+      ended: fields.message(5)?.message(8).flatMap(date(from:)),
+      saved: result?.string(7).flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
+    )
+  }
+
+  static func output(sessionID: String, toolID: String, in root: URL = defaultRoot) -> String? {
+    guard let steps = try? steps(at: url(sessionID: sessionID, in: root)),
+          let run = steps.lazy.filter({ $0.type == StepType.toolCall }).compactMap(run(of:)).first(where: { $0.call == toolID })
+    else { return nil }
+    return run.saved.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? run.output
+  }
+
+  static func kind(ofTool name: String) -> AgentActivity.Kind? {
+    switch name {
+    case "run_command", "send_command_input", "command_status": .command
+    case "read_file", "view_file", "list_dir", "view_file_outline": .read
+    case "write_file", "write_to_file", "edit_file", "replace_file_content", "multi_replace_file_content": .edit
+    case "grep_search", "find_by_name", "codebase_search": .search
+    case "search_web", "read_url_content": .browse
+    case "manage_task", "update_steps", "ask_question": .other
+    default: nil
+    }
+  }
+
   static func described(
     _ arguments: JSONObject
-  ) -> (summary: String?, detail: String?, files: [String]) {
+  ) -> (summary: String?, input: String?, files: [String]) {
     let command = arguments.string("CommandLine")
     let file = arguments.string("TargetFile") ?? arguments.string("AbsolutePath")
       ?? arguments.string("DirectoryPath") ?? arguments.string("SearchPath")
     let summary = arguments.string("toolAction") ?? arguments.string("toolSummary")
       ?? command.map { $0.split(whereSeparator: \.isNewline).first.map(String.init) ?? $0 }
-    return (summary, command.map { "$ " + $0 }, file.map { [$0] } ?? [])
+    return (summary, command, file.map { [$0] } ?? [])
   }
 
   private static func date(from timestamp: ProtoFields) -> Date? {

@@ -38,6 +38,8 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
   private var formFields: [String: [OpenCodeDTO.FormRequest.Field]] = [:]
   private var runsOnOwnServer: [String: Bool] = [:]
   private var usesComputer: Set<String> = []
+  private var shells: [String: (shellID: String, sessionID: String)] = [:]
+  private var shellFollowers: [String: Task<Void, Never>] = [:]
 
   private let urlSession: URLSession
   private let log = Logger(subsystem: "com.boltty", category: "opencode-client")
@@ -790,6 +792,7 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
         )
       )
     }
+    followShell(event)
   }
 
   static func domainEvents(
@@ -1084,7 +1087,8 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
               id: callID,
               name: data["name"]?.stringValue ?? data["tool"]?.stringValue ?? "tool",
               state: .running,
-              startedAt: date()
+              startedAt: date(),
+              kind: OpenCodeMapper.kind(forTool: data["name"]?.stringValue ?? data["tool"]?.stringValue)
             )
           )
         )
@@ -1092,7 +1096,8 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
 
     case "session.tool.called", "session.next.tool.called":
       guard let messageID, let callID = callID() else { return [] }
-      let tool = data["tool"]?.stringValue ?? data["name"]?.stringValue ?? ""
+      let named = OpenCodeMapper.toolName(data["tool"]?.stringValue ?? data["name"]?.stringValue, input: data["input"])
+      let tool = named ?? ""
       let input = data["input"]?.any as? [String: Any] ?? [:]
       if let steps = AgentPlan.todos(input) {
         return [.partUpdated(
@@ -1107,12 +1112,13 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
             AgentActivity(
               id: callID,
               name: data["tool"]?.stringValue ?? data["name"]?.stringValue ?? "",
-              summary: OpenCodeMapper.summary(
-                forTool: data["tool"]?.stringValue ?? data["name"]?.stringValue, input: data["input"]),
+              summary: OpenCodeMapper.summary(forTool: named, input: data["input"]),
               state: .running,
               files: filePaths(fromToolInput: data["input"]),
               startedAt: date(),
-              diff: FileDiff.forTool(tool, input: input)
+              diff: FileDiff.forTool(tool, input: input),
+              kind: OpenCodeMapper.kind(forTool: named),
+              input: OpenCodeMapper.input(forTool: named, input: data["input"])
             )
           )
         )
@@ -1123,9 +1129,9 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
       guard let messageID, let callID = callID() else { return [] }
       let failed = event.type.hasSuffix("failed")
       let interrupted = failed && OpenCodeMapper.isInterruption(data["error"]?["type"]?.stringValue)
-      let output = data["content"]?.arrayValue?
-        .compactMap { $0["text"]?.stringValue }
-        .joined(separator: "\n")
+      let exit = OpenCodeMapper.exitCode(data["metadata"])
+      let output = OpenCodeMapper.output(
+        data["content"]?.arrayValue?.compactMap { $0["text"]?.stringValue } ?? [], exit: exit)
       var files = data["outputPaths"]?.arrayValue?.compactMap(\.stringValue) ?? []
       if let target = data["structured"]?["target"]?.stringValue { files.append(target) }
       return [
@@ -1144,7 +1150,9 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
                 ? (data["error"]?.stringValue ?? data["error"]?["message"]?.stringValue ?? output)
                 : (output?.isEmpty == false ? output : nil),
               files: Array(Set(files)).sorted(),
-              endedAt: date()
+              endedAt: date(),
+              input: OpenCodeMapper.calls(in: data["metadata"]),
+              exitCode: exit
             )
           )
         )
@@ -1161,6 +1169,13 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
           sessionID: sessionID,
           failure: OpenCodeMapper.failure(fromError: data["error"])
         )
+      ]
+
+    case "session.retry.scheduled":
+      let reason = data["error"]?["message"]?.stringValue ?? data["error"]?.stringValue ?? ""
+      return [
+        .executionStateChanged(sessionID: sessionID, state: .working),
+        .note(sessionID: sessionID, note: AgentNote(kind: .retry, text: reason)),
       ]
 
     case "session.retried", "session.execution.started":
@@ -1300,5 +1315,120 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     default:
       return false
     }
+  }
+}
+
+extension OpenCodeClient {
+  static let shellOutputBytes = 32_000
+  static let shellPollInterval: Duration = .milliseconds(400)
+
+  struct ShellOutput: Decodable {
+    var output: String
+    var cursor: Int
+    var size: Int
+  }
+
+  /// `session.tool.progress` names the shell a command runs in, and only the shell's own route has its output (2.4.5).
+  private func followShell(_ event: OpenCodeDTO.EventFrame) {
+    guard let data = event.data else { return }
+    if event.type.hasPrefix("session.execution."), event.type != "session.execution.started",
+       let sessionID = data["sessionID"]?.stringValue {
+      let ended = lock.withLock {
+        let calls = shells.filter { $0.value.sessionID == sessionID }.map(\.key)
+        return calls.compactMap { shellFollowers.removeValue(forKey: $0) }
+      }
+      ended.forEach { $0.cancel() }
+      return
+    }
+    guard let callID = data["callID"]?.stringValue ?? data["id"]?.stringValue else { return }
+    switch event.type {
+    case "session.tool.progress":
+      guard let shellID = data["metadata"]?["shellID"]?.stringValue,
+            let sessionID = data["sessionID"]?.stringValue,
+            let messageID = data["assistantMessageID"]?.stringValue
+      else { return }
+      let started: Bool = lock.withLock {
+        shells[callID] = (shellID, sessionID)
+        return shellFollowers[callID] != nil
+      }
+      guard !started else { return }
+      let task = Task { [weak self] in
+        guard let self else { return }
+        await self.follow(shell: shellID, call: callID, message: messageID, session: sessionID)
+      }
+      lock.withLock { shellFollowers[callID] = task }
+    case "session.tool.success", "session.tool.failed":
+      lock.withLock { shellFollowers.removeValue(forKey: callID) }?.cancel()
+    default:
+      return
+    }
+  }
+
+  private func follow(shell shellID: String, call callID: String, message messageID: String, session sessionID: String) async {
+    var cursor = 0
+    var tail = ""
+    while !Task.isCancelled {
+      if let page = try? await shellOutput(shellID, session: sessionID, from: cursor, limit: 256_000),
+         !Task.isCancelled {
+        if page.cursor < page.size - Self.shellOutputBytes {
+          cursor = page.size - Self.shellOutputBytes
+          tail = ""
+          continue
+        }
+        cursor = page.cursor
+        if !page.output.isEmpty {
+          tail = String((tail + page.output).suffix(Self.shellOutputBytes))
+          emit(AgentEventEnvelope(event: .partUpdated(
+            sessionID: sessionID, messageID: messageID,
+            part: .activity(AgentActivity(id: callID, name: "", state: .running, detail: tail)))))
+        }
+      }
+      try? await Task.sleep(for: Self.shellPollInterval)
+    }
+  }
+
+  private func shellOutput(_ shellID: String, session sessionID: String, from cursor: Int, limit: Int) async throws -> ShellOutput {
+    var allowed = CharacterSet.urlQueryAllowed
+    allowed.remove(charactersIn: "&+=?")
+    let folder = await folder(of: sessionID)
+    let place = folder?.addingPercentEncoding(withAllowedCharacters: allowed).map { "&location%5Bdirectory%5D=\($0)" } ?? ""
+    let envelope: OpenCodeDTO.DataEnvelope<ShellOutput> = try await perform(
+      path: "/api/shell/\(shellID)/output?cursor=\(cursor)&limit=\(limit)\(place)", method: "GET",
+      body: Optional<EmptyBody>.none, on: await server(forSession: sessionID))
+    return envelope.data
+  }
+
+  private func folder(of sessionID: String) async -> String? {
+    if let known = lock.withLock({ sessionFolders[sessionID] }) { return known }
+    let session: OpenCodeDTO.DataEnvelope<OpenCodeDTO.SessionInfo>? = try? await get("/api/session/\(sessionID)")
+    let folder = session?.data.location?.directory
+    if let folder { lock.withLock { sessionFolders[sessionID] = folder } }
+    return folder
+  }
+
+  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
+    if let shell = lock.withLock({ shells[toolID] }) {
+      var whole = ""
+      var cursor = 0
+      while whole.utf8.count < ClaudeCodeTranscript.readLimit,
+            let page = try? await shellOutput(shell.shellID, session: sessionID, from: cursor, limit: 1_000_000),
+            !page.output.isEmpty {
+        whole += page.output
+        cursor = page.cursor
+        if cursor >= page.size { break }
+      }
+      if !whole.isEmpty { return whole }
+    }
+    guard let messages = try? await allMessages(sessionID: sessionID) else { return nil }
+    for message in messages {
+      for part in message.content ?? [] where part.type == "tool" && part.id == toolID {
+        let exit = OpenCodeMapper.exitCode(part.state?.metadata)
+        let shown = OpenCodeMapper.output(part.state?.content?.compactMap(\.text) ?? [], exit: exit)
+        let saved = part.state?.metadata?["outputPath"]?.stringValue ?? shown.flatMap(OpenCodeMapper.savedOutputPath)
+        if let saved, let whole = try? String(contentsOfFile: saved, encoding: .utf8) { return whole }
+        return shown ?? part.state?.error?.message
+      }
+    }
+    return nil
   }
 }

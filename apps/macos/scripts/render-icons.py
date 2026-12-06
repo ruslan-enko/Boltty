@@ -278,6 +278,12 @@ w("undo-circle", C(8, 8, 6.5),
 RELOAD_END = -62
 reload_tip = pol(8, 8.5, 5.5, RELOAD_END)
 w("reload", P(arc(8, 8.5, 5.5, -8, 360 + RELOAD_END)), P(head(reload_tip, RELOAD_END + 90 - 8, 2.6)))
+PENCIL_AXIS, PENCIL_SIDE = (math.sqrt(0.5), -math.sqrt(0.5)), (math.sqrt(0.5), math.sqrt(0.5))
+pencil_at = lambda along, side: (2.25 + PENCIL_AXIS[0] * along + PENCIL_SIDE[0] * side,
+                                 13.75 + PENCIL_AXIS[1] * along + PENCIL_SIDE[1] * side)
+w("pencil", P(poly([pencil_at(0, 0) + (S,), pencil_at(3.5, 2) + (J,), pencil_at(14, 2) + (M,),
+                    pencil_at(14, -2) + (M,), pencil_at(3.5, -2) + (J,)], closed=True)),
+  P(line(pencil_at(11.25, 2), pencil_at(11.25, -2))))
 w("doc", P(poly([(3, 1.5, 2.5), (9.5, 1.5, 2.5), (13, 5, 2.5), (13, 14.5, 2.5), (3, 14.5, 2.5)], closed=True)),
   P(line((5.75, 8.5), (10.25, 8.5)), line((5.75, 11.25), (8.5, 11.25))))
 BOLT = [(10, -1.25, 1.25), (0.5, 10.5, 1.25), (6.25, 10.5, 1)]

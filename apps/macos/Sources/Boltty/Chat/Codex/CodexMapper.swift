@@ -48,18 +48,7 @@ enum CodexMapper {
       return .reasoning(TextPart(id: id, kind: .reasoning, text: text))
 
     case "commandExecution":
-      let command = item.string("command") ?? ""
-      var activity = AgentActivity(
-        id: id,
-        name: "shell",
-        summary: command.isEmpty ? nil : command,
-        state: state(item.string("status"), completed: completed),
-        detail: item.string("aggregatedOutput"),
-        startedAt: Date()
-      )
-      if let exit = item.int("exitCode"), exit != 0 { activity.state = .failed }
-      if completed { activity.endedAt = Date() }
-      return .activity(activity)
+      return .activity(command(item, id: id, completed: completed))
 
     case "fileChange":
       let files = (item["changes"] as? [String: Any]).map { Array($0.keys) }
@@ -78,7 +67,8 @@ enum CodexMapper {
         state: state(item.string("status"), completed: completed),
         files: files,
         endedAt: completed ? Date() : nil,
-        diff: diff
+        diff: diff,
+        kind: .edit
       ))
 
     case "mcpToolCall", "dynamicToolCall":
@@ -98,7 +88,9 @@ enum CodexMapper {
         name: "search",
         summary: item.string("query").map { String(localized: "Searched \($0)") },
         state: completed ? .completed : .running,
-        endedAt: completed ? Date() : nil
+        endedAt: completed ? Date() : nil,
+        kind: .browse,
+        input: item.string("query")
       ))
 
     case "imageView":
@@ -107,15 +99,98 @@ enum CodexMapper {
         name: "image",
         summary: item.string("path").map { String(localized: "Viewed \(($0 as NSString).lastPathComponent)") },
         state: .completed,
-        files: [item.string("path")].compactMap { $0 }
+        files: [item.string("path")].compactMap { $0 },
+        kind: .read
       ))
 
-    case "plan":
-      return .text(TextPart(id: id, kind: .text, text: item.string("text") ?? ""))
+    case "subAgentActivity":
+      return subagent(item).map(ConversationPart.activity)
 
     default:
       return nil
     }
+  }
+
+  static func subagent(_ item: JSONObject) -> AgentActivity? {
+    guard let thread = item.string("agentThreadId") else { return nil }
+    let task = ((item.string("agentPath") ?? "") as NSString).lastPathComponent
+      .replacingOccurrences(of: "_", with: " ")
+    let state: AgentActivity.State = switch item.string("kind") {
+    case "completed": .completed
+    case "interrupted": .interrupted
+    default: .running
+    }
+    return AgentActivity(
+      id: subagentID(thread),
+      name: "agent",
+      summary: task.isEmpty ? nil : task,
+      state: state,
+      endedAt: state == .running ? nil : Date(),
+      kind: .agent
+    )
+  }
+
+  static func subagentID(_ thread: String) -> String { "agent-" + thread }
+
+  static func command(_ item: JSONObject, id: String, completed: Bool) -> AgentActivity {
+    let actions = item.array("commandActions") + item.array("parsed_cmd")
+    let raw = item.string("command") ?? item.strings("command").last ?? ""
+    let shown = actions.count == 1 ? actions[0].string("command") ?? raw : raw
+    let exit = item.int("exitCode") ?? item.int("exit_code")
+    var activity = AgentActivity(
+      id: id,
+      name: "shell",
+      summary: shown.isEmpty ? nil : shown,
+      state: state(item.string("status"), completed: completed),
+      detail: item.string("aggregatedOutput") ?? item.string("aggregated_output"),
+      startedAt: Date(),
+      kind: kind(of: actions),
+      input: shown,
+      exitCode: exit
+    )
+    if let exit, exit != 0 { activity.state = .failed }
+    if completed {
+      activity.endedAt = Date()
+      if let seconds = duration(item) { activity.startedAt = activity.endedAt?.addingTimeInterval(-seconds) }
+    }
+    return activity
+  }
+
+  private static func kind(of actions: [JSONObject]) -> AgentActivity.Kind {
+    let kinds = Set(actions.map { action -> AgentActivity.Kind in
+      switch action.string("type") {
+      case "read", "listFiles", "list_files": .read
+      case "search": .search
+      default: .command
+      }
+    })
+    return kinds.count == 1 ? kinds.first! : .command
+  }
+
+  private static func duration(_ item: JSONObject) -> TimeInterval? {
+    if let milliseconds = item.int("durationMs") { return TimeInterval(milliseconds) / 1000 }
+    guard let span = item.object("duration") else { return nil }
+    return TimeInterval(span.int("secs") ?? 0) + TimeInterval(span.int("nanos") ?? 0) / 1e9
+  }
+
+  static func rolloutItem(_ item: JSONObject) -> ConversationPart? {
+    var fields = item.raw
+    switch item.string("type") {
+    case "CommandExecution": fields["type"] = "commandExecution"
+    case "McpToolCall": fields["type"] = "mcpToolCall"
+    case "ImageView":
+      fields["type"] = "imageView"
+      if let path = item.string("path"), let url = URL(string: path), url.isFileURL { fields["path"] = url.path }
+    case "Extension" where item.string("kind") == "web.search":
+      fields["type"] = "webSearch"
+    case "SubAgentActivity":
+      fields["type"] = "subAgentActivity"
+      fields["agentThreadId"] = item.string("agent_thread_id")
+      fields["agentPath"] = item.string("agent_path")
+    default:
+      return nil
+    }
+    return part(from: JSONObject(fields), completed: true)
   }
 
   private static func state(_ raw: String?, completed: Bool) -> AgentActivity.State {

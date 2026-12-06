@@ -29,6 +29,8 @@ extension ClaudeCodeClient {
     private var sent: Set<String> = []
     private var permissions: [String: PendingPermission] = [:]
     private var toolHome: [String: String] = [:]
+    private var subagents: [String: SubagentRun] = [:]
+    private var endedSubagents: [String: AgentActivity.State] = [:]
     private var control: [String: CheckedContinuation<JSONObject, Error>] = [:]
     private var controlCounter = 0
     private var storedBackgroundTasks = 0
@@ -106,6 +108,23 @@ extension ClaudeCodeClient {
 
     func home(ofTool toolID: String) -> String? {
       lock.withLock { toolHome[toolID] }
+    }
+
+    func subagent(_ toolID: String, _ change: (inout SubagentRun) -> Void) -> SubagentRun {
+      lock.withLock {
+        var run = subagents[toolID] ?? SubagentRun()
+        change(&run)
+        subagents[toolID] = run
+        return run
+      }
+    }
+
+    func endSubagent(_ toolID: String, as state: AgentActivity.State) {
+      lock.withLock { endedSubagents[toolID] = state }
+    }
+
+    func subagentState(_ toolID: String) -> AgentActivity.State {
+      lock.withLock { endedSubagents[toolID] ?? .running }
     }
 
     var openInteractions: [PendingInteraction] {
@@ -291,6 +310,7 @@ enum ClaudeCodeTranscript {
     var byID: [String: ConversationMessage] = [:]
     var order: [String] = []
     var toolHome: [String: String] = [:]
+    let blocks = ClaudeCodeBlockIndex()
     var parsed = Parsed()
 
     let complete = (try? FileTail.forEachLine(of: url, maxBytes: readLimit) { rawLine in
@@ -301,18 +321,22 @@ enum ClaudeCodeTranscript {
         guard let message = record.object("message") else { return true }
         let blocks = message.array("content")
         if blocks.contains(where: { $0.string("type") == "tool_result" }) {
+          let meta = record.object("toolUseResult")
           for block in blocks where block.string("type") == "tool_result" {
-            guard let toolID = block.string("tool_use_id"),
-                  let home = toolHome[toolID],
+            guard let result = ClaudeCodeFrames.toolResult(block, meta: meta, at: timestamp),
+                  let home = toolHome[result.id],
                   var existing = byID[home]
             else { continue }
-            existing.upsert(.activity(AgentActivity(
-              id: toolID,
-              name: "",
-              state: (block.bool("is_error") ?? false) ? .failed : .completed,
-              detail: block.toolOutput("content"),
-              endedAt: timestamp
-            )))
+            var settled = result
+            if let agentID = meta?.string("agentId"),
+               let found = ClaudeCodeFrames.subagent(agentID, of: url) {
+              settled.subagent = found.run
+              if result.state == .running, found.finished {
+                settled.state = .completed
+                settled.endedAt = timestamp
+              }
+            }
+            existing.upsert(.activity(settled))
             byID[home] = existing
           }
           return true
@@ -356,43 +380,32 @@ enum ClaudeCodeTranscript {
         order.append(id)
 
       case "assistant":
-        guard let message = record.object("message"),
+        guard record.bool("isSidechain") != true,
+              let message = record.object("message"),
               let id = message.string("id")
         else { return true }
         var built = byID[id] ?? ConversationMessage(
           id: id, role: .agent, createdAt: timestamp, completedAt: timestamp
         )
         built.completedAt = timestamp
-        for (index, block) in message.array("content").enumerated() {
+        for block in message.array("content") {
           switch block.string("type") {
           case "text":
             built.upsert(.text(TextPart(
-              id: "\(id)#\(index)", kind: .text, text: block.string("text") ?? ""
+              id: "\(id)#\(blocks.next(in: id))", kind: .text, text: block.string("text") ?? ""
             )))
           case "thinking":
             built.upsert(.reasoning(TextPart(
-              id: "\(id)#\(index)", kind: .reasoning, text: block.string("thinking") ?? ""
+              id: "\(id)#\(blocks.next(in: id))", kind: .reasoning, text: block.string("thinking") ?? ""
             )))
           case "tool_use":
-            guard let toolID = block.string("id"), let name = block.string("name")
+            _ = blocks.next(in: id)
+            guard let part = ClaudeCodeFrames.toolUse(block, state: .completed, at: timestamp, planAsText: true)
             else { continue }
-            let input = block.object("input") ?? JSONObject([:])
-            toolHome[toolID] = id
-            if name == ClaudeCodeClient.planTool, let plan = input.string("plan"), !plan.isEmpty {
-              built.upsert(.text(TextPart(id: "\(toolID)-plan", kind: .text, text: plan)))
-              continue
-            }
-            built.upsert(.activity(AgentActivity(
-              id: toolID,
-              name: name,
-              summary: ClaudeCodeClient.summary(forTool: name, input: input),
-              state: .completed,
-              files: ClaudeCodeClient.files(forTool: name, input: input),
-              startedAt: timestamp,
-              diff: FileDiff.forTool(name, input: input.raw)
-            )))
+            if let toolID = block.string("id") { toolHome[toolID] = id }
+            built.upsert(part)
           default:
-            break
+            _ = blocks.next(in: id)
           }
         }
         if byID[id] == nil { order.append(id) }

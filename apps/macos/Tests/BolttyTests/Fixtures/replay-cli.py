@@ -45,7 +45,10 @@ def answers(record, ids):
 
 def play(start, stop, swap, ids=None):
     if ids:
-        for index, record in enumerate(records):
+        # Only an answer given before the next input: a turn's own reply (ACP's
+        # session/prompt) comes after the permissions it asked for.
+        for index in range(start, stop):
+            record = records[index]
             if index not in played and record["dir"] == "out" and answers(record, ids):
                 played.add(index)
                 line = record["line"]

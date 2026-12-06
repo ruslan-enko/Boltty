@@ -4,18 +4,17 @@ final class BolttyAIPreviewCard: NSView {
   var messageCountForTesting: Int { messageRows.count }
   func messageIdentityForTesting(_ id: String) -> ObjectIdentifier? { messageRows[id].map(ObjectIdentifier.init) }
   var bodyForTesting: String {
-    guard bodyLabel.isHidden, let preview = displayedPreview else {
+    guard bodyLabel.isHidden, let timeline else {
       return bodyLabel.attributedStringValue.string
     }
-    return preview.visibleMessages.isEmpty && preview.question == nil ? preview.displayBody : ""
+    return timeline.visibleMessages.isEmpty && timeline.preview.question == nil ? timeline.preview.displayBody : ""
   }
   var selectableLabelsForTesting: [NSTextField] {
     [bodyLabel] + messageRows.values.flatMap { $0.textFieldsForTesting }
   }
   var bodyAttributesForTesting: [NSAttributedString.Key: Any] {
     var text = bodyLabel.attributedStringValue
-    if bodyLabel.isHidden, let preview = displayedPreview,
-       let body = Self.bodyMessage(for: preview),
+    if bodyLabel.isHidden, let body = timeline?.body,
        let field = messageRows[body.id]?.answerViewsForTesting.first {
       text = field.attributedStringValue
     }
@@ -41,7 +40,7 @@ final class BolttyAIPreviewCard: NSView {
   }
   var contentHeightForTesting: CGFloat { content.bounds.height }
   func scrollToLatestForTesting() { scrollToLatest() }
-  var followsBottomForTesting: Bool { followsBottom }
+  var followsBottomForTesting: Bool { follow.followsEnd }
   var isLatestPillVisibleForTesting: Bool { offersLatest }
   var edgeMaskForTesting: CALayer? { scroll.layer?.mask }
 
@@ -66,7 +65,6 @@ final class BolttyAIPreviewCard: NSView {
     return last.alpha
   }
 
-  var onStop: (() -> Void)?
   var onClose: (() -> Void)?
   var onRecover: ((String) -> Void)?
   var onUseFile: ((URL) -> Void)?
@@ -77,6 +75,9 @@ final class BolttyAIPreviewCard: NSView {
   private var forkAgents: [AgentId] = []
   var onUndo: ((ConversationMessage) -> Void)?
   private var canUndo = false
+  var onEdit: ((ConversationMessage) -> Void)?
+  var onRegenerate: ((ConversationMessage) -> Void)?
+  var onShowAllOutput: ((AgentActivity, NSView) -> Void)?
   var speakingMessageID: String? {
     didSet {
       guard speakingMessageID != oldValue else { return }
@@ -145,7 +146,6 @@ final class BolttyAIPreviewCard: NSView {
   private var turnClock: Timer?
   private var reflowedWidth: CGFloat = 0
   private var isReflowSettleScheduled = false
-  private var isFlying = false
   struct FlightOrigin {
     var frameInWindow: NSRect
     var image: NSImage?
@@ -156,7 +156,12 @@ final class BolttyAIPreviewCard: NSView {
   private(set) var fileFlightsForTesting: [(path: String, start: NSRect, landing: NSRect)] = []
   private(set) var fileFlightGrowsForTesting: [Bool] = []
   private(set) var fileFlightWhipsForTesting = 0
-  private var isGliding = false
+  private var follow = TranscriptFollow() {
+    didSet { offersLatest = follow.offersLatest }
+  }
+  private var followLink: CADisplayLink?
+  private var followSpring = TranscriptFollow.Spring(offset: 0)
+  private var followTime: CFTimeInterval = 0
   var turnHeaderTextsForTesting: [String] {
     messages.arrangedSubviews.compactMap { ($0 as? PaletteTurnHeaderView)?.textForTesting }
   }
@@ -168,6 +173,8 @@ final class BolttyAIPreviewCard: NSView {
     }
   }
   private let workingLine = PaletteWorkingLineView()
+  private let workingOutput = NSTextField(wrappingLabelWithString: "")
+  private let workingOutputBox = NSView()
   var workingLineForTesting: PaletteWorkingLineView { workingLine }
   private let streamingTail = PaletteStreamingTailView()
   private var streamedMessageID: String?
@@ -179,13 +186,11 @@ final class BolttyAIPreviewCard: NSView {
     didSet { if offersLatest != oldValue { onOffersLatestChange?(offersLatest) } }
   }
   var onOffersLatestChange: ((Bool) -> Void)?
-  private var followsBottom = true
-  private var pendingBottomScroll = false
-  private var lastScrollOriginY: CGFloat = 0
   private let scroll = NSScrollView()
   var transcriptScroll: NSScrollView { scroll }
   private let content = FlippedStackView()
-  private var displayedPreview: BolttyAISessionPreview?
+  private var timeline: ChatTimeline?
+  private var displayedPreview: BolttyAISessionPreview? { timeline?.preview }
   private let options = NSStackView()
   private let optionsFooter = NSTextField(labelWithString: "")
   private let permissionWell = BolttyAICommandWell(frame: .zero)
@@ -297,11 +302,28 @@ final class BolttyAIPreviewCard: NSView {
                               options, optionsFooter, approvalHost], in: .leading)
     questionSurface.setStyled(false)
     content.setViews(
-      [messages, streamingTail, workingLine, queuedRow, questionSurface, statusLabel, failureCard, recoverButton],
+      [messages, streamingTail, workingLine, workingOutputBox, queuedRow, questionSurface, statusLabel, failureCard,
+       recoverButton],
       in: .leading
     )
+    workingOutputBox.translatesAutoresizingMaskIntoConstraints = false
+    workingOutputBox.isHidden = true
+    workingOutput.translatesAutoresizingMaskIntoConstraints = false
+    workingOutput.font = NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular)
+    workingOutput.textColor = PaletteInk.tertiary
+    workingOutput.maximumNumberOfLines = AgentPaletteMetrics.workingOutputLines
+    workingOutput.lineBreakMode = .byTruncatingTail
+    workingOutputBox.addSubview(workingOutput)
+    NSLayoutConstraint.activate([
+      workingOutput.leadingAnchor.constraint(
+        equalTo: workingOutputBox.leadingAnchor, constant: AgentPaletteMetrics.workingOutputIndent),
+      workingOutput.trailingAnchor.constraint(equalTo: workingOutputBox.trailingAnchor),
+      workingOutput.topAnchor.constraint(equalTo: workingOutputBox.topAnchor),
+      workingOutput.bottomAnchor.constraint(equalTo: workingOutputBox.bottomAnchor),
+    ])
     streamingTail.isHidden = true
     streamingTail.onHandOff = { [weak self] in self?.pendingHandOff = $0 }
+    streamingTail.onGrow = { [weak self] in self?.streamingTailGrew() }
     recoverButton.target = self
     recoverButton.action = #selector(recoverPrompt)
     recoverButton.isHidden = true
@@ -353,6 +375,7 @@ final class BolttyAIPreviewCard: NSView {
       ),
       messages.widthAnchor.constraint(equalTo: content.widthAnchor),
       workingLine.widthAnchor.constraint(equalTo: content.widthAnchor),
+      workingOutputBox.widthAnchor.constraint(equalTo: content.widthAnchor),
       streamingTail.widthAnchor.constraint(equalTo: content.widthAnchor),
       statusLabel.widthAnchor.constraint(equalTo: content.widthAnchor),
       failureCard.widthAnchor.constraint(equalTo: content.widthAnchor),
@@ -417,10 +440,7 @@ final class BolttyAIPreviewCard: NSView {
   override func layout() {
     super.layout()
     updateScrollEdge()
-    if pendingBottomScroll, !isFlying {
-      pendingBottomScroll = false
-      scrollToLatest()
-    }
+    if follow.laidOut() { scrollToLatest() }
     if abs(bounds.width - reflowedWidth) > 0.5 {
       reflowedWidth = bounds.width
       scheduleReflowSettle()
@@ -446,7 +466,7 @@ final class BolttyAIPreviewCard: NSView {
       guard let self else { return }
       self.isReflowSettleScheduled = false
       self.layoutSubtreeIfNeeded()
-      if self.followsBottom, !self.isFlying { self.scrollToLatest() }
+      if self.follow.reflowed() { self.scrollToLatest() }
     }
   }
 
@@ -551,7 +571,7 @@ final class BolttyAIPreviewCard: NSView {
     fileFlightWhipsForTesting = whips.count
 
     row.alphaValue = 0
-    isFlying = true
+    follow.flightBegan()
     let duration = AgentPaletteMetrics.previewSendFlightDuration
     let ghosts = risers.map(\.view) + morphs.flatMap { [$0.card, $0.chip].compactMap { $0 } }
       + whips + [wordsMorph?.bubble, wordsMorph?.typed, wordsMorph?.landed].compactMap { $0 }
@@ -562,12 +582,8 @@ final class BolttyAIPreviewCard: NSView {
         ghosts.forEach { $0.removeFromSuperview() }
         row?.alphaValue = 1
         guard let self else { return }
-        self.isFlying = false
         self.scroll.reflectScrolledClipView(self.scroll.contentView)
-        if self.pendingBottomScroll {
-          self.pendingBottomScroll = false
-          self.scrollToLatest()
-        }
+        if self.follow.flightLanded() { self.scrollToLatest() }
       }
     }
     let clip = scroll.contentView
@@ -785,29 +801,18 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   @objc private func clipViewDidScroll() {
-    guard !isGliding else { return }
-    let distanceFromFloor = content.bounds.height - scroll.documentVisibleRect.maxY
-    let originY = scroll.contentView.bounds.origin.y
-    let rose = originY < lastScrollOriginY - 0.5
-    lastScrollOriginY = originY
-    // Any move up lets go of the end: within the slack, the next streamed word
-    // pulled a slow scroll back down every time.
-    if rose, distanceFromFloor > 1 {
-      followsBottom = false
-      pendingBottomScroll = false
-    } else if distanceFromFloor <= AgentPaletteMetrics.transcriptFollowSlack {
-      followsBottom = true
-    }
-    let hasTranscript = displayedPreview?.messages.isEmpty == false
-    offersLatest =
-      hasTranscript && distanceFromFloor > AgentPaletteMetrics.transcriptLatestPillSlack
+    let heard = follow.scrolled(
+      to: scroll.contentView.bounds.origin.y,
+      distanceFromEnd: content.bounds.height - scroll.documentVisibleRect.maxY,
+      hasTranscript: displayedPreview?.messages.isEmpty == false)
+    if case .person(stoppedEasing: true) = heard { stopEasing() }
   }
 
   @objc func scrollToLatest() {
+    stopEasing()
     scroll.contentView.scroll(to: latestOrigin)
     scroll.reflectScrolledClipView(scroll.contentView)
-    followsBottom = true
-    offersLatest = false
+    follow.jumped()
   }
 
   private var latestOrigin: NSPoint {
@@ -817,7 +822,53 @@ final class BolttyAIPreviewCard: NSView {
     ))
   }
 
+  private func streamingTailGrew() {
+    guard window != nil else { return }
+    layoutSubtreeIfNeeded()
+    if follow.tailGrew() { followLatest() }
+  }
+
+  /// While words come the chat eases after its end on a spring, rather than jumping a line at a time.
+  private func followLatest() {
+    let distance = latestOrigin.y - scroll.contentView.bounds.origin.y
+    guard let window, window.isVisible, !MotionPreferences.reduceMotion,
+          abs(distance) <= scroll.contentView.bounds.height
+    else { return scrollToLatest() }
+    let moving = followLink == nil && abs(distance) > 0.5
+    follow.easingBegan(moving: moving)
+    guard moving else { return }
+    followSpring = TranscriptFollow.Spring(offset: -distance)
+    followTime = Motion.now
+    let link = displayLink(target: self, selector: #selector(followTick))
+    link.add(to: .main, forMode: .common)
+    followLink = link
+  }
+
+  @objc private func followTick() {
+    let clip = scroll.contentView
+    let now = Motion.now
+    let target = latestOrigin.y
+    followSpring.offset = clip.bounds.origin.y - target
+    followSpring.advance(by: now - followTime, response: AgentPaletteMetrics.transcriptFollowResponse)
+    followTime = now
+    let scale = window?.backingScaleFactor ?? 2
+    let settled = followSpring.isSettled
+    let y = settled ? target : ((target + followSpring.offset) * scale).rounded() / scale
+    follow.eased(to: y)
+    clip.setBoundsOrigin(NSPoint(x: 0, y: y))
+    scroll.reflectScrolledClipView(clip)
+    if settled { stopEasing() }
+  }
+
+  private func stopEasing() {
+    followLink?.invalidate()
+    followLink = nil
+    followSpring = TranscriptFollow.Spring(offset: 0)
+    follow.easingEnded()
+  }
+
   @objc func glideToLatest() {
+    stopEasing()
     let target = latestOrigin
     let clip = scroll.contentView
     guard let window, window.isVisible, !MotionPreferences.reduceMotion,
@@ -829,9 +880,7 @@ final class BolttyAIPreviewCard: NSView {
     if target.y - clip.bounds.origin.y > screen * 1.5 {
       clip.setBoundsOrigin(NSPoint(x: 0, y: target.y - screen))
     }
-    followsBottom = true
-    offersLatest = false
-    isGliding = true
+    follow.glideBegan()
     NSAnimationContext.runAnimationGroup({ context in
       context.duration = Motion.standard
       context.timingFunction = Motion.emphasizedCurve
@@ -840,7 +889,7 @@ final class BolttyAIPreviewCard: NSView {
     }, completionHandler: { [weak self] in
       MainActor.assumeIsolated {
         guard let self else { return }
-        self.isGliding = false
+        self.follow.glideEnded()
         self.scroll.reflectScrolledClipView(self.scroll.contentView)
         if abs(self.scroll.contentView.bounds.origin.y - target.y) <= 1 {
           self.scrollToLatest()
@@ -872,18 +921,22 @@ final class BolttyAIPreviewCard: NSView {
     } else {
       expandedTurns.insert(id)
     }
-    guard let preview = displayedPreview else { return }
-    renderTranscript(preview, changedConversation: false)
-    applyWorkingLine(preview)
+    guard let timeline else { return }
+    renderTranscript(timeline, changedConversation: false)
+    applyWorkingLine(timeline)
     needsLayout = true
     superview?.needsLayout = true
   }
 
-  private func applyWorkingLine(_ preview: BolttyAISessionPreview) {
+  private func applyWorkingLine(_ timeline: ChatTimeline) {
+    let preview = timeline.preview
     workingLine.isHidden = !preview.isBusy || preview.question != nil
+    let output = workingLine.isHidden ? nil : timeline.workingOutput
+    if workingOutput.stringValue != (output ?? "") { workingOutput.stringValue = output ?? "" }
+    workingOutputBox.isHidden = output == nil
     guard !workingLine.isHidden else { return }
     workingLine.apply(preview)
-    workingLine.say(Self.liveWords(Self.liveWork(of: preview).work))
+    workingLine.say(timeline.workingWords)
   }
 
   var permissionWellTextForTesting: String? { permissionWell.isHidden ? nil : permissionWell.stringForTesting }
@@ -904,25 +957,21 @@ final class BolttyAIPreviewCard: NSView {
     recoverButton.isEnabled = false
   }
 
-  private func applyStreamingTail(_ preview: BolttyAISessionPreview) {
-    guard let tail = preview.streamingTail else {
+  private func applyStreamingTail(_ timeline: ChatTimeline) {
+    guard let tail = timeline.streamingTail else {
       streamingTail.isHidden = true
       streamingTail.clear()
       content.setCustomSpacing(NSStackView.useDefaultSpacing, after: messages)
       return
     }
-    streamedMessageID = preview.messages.last { $0.role == .agent && $0.completedAt == nil }
-      .map { PaletteTranscript.rowID(
-        of: $0.id, in: preview.visibleMessages.filter(PaletteChatMessageView.draws)) }
+    streamedMessageID = timeline.streamedRowID
     streamingTail.isHidden = false
-    streamingTail.apply(tail, column: contentLayoutWidth, agent: preview.agent)
-    content.setCustomSpacing(Self.streamingTailSpacing(preview), after: messages)
+    streamingTail.apply(tail, column: contentLayoutWidth, agent: timeline.preview.agent)
+    content.setCustomSpacing(Self.streamingTailSpacing(timeline), after: messages)
   }
 
-  private static func streamingTailSpacing(_ preview: BolttyAISessionPreview) -> CGFloat {
-    guard let last = preview.visibleMessages.last(where: PaletteChatMessageView.draws) else {
-      return AgentPaletteMetrics.previewMessageSpacing
-    }
+  private static func streamingTailSpacing(_ timeline: ChatTimeline) -> CGFloat {
+    guard let last = timeline.drawn.last else { return AgentPaletteMetrics.previewMessageSpacing }
     guard last.role == .agent, let segment = last.paletteSegments.last else {
       return PaletteChatMessageView.spacing(after: last, before: nil, offersCopy: false)
     }
@@ -933,12 +982,8 @@ final class BolttyAIPreviewCard: NSView {
     }
   }
 
-  private func streamingTailHeight(_ preview: BolttyAISessionPreview, width: CGFloat) -> CGFloat {
-    guard let tail = preview.streamingTail else { return 0 }
-    return PaletteStreamingTailView.height(of: tail, width: width) + Self.streamingTailSpacing(preview)
-  }
-
   func suspendAnimations() {
+    if followLink != nil { scrollToLatest() }
     streamingTail.suspend()
     workingLine.suspend()
     stopTurnClock()
@@ -950,61 +995,6 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   var turnClockIsRunningForTesting: Bool { turnClock != nil }
-
-  func measuredHeight() -> CGFloat {
-    guard let preview = displayedPreview else { return AgentPaletteMetrics.previewMinHeight }
-    let width = contentLayoutWidth
-    let items = transcriptItems(for: preview)
-    let copies = Self.copyOffers(in: items, isBusy: preview.isBusy)
-    var transcriptHeight: CGFloat = 0
-    for (index, item) in items.enumerated() {
-      switch item {
-      case let .message(message, folded):
-        transcriptHeight += PaletteChatMessageView.height(
-          for: message, width: width, expanded: expandedActivities, folded: folded,
-          offersCopy: copies.contains(message.id))
-      case .turnHeader:
-        transcriptHeight += AgentPaletteMetrics.previewTurnHeaderHeight
-      }
-      if index < items.count - 1 {
-        transcriptHeight += Self.spacing(after: item, before: items[index + 1], copies: copies)
-      }
-    }
-    let questionWidth = width - AgentPaletteMetrics.failureCardPadding * 2
-    let questionHeight = preview.question.map { question in
-      Self.serviceCardHeight(
-        for: question, width: questionWidth, wellExpanded: permissionWell.showsEverything)
-    } ?? 0
-    let statusHeight = statusLabel.isHidden
-      ? 0
-      : PaletteChatMessageView.textHeight(statusLabel.stringValue, width: width) + 20
-    let failureHeight = failureCard.isHidden
-      ? 0
-      : failureCard.measuredHeight(width: width) + AgentPaletteMetrics.previewMessageSpacing
-    let recoverHeight = recoverButton.isHidden
-      ? 0 : recoverButton.fittingSize.height + AgentPaletteMetrics.previewOptionsTopSpacing
-    let queuedHeight = queuedRow.isHidden
-      ? 0
-      : PaletteServiceStack.eyebrowTopInset + PaletteServiceStack.eyebrowHeight
-        + AgentPaletteMetrics.serviceEyebrowGap
-        + PaletteChatMessageView.textHeight(queuedLabel.stringValue, width: questionWidth)
-        + AgentPaletteMetrics.serviceActionsGap + AgentPaletteMetrics.glassButtonHeight
-        + AgentPaletteMetrics.failureCardPadding
-    return max(
-      AgentPaletteMetrics.previewMinHeight,
-      transcriptHeight
-        + questionHeight
-        + streamingTailHeight(preview, width: width)
-        + (preview.isBusy && preview.question == nil
-          ? AgentPaletteMetrics.workingLineHeight + AgentPaletteMetrics.previewOptionsTopSpacing : 0)
-        + statusHeight
-        + failureHeight
-        + recoverHeight
-        + queuedHeight
-        + AgentPaletteMetrics.previewHeaderHeight
-        + AgentPaletteMetrics.previewContentVerticalPadding
-    )
-  }
 
   private var chipBottomInset: CGFloat = 0
 
@@ -1083,41 +1073,38 @@ final class BolttyAIPreviewCard: NSView {
     canFork = preview.canFork
     forkAgents = preview.forkAgents
     canUndo = preview.canUndo
-    guard displayedPreview != preview else {
-      applyWorkingLine(preview)
+    if let timeline, timeline.preview == preview {
+      applyWorkingLine(timeline)
       return
     }
-    let previous = displayedPreview
-    let changedConversation = previous?.id != preview.id
+    let previous = self.timeline
+    let next = ChatTimeline(preview)
+    let changedConversation = previous?.preview.id != preview.id
     let sent: ConversationMessage? = {
-      guard let previous, !changedConversation,
-            let request = preview.visibleMessages.last(where: { $0.role == .user }),
-            preview.visibleMessages.filter({ $0.role == .user }).count
-              > previous.visibleMessages.filter({ $0.role == .user }).count
-      else { return nil }
-      return request
+      guard let previous, !changedConversation, next.requestCount > previous.requestCount else { return nil }
+      return next.visibleMessages.last(where: { $0.role == .user })
     }()
-    let follow = changedConversation || followsBottom || sent != nil
+    let follows = follow.follows(changedConversation: changedConversation, sent: sent != nil)
     let scrollPosition = scroll.contentView.bounds.origin
-    displayedPreview = preview
+    timeline = next
     applyQuestion(preview.question)
-    let isTranscript = !preview.visibleMessages.isEmpty || Self.bodyMessage(for: preview) != nil
+    let isTranscript = next.isTranscript
     messages.isHidden = !isTranscript
-    applyStreamingTail(preview)
+    applyStreamingTail(next)
     if changedConversation {
       expandedActivities.removeAll()
       expandedTurns.removeAll()
-      if preview.streamingTail == nil { streamedMessageID = nil }
+      if next.streamingTail == nil { streamedMessageID = nil }
     }
     renderTranscript(
-      preview, changedConversation: changedConversation,
+      next, changedConversation: changedConversation,
       revealsArrivals: previous != nil && !changedConversation,
       sentID: sent?.id)
     if let handOff = pendingHandOff {
       pendingHandOff = nil
       if !changedConversation, let id = streamedMessageID { messageRows[id]?.continueArrival(handOff) }
     }
-    applyWorkingLine(preview)
+    applyWorkingLine(next)
     let body = preview.question == nil
       ? ""
       : (isTranscript ? preview.question?.prompt ?? "" : preview.displayBody)
@@ -1143,29 +1130,29 @@ final class BolttyAIPreviewCard: NSView {
     failureCard.isHidden = report == nil
 
     var status = ""
-    if report == nil, !preview.isBusy, preview.question == nil, isTranscript,
-       Self.bodyMessage(for: preview) == nil, Self.lastTurnSaidNothing(preview.messages) {
+    if report == nil, !preview.isBusy, preview.question == nil, isTranscript, next.saidNothing {
       status = String(localized: "Finished without a text response.")
     }
     if report == nil, !preview.isBusy, preview.question == nil, !isTranscript {
       status = String(localized: "No output yet.")
     }
     recoverButton.isHidden = preview.retryPrompt == nil || report != nil
-    if previous?.retryPrompt != preview.retryPrompt { recoverButton.isEnabled = true }
+    if previous?.preview.retryPrompt != preview.retryPrompt { recoverButton.isEnabled = true }
     statusLabel.stringValue = status
     statusLabel.isHidden = status.isEmpty
     layoutSubtreeIfNeeded()
-    if isFlying {
-      pendingBottomScroll = pendingBottomScroll || follow
-    } else if !preview.visibleMessages.isEmpty || preview.question != nil {
-      pendingBottomScroll = follow
-      if follow { scrollToLatest() } else { scroll.contentView.scroll(to: scrollPosition) }
-    } else if changedConversation {
-      scroll.contentView.scroll(to: restingScrollOrigin)
+    switch follow.contentChanged(
+      follow: follows, changedConversation: changedConversation, sent: sent != nil,
+      isBusy: preview.isBusy, hasContent: !next.visibleMessages.isEmpty || preview.question != nil) {
+    case .ease: followLatest()
+    case .jump: scrollToLatest()
+    case .keep: scroll.contentView.scroll(to: scrollPosition)
+    case .rest: scroll.contentView.scroll(to: restingScrollOrigin)
+    case .none, .afterLanding: break
     }
     scroll.reflectScrolledClipView(scroll.contentView)
-    if let sent, !isFlying {
-      pendingBottomScroll = false
+    if let sent, follow.move != .flying {
+      follow.sending()
       launch(sent, from: scrollPosition)
     }
     setAccessibilityLabel("\(preview.agent.displayName), \(preview.title), \(preview.statusLabel)")
@@ -1173,80 +1160,6 @@ final class BolttyAIPreviewCard: NSView {
       headerTitle.stringValue = preview.title
       updateScrollEdge()
     }
-  }
-
-  static func lastTurnSaidNothing(_ messages: [ConversationMessage]) -> Bool {
-    !messages.reversed().prefix { $0.role != .user }.contains { message in
-      message.role == .agent
-        && !message.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-  }
-
-  private func transcriptItems(for preview: BolttyAISessionPreview) -> [PaletteTranscriptItem] {
-    if let body = Self.bodyMessage(for: preview) { return [.message(body, folded: false)] }
-    return PaletteTranscript.items(
-      for: Self.liveWork(of: preview).messages,
-      isBusy: preview.isBusy,
-      expandedTurns: expandedTurns
-    )
-  }
-
-  static func liveWork(
-    of preview: BolttyAISessionPreview
-  ) -> (messages: [ConversationMessage], work: [AgentActivity]) {
-    var messages = preview.visibleMessages.filter(PaletteChatMessageView.draws)
-    guard preview.isBusy, preview.question == nil, preview.streamingTail == nil else { return (messages, []) }
-    var work: [AgentActivity] = []
-    while let last = messages.last, last.role == .agent {
-      let words = last.parts.lastIndex { part in
-        switch part {
-        case let .text(text): !text.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .attachment: true
-        case .reasoning, .activity: false
-        }
-      }
-      work = last.parts[(words.map { $0 + 1 } ?? 0)...].compactMap { part in
-        switch part {
-        case let .activity(activity): return activity
-        case let .reasoning(reasoning) where !part.isEmpty:
-          return AgentActivityGroup.thought(id: reasoning.id, text: reasoning.text)
-        case .reasoning, .text, .attachment: return nil
-        }
-      } + work
-      guard let words else {
-        messages.removeLast()
-        continue
-      }
-      var kept = last
-      kept.parts = Array(last.parts[...words])
-      if PaletteChatMessageView.draws(kept) { messages[messages.count - 1] = kept } else { messages.removeLast() }
-      break
-    }
-    return (messages, work)
-  }
-
-  static func liveWords(_ work: [AgentActivity]) -> String {
-    let thought = work.lastIndex(where: \.isThought)
-    if let thought, !work[(thought + 1)...].contains(where: { !$0.isThought }) {
-      return work[thought].headline
-    }
-    guard let doing = work.last(where: { ($0.state == .running || $0.state == .pending) && !$0.isThought })
-    else { return String(localized: "Thinking") }
-    return AgentActivityGroup.progress(for: doing)
-  }
-
-  private static func bodyMessage(for preview: BolttyAISessionPreview) -> ConversationMessage? {
-    guard preview.visibleMessages.isEmpty, preview.question == nil,
-          !preview.withholdsAnswer else { return nil }
-    let body = preview.displayBody.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !body.isEmpty else { return nil }
-    let isRequest = [preview.retryPrompt, preview.title].contains {
-      $0?.trimmingCharacters(in: .whitespacesAndNewlines) == body
-    }
-    return ConversationMessage(
-      id: "body-\(preview.id)", role: isRequest ? .user : .agent,
-      createdAt: .distantPast, completedAt: .distantPast,
-      parts: [.text(TextPart(id: "body", kind: .text, text: body))])
   }
 
   private static func spacing(
@@ -1263,42 +1176,14 @@ final class BolttyAIPreviewCard: NSView {
     }
   }
 
-  private static func answeredQuestions(in items: [PaletteTranscriptItem]) -> Set<String> {
-    var answered = Set<String>()
-    var waiting: [String] = []
-    for item in items {
-      guard case let .message(message, _) = item else { continue }
-      if message.role == .user {
-        waiting.append(message.id)
-      } else {
-        answered.formUnion(waiting)
-        waiting = []
-      }
-    }
-    return answered
-  }
-
-  private static func copyOffers(in items: [PaletteTranscriptItem], isBusy: Bool) -> Set<String> {
-    let messages = items.compactMap { item -> ConversationMessage? in
-      if case let .message(message, _) = item { return message }
-      return nil
-    }
-    var offers = Set<String>()
-    for (index, message) in messages.enumerated()
-    where message.role == .agent && message.completedAt != nil && !message.copyableText.isEmpty {
-      let next = index + 1 < messages.count ? messages[index + 1] : nil
-      if next?.role == .user || (next == nil && !isBusy) { offers.insert(message.id) }
-    }
-    return offers
-  }
-
   private func renderTranscript(
-    _ preview: BolttyAISessionPreview, changedConversation: Bool,
+    _ timeline: ChatTimeline, changedConversation: Bool,
     revealsArrivals: Bool = false, sentID: String? = nil
   ) {
-    let items = transcriptItems(for: preview)
-    let copies = Self.copyOffers(in: items, isBusy: preview.isBusy)
-    let answered = Self.answeredQuestions(in: items)
+    let preview = timeline.preview
+    let items = timeline.items(expandedTurns: expandedTurns)
+    let copies = ChatTimeline.copyOffers(in: items, isBusy: preview.isBusy)
+    let answered = ChatTimeline.answeredQuestions(in: items)
     var arrived: [PaletteChatMessageView] = []
     var wanted: [NSView] = []
     var liveRows = Set<String>()
@@ -1314,12 +1199,18 @@ final class BolttyAIPreviewCard: NSView {
             message: message, folded: folded, offersCopy: copies.contains(message.id))
           made.onUseFile = { [weak self] in self?.onUseFile?($0) }
           made.onToggleActivity = { [weak self] in self?.toggleActivity($0) }
+          made.onShowAllOutput = { [weak self] in self?.onShowAllOutput?($0, $1) }
           made.onSpeak = { [weak self] in self?.onSpeak?($0) }
           made.onFork = { [weak self] message in self?.onFork?(message) }
           made.forks = { [weak self] in self?.canFork == true && self?.onFork != nil }
           made.onForkInto = { [weak self] message, agent in self?.onForkInto?(message, agent) }
           made.forkAgents = { [weak self] in self?.onForkInto == nil ? [] : self?.forkAgents ?? [] }
           made.onUndo = { [weak self] message in self?.onUndo?(message) }
+          made.onEdit = { [weak self] message in self?.onEdit?(message) }
+          made.onRegenerate = { [weak self] message in
+            guard let question = self?.timeline?.question(before: message.id) else { return }
+            self?.onRegenerate?(question)
+          }
           made.undoes = { [weak self] in self?.canUndo == true && self?.onUndo != nil }
           if revealsArrivals, message.id != sentID { arrived.append(made) }
           return made
@@ -1331,6 +1222,9 @@ final class BolttyAIPreviewCard: NSView {
         view.apply(message, folded: folded, offersCopy: copies.contains(message.id))
         view.isSpeaking = message.id == speakingMessageID
         view.isAnswered = answered.contains(message.id)
+        view.offersEdit = onEdit != nil && timeline.edits(message)
+        view.offersRegenerate = onRegenerate != nil
+          && timeline.regenerates(message, offersCopy: copies.contains(message.id))
         view.revealsNewContent = message.id != streamedMessageID
         wanted.append(view)
       case let .turnHeader(header):
@@ -1649,7 +1543,7 @@ final class BolttyAIPreviewCard: NSView {
     approvalBar?.focusedIndex = focusedOption
   }
 
-  fileprivate static func bodyText(
+  static func bodyText(
     _ body: String,
     color: NSColor,
     weight: NSFont.Weight = .regular
@@ -1666,1132 +1560,6 @@ final class BolttyAIPreviewCard: NSView {
         .paragraphStyle: paragraph,
       ]
     )
-  }
-}
-
-final class PaletteChatMessageView: NSView {
-  private let bubble = MessageBubbleView()
-  private let bodyStack = NSStackView()
-  private var textViews: [NSTextField] = []
-  private var answerViews: [PaletteAnswerTextView] = []
-  private var codeViews: [PaletteCodeBlockView] = []
-  private var activityRows: [PaletteActivityRowView] = []
-  private var groupViews: [PaletteActivityGroupView] = []
-  private var shownKeys: [String] = []
-  var revealsNewContent = false
-  private var userMaxWidth: NSLayoutConstraint?
-  private var copyConstraints: [NSLayoutConstraint] = []
-  private(set) var isFolded = false
-  private var expandedActivities: Set<String> = []
-  var onToggleActivity: ((String) -> Void)?
-  var textFieldsForTesting: [NSTextField] { textViews }
-  var answerViewsForTesting: [PaletteAnswerTextView] { answerViews }
-  var activityGroupsForTesting: [PaletteActivityGroupView] { groupViews }
-  private var message: ConversationMessage
-  var shownMessage: ConversationMessage { message }
-  private var rowHeight: NSLayoutConstraint!
-  private let fileStack = NSStackView()
-  private var fileRowsTop: NSLayoutConstraint!
-  private var userBubbleTop: NSLayoutConstraint?
-  private var shownFiles: [String] = []
-  var onUseFile: ((URL) -> Void)? {
-    didSet {
-      for row in fileRows { row.onUse = onUseFile }
-      for card in sentCards { card.onUse = onUseFile }
-      askedView?.onUse = onUseFile
-    }
-  }
-  private var fileRows: [PaletteFileRowView] = []
-  private var sentCards: [PromptAttachmentCard] = []
-  private var askedView: PaletteAskedRegionView?
-  var askedViewForTesting: PaletteAskedRegionView? { askedView }
-  var agent: AgentId? {
-    didSet {
-      guard agent != oldValue, let agent else { return }
-      askedView?.colours = Self.drawingColours(of: agent)
-    }
-  }
-
-  private static func drawingColours(of agent: AgentId) -> [NSColor] {
-    MascotLook.face(for: agent).palette.light(atLeast: AgentPaletteMetrics.screenSelectionLightness)
-  }
-  var filePathsForTesting: [String] { shownFiles }
-  var fileRowsForTesting: [PaletteFileRowView] { fileRows }
-  var sentCardsForTesting: [PromptAttachmentCard] { sentCards }
-
-  private static func attributed(_ message: ConversationMessage) -> NSAttributedString {
-    attributed(blocks: message.paletteBlocks, of: message)
-  }
-
-  private static func attributed(
-    blocks: [PaletteMessageBlock], of message: ConversationMessage
-  ) -> NSAttributedString {
-    guard message.role == .agent, message.completedAt != nil || message.proseIsClosed else {
-      return message.role == .user
-        ? BolttyAIPreviewCard.bodyText(Self.flat(blocks), color: AgentPaletteMetrics.previewUserBubbleInk)
-        : PaletteAnswerText.streaming(Self.flat(blocks), color: PaletteInk.primary)
-    }
-    return PaletteAnswerText.attributed(blocks: blocks, color: PaletteInk.primary)
-  }
-
-  private static func flat(_ blocks: [PaletteMessageBlock]) -> String {
-    blocks.compactMap { block -> String? in
-      switch block {
-      case let .prose(text): return text
-      case let .attachment(attachment): return attachment.displayName
-      case let .failure(message): return message
-      case .reasoning, .activity: return nil
-      }
-    }.joined(separator: "\n\n")
-  }
-
-  private let copyButton = PaletteIconButton()
-  private lazy var copying = CopyConfirmation { [weak self] copied in self?.applyCopyGlyph(copied ? .check : .copy) }
-  private let speakButton = PaletteIconButton()
-  var onSpeak: ((ConversationMessage) -> Void)? {
-    didSet { syncAnswerActions() }
-  }
-  var onFork: ((ConversationMessage) -> Void)?
-  var forks: (() -> Bool)?
-  var onForkInto: ((ConversationMessage, AgentId) -> Void)?
-  var forkAgents: (() -> [AgentId])?
-  var onUndo: ((ConversationMessage) -> Void)?
-  var undoes: (() -> Bool)?
-
-  static let undoTitle = String(localized: "Undo Changes from Here…")
-
-  private func undoMenuItems() -> [NSMenuItem] {
-    guard message.role == .user, message.carriedFrom == nil, undoes?() == true else { return [] }
-    return [WorkingDirectoryMenuItem(title: Self.undoTitle) { [weak self] in
-      guard let self else { return }
-      self.onUndo?(self.message)
-    }]
-  }
-
-  static let forkTitle = String(localized: "Fork from Here")
-
-  private func forkMenuItems() -> [NSMenuItem] {
-    guard message.role == .agent else { return [] }
-    var items: [NSMenuItem] = []
-    if forks?() == true {
-      items.append(WorkingDirectoryMenuItem(title: Self.forkTitle) { [weak self] in
-        guard let self else { return }
-        self.onFork?(self.message)
-      })
-    }
-    let into = ForkInMenu.item(fromHere: true, agents: forkAgents?() ?? []) { [weak self] agent in
-      guard let self else { return }
-      self.onForkInto?(self.message, agent)
-    }
-    if let into { items.append(into) }
-    return items
-  }
-  private var isHovered = false
-  var isSpeaking = false {
-    didSet {
-      guard isSpeaking != oldValue else { return }
-      applySpeakGlyph()
-    }
-  }
-  var isSpeakVisibleForTesting: Bool { !speakButton.isHidden }
-  func pressSpeakForTesting() { speak(speakButton) }
-
-  var isCopyVisibleForTesting: Bool { !copyButton.isHidden }
-  var copyLayoutForTesting: (copy: NSRect, text: NSRect) {
-    func inSelf(_ view: NSView) -> NSRect {
-      convert(view.alignmentRect(forFrame: view.frame), from: view.superview)
-    }
-    return (inSelf(copyButton), inSelf(answerViews.last ?? textViews.first ?? bodyStack))
-  }
-  var bubbleFrameForFlight: NSRect { convert(bubble.bounds, from: bubble) }
-  func bubbleTextSnapshotForFlight() -> (frame: NSRect, image: NSImage)? {
-    let rect = bodyStack.bounds
-    guard rect.width > 1, rect.height > 1,
-          let rep = bodyStack.bitmapImageRepForCachingDisplay(in: rect) else { return nil }
-    bodyStack.cacheDisplay(in: rect, to: rep)
-    let image = NSImage(size: rect.size)
-    image.addRepresentation(rep)
-    return (convert(rect, from: bodyStack), image)
-  }
-
-  func hidesBubbleTextForFlight() { bodyStack.alphaValue = 0 }
-  func hoverForTesting(_ inside: Bool) { setCopyRevealed(inside) }
-  func pressCopyForTesting() { copyText(copyButton) }
-
-  private(set) var offersCopy = false
-
-  init(message: ConversationMessage, folded: Bool = false, offersCopy: Bool = false) {
-    self.message = message
-    self.isFolded = folded
-    self.offersCopy = offersCopy
-    super.init(frame: .zero)
-    translatesAutoresizingMaskIntoConstraints = false
-    bubble.translatesAutoresizingMaskIntoConstraints = false
-    bodyStack.translatesAutoresizingMaskIntoConstraints = false
-    bodyStack.orientation = .vertical
-    bodyStack.alignment = .leading
-    bodyStack.spacing = 0
-    addSubview(bubble)
-    bubble.addSubview(bodyStack)
-    let user = message.role == .user
-    fileStack.translatesAutoresizingMaskIntoConstraints = false
-    fileStack.orientation = .vertical
-    fileStack.alignment = .leading
-    fileStack.spacing = AgentPaletteMetrics.previewFileRowSpacing
-    if !user { bubble.addSubview(fileStack) }
-    if user {
-      bubble.fill = AgentPaletteMetrics.previewUserBubbleFill
-    } else {
-      bubble.radius = 0
-    }
-    bubble.clipsToBounds = user
-    let side = user ? AgentPaletteMetrics.previewUserBubbleHorizontalPadding : 0
-    let top = user ? AgentPaletteMetrics.previewUserBubbleVerticalPadding : 0
-    if user {
-      let limit = bubble.widthAnchor.constraint(
-        lessThanOrEqualToConstant: AgentPaletteMetrics.previewBubbleMaxWidth(in: 464))
-      userMaxWidth = limit
-    }
-    let bubbleTop = bubble.topAnchor.constraint(equalTo: topAnchor)
-    bubbleBottom = bubble.bottomAnchor.constraint(
-      equalTo: bottomAnchor, constant: -Self.questionMetaHeight(for: message))
-    NSLayoutConstraint.activate([
-      bubbleTop,
-      bubbleBottom,
-      userMaxWidth ?? bubble.widthAnchor.constraint(equalTo: widthAnchor),
-      user
-        ? bubble.trailingAnchor.constraint(equalTo: trailingAnchor)
-        : bubble.leadingAnchor.constraint(equalTo: leadingAnchor),
-      bodyStack.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: side),
-      bodyStack.trailingAnchor.constraint(equalTo: bubble.trailingAnchor, constant: -side),
-      bodyStack.topAnchor.constraint(equalTo: bubble.topAnchor, constant: top),
-    ])
-    if user {
-      userBubbleTop = bubbleTop
-    } else {
-      fileRowsTop = fileStack.topAnchor.constraint(equalTo: bodyStack.bottomAnchor)
-      NSLayoutConstraint.activate([
-        fileRowsTop,
-        fileStack.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: side),
-        fileStack.trailingAnchor.constraint(equalTo: bubble.trailingAnchor, constant: -side),
-        fileStack.bottomAnchor.constraint(lessThanOrEqualTo: bubble.bottomAnchor),
-      ])
-    }
-    syncFileRows(message)
-    rowHeight = heightAnchor.constraint(equalToConstant: Self.height(
-      for: message, width: 464, folded: folded, offersCopy: offersCopy))
-    rowHeight.isActive = true
-    syncSegments(message)
-    setAccessibilityIdentifier("boltty.ask.chat.message.\(message.id)")
-    setUpCopyButton(user: user)
-  }
-  required init?(coder: NSCoder) { nil }
-
-  private func setUpCopyButton(user: Bool) {
-    copyButton.isHidden = true
-    copyButton.translatesAutoresizingMaskIntoConstraints = false
-    copyButton.isBordered = false
-    copyButton.title = ""
-    copyButton.imagePosition = .imageOnly
-    copyButton.contentTintColor = .white
-    copyButton.restingTint = ComposerControlGroup.restingInk
-    copyButton.hoverTint = .white
-    copyButton.hoverBackground = .clear
-    copyButton.target = self
-    copyButton.action = #selector(copyText(_:))
-    copyButton.toolTip = String(localized: "Copy")
-    copyButton.setAccessibilityIdentifier("boltty.ask.chat.message.copy")
-    copyButton.setAccessibilityLabel(String(localized: "Copy this answer"))
-    applyCopyGlyph(.copy)
-    if user { return setUpQuestionMeta() }
-    bubble.addSubview(copyButton)
-    speakButton.isHidden = true
-    speakButton.translatesAutoresizingMaskIntoConstraints = false
-    speakButton.isBordered = false
-    speakButton.title = ""
-    speakButton.imagePosition = .imageOnly
-    speakButton.contentTintColor = .white
-    speakButton.restingTint = ComposerControlGroup.restingInk
-    speakButton.hoverTint = .white
-    speakButton.hoverBackground = .clear
-    speakButton.target = self
-    speakButton.action = #selector(speak(_:))
-    speakButton.setAccessibilityIdentifier("boltty.ask.chat.message.speak")
-    applySpeakGlyph()
-    bubble.addSubview(speakButton)
-    NSLayoutConstraint.activate([
-      copyButton.widthAnchor.constraint(
-        equalToConstant: AgentPaletteMetrics.previewCopyButtonSize),
-      copyButton.heightAnchor.constraint(
-        equalToConstant: AgentPaletteMetrics.previewCopyButtonSize),
-      speakButton.widthAnchor.constraint(equalTo: copyButton.widthAnchor),
-      speakButton.heightAnchor.constraint(equalTo: copyButton.heightAnchor),
-      speakButton.leadingAnchor.constraint(equalTo: copyButton.trailingAnchor),
-      speakButton.centerYAnchor.constraint(equalTo: copyButton.centerYAnchor),
-    ])
-    pinCopyButton()
-    syncAnswerActions()
-  }
-
-  private func setUpQuestionMeta() {
-    copyButton.toolTip = String(localized: "Copy")
-    copyButton.setAccessibilityLabel(String(localized: "Copy this message"))
-    copyButton.setAccessibilityIdentifier("boltty.ask.chat.message.copyQuestion")
-    questionStatus.contentTintColor = ComposerControlGroup.restingInk
-    questionStatus.imageScaling = .scaleNone
-    questionTime.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
-    questionTime.textColor = ComposerControlGroup.restingInk
-    questionTime.isSelectable = false
-    questionTime.stringValue = Self.sentTime(message.createdAt)
-    applyQuestionStatus()
-    questionMeta.translatesAutoresizingMaskIntoConstraints = false
-    questionMeta.orientation = .horizontal
-    questionMeta.alignment = .centerY
-    questionMeta.spacing = AgentPaletteMetrics.previewQuestionMetaSpacing
-    questionMeta.setViews([questionStatus, questionTime, copyButton], in: .leading)
-    questionMeta.setCustomSpacing(0, after: questionTime)
-    questionMeta.isHidden = true
-    addSubview(questionMeta)
-    let glyph = Self.copyImage(.copy)?.size.width ?? AgentPaletteMetrics.previewFileGlyphPointSize
-    let inkInset = (AgentPaletteMetrics.previewCopyButtonSize - glyph) / 2
-    NSLayoutConstraint.activate([
-      copyButton.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewCopyButtonSize),
-      copyButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewQuestionMetaRowHeight),
-      questionMeta.topAnchor.constraint(
-        equalTo: bubble.bottomAnchor, constant: AgentPaletteMetrics.previewQuestionMetaTopGap),
-      questionMeta.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewQuestionMetaRowHeight),
-      questionMeta.trailingAnchor.constraint(
-        equalTo: bubble.trailingAnchor,
-        constant: inkInset - AgentPaletteMetrics.previewUserBubbleHorizontalPadding),
-    ])
-    addTrackingArea(NSTrackingArea(
-      rect: .zero,
-      options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-      owner: self
-    ))
-  }
-
-  private let questionMeta = NSStackView()
-  private let questionStatus = NSImageView()
-  private let questionTime = NSTextField(labelWithString: "")
-  private var bubbleBottom: NSLayoutConstraint!
-
-  var isAnswered = false {
-    didSet { if isAnswered != oldValue { applyQuestionStatus() } }
-  }
-
-  private func applyQuestionStatus() {
-    let label = isAnswered ? String(localized: "Taken up by the agent") : String(localized: "Sent")
-    questionStatus.image = Self.statusImage(answered: isAnswered)
-    questionStatus.setAccessibilityLabel(label)
-  }
-
-  static func questionMetaHeight(for message: ConversationMessage) -> CGFloat {
-    message.role == .user && !message.copyableText.isEmpty
-      ? AgentPaletteMetrics.previewQuestionMetaTopGap + AgentPaletteMetrics.previewQuestionMetaRowHeight : 0
-  }
-
-  private static func statusImage(answered: Bool) -> NSImage? {
-    guard let mark = BolttyIcon.check.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.typeMeta + 1)) else { return nil }
-    guard answered else { return mark }
-    let offset = (mark.size.width * 0.42).rounded()
-    let image = NSImage(
-      size: NSSize(width: mark.size.width + offset, height: mark.size.height), flipped: false
-    ) { _ in
-      mark.draw(at: .zero, from: .zero, operation: .sourceOver, fraction: 1)
-      mark.draw(at: NSPoint(x: offset, y: 0), from: .zero, operation: .sourceOver, fraction: 1)
-      return true
-    }
-    image.isTemplate = true
-    return image
-  }
-
-  static func sentTime(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
-    if calendar.isDate(date, inSameDayAs: now) { return clockFormatter.string(from: date) }
-    if calendar.isDateInYesterday(date) { return String(localized: "Yesterday, \(clockFormatter.string(from: date))") }
-    let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-    return (sameYear ? dayFormatter : yearFormatter).string(from: date)
-  }
-
-  private static let clockFormatter: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.setLocalizedDateFormatFromTemplate("jmm")
-    return formatter
-  }()
-
-  private static let dayFormatter: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.setLocalizedDateFormatFromTemplate("d MMM jmm")
-    return formatter
-  }()
-
-  private static let yearFormatter: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.setLocalizedDateFormatFromTemplate("d MMM y")
-    return formatter
-  }()
-
-  private func pinCopyButton() {
-    NSLayoutConstraint.deactivate(copyConstraints)
-    guard copyButton.superview === bubble else { return copyConstraints = [] }
-    let glyph = Self.copyImage(.copy)?.size.width ?? AgentPaletteMetrics.previewFileGlyphPointSize
-    let inkInset = (AgentPaletteMetrics.previewCopyButtonSize - glyph) / 2
-    copyConstraints = [
-      copyButton.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: -inkInset),
-      copyButton.bottomAnchor.constraint(equalTo: bubble.bottomAnchor),
-    ]
-    NSLayoutConstraint.activate(copyConstraints)
-  }
-
-  private func applyCopyGlyph(_ icon: BolttyIcon) {
-    copyButton.image = Self.copyImage(icon)
-  }
-
-  private static func copyImage(_ icon: BolttyIcon) -> NSImage? {
-    icon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: String(localized: "Copy this answer"))
-  }
-
-  override func mouseEntered(with event: NSEvent) { setCopyRevealed(true) }
-  override func mouseExited(with event: NSEvent) { setCopyRevealed(false) }
-
-  private func setCopyRevealed(_ revealed: Bool) {
-    isHovered = revealed
-    guard message.role == .user else { return }
-    questionMeta.isHidden = Self.questionMetaHeight(for: message) == 0 || !revealed
-    copyButton.isHidden = questionMeta.isHidden
-  }
-
-  private func syncAnswerActions() {
-    guard message.role != .user else { return }
-    let offered = offersCopy && !message.copyableText.isEmpty
-    copyButton.isHidden = !offered
-    speakButton.isHidden = !(offered && onSpeak != nil && speaksThisAnswer)
-  }
-
-  private var speaksThisAnswer: Bool {
-    let words = message.copyableText
-    if let known = spokenAnswer, known.words == words { return known.speaks }
-    let speaks = SpeechOutput.canSpeak(text: String(words.prefix(2000)))
-    spokenAnswer = (words, speaks)
-    return speaks
-  }
-
-  private var spokenAnswer: (words: String, speaks: Bool)?
-
-  private func applySpeakGlyph() {
-    let label = isSpeaking ? String(localized: "Stop Reading") : String(localized: "Read Aloud")
-    speakButton.restingTint = isSpeaking ? .white : ComposerControlGroup.restingInk
-    speakButton.image = BolttyIcon.speaker.image(
-      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: label)
-    speakButton.toolTip = label
-    speakButton.setAccessibilityLabel(label)
-  }
-
-  @objc private func speak(_ sender: NSButton) {
-    guard !message.copyableText.isEmpty else { return }
-    onSpeak?(message)
-  }
-
-  @objc private func copyText(_ sender: NSButton) {
-    copying.copy(message.copyableText)
-  }
-
-  func apply(_ value: ConversationMessage, folded: Bool = false, offersCopy: Bool = false) {
-    guard value != message || folded != isFolded || offersCopy != self.offersCopy else { return }
-    if value.id != message.id { setAccessibilityIdentifier("boltty.ask.chat.message.\(value.id)") }
-    message = value
-    isFolded = folded
-    self.offersCopy = offersCopy
-    syncSegments(value)
-    syncFileRows(value)
-    if value.role == .user {
-      let meta = Self.questionMetaHeight(for: value)
-      if bubbleBottom.constant != -meta { bubbleBottom.constant = -meta }
-      questionTime.stringValue = Self.sentTime(value.createdAt)
-      setCopyRevealed(isHovered)
-    } else {
-      syncAnswerActions()
-    }
-    needsLayout = true
-  }
-
-  func setExpandedActivities(_ ids: Set<String>) {
-    guard ids != expandedActivities else { return }
-    expandedActivities = ids
-    for row in activityRows {
-      row.apply(row.activity, isExpanded: ids.contains(row.activity.id))
-    }
-    for group in groupViews { group.apply(group.activities, expanded: ids) }
-    needsLayout = true
-  }
-
-  fileprivate enum Unit {
-    case field([PaletteMessageBlock])
-    case answer([PaletteMessageBlock])
-    case code(String)
-    case activity(AgentActivity)
-    case group([AgentActivity])
-    case note(String)
-
-    var key: String {
-      switch self {
-      case .field: "f"
-      case .answer: "t"
-      case .code: "c"
-      case let .activity(activity): "a:\(activity.id)"
-      case let .group(activities): AgentActivityGroup.id(of: activities)
-      case .note: "n"
-      }
-    }
-
-    var isText: Bool {
-      switch self {
-      case .field, .answer, .code: true
-      case .activity, .group, .note: false
-      }
-    }
-  }
-
-  fileprivate static func units(of message: ConversationMessage, folded: Bool) -> [Unit] {
-    var units = segments(of: message, folded: folded).flatMap { segment -> [Unit] in
-      switch segment {
-      case let .text(blocks):
-        message.role == .user
-          ? [.field(blocks)]
-          : PaletteAnswerRun.pieces(of: blocks).map { piece -> Unit in
-            switch piece {
-            case let .text(words): .answer(words)
-            case let .code(code): .code(code)
-            }
-          }
-      case let .activity(activity): [.activity(activity)]
-      case let .group(activities): [.group(activities)]
-      }
-    }
-    if message.role == .agent, message.failure?.isAbort == true { units.append(.note(String(localized: "Stopped"))) }
-    return units
-  }
-
-  static func draws(_ message: ConversationMessage) -> Bool {
-    guard !message.paletteText.isEmpty else { return false }
-    return message.role == .user || !units(of: message, folded: false).isEmpty
-      || !message.resultFiles.isEmpty
-  }
-
-  private func syncSegments(_ value: ConversationMessage) {
-    let units = Self.units(of: value, folded: isFolded)
-    let keys = units.map(\.key)
-    if keys != shownKeys {
-      let kept = zip(keys, shownKeys).prefix { $0 == $1 }.count
-      for view in bodyStack.arrangedSubviews {
-        bodyStack.removeArrangedSubview(view)
-        view.removeFromSuperview()
-      }
-      textViews = []
-      answerViews = []
-      codeViews = []
-      activityRows = []
-      groupViews = []
-      for unit in units {
-        switch unit {
-        case .field:
-          let field = PaletteBubbleField(wrappingLabelWithString: "")
-          field.extraMenuItems = { [weak self] in self?.undoMenuItems() ?? [] }
-          field.translatesAutoresizingMaskIntoConstraints = false
-          field.isSelectable = true
-          field.allowsEditingTextAttributes = true
-          field.lineBreakMode = .byWordWrapping
-          bodyStack.addArrangedSubview(field)
-          field.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
-          textViews.append(field)
-        case .answer:
-          let view = PaletteAnswerTextView()
-          view.extraMenuItems = { [weak self] in self?.forkMenuItems() ?? [] }
-          bodyStack.addArrangedSubview(view)
-          view.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
-          answerViews.append(view)
-        case .code:
-          let view = PaletteCodeBlockView()
-          bodyStack.addArrangedSubview(view)
-          view.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
-          codeViews.append(view)
-        case .note:
-          let note = NSTextField(labelWithString: "")
-          note.translatesAutoresizingMaskIntoConstraints = false
-          note.font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
-          note.textColor = PaletteInk.secondary
-          bodyStack.addArrangedSubview(note)
-          note.heightAnchor.constraint(
-            equalToConstant: AgentPaletteMetrics.previewActivityRowHeight).isActive = true
-        case let .activity(activity):
-          let row = PaletteActivityRowView(
-            activity: activity, isExpanded: expandedActivities.contains(activity.id)
-          )
-          row.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
-          bodyStack.addArrangedSubview(row)
-          row.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
-          activityRows.append(row)
-        case let .group(activities):
-          let group = PaletteActivityGroupView(activities: activities, expanded: expandedActivities)
-          group.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
-          bodyStack.addArrangedSubview(group)
-          group.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
-          groupViews.append(group)
-        }
-      }
-      applyBodySpacing(units)
-      pinCopyButton()
-      if revealsNewContent { Self.reveal(Array(bodyStack.arrangedSubviews.dropFirst(kept))) }
-      shownKeys = keys
-    }
-
-    for (unit, view) in zip(units, bodyStack.arrangedSubviews) {
-      switch unit {
-      case let .field(blocks):
-        (view as? NSTextField)?.attributedStringValue = Self.attributed(blocks: blocks, of: value)
-      case let .answer(blocks):
-        (view as? PaletteAnswerTextView)?.attributedStringValue = Self.attributed(blocks: blocks, of: value)
-      case let .code(code):
-        (view as? PaletteCodeBlockView)?.apply(code)
-      case let .activity(activity):
-        (view as? PaletteActivityRowView)?.apply(
-          activity, isExpanded: expandedActivities.contains(activity.id))
-      case let .group(activities):
-        (view as? PaletteActivityGroupView)?.apply(activities, expanded: expandedActivities)
-      case let .note(text):
-        (view as? NSTextField)?.stringValue = text
-      }
-    }
-    needsLayout = true
-  }
-
-  static func reveal(_ views: [NSView]) {
-    guard let window = views.first?.window, window.isVisible else { return }
-    for (index, view) in views.enumerated() {
-      view.alphaValue = 0
-      let beat = min(index, AgentPaletteMetrics.previewRevealStaggerSteps)
-      DispatchQueue.main.asyncAfter(
-        deadline: .now() + Motion.scaled(AgentPaletteMetrics.previewRevealStagger * Double(beat))
-      ) { [weak view] in
-        NSAnimationContext.runAnimationGroup { context in
-          context.duration = AgentPaletteMetrics.previewRevealDuration
-          context.timingFunction = Motion.emphasizedCurve
-          view?.animator().alphaValue = 1
-        }
-      }
-    }
-  }
-
-  func continueArrival(_ handOff: PaletteStreamingTailView.HandOff) {
-    guard let view = answerViews.last, !handOff.words.isEmpty else { return }
-    let shown = view.string as NSString
-    let all = PaletteStreamingTailView.words(in: view.string)
-    for extra in 0...min(12, max(0, all.count - handOff.words.count)) {
-      let ranges = Array(all.suffix(handOff.words.count + extra))
-      guard zip(ranges, handOff.words).allSatisfy({ shown.substring(with: $0) == $1 }) else { continue }
-      let births = handOff.births + PaletteStreamingTailView.births(
-        for: extra, after: handOff.births.last, now: Motion.now)
-      view.arrival.light = handOff.light
-      view.arrival.add(zip(ranges, births).map { WordArrival.Word(range: $0, born: $1) })
-      return
-    }
-  }
-
-  func revealArrival() {
-    Self.reveal(bodyStack.arrangedSubviews + fileRows)
-  }
-
-  private func applyBodySpacing(_ units: [Unit]) {
-    let views = bodyStack.arrangedSubviews
-    for (index, view) in views.enumerated() where index < views.count - 1 {
-      bodyStack.setCustomSpacing(Self.gap(between: units[index], and: units[index + 1]), after: view)
-    }
-  }
-
-  fileprivate static func segments(
-    of message: ConversationMessage, folded: Bool = false
-  ) -> [PaletteSegment] {
-    guard message.role != .user else {
-      let typed = message.typedBlocks
-      return typed.isEmpty ? [] : [.text(typed)]
-    }
-    let segments = message.paletteSegments
-    guard folded else { return segments }
-    return segments.last(where: \.isText).map { [$0] } ?? []
-  }
-
-  private static func gap(between here: Unit, and next: Unit) -> CGFloat {
-    if case .group = next { return AgentPaletteMetrics.previewWorkPillSpacingAbove }
-    if case .group = here { return AgentPaletteMetrics.previewWorkPillSpacingBelow }
-    if here.isText, next.isText { return AgentPaletteMetrics.answerParagraphSpacing }
-    return here.isText || next.isText
-      ? AgentPaletteMetrics.previewActivityRowsTopMargin
-      : AgentPaletteMetrics.previewActivityRowSpacing
-  }
-
-  private func syncAskedRegion(_ message: ConversationMessage) -> Bool {
-    guard message.role == .user, let asked = message.askedRegion else {
-      askedView?.removeFromSuperview()
-      askedView = nil
-      return false
-    }
-    if let askedView, askedView.regionPath == asked.path {
-      askedView.apply(asked.region, animates: true)
-    } else {
-      askedView?.removeFromSuperview()
-      let view = PaletteAskedRegionView(path: asked.path, region: asked.region)
-      if let agent { view.colours = Self.drawingColours(of: agent) }
-      view.onUse = onUseFile
-      addSubview(view)
-      askedView = view
-    }
-    if !sentCards.isEmpty {
-      sentCards.forEach { $0.removeFromSuperview() }
-      sentCards = []
-    }
-    shownFiles = []
-    placeSentCards()
-    return true
-  }
-
-  private func syncFileRows(_ message: ConversationMessage) {
-    if syncAskedRegion(message) { return }
-    let paths = message.resultFiles
-    guard paths != shownFiles else { return }
-    shownFiles = paths
-    let names = message.fileCardNames
-    if message.role == .user {
-      sentCards.forEach { $0.removeFromSuperview() }
-      sentCards = paths.map { path in
-        let card = PromptAttachmentCard(
-          sentPath: path, name: names[path], corner: AgentPaletteMetrics.attachmentCardCornerInChat)
-        card.onUse = onUseFile
-        addSubview(card)
-        return card
-      }
-      placeSentCards()
-      return
-    }
-    for row in fileRows {
-      fileStack.removeArrangedSubview(row)
-      row.removeFromSuperview()
-    }
-    fileRows = paths.map { path in
-      let row = PaletteFileRowView(path: path, name: names[path])
-      row.onUse = onUseFile
-      fileStack.addArrangedSubview(row)
-      let preferred = row.widthAnchor.constraint(
-        equalToConstant: AgentPaletteMetrics.previewFileCardWidth)
-      preferred.priority = .defaultHigh
-      NSLayoutConstraint.activate([
-        preferred,
-        row.widthAnchor.constraint(lessThanOrEqualTo: fileStack.widthAnchor),
-      ])
-      return row
-    }
-    fileRowsTop.constant = paths.isEmpty ? 0 : AgentPaletteMetrics.previewFileRowsTopMargin
-  }
-
-  private func placeSentCards() {
-    let width = bounds.width > 0 ? bounds.width : 464
-    let frames = AgentPaletteMetrics.sentCardFrames(widths: sentCards.map(\.frame.width), width: width)
-    for (card, frame) in zip(sentCards, frames) {
-      card.frame = CGRect(
-        x: frame.minX, y: bounds.height - frame.maxY, width: frame.width, height: frame.height)
-    }
-    if let askedView {
-      let side = Self.askedRegionWidth(in: width)
-      let height = PaletteAskedRegionView.height(for: askedView.region, width: side)
-      askedView.frame = CGRect(x: 0, y: bounds.height - height, width: side, height: height)
-    }
-  }
-
-  static func askedRegionWidth(in width: CGFloat) -> CGFloat {
-    max(0, width)
-  }
-
-  var fileCardsForFlight: [(path: String, name: String?, frame: NSRect)] {
-    let names = message.fileCardNames
-    let views: [NSView] = message.role == .user ? sentCards : fileRows
-    return zip(shownFiles, views).map { path, view in
-      (path, names[path], convert(view.bounds, from: view))
-    }
-  }
-
-  var drawsBubble: Bool { !Self.units(of: message, folded: isFolded).isEmpty }
-  var isBubbleShownForTesting: Bool { !bubble.isHidden }
-  override func layout() {
-    super.layout()
-    let width = bounds.width > 0 ? bounds.width : 464
-    let inner = Self.textWidth(for: message, in: width)
-    for field in textViews { field.preferredMaxLayoutWidth = inner }
-    for view in answerViews { view.fit(width: inner) }
-    for view in codeViews { view.fit(width: inner) }
-    userMaxWidth?.constant = AgentPaletteMetrics.previewBubbleMaxWidth(in: width)
-    for row in activityRows {
-      row.setWidth(inner, height: PaletteActivityRowView.height(
-        for: row.activity, width: inner,
-        isExpanded: expandedActivities.contains(row.activity.id)
-      ))
-    }
-    for group in groupViews {
-      group.setWidth(inner, height: PaletteActivityGroupView.height(
-        for: group.activities, width: inner, expanded: expandedActivities
-      ), expanded: expandedActivities)
-    }
-    let height = Self.height(
-      for: message, width: width, expanded: expandedActivities, folded: isFolded,
-      offersCopy: offersCopy)
-    if abs(rowHeight.constant - height) > 0.5 { rowHeight.constant = height }
-    if let userBubbleTop {
-      let offset = Self.userBubbleOffset(for: message, width: width)
-      if abs(userBubbleTop.constant - offset) > 0.5 { userBubbleTop.constant = offset }
-      bubble.isHidden = !drawsBubble
-    }
-    if message.role == .user { placeSentCards() }
-  }
-
-  static func textWidth(for message: ConversationMessage, in width: CGFloat) -> CGFloat {
-    guard message.role == .user else { return width }
-    return AgentPaletteMetrics.previewBubbleMaxWidth(in: width)
-      - AgentPaletteMetrics.previewUserBubbleHorizontalPadding * 2
-  }
-  static func textHeight(_ message: ConversationMessage, width: CGFloat) -> CGFloat {
-    height(of: attributed(message), width: width)
-  }
-
-  static func bodyHeight(
-    for message: ConversationMessage, width: CGFloat, expanded: Set<String>,
-    folded: Bool = false
-  ) -> CGFloat {
-    let units = units(of: message, folded: folded)
-    var total: CGFloat = 0
-    for (index, unit) in units.enumerated() {
-      switch unit {
-      case let .field(blocks), let .answer(blocks):
-        total += height(of: attributed(blocks: blocks, of: message), width: width)
-      case let .code(code):
-        total += PaletteCodeBlockView.height(for: code, width: width)
-      case let .activity(activity):
-        total += PaletteActivityRowView.height(
-          for: activity, width: width, isExpanded: expanded.contains(activity.id)
-        )
-      case let .group(activities):
-        total += PaletteActivityGroupView.height(
-          for: activities, width: width, expanded: expanded)
-      case .note:
-        total += AgentPaletteMetrics.previewActivityRowHeight
-      }
-      guard index < units.count - 1 else { continue }
-      total += gap(between: unit, and: units[index + 1])
-    }
-    return total
-  }
-
-  static func textHeight(
-    _ text: String,
-    width: CGFloat,
-    weight: NSFont.Weight = .regular
-  ) -> CGFloat {
-    height(of: BolttyAIPreviewCard.bodyText(text, color: PaletteInk.primary, weight: weight), width: width)
-  }
-
-  fileprivate static func height(of text: NSAttributedString, width: CGFloat) -> CGFloat {
-    PaletteAnswerText.height(of: text, width: width)
-  }
-  static func height(
-    for message: ConversationMessage, width: CGFloat, expanded: Set<String> = [],
-    folded: Bool = false, offersCopy: Bool = false
-  ) -> CGFloat {
-    let user = message.role == .user
-    let body = max(AgentPaletteMetrics.previewBodyLineHeight,
-                   bodyHeight(for: message,
-                              width: textWidth(for: message, in: width),
-                              expanded: expanded, folded: folded))
-    guard user else {
-      let copy = offersCopy && !message.copyableText.isEmpty ? AgentPaletteMetrics.previewCopyRowHeight : 0
-      return body + fileRowsHeight(for: message) + copy
-    }
-    let bubble = units(of: message, folded: folded).isEmpty && !message.resultFiles.isEmpty
-      ? 0 : body + AgentPaletteMetrics.previewUserBubbleVerticalPadding * 2
-    return userBubbleOffset(for: message, width: width) + bubble + questionMetaHeight(for: message)
-  }
-
-  static func userBubbleOffset(for message: ConversationMessage, width: CGFloat) -> CGFloat {
-    if message.role == .user, let asked = message.askedRegion {
-      let region = PaletteAskedRegionView.height(for: asked.region, width: askedRegionWidth(in: width))
-      return units(of: message, folded: false).isEmpty
-        ? region : region + AgentPaletteMetrics.previewSentFilesGap
-    }
-    let files = message.resultFiles
-    guard !files.isEmpty else { return 0 }
-    let cards = AgentPaletteMetrics.sentCardsHeight(
-      widths: files.map(PromptAttachmentCard.width(forSentPath:)), width: width)
-    return units(of: message, folded: false).isEmpty
-      ? cards : cards + AgentPaletteMetrics.previewSentFilesGap
-  }
-
-  static func spacing(
-    after message: ConversationMessage, before next: ConversationMessage?, offersCopy: Bool
-  ) -> CGFloat {
-    if message.role == .agent, let next, next.role == .agent {
-      if let last = units(of: message, folded: false).last, !last.isText,
-         let first = units(of: next, folded: false).first, !first.isText {
-        return AgentPaletteMetrics.previewActivityRowSpacing
-      }
-      return AgentPaletteMetrics.previewAgentMessageSpacing
-    }
-    if message.role == .user {
-      return max(0, AgentPaletteMetrics.previewQuestionAnswerSpacing - questionMetaHeight(for: message))
-    }
-    let gap = next?.role == .user
-      ? AgentPaletteMetrics.previewTurnSpacing : AgentPaletteMetrics.previewMessageSpacing
-    guard message.role == .agent, offersCopy, !message.copyableText.isEmpty else { return gap }
-    return max(0, gap - AgentPaletteMetrics.previewCopyRowHeight)
-  }
-
-  static func fileRowsHeight(for message: ConversationMessage) -> CGFloat {
-    let count = message.resultFiles.count
-    guard count > 0, message.role != .user else { return 0 }
-    return AgentPaletteMetrics.previewFileRowsTopMargin
-      + CGFloat(count) * AgentPaletteMetrics.previewFileRowHeight
-      + CGFloat(count - 1) * AgentPaletteMetrics.previewFileRowSpacing
-  }
-}
-
-final class PaletteStreamingTailView: NSView {
-  struct HandOff {
-    let words: [String]
-    let births: [CFTimeInterval]
-    let light: [NSColor]
-  }
-
-  private let text = PaletteAnswerTextView()
-  private var arrival: WordArrival { text.arrival }
-  private(set) var textForTesting = ""
-  private var raw: String { textForTesting }
-  private var height: NSLayoutConstraint!
-  private var agent: AgentId?
-  private(set) var lightForTesting: [NSColor] = []
-  var onHandOff: ((HandOff) -> Void)?
-
-  init() {
-    super.init(frame: .zero)
-    translatesAutoresizingMaskIntoConstraints = false
-    text.isSelectable = false
-    addSubview(text)
-    height = heightAnchor.constraint(equalToConstant: 0)
-    NSLayoutConstraint.activate([
-      text.leadingAnchor.constraint(equalTo: leadingAnchor),
-      text.trailingAnchor.constraint(equalTo: trailingAnchor),
-      text.topAnchor.constraint(equalTo: topAnchor),
-      height,
-    ])
-  }
-  required init?(coder: NSCoder) { nil }
-
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-  func apply(_ newText: String, column: CGFloat, agent: AgentId) {
-    defer { fit(column) }
-    if agent != self.agent {
-      self.agent = agent
-      lightForTesting = MascotLook.face(for: agent).palette.arrivalLight
-      arrival.light = lightForTesting
-    }
-    guard newText != raw else { return }
-    let now = Motion.now
-    let continues = !raw.isEmpty && newText.hasPrefix(raw)
-    if !continues { handOff() }
-    textForTesting = newText
-    let rendered = Self.rendered(newText)
-    text.attributedStringValue = rendered
-    let ranges = Self.words(in: rendered.string)
-    var births = continues ? Array(arrival.words.map(\.born).prefix(ranges.count)) : []
-    births += Self.births(for: ranges.count - births.count, after: births.last, now: now)
-    arrival.show(zip(ranges, births).map { WordArrival.Word(range: $0, born: $1) })
-  }
-
-  func clear() {
-    handOff()
-    arrival.finish()
-    textForTesting = ""
-    text.attributedStringValue = NSAttributedString()
-  }
-
-  private func handOff() {
-    let settling = arrival.words.filter { Motion.now - $0.born < AgentPaletteMetrics.previewStreamingWordSettle }
-    guard !settling.isEmpty else { return }
-    let shown = text.string as NSString
-    let words = arrival.words.filter { NSMaxRange($0.range) <= shown.length }
-    onHandOff?(HandOff(
-      words: words.map { shown.substring(with: $0.range) },
-      births: words.map(\.born),
-      light: lightForTesting))
-    arrival.finish()
-  }
-
-  func arriveForTesting(every interval: TimeInterval) {
-    let now = Motion.now
-    let count = arrival.words.count
-    arrival.show(arrival.words.enumerated().map { index, word in
-      WordArrival.Word(range: word.range, born: now - Double(count - index) * interval)
-    })
-  }
-
-  func suspend() { arrival.stop() }
-  func resume() { arrival.resume() }
-
-  static func rendered(_ text: String) -> NSAttributedString {
-    PaletteAnswerText.growing(text, color: PaletteInk.primary)
-  }
-
-  static func height(of text: String, width: CGFloat) -> CGFloat {
-    PaletteAnswerText.height(of: rendered(text), width: width)
-  }
-
-  private func fit(_ column: CGFloat) {
-    let measured = Self.height(of: raw, width: column)
-    text.fit(width: column)
-    if abs(height.constant - measured) > 0.5 { height.constant = measured }
-  }
-
-  static func births(
-    for count: Int, after last: CFTimeInterval?, now: CFTimeInterval
-  ) -> [CFTimeInterval] {
-    guard count > 0 else { return [] }
-    let gap = AgentPaletteMetrics.previewStreamingWordGap
-    let start = max(now, last.map { $0 + gap } ?? now)
-    let room = max(gap, now + AgentPaletteMetrics.previewStreamingWordLag - start)
-    let step = min(gap, room / Double(count))
-    return (0..<count).map { start + step * Double($0) }
-  }
-
-  static func words(in text: String) -> [NSRange] {
-    let ns = text as NSString
-    var ranges: [NSRange] = []
-    var start: Int?
-    for index in 0..<ns.length {
-      let isSpace = CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(ns.character(at: index)) ?? " ")
-      if isSpace {
-        if let s = start { ranges.append(NSRange(location: s, length: index - s)); start = nil }
-      } else if start == nil {
-        start = index
-      }
-    }
-    if let s = start { ranges.append(NSRange(location: s, length: ns.length - s)) }
-    return ranges
-  }
-
-  static func light(at progress: Double, through light: [NSColor], ink: NSColor) -> NSColor {
-    let stops = light + [ink]
-    guard stops.count >= 2 else { return ink }
-    let scaled = CGFloat(min(1, max(0, progress))) * CGFloat(stops.count - 1)
-    let index = min(Int(scaled), stops.count - 2)
-    let local = scaled - CGFloat(index)
-    return MascotPalette.mix(stops[index], stops[index + 1], local)
-  }
-
-  static func smoothstep(_ x: Double) -> CGFloat {
-    let t = CGFloat(min(1, max(0, x)))
-    return t * t * (3 - 2 * t)
-  }
-}
-
-@MainActor
-final class WordArrival: NSObject {
-  struct Word {
-    var range: NSRange
-    var born: CFTimeInterval
-  }
-
-  private weak var text: NSTextView?
-  private(set) var words: [Word] = []
-  var light: [NSColor] = []
-  private var link: CADisplayLink?
-
-  init(text: NSTextView) {
-    self.text = text
-  }
-
-  func show(_ words: [Word]) {
-    self.words = words
-    render(at: Motion.now)
-    resume()
-  }
-
-  func add(_ more: [Word]) {
-    let now = Motion.now
-    let kept = words.filter { word in
-      now - word.born < AgentPaletteMetrics.previewStreamingWordSettle
-        && !more.contains { NSIntersectionRange($0.range, word.range).length > 0 }
-    }
-    show(kept + more)
-  }
-
-  func resume() {
-    guard link == nil, let text, text.window != nil, isSettling else { return }
-    let link = text.displayLink(target: self, selector: #selector(tick))
-    link.add(to: .main, forMode: .common)
-    self.link = link
-  }
-
-  func stop() {
-    link?.invalidate()
-    link = nil
-  }
-
-  /// Setting the text drops temporary attributes; drawn again at once.
-  func refresh() {
-    if !words.isEmpty { render(at: Motion.now) }
-  }
-
-  func finish() {
-    stop()
-    words = []
-    clearInk()
-  }
-
-  private var isSettling: Bool {
-    let now = Motion.now
-    return words.contains { now - $0.born < AgentPaletteMetrics.previewStreamingWordSettle }
-  }
-
-  @objc private func tick() {
-    guard text?.window != nil else { return stop() }
-    render(at: Motion.now)
-    if !isSettling { finish() }
-  }
-
-  private func clearInk() {
-    guard let text, let layout = text.layoutManager, let storage = text.textStorage else { return }
-    layout.removeTemporaryAttribute(
-      .foregroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
-  }
-
-  private func render(at now: CFTimeInterval) {
-    guard let text, let layout = text.layoutManager, let storage = text.textStorage else { return }
-    let length = storage.length
-    let first = words.map(\.range.location).min() ?? length
-    layout.removeTemporaryAttribute(
-      .foregroundColor, forCharacterRange: NSRange(location: first, length: length - first))
-    let settle = AgentPaletteMetrics.previewStreamingWordSettle
-    let still = MotionPreferences.reduceMotion
-    text.effectiveAppearance.performAsCurrentDrawingAppearance {
-      for word in words where NSMaxRange(word.range) <= length {
-        let age = now - word.born
-        guard age < settle else { continue }
-        let own = storage.attribute(.foregroundColor, at: word.range.location, effectiveRange: nil)
-          as? NSColor ?? PaletteInk.primary
-        let ink = own.usingColorSpace(.sRGB) ?? own
-        let fade = PaletteStreamingTailView.smoothstep(age / AgentPaletteMetrics.previewStreamingWordFade)
-        let colour = still || light.isEmpty
-          ? ink : PaletteStreamingTailView.light(at: age / settle, through: light, ink: ink)
-        layout.addTemporaryAttribute(
-          .foregroundColor, value: colour.withAlphaComponent(ink.alphaComponent * fade),
-          forCharacterRange: word.range)
-      }
-    }
   }
 }
 

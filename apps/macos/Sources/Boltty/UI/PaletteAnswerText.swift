@@ -295,20 +295,16 @@ enum PaletteAnswerText {
       if kind == .code {
         text = text.replacingOccurrences(of: "\n", with: "\u{2028}")
       }
-      let room = AgentPaletteMetrics.answerInlineCodeInset * 2
-      if isInlineCode, out.length > 0, !out.string.hasSuffix("\n") {
-        out.addAttribute(.kern, value: room, range: NSRange(location: out.length - 1, length: 1))
-      }
       let start = out.length
       out.append(NSAttributedString(
         string: text,
         attributes: attributes(for: run, kind: kind, color: color, style: style)
       ))
       if isInlineCode {
-        out.addAttribute(.kern, value: room, range: NSRange(location: out.length - 1, length: 1))
-        out.addAttribute(.paletteInlineCode, value: true, range: NSRange(location: start, length: out.length - start))
+        out.addAttribute(.paletteInlineCode, value: 0, range: NSRange(location: start, length: out.length - start))
       }
     }
+    if kind != .code { roomAroundInlineCode(in: out) }
 
     while kind == .code, out.string.hasSuffix("\u{2028}") {
       out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1))
@@ -317,6 +313,32 @@ enum PaletteAnswerText {
     let trimmed = out.string.trimmingCharacters(in: .newlines)
     if trimmed.isEmpty && kind.marker == nil { return NSAttributedString() }
     return out
+  }
+
+  private static func roomAroundInlineCode(in out: NSMutableAttributedString) {
+    let text = out.string as NSString
+    let inset = AgentPaletteMetrics.answerInlineCodeInset
+    func room(beside character: unichar?, closing: Bool) -> CGFloat {
+      guard let character, let scalar = Unicode.Scalar(character) else { return inset }
+      if CharacterSet.whitespacesAndNewlines.contains(scalar) { return inset }
+      let hugging = closing ? ".,;:!?)]}»”’…" : "([{«“‘"
+      return hugging.unicodeScalars.contains(scalar) ? inset + 1 : inset * 2
+    }
+    var spans: [NSRange] = []
+    out.enumerateAttribute(.paletteInlineCode, in: NSRange(location: 0, length: out.length)) { value, range, _ in
+      if value != nil { spans.append(range) }
+    }
+    for span in spans {
+      if span.location > 0, !CharacterSet.newlines.contains(Unicode.Scalar(text.character(at: span.location - 1)) ?? " ") {
+        let before = text.character(at: span.location - 1)
+        out.addAttribute(.kern, value: room(beside: before, closing: false),
+                         range: NSRange(location: span.location - 1, length: 1))
+      }
+      let end = NSMaxRange(span)
+      let trailing = room(beside: end < text.length ? text.character(at: end) : nil, closing: true)
+      out.addAttribute(.kern, value: trailing, range: NSRange(location: end - 1, length: 1))
+      out.addAttribute(.paletteInlineCode, value: trailing, range: span)
+    }
   }
 
   private static func attributes(
@@ -334,11 +356,15 @@ enum PaletteAnswerText {
     var attributes: [NSAttributedString.Key: Any] = [
       .font: font(size: isCode ? AgentPaletteMetrics.answerCodeFontSize : kind.fontSize,
                   weight: bold ? .semibold : .regular,
-                  italic: italic,
+                  italic: italic && isCode,
                   mono: isCode),
       .foregroundColor: kind.ink(color),
       .paragraphStyle: style,
     ]
+    if italic, !isCode {
+      // SF Pro Rounded has no italic: asked for one, it hands back the upright face.
+      attributes[.obliqueness] = AgentPaletteMetrics.answerObliqueness
+    }
     if struck {
       attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
     }
@@ -777,7 +803,7 @@ final class PaletteAnswerLayoutManager: NSLayoutManager {
     let characters = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
     let inset = AgentPaletteMetrics.answerInlineCodeInset
     storage.enumerateAttribute(.paletteInlineCode, in: characters) { value, range, _ in
-      guard value != nil, let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont
+      guard let room = value as? CGFloat, let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont
       else { return }
       let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
       enumerateLineFragments(forGlyphRange: glyphs) { fragment, _, _, lineGlyphs, _ in
@@ -785,7 +811,7 @@ final class PaletteAnswerLayoutManager: NSLayoutManager {
         guard piece.length > 0 else { return }
         let box = self.boundingRect(forGlyphRange: piece, in: container)
         let baseline = fragment.minY + self.location(forGlyphAt: piece.location).y
-        let trailing = NSMaxRange(piece) == NSMaxRange(glyphs) ? inset * 2 : 0
+        let trailing = NSMaxRange(piece) == NSMaxRange(glyphs) ? room : 0
         let well = NSRect(
           x: box.minX - inset + origin.x,
           y: baseline - font.ascender - 1 + origin.y,
@@ -802,8 +828,12 @@ final class PaletteAnswerLayoutManager: NSLayoutManager {
 final class PaletteCodeBlockView: NSView {
   let text = PaletteAnswerTextView()
   private let copyButton = PaletteIconButton()
-  private(set) var code = ""
+  private let languageLabel = NSTextField(labelWithString: "")
+  private(set) var block = CodeBlock(language: "", text: "")
+  var code: String { block.text }
   private var heightConstraint: NSLayoutConstraint!
+  private var textTop: NSLayoutConstraint!
+  private var isHovered = false
   private lazy var copying = CopyConfirmation { [weak self] copied in self?.applyCopyGlyph(copied ? .check : .copy) }
   var isCopyVisibleForTesting: Bool { !copyButton.isHidden }
 
@@ -813,6 +843,12 @@ final class PaletteCodeBlockView: NSView {
     wantsLayer = true
     layer?.backgroundColor = AgentPaletteMetrics.answerCodeBlockFill.cgColor
     addSubview(text)
+    languageLabel.translatesAutoresizingMaskIntoConstraints = false
+    languageLabel.font = roundedAppFont(size: AgentPaletteMetrics.answerCodeLanguageFontSize)
+    languageLabel.textColor = PaletteInk.secondary
+    languageLabel.isSelectable = false
+    languageLabel.isHidden = true
+    addSubview(languageLabel)
     copyButton.translatesAutoresizingMaskIntoConstraints = false
     copyButton.isBordered = false
     copyButton.title = ""
@@ -828,18 +864,22 @@ final class PaletteCodeBlockView: NSView {
     applyCopyGlyph(.copy)
     addSubview(copyButton)
     heightConstraint = heightAnchor.constraint(equalToConstant: 0)
+    textTop = text.topAnchor.constraint(equalTo: topAnchor, constant: AgentPaletteMetrics.answerCodeBlockVerticalPadding)
     NSLayoutConstraint.activate([
       heightConstraint,
+      textTop,
       text.leadingAnchor.constraint(
         equalTo: leadingAnchor, constant: AgentPaletteMetrics.answerCodeBlockLeadingPadding),
       text.trailingAnchor.constraint(
         equalTo: trailingAnchor, constant: -AgentPaletteMetrics.answerCodeBlockTrailingPadding),
-      text.topAnchor.constraint(equalTo: topAnchor, constant: AgentPaletteMetrics.answerCodeBlockVerticalPadding),
       copyButton.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewCopyButtonSize),
       copyButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewCopyButtonSize),
       copyButton.topAnchor.constraint(equalTo: topAnchor, constant: AgentPaletteMetrics.answerCodeBlockCopyInset),
       copyButton.trailingAnchor.constraint(
         equalTo: trailingAnchor, constant: -AgentPaletteMetrics.answerCodeBlockCopyInset),
+      languageLabel.leadingAnchor.constraint(
+        equalTo: leadingAnchor, constant: AgentPaletteMetrics.answerCodeBlockLeadingPadding),
+      languageLabel.centerYAnchor.constraint(equalTo: copyButton.centerYAnchor),
     ])
     addTrackingArea(NSTrackingArea(
       rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
@@ -848,15 +888,19 @@ final class PaletteCodeBlockView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func apply(_ value: String) {
-    guard value != code || text.string.isEmpty else { return }
-    code = value
+  func apply(_ value: CodeBlock) {
+    guard value != block || text.string.isEmpty else { return }
+    block = value
     text.attributedStringValue = Self.attributed(value)
+    languageLabel.stringValue = value.language
+    languageLabel.isHidden = value.language.isEmpty
+    textTop.constant = Self.textTop(for: value)
+    syncCopyButton()
   }
 
   func fit(width: CGFloat) {
     text.fit(width: Self.textWidth(in: width))
-    let height = Self.height(for: code, width: width)
+    let height = Self.height(for: block, width: width)
     if abs(heightConstraint.constant - height) > 0.5 { heightConstraint.constant = height }
   }
 
@@ -865,8 +909,12 @@ final class PaletteCodeBlockView: NSView {
     layer?.applyPaletteCorner(radius: AgentPaletteMetrics.answerCodeBlockCornerRadius)
   }
 
-  override func mouseEntered(with event: NSEvent) { copyButton.isHidden = code.isEmpty }
-  override func mouseExited(with event: NSEvent) { copyButton.isHidden = true }
+  override func mouseEntered(with event: NSEvent) { isHovered = true; syncCopyButton() }
+  override func mouseExited(with event: NSEvent) { isHovered = false; syncCopyButton() }
+
+  private func syncCopyButton() {
+    copyButton.isHidden = code.isEmpty || (block.language.isEmpty && !isHovered)
+  }
 
   @objc private func copyCode() {
     copying.copy(code)
@@ -876,16 +924,25 @@ final class PaletteCodeBlockView: NSView {
     copyButton.image = icon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: String(localized: "Copy code"))
   }
 
-  static func attributed(_ code: String) -> NSAttributedString {
+  private static func textTop(for block: CodeBlock) -> CGFloat {
+    AgentPaletteMetrics.answerCodeBlockVerticalPadding
+      + (block.language.isEmpty ? 0 : AgentPaletteMetrics.answerCodeBlockHeaderHeight)
+  }
+
+  static func attributed(_ block: CodeBlock) -> NSAttributedString {
     let style = NSMutableParagraphStyle()
-    style.lineBreakMode = .byCharWrapping
+    style.lineBreakMode = .byWordWrapping
     style.minimumLineHeight = AgentPaletteMetrics.answerCodeBlockLineHeight
     style.maximumLineHeight = AgentPaletteMetrics.answerCodeBlockLineHeight
-    return NSAttributedString(string: code, attributes: [
+    let out = NSMutableAttributedString(string: block.text, attributes: [
       .font: NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.answerCodeFontSize, weight: .regular),
       .foregroundColor: PaletteInk.primary,
       .paragraphStyle: style,
     ])
+    for (range, ink) in CodeHighlighting.spans(in: block) {
+      out.addAttribute(.foregroundColor, value: ink.color, range: range)
+    }
+    return out
   }
 
   private static func textWidth(in width: CGFloat) -> CGFloat {
@@ -893,10 +950,157 @@ final class PaletteCodeBlockView: NSView {
       - AgentPaletteMetrics.answerCodeBlockTrailingPadding)
   }
 
-  static func height(for code: String, width: CGFloat) -> CGFloat {
+  static func height(for block: CodeBlock, width: CGFloat) -> CGFloat {
     let text = max(
       AgentPaletteMetrics.answerCodeBlockLineHeight,
-      PaletteAnswerText.height(of: attributed(code), width: textWidth(in: width)))
-    return text + AgentPaletteMetrics.answerCodeBlockVerticalPadding * 2
+      PaletteAnswerText.height(of: attributed(block), width: textWidth(in: width)))
+    return text + textTop(for: block) + AgentPaletteMetrics.answerCodeBlockVerticalPadding
+  }
+}
+
+enum CodeHighlighting {
+  enum Ink {
+    case comment, string, number, type, added, removed
+
+    var color: NSColor {
+      switch self {
+      case .comment: PaletteInk.secondary
+      case .string: AgentPaletteMetrics.answerCodeStringInk
+      case .number: AgentPaletteMetrics.answerCodeNumberInk
+      case .type: AgentPaletteMetrics.answerCodeTypeInk
+      case .added: AgentPaletteMetrics.previewDiffAddedInk
+      case .removed: AgentPaletteMetrics.previewDiffRemovedInk
+      }
+    }
+  }
+
+  private struct Grammar {
+    var lineComment: [String] = []
+    var blockComments = false
+    var quotes: Set<unichar> = [34, 39]
+    var types = false
+  }
+
+  private static let hashLanguages: Set<String> = [
+    "sh", "bash", "zsh", "shell", "console", "fish", "python", "py", "ruby", "rb", "yaml", "yml",
+    "toml", "make", "makefile", "dockerfile", "r", "perl", "pl", "nix", "elixir", "ex", "exs",
+    "powershell", "ps1", "conf", "ini", "cmake", "gitignore",
+  ]
+  private static let dashLanguages: Set<String> = ["sql", "lua", "haskell", "hs", "elm"]
+  private static let slashLanguages: Set<String> = [
+    "swift", "js", "javascript", "jsx", "mjs", "ts", "typescript", "tsx", "go", "rust", "rs", "java",
+    "kotlin", "kt", "c", "h", "cpp", "c++", "cc", "hpp", "objc", "objective-c", "m", "mm", "cs",
+    "csharp", "scala", "dart", "php", "json5", "jsonc", "groovy", "gradle", "zig", "css", "scss",
+    "less", "proto", "glsl", "metal", "hlsl", "sol",
+  ]
+  private static let plainLanguages: Set<String> = ["json", "html", "xml", "svg", "plist"]
+
+  private static func grammar(for language: String) -> Grammar? {
+    if slashLanguages.contains(language) {
+      var grammar = Grammar(lineComment: ["//"], blockComments: true, types: true)
+      if ["js", "javascript", "jsx", "mjs", "ts", "typescript", "tsx", "go"].contains(language) {
+        grammar.quotes.insert(96)
+      }
+      if ["rust", "rs"].contains(language) { grammar.quotes.remove(39) }
+      return grammar
+    }
+    if hashLanguages.contains(language) {
+      var grammar = Grammar(lineComment: ["#"])
+      grammar.types = ["python", "py", "ruby", "rb"].contains(language)
+      if ["sh", "bash", "zsh", "shell", "console", "fish"].contains(language) { grammar.quotes.insert(96) }
+      return grammar
+    }
+    if dashLanguages.contains(language) { return Grammar(lineComment: ["--"]) }
+    if plainLanguages.contains(language) { return Grammar() }
+    return nil
+  }
+
+  static func spans(in block: CodeBlock) -> [(NSRange, Ink)] {
+    let text = block.text as NSString
+    if ["diff", "patch"].contains(block.language) { return diffSpans(in: text) }
+    guard let grammar = grammar(for: block.language) else { return [] }
+    let length = text.length
+    var spans: [(NSRange, Ink)] = []
+    var index = 0
+    func isWord(_ character: unichar) -> Bool {
+      guard let scalar = Unicode.Scalar(character) else { return false }
+      return CharacterSet.alphanumerics.contains(scalar) || character == 95
+    }
+    func starts(_ token: String, at position: Int) -> Bool {
+      let count = (token as NSString).length
+      return position + count <= length && text.substring(with: NSRange(location: position, length: count)) == token
+    }
+    func lineEnd(from position: Int) -> Int {
+      let found = text.range(of: "\n", range: NSRange(location: position, length: length - position))
+      return found.location == NSNotFound ? length : found.location
+    }
+    while index < length {
+      let character = text.character(at: index)
+      if let comment = grammar.lineComment.first(where: { starts($0, at: index) }),
+         comment != "#" || index == 0 || !isWord(text.character(at: index - 1)) && text.character(at: index - 1) != 36 {
+        let end = lineEnd(from: index)
+        spans.append((NSRange(location: index, length: end - index), .comment))
+        index = end
+        continue
+      }
+      if grammar.blockComments, starts("/*", at: index) {
+        let found = text.range(of: "*/", range: NSRange(location: index + 2, length: length - index - 2))
+        let end = found.location == NSNotFound ? length : NSMaxRange(found)
+        spans.append((NSRange(location: index, length: end - index), .comment))
+        index = end
+        continue
+      }
+      if grammar.quotes.contains(character) {
+        var end = index + 1
+        while end < length {
+          let next = text.character(at: end)
+          if next == 92 { end += 2; continue }
+          if next == character { end += 1; break }
+          if next == 10, character != 96 { break }
+          end += 1
+        }
+        end = min(end, length)
+        spans.append((NSRange(location: index, length: end - index), .string))
+        index = end
+        continue
+      }
+      let follows = index > 0 && isWord(text.character(at: index - 1))
+      if !follows, let scalar = Unicode.Scalar(character), CharacterSet.decimalDigits.contains(scalar) {
+        var end = index + 1
+        while end < length, isWord(text.character(at: end)) || text.character(at: end) == 46 { end += 1 }
+        spans.append((NSRange(location: index, length: end - index), .number))
+        index = end
+        continue
+      }
+      if !follows, isWord(character) {
+        var end = index + 1
+        while end < length, isWord(text.character(at: end)) { end += 1 }
+        if grammar.types, let scalar = Unicode.Scalar(character), CharacterSet.uppercaseLetters.contains(scalar) {
+          spans.append((NSRange(location: index, length: end - index), .type))
+        }
+        index = end
+        continue
+      }
+      index += 1
+    }
+    return spans
+  }
+
+  private static func diffSpans(in text: NSString) -> [(NSRange, Ink)] {
+    var spans: [(NSRange, Ink)] = []
+    text.enumerateSubstrings(
+      in: NSRange(location: 0, length: text.length), options: [.byLines, .substringNotRequired]
+    ) { _, range, _, _ in
+      guard range.length > 0 else { return }
+      let line = text.substring(with: range)
+      if line.hasPrefix("+++") || line.hasPrefix("---") || line.hasPrefix("@@") {
+        spans.append((range, .comment))
+      } else if line.hasPrefix("+") {
+        spans.append((range, .added))
+      } else if line.hasPrefix("-") {
+        spans.append((range, .removed))
+      }
+    }
+    return spans
   }
 }

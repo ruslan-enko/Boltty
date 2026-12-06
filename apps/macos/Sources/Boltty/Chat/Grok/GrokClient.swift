@@ -7,6 +7,7 @@ struct ACPAgent: Sendable {
   var arguments: [String]
   let capabilities: AgentCapabilities
   var history: (@Sendable (String) throws -> DiskTranscript?)?
+  var output: (@Sendable (_ sessionID: String, _ toolID: String) -> String?)?
   var recordedName: (@Sendable (String) -> String?)? = nil
   var usage: (method: String, read: @Sendable (JSONObject) -> AgentUsage?)?
   var planMethod: String? = nil
@@ -38,6 +39,7 @@ struct ACPAgent: Sendable {
       .rereadableTranscript, .usageLimits, .questions, .commands, .planMode, .computerUse,
     ],
     history: { try GrokChatHistoryTranscript.transcript(sessionID: $0) },
+    output: { GrokChatHistoryTranscript.output(sessionID: $0, toolID: $1) },
     recordedName: { GrokChatHistoryTranscript.recordedName(sessionID: $0) },
     usage: ("_x.ai/billing", { AgentUsage.grok($0) }),
     planMethod: "x.ai/exit_plan_mode",
@@ -964,6 +966,11 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     return isPlan
   }
 
+  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
+    guard let read = agent.output else { return nil }
+    return await Task.detached { read(sessionID, toolID) }.value
+  }
+
   func commands(folder: String) async -> [AgentCommand] {
     if let commands = agent.reads.commands {
       guard let executable = locate() else { return [] }
@@ -1062,19 +1069,25 @@ final class ACPClient: AgentClient, @unchecked Sendable {
         return nil
       }
       if known == nil { lock.withLock { sessions[sessionID]?.textSegment += 1 } }
-      let name = update.string("title") ?? known?.name ?? update.string("kind") ?? "tool"
+      let name = known?.name ?? ACPToolCall.name(of: update) ?? "tool"
       let edits = update.array("content").filter { $0.string("type") == "diff" }
       let diff = FileDiff.joined(edits.compactMap { edit in
         edit.string("newText").flatMap { FileDiff.between(edit.string("oldText"), $0) }
       }) ?? FileDiff.forTool(name, input: input)
-      let activity = AgentActivity(
+      var activity = AgentActivity(
         id: id,
         name: name,
-        summary: update.string("kind") ?? known?.summary,
+        summary: known?.summary ?? ACPToolCall.summary(of: update.object("rawInput")),
         state: state,
+        detail: ACPToolCall.output(of: update),
         files: edits.compactMap { $0.string("path") },
-        diff: diff
+        diff: diff,
+        kind: ACPToolCall.kind(update.string("kind")),
+        input: ACPToolCall.input(update.object("rawInput")),
+        exitCode: state == .running ? nil : ACPToolCall.exitCode(of: update)
       )
+      if known == nil { activity.startedAt = Date() }
+      if state != .running { activity.endedAt = Date() }
       upsert(.activity(activity), in: sessionID, replyID: replyID)
       emit(.partUpdated(sessionID: sessionID, messageID: replyID, part: .activity(activity)))
     case "plan":
@@ -1309,6 +1322,10 @@ final class ModeSplitClient: AgentClient, @unchecked Sendable {
   func compact(sessionID: String) async throws { try await client(for: sessionID).compact(sessionID: sessionID) }
   func commands(folder: String) async -> [AgentCommand] { await main.commands(folder: folder) }
 
+  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
+    await main.fullOutput(ofTool: toolID, sessionID: sessionID)
+  }
+
   func previewUndo(sessionID: String, question: Int, directory: String) async throws -> FileUndo {
     try await client(for: sessionID).previewUndo(sessionID: sessionID, question: question, directory: directory)
   }
@@ -1351,5 +1368,65 @@ final class ModeSplitClient: AgentClient, @unchecked Sendable {
 extension Set {
   mutating func toggle(_ member: Element, on: Bool) {
     if on { insert(member) } else { remove(member) }
+  }
+}
+
+enum ACPToolCall {
+  static func kind(_ raw: String?) -> AgentActivity.Kind? {
+    switch raw {
+    case "read": .read
+    case "edit", "delete", "move": .edit
+    case "search": .search
+    case "execute": .command
+    case "fetch": .browse
+    default: nil
+    }
+  }
+
+  static func input(_ raw: JSONObject?) -> String? {
+    guard let raw else { return nil }
+    for key in ["command", "cmd", "CommandLine", "query", "url", "Url", "pattern", "Query"] {
+      if let value = raw.string(key), !value.isEmpty { return value }
+    }
+    return nil
+  }
+
+  /// The tool's own name: Grok's `title` turns into "Execute `…`" once the call is known (1.0.104).
+  static func name(of update: JSONObject) -> String? {
+    update.string("name") ?? update.object("_meta")?.object("x.ai/tool")?.string("name")
+      ?? update.string("title") ?? update.string("kind")
+  }
+
+  static func summary(of raw: JSONObject?) -> String? {
+    raw?.string("toolAction") ?? raw?.string("toolSummary")
+  }
+
+  /// Antigravity tells the model "Command exited with code N.\n\nCommand output:\n" before a command's
+  /// output, at times after "Created At:" and "Completed At:" lines (1.5.25); the record keeps it without.
+  static func withoutPreamble(_ text: String) -> String {
+    let marks = ["Created At: ", "Completed At: ", "Command exited with code "]
+    var lines = text.split(separator: "\n", omittingEmptySubsequences: false)[...]
+    guard lines.first.map({ line in marks.contains { line.hasPrefix($0) } }) == true else { return text }
+    while let line = lines.first, line.isEmpty || marks.contains(where: { line.hasPrefix($0) }) { lines = lines.dropFirst() }
+    if lines.first == "Command output:" { lines = lines.dropFirst() }
+    return lines.joined(separator: "\n")
+  }
+
+  static func output(of update: JSONObject) -> String? {
+    let words = update.array("content").compactMap { block -> String? in
+      guard block.string("type") == "content" else { return nil }
+      return block.object("content")?.string("text")
+    }.joined(separator: "\n")
+    // Grok's first update of a command carries the command's description where its output goes.
+    if !words.isEmpty, words == update.object("rawInput")?.string("description") { return nil }
+    if !words.isEmpty { return withoutPreamble(words) }
+    if let text = update.string("rawOutput") { return text }
+    let raw = update.object("rawOutput")
+    return raw?.string("output") ?? raw?.string("stdout") ?? raw?.string("content")
+  }
+
+  static func exitCode(of update: JSONObject) -> Int? {
+    let raw = update.object("rawOutput")
+    return raw?.int("exit_code") ?? raw?.int("exitCode")
   }
 }

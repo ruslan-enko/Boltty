@@ -14,6 +14,11 @@ enum PaletteSegment: Equatable {
   case group([AgentActivity])
 }
 
+struct CodeBlock: Equatable {
+  let language: String
+  let text: String
+}
+
 enum PaletteAnswerRun {
   static func shown(_ blocks: [PaletteMessageBlock]) -> [PaletteMessageBlock] {
     blocks.filter { block in
@@ -26,7 +31,7 @@ enum PaletteAnswerRun {
 
   enum Piece: Equatable {
     case text([PaletteMessageBlock])
-    case code(String)
+    case code(CodeBlock)
   }
 
   static func pieces(of blocks: [PaletteMessageBlock]) -> [Piece] {
@@ -44,6 +49,7 @@ enum PaletteAnswerRun {
       var prose: [Substring] = []
       var code: [Substring]?
       var fence = ""
+      var language = ""
       func closeProse() {
         let joined = prose.joined(separator: "\n")
         if !joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { text.append(.prose(joined)) }
@@ -58,7 +64,7 @@ enum PaletteAnswerRun {
           if trimmed.hasPrefix(fence),
              trimmed.drop(while: { $0 == fence.first }).allSatisfy(\.isWhitespace) {
             closeText()
-            pieces.append(.code(open.joined(separator: "\n")))
+            pieces.append(.code(CodeBlock(language: language, text: open.joined(separator: "\n"))))
             code = nil
           } else {
             code = open + [line]
@@ -67,6 +73,8 @@ enum PaletteAnswerRun {
         }
         if indent < 4, trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
           fence = String(trimmed.prefix { $0 == trimmed.first })
+          language = trimmed.dropFirst(fence.count)
+            .prefix { !$0.isWhitespace && $0 != "{" && $0 != "," }.lowercased()
           closeProse()
           code = []
           continue
@@ -75,7 +83,7 @@ enum PaletteAnswerRun {
       }
       if let open = code {
         closeText()
-        pieces.append(.code(open.joined(separator: "\n")))
+        pieces.append(.code(CodeBlock(language: language, text: open.joined(separator: "\n"))))
       }
       closeProse()
     }
@@ -193,7 +201,7 @@ extension ConversationMessage {
       case let .activity(activity):
         switch AgentActivityGroup.kind(of: activity) {
         case .read, .search, .browse: continue
-        case .edit, .command, .other: activity.files.forEach(add)
+        case .edit, .command, .agent, .other: activity.files.forEach(add)
         }
       case let .attachment(attachment):
         if let url = attachment.url { add(url.path) }

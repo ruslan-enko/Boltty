@@ -50,6 +50,8 @@ final class AskBolttyOverlayController {
   private var face: MascotNSView?
   private var bubble: PaletteGlassHost?
   private let answerWords = ListeningWordsView(frame: .zero)
+  private let stepTrail = AskBolttyStepTrail()
+  private var trailLines: [String] = []
   private let keyHints = PaletteKeyHints()
   private var wantedKeyHints: [PaletteKeyHints.Hint] = []
   static let keyHintsGap: CGFloat = 8
@@ -96,15 +98,12 @@ final class AskBolttyOverlayController {
   private var holdsForArrival = false
   private var arrival: CGPoint?
   private var retractWork: DispatchWorkItem?
-  private var wordsAreQuiet = false
   static let restAfterAnswer: TimeInterval = 12
   static var arrivalScale: CGFloat { AgentPaletteMetrics.listeningFaceSize / faceSide }
   static let flightSwell: CGFloat = 0.15
   static let typingSpeed: Double = 38
   static let bobHeight: CGFloat = 2.5
   private var bubbleSize: CGSize = .zero
-  private let shimmer = ShimmerBand()
-  private var shimmerCut: String?
 
   var isVisible: Bool { panel?.isVisible == true }
   var isFaceUp: Bool { isVisible && !settled && panel?.alphaValue == 1 }
@@ -114,7 +113,9 @@ final class AskBolttyOverlayController {
     (bubble?.isHidden ?? true, bubble?.alphaValue ?? 0, answerWords.alphaValue, bubble?.frame ?? .zero)
   }
 
-  func show(_ phase: AskBolttySession.Phase, caption: String, agent: AgentId?, step: String? = nil) {
+  func show(
+    _ phase: AskBolttySession.Phase, caption: String, agent: AgentId?, step: String? = nil, trail: [String] = []
+  ) {
     if phase == .idle, resting { return }
     let previous = self.phase
     self.phase = phase
@@ -154,7 +155,9 @@ final class AskBolttyOverlayController {
     face?.emotion = emotion
     let waiting = phase == .thinking || (phase == .speaking && caption.isEmpty)
     typesOut = phase == .speaking && !caption.isEmpty
+    let trailChanged = setTrail(phase == .thinking ? trail : [])
     setText(next, quiet: waiting)
+    if trailChanged { fitTrail() }
     if !holdsForArrival { appear() }
     if let lingering { linger(lingering) }
   }
@@ -316,6 +319,7 @@ final class AskBolttyOverlayController {
     }
     let work = DispatchWorkItem { [weak self] in
       guard let self else { return }
+      self.setTrail([])
       self.setText("", quiet: false)
       self.restoreBubble()
       done?()
@@ -517,7 +521,6 @@ final class AskBolttyOverlayController {
       if agent != self.agent {
         self.agent = agent
         face?.apply(look: look)
-        paintShimmer(look)
         answerWords.colors = VoiceEdgeGlowLayout.rayColors(from: look.palette)
         drawing.colours = Self.lightColours(of: look)
         boardDrawing.colours = drawing.colours
@@ -539,10 +542,8 @@ final class AskBolttyOverlayController {
     answerWords.wrapWidth = Self.bubbleMaxTextWidth
     answerWords.colors = VoiceEdgeGlowLayout.rayColors(from: look.palette)
     content.addSubview(answerWords)
-    shimmer.isHidden = true
-    answerWords.wantsLayer = true
-    answerWords.layer?.addSublayer(shimmer)
-    paintShimmer(look)
+    stepTrail.isHidden = true
+    content.addSubview(stepTrail)
     let bubble = PaletteGlassHost(content: content, cornerRadius: Self.bubbleCorner(height: Self.bubbleFirstLineHeight), style: glassStyle)
     bubble.shadesRim = false
     keyHints.shadesRim = false
@@ -613,7 +614,6 @@ final class AskBolttyOverlayController {
     mode = .arriving(
       from: origin, start: Motion.now, duration: Self.flightDuration(from: origin, to: goal))
     layoutFace()
-    syncShimmer(wordsAreQuiet)
   }
 
   private func setFaceScale(_ scale: CGFloat) {
@@ -687,7 +687,6 @@ final class AskBolttyOverlayController {
   }
 
   private func setText(_ next: String, quiet: Bool) {
-    wordsAreQuiet = quiet
     let ink = quiet ? PaletteInk.secondary : PaletteInk.primary
     guard next != text || wasTyped != typesOut || ink != shownInk else { return }
     let isNewSentence = !next.hasPrefix(text) || !wasTyped
@@ -707,7 +706,8 @@ final class AskBolttyOverlayController {
       bubbleSide = .right
     } else {
       let whole = answerWords.measure(next, width: Self.bubbleMaxTextWidth)
-      wholeBubbleSize = Self.bubbleSize(lines: whole.lines, widest: whole.widest, lineHeight: answerWords.lineHeight)
+      wholeBubbleSize = withTrail(
+        Self.bubbleSize(lines: whole.lines, widest: whole.widest, lineHeight: answerWords.lineHeight))
       if typesOut {
         revealWords()
       } else {
@@ -720,13 +720,38 @@ final class AskBolttyOverlayController {
       }
     }
     layoutFace()
-    syncShimmer(quiet)
   }
 
   static func bubbleSize(lines: Int, widest: CGFloat, lineHeight: CGFloat) -> CGSize {
     CGSize(
       width: widest + bubblePadding.width * 2,
       height: CGFloat(max(1, lines)) * lineHeight + bubblePadding.height * 2)
+  }
+
+  @discardableResult
+  private func setTrail(_ lines: [String]) -> Bool {
+    guard lines != trailLines else { return false }
+    trailLines = lines
+    stepTrail.set(lines, animated: panel?.isVisible == true && !MotionPreferences.reduceMotion)
+    stepTrail.isHidden = lines.isEmpty
+    return true
+  }
+
+  private func fitTrail() {
+    guard !text.isEmpty, !typesOut else { return }
+    let whole = answerWords.measure(text, width: Self.bubbleMaxTextWidth)
+    wholeBubbleSize = withTrail(
+      Self.bubbleSize(lines: whole.lines, widest: whole.widest, lineHeight: answerWords.lineHeight))
+    bubbleSize = wholeBubbleSize
+    layoutFace()
+  }
+
+  private func withTrail(_ size: CGSize) -> CGSize {
+    guard !trailLines.isEmpty else { return size }
+    let trail = stepTrail.size
+    return CGSize(
+      width: max(size.width, trail.width + Self.bubblePadding.width * 2),
+      height: size.height + AskBolttyStepTrail.gap + trail.height)
   }
 
   private static func announce(_ words: String) {
@@ -743,7 +768,8 @@ final class AskBolttyOverlayController {
     guard reached != answerWords.text else { return }
     answerWords.setText(reached, animated: panel?.isVisible == true)
     let measured = answerWords.measure(width: Self.bubbleMaxTextWidth)
-    bubbleSize = Self.bubbleSize(lines: measured.lines, widest: measured.widest, lineHeight: answerWords.lineHeight)
+    bubbleSize = withTrail(
+      Self.bubbleSize(lines: measured.lines, widest: measured.widest, lineHeight: answerWords.lineHeight))
     if shownBubbleSize == .zero { shownBubbleSize = bubbleSize }
   }
 
@@ -768,28 +794,6 @@ final class AskBolttyOverlayController {
       width: step(shownBubbleSize.width, goal.width, time: Self.bubbleGrowthTime),
       height: step(shownBubbleSize.height, goal.height, time: Self.bubbleGrowthTime))
     shownBubbleLead = step(lead, leadGoal, time: Self.bubbleSideTime)
-  }
-
-  private func syncShimmer(_ quiet: Bool) {
-    guard quiet, !text.isEmpty, !MotionPreferences.reduceMotion else {
-      shimmer.isHidden = true
-      shimmer.stopSweep()
-      return
-    }
-    let words = answerWords.measure(width: Self.bubbleMaxTextWidth).widest
-    let travel = shimmer.lay(
-      in: answerWords.bounds, wordsWidth: words, leading: AgentPaletteMetrics.listeningWordBlur)
-    if shimmerCut != text {
-      shimmer.cut(answerWords.settledWords(scale: backingScale), scale: backingScale)
-      shimmerCut = text
-      shimmer.stopSweep()
-    }
-    shimmer.isHidden = false
-    shimmer.sweep(across: travel, delay: AgentPaletteMetrics.listeningWordArrival * 0.7)
-  }
-
-  private func paintShimmer(_ look: MascotLook) {
-    shimmer.paint(look.palette.arrivalLight)
   }
 
   static func carried(from old: String, into new: String) -> Int {
@@ -960,6 +964,13 @@ final class AskBolttyOverlayController {
       width: Self.bubbleMaxTextWidth + blur * 2,
       height: height)
     if answerWords.frame != frame { answerWords.frame = frame }
+    guard !trailLines.isEmpty else { return }
+    let trail = stepTrail.size
+    let trailFrame = CGRect(
+      x: Self.bubblePadding.width,
+      y: size.height - wholeBubbleSize.height + Self.bubblePadding.height,
+      width: trail.width, height: trail.height)
+    if stepTrail.frame != trailFrame { stepTrail.frame = trailFrame }
   }
 
   private func snap(_ value: CGFloat) -> CGFloat {
@@ -1098,4 +1109,73 @@ final class AskBolttyPointerMark: CALayer {
 final class AskBolttyOverlayRootView: NSView {
   override var isFlipped: Bool { false }
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+@MainActor
+final class AskBolttyStepTrail: NSView {
+  static let gap: CGFloat = 6
+  static let rowHeight: CGFloat = 18
+  static let rowSpacing: CGFloat = 2
+  static let iconSide: CGFloat = 12
+  static let iconGap: CGFloat = 6
+
+  private var rows: [(icon: NSImageView, label: NSTextField)] = []
+  private(set) var size: CGSize = .zero
+
+  override var isFlipped: Bool { true }
+
+  init() {
+    super.init(frame: .zero)
+    wantsLayer = true
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  func set(_ lines: [String], animated: Bool) {
+    if animated {
+      let fade = CATransition()
+      fade.type = .fade
+      fade.duration = Motion.scaled(Motion.quick)
+      layer?.add(fade, forKey: "trail")
+    }
+    while rows.count < lines.count {
+      let icon = NSImageView(image: BolttyIcon.check.image(size: Self.iconSide) ?? NSImage())
+      icon.contentTintColor = PaletteInk.tertiary
+      let label = NSTextField(labelWithString: "")
+      label.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+      label.textColor = PaletteInk.tertiary
+      label.lineBreakMode = .byTruncatingTail
+      label.maximumNumberOfLines = 1
+      label.isSelectable = false
+      addSubview(icon)
+      addSubview(label)
+      rows.append((icon, label))
+    }
+    var widest: CGFloat = 0
+    let textLimit = AskBolttyOverlayController.bubbleMaxTextWidth - Self.iconSide - Self.iconGap
+    for (index, row) in rows.enumerated() {
+      let shown = index < lines.count
+      row.icon.isHidden = !shown
+      row.label.isHidden = !shown
+      guard shown else { continue }
+      row.label.stringValue = lines[index]
+      let width = min(ceil(row.label.intrinsicContentSize.width), textLimit)
+      let top = CGFloat(index) * (Self.rowHeight + Self.rowSpacing)
+      row.icon.frame = CGRect(
+        x: 0, y: top + (Self.rowHeight - Self.iconSide) / 2, width: Self.iconSide, height: Self.iconSide)
+      let labelHeight = ceil(row.label.intrinsicContentSize.height)
+      row.label.frame = CGRect(
+        x: Self.iconSide + Self.iconGap, y: top + (Self.rowHeight - labelHeight) / 2,
+        width: width, height: labelHeight)
+      widest = max(widest, Self.iconSide + Self.iconGap + width)
+    }
+    let count = CGFloat(lines.count)
+    size = lines.isEmpty
+      ? .zero
+      : CGSize(width: widest, height: count * Self.rowHeight + (count - 1) * Self.rowSpacing)
+    setAccessibilityElement(!lines.isEmpty)
+    setAccessibilityRole(.staticText)
+    setAccessibilityLabel(lines.joined(separator: ", "))
+  }
 }

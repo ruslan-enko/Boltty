@@ -2,6 +2,7 @@ import Foundation
 
 enum CodexRolloutTranscript {
   static let readLimit = 24 << 20
+  static let codeModeWrappers: Set<String> = ["exec", "js"]
 
   static func prependSkill(
     _ name: String, to messages: inout [ConversationMessage], at stamp: Date, id: String?
@@ -27,14 +28,44 @@ enum CodexRolloutTranscript {
   static func read(at url: URL) -> [ConversationMessage] {
     var messages: [ConversationMessage] = []
     var openCalls: [String: (messageIndex: Int, activityID: String)] = [:]
+    var wrappers: [(messageIndex: Int, activityID: String)] = []
 
     let consume: (Data) -> Bool = { line in
       guard let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-            record["type"] as? String == "response_item",
             let payload = record["payload"] as? [String: Any]
       else { return true }
 
       let stamp = (record["timestamp"] as? String).flatMap(ISO8601Stamp.date(from:)) ?? Date()
+
+      if record["type"] as? String == "event_msg" {
+        guard payload["type"] as? String == "item_completed",
+              let item = (payload["item"] as? [String: Any]).map(JSONObject.init),
+              case var .activity(activity)? = CodexMapper.rolloutItem(item)
+        else { return true }
+        // What a code-mode `exec` ran stands in its place: the wrapper's own output is a script's log.
+        for wrapper in wrappers where messages.indices.contains(wrapper.messageIndex) {
+          messages[wrapper.messageIndex].removePart(id: wrapper.activityID)
+        }
+        wrappers = []
+        if activity.kind == .agent, activity.subagent == nil,
+           let thread = (payload["item"] as? [String: Any])?["agent_thread_id"] as? String {
+          activity.subagent = Self.subagent(thread: thread, near: url)
+        }
+        activity.endedAt = stamp
+        if let seconds = activity.startedAt.flatMap({ Date().timeIntervalSince($0) }), seconds >= 0 {
+          activity.startedAt = stamp.addingTimeInterval(-seconds)
+        } else {
+          activity.startedAt = stamp
+        }
+        if let index = messages.indices.last, messages[index].role == .agent {
+          messages[index].upsert(.activity(activity))
+        } else {
+          messages.append(ConversationMessage(
+            id: activity.id, role: .agent, createdAt: stamp, completedAt: stamp, parts: [.activity(activity)]))
+        }
+        return true
+      }
+      guard record["type"] as? String == "response_item" else { return true }
 
       switch payload["type"] as? String {
       case "message":
@@ -71,7 +102,8 @@ enum CodexRolloutTranscript {
         )
 
       case "custom_tool_call", "function_call":
-        guard let callID = payload["call_id"] as? String else { return true }
+        guard let callID = payload["call_id"] as? String, payload["namespace"] as? String != "collaboration"
+        else { return true }
         let id = payload["id"] as? String ?? callID
         let name = payload["name"] as? String ?? "tool"
         let steps = name == AgentPlan.codexToolName
@@ -86,6 +118,7 @@ enum CodexRolloutTranscript {
         if let index = messages.indices.last, messages[index].role == .agent {
           messages[index].parts.append(.activity(activity))
           openCalls[callID] = (index, id)
+          if Self.codeModeWrappers.contains(name) { wrappers.append((index, id)) }
         } else {
           messages.append(
             ConversationMessage(
@@ -94,6 +127,7 @@ enum CodexRolloutTranscript {
             )
           )
           openCalls[callID] = (messages.count - 1, id)
+          if Self.codeModeWrappers.contains(name) { wrappers.append((messages.count - 1, id)) }
         }
 
       case "reasoning":
@@ -164,6 +198,34 @@ enum CodexRolloutTranscript {
     return found
   }
 
+  static func subagent(thread: String, near url: URL) -> SubagentRun? {
+    let sessions = url.deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent()
+    guard let child = locate(threadID: thread, in: sessions) else { return nil }
+    var start = 0
+    var run = SubagentRun()
+    _ = try? FileHead.forEachLine(of: child, maxLines: .max, maxBytes: readLimit) { line in
+      guard let record = JSONObject(line: line), let payload = record.object("payload") else { return true }
+      if record.string("type") == "session_meta" {
+        start = payload.int("subagent_history_start_ordinal") ?? 0
+        return true
+      }
+      // The first lines copy the parent's history up to the spawn (0.174).
+      guard (record.int("ordinal") ?? .max) >= start else { return true }
+      if record.string("type") == "event_msg", payload.string("type") == "item_completed",
+         let item = payload.object("item"),
+         case let .activity(activity)? = CodexMapper.rolloutItem(item) {
+        run.steps.append(activity.headline)
+      } else if record.string("type") == "response_item", payload.string("type") == "message",
+                payload.string("role") == "assistant", payload.string("phase") != "commentary" {
+        let text = InjectedText.withoutCodexDirectives(Self.text(in: payload.raw["content"]))
+        if !text.isEmpty { run.result = text }
+      }
+      return true
+    }
+    return run
+  }
+
   static func forkPrefixes(of url: URL) -> [(url: URL, lines: Int)] {
     let sessions = url.deletingLastPathComponent().deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent()
@@ -200,6 +262,29 @@ enum CodexRolloutTranscript {
       return true
     }
     return latest
+  }
+
+  static func output(ofTool toolID: String, threadID: String, codexHome: URL) -> String? {
+    guard let url = locate(threadID: threadID, in: codexHome.appendingPathComponent("sessions")) else { return nil }
+    var callID: String?
+    var found: String?
+    _ = try? FileTail.forEachLine(of: url, maxBytes: readLimit) { line in
+      guard let record = JSONObject(line: line), let payload = record.object("payload") else { return true }
+      if let item = payload.object("item"), item.string("id") == toolID {
+        found = item.string("aggregated_output") ?? item.toolOutput("result") ?? found
+        return true
+      }
+      switch payload.string("type") {
+      case "function_call", "custom_tool_call":
+        if payload.string("id") == toolID || payload.string("call_id") == toolID { callID = payload.string("call_id") }
+      case "function_call_output", "custom_tool_call_output":
+        if let callID, payload.string("call_id") == callID { found = Self.text(in: payload.raw["output"]) }
+      default:
+        break
+      }
+      return true
+    }
+    return found
   }
 
   static func locate(threadID: String, in sessions: URL) -> URL? {

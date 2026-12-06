@@ -485,9 +485,7 @@ enum AgentPaletteMetrics {
   static var historyTabPadding: CGFloat { 10 }
   static let historyTabMascotSize: CGFloat = fromHistoryMock(40)
   static let historyTabMascotTextSpacing: CGFloat = fromHistoryMock(4)
-  static let historyTabLatestMascotSize: CGFloat = fromHistoryMock(28)
-  static let historyTabLatestTextSpacing: CGFloat = fromHistoryMock(6)
-  static var historyTabClusterSide: CGFloat { 2 * historyTabLatestMascotSize }
+  static var historyTabClusterSide: CGFloat { historyTabMascotSize }
   static var historyTabSegmentInset: CGFloat { 6 }
   static var historyTabFontSize: CGFloat { typeSecondary }
   static var historyTabLabelHeight: CGFloat {
@@ -495,9 +493,8 @@ enum AgentPaletteMetrics {
     return ceil(font.ascender - font.descender + font.leading)
   }
   static var historyTabHeight: CGFloat {
-    let latest = 2 * historyTabLatestMascotSize + historyTabLatestTextSpacing
-    let agent = historyTabMascotSize + historyTabMascotTextSpacing
-    return onPixelGrid(2 * historyTabPadding + max(latest, agent) + historyTabLabelHeight)
+    let face = historyTabMascotSize + historyTabMascotTextSpacing
+    return onPixelGrid(2 * historyTabPadding + face + historyTabLabelHeight)
   }
   static var historyTabTrackHeight: CGFloat { historyTabHeight + 2 * historyTabTrackPadding }
   static var historyTabCornerRadius: CGFloat { listCardCornerRadius - historyTabTopInset }
@@ -544,11 +541,12 @@ enum AgentPaletteMetrics {
   static var answerListHeadIndent: CGFloat { 21 }
   static let answerListNumberGap: CGFloat = 5
   static let answerListNestIndent: CGFloat = 22
-  static let answerListItemSpacing: CGFloat = 0
+  static let answerListItemSpacing: CGFloat = 5
   static var answerCodeFontSize: CGFloat { typeMeta }
   static var answerInlineCodeFill: NSColor { PaletteInk.fill }
   static var answerInlineCodeCornerRadius: CGFloat { 6 }
   static let answerInlineCodeInset: CGFloat = 4
+  static let answerObliqueness: CGFloat = 0.18
   static var answerCodeBlockCornerRadius: CGFloat { 10 }
   static var answerCodeBlockFill: NSColor { PaletteInk.secondaryFill }
   static var answerCodeBlockVerticalPadding: CGFloat { 14 }
@@ -556,6 +554,11 @@ enum AgentPaletteMetrics {
   static let answerCodeBlockTrailingPadding: CGFloat = 40
   static let answerCodeBlockLineHeight: CGFloat = 19.5
   static let answerCodeBlockCopyInset: CGFloat = 8
+  static let answerCodeBlockHeaderHeight: CGFloat = 22
+  static var answerCodeLanguageFontSize: CGFloat { typeFootnote }
+  static var answerCodeStringInk: NSColor { OKLCH(0.83, 0.09, 150).color }
+  static var answerCodeNumberInk: NSColor { OKLCH(0.82, 0.1, 55).color }
+  static var answerCodeTypeInk: NSColor { OKLCH(0.83, 0.08, 240).color }
   static let answerQuoteBarWidth: CGFloat = 3.5
   static var answerQuoteBar: NSColor { PaletteInk.selectedFill }
   static let answerQuoteIndent: CGFloat = 21
@@ -654,7 +657,9 @@ enum AgentPaletteMetrics {
   static let previewActivityDetailFontSize: CGFloat = typeFootnote
   /// Pinned: the measure ceils a bounding box while the label uses the font's
   /// leading, which clipped the last line of monospaced output.
-  static let previewActivityDetailLineHeight: CGFloat = 14
+  static let previewActivityDetailLineHeight: CGFloat = 16
+  static let previewActivityInputSpacing: CGFloat = 6
+  static let previewActivityInputLineCap = 6
   static let previewActivityThoughtLineHeight: CGFloat = 18
   static let previewActivityDetailTopMargin: CGFloat = 4
   static let previewActivityDetailWellInset: CGFloat = 8
@@ -671,6 +676,8 @@ enum AgentPaletteMetrics {
   static let previewTurnHeaderSpacing: CGFloat = 6
 
   static let workingLineHeight: CGFloat = workingFaceDiameter
+  static let workingOutputLines = 3
+  static var workingOutputIndent: CGFloat { workingLineLeadingInset + workingLineFaceSize + workingLineFaceGap }
   static let workingLineLeadingInset: CGFloat = 2
   static var workingLineFaceSize: CGFloat { 24 }
   static var workingLineFaceGap: CGFloat { 10 }
@@ -689,10 +696,13 @@ enum AgentPaletteMetrics {
   static let scrollEdgeBlurRadius: CGFloat = 8
   static var historyTabOverlap: CGFloat { onPixelGrid(historyTabHeight * 0.45) }
 
-  static var previewStreamingWordFade: TimeInterval { 1.5 }
-  static var previewStreamingWordSettle: TimeInterval { 2.15 }
-  static let previewStreamingWordGap: TimeInterval = 0.03
-  static let previewStreamingWordLag: TimeInterval = 0
+  static var previewStreamingWordFade: TimeInterval { 0.35 }
+  static var previewStreamingWordSettle: TimeInterval { 0.6 }
+  static let previewStreamingLag: TimeInterval = 0.35
+  static let previewStreamingRateEase: TimeInterval = 0.12
+  static let previewStreamingCharactersFloor: Double = 40
+  static let previewStreamingLastDrain: TimeInterval = 0.4
+  static let transcriptFollowResponse: TimeInterval = 0.32
 
   static var previewRevealDuration: TimeInterval { Motion.standard }
   static let previewRevealStagger: TimeInterval = 0.06

@@ -10,6 +10,7 @@ final class ConversationEngine: ObservableObject {
   private let log = Logger(subsystem: "com.boltty", category: "conversation-engine")
 
   @Published private(set) var notices: [UUID: EngineNotice] = [:]
+  @Published private(set) var notes: [UUID: AgentNote] = [:]
   @Published private(set) var modelsByProvider: [String: [AgentModelOption]] = [:]
   @Published private(set) var usageByProvider: [String: AgentUsage] = [:]
   @Published private(set) var contextByConversation: [UUID: AgentContextUsage] = [:]
@@ -455,6 +456,13 @@ final class ConversationEngine: ObservableObject {
       }
       return
     }
+    if case let .note(sessionID, note) = envelope.event {
+      if let id = store.conversation(remoteSessionID: sessionID, providerID: envelope.providerID)?.id,
+         notes[id] != note {
+        notes[id] = note
+      }
+      return
+    }
     var envelope = envelope
     if case let .sessionFailed(_, failure) = envelope.event, failure.rateLimit == nil, !failure.isAbort {
       readModelsAfterFailure(of: envelope.providerID)
@@ -487,6 +495,7 @@ final class ConversationEngine: ObservableObject {
        !state.blocksSending,
        let conversation = store.conversation(
          remoteSessionID: sessionID, providerID: envelope.providerID) {
+      if notes[conversation.id] != nil { notes[conversation.id] = nil }
       if state == .idle { nameIfDue(conversation.id) }
       usageReadAt = nil
       let id = conversation.id
@@ -983,6 +992,13 @@ final class ConversationEngine: ObservableObject {
       .firstIndex { $0.id == questionID }
   }
 
+  func fullOutput(of activityID: String, in conversationID: UUID) async -> String? {
+    guard let remote = store.conversation(id: conversationID)?.remoteSessionID,
+          let client = client(for: conversationID)
+    else { return nil }
+    return await client.fullOutput(ofTool: activityID, sessionID: remote)
+  }
+
   func previewUndo(_ conversationID: UUID, from questionID: String) async -> Result<FileUndo, Error> {
     guard canUndoChanges(conversationID),
           let conversation = store.conversation(id: conversationID),
@@ -1053,6 +1069,30 @@ final class ConversationEngine: ObservableObject {
     store.recordSentFiles(source.sentFiles, for: copy.id)
     store.replaceMessages(messages, in: copy.id, openInteractions: [])
     return copy.id
+  }
+
+  func canBranch(_ conversationID: UUID) -> Bool {
+    guard let conversation = store.conversation(id: conversationID),
+          !conversation.isAskBoltty, !store.isReadOnly
+    else { return false }
+    return canFork(conversationID) || canCarry(conversationID)
+  }
+
+  func branch(_ conversationID: UUID, before questionID: String) -> UUID? {
+    guard canBranch(conversationID), let source = store.conversation(id: conversationID) else { return nil }
+    let messages = store.transcript(id: conversationID).messages
+    guard let index = messages.firstIndex(where: { $0.id == questionID }), messages[index].role == .user
+    else { return nil }
+    if let answer = messages[..<index].last(where: { $0.role == .agent }) {
+      return canFork(conversationID) ? fork(conversationID, after: answer.id) : carry(conversationID, after: answer.id)
+    }
+    return store.createConversation(
+      workingDirectory: source.workingDirectory,
+      providerID: source.providerID,
+      model: source.model,
+      reasoningEffort: source.reasoningEffort,
+      permissionMode: source.permissionMode
+    ).id
   }
 
   func canCarry(_ conversationID: UUID) -> Bool {

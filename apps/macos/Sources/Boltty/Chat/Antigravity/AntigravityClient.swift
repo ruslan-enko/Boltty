@@ -196,7 +196,8 @@ extension ACPAgent {
       displayName: "Antigravity",
       arguments: skipsPermissions ? ["acp", "--dangerously-skip-permissions"] : ["acp"],
       capabilities: AntigravityClient.capabilities,
-      history: { try AntigravityTranscript.transcript(sessionID: $0, in: transcriptRoot) }
+      history: { try AntigravityTranscript.transcript(sessionID: $0, in: transcriptRoot) },
+      output: { AntigravityTranscript.output(sessionID: $0, toolID: $1, in: transcriptRoot) }
     )
     agent.reads = ACPAgent.Reads(
       availability: AntigravityClient.availability,

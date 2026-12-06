@@ -794,6 +794,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       emit(.interactionResolved(sessionID: session.id, requestID: requestID, resolution: .expired))
 
     case "stream_event":
+      guard frame.string("parent_tool_use_id") == nil else { return }
       handleStreamEvent(frame, in: session)
 
     case "assistant":
@@ -817,6 +818,11 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       case "init" where session.executionState != .working:
         session.executionState = .working
         emit(.executionStateChanged(sessionID: session.id, state: .working))
+      case "task_progress", "task_notification":
+        handleTask(frame, in: session)
+      case "task_summary":
+        guard let detail = frame.string("detail"), !detail.isEmpty, session.executionState.blocksSending else { return }
+        emit(.note(sessionID: session.id, note: AgentNote(kind: .status, text: detail)))
       case "background_tasks_changed":
         session.backgroundTaskCount = frame.array("tasks").count
         releaseWhenIdle(session)
@@ -958,48 +964,62 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
 
   private func handleAssistant(_ frame: JSONObject, in session: LiveSession) {
     guard let message = frame.object("message"), let messageID = message.string("id") else { return }
+    if let parent = frame.string("parent_tool_use_id") {
+      let steps = message.array("content").filter { $0.string("type") == "tool_use" }.compactMap(ClaudeCodeFrames.step)
+      let words = ClaudeCodeFrames.words(of: message)
+      guard !steps.isEmpty || words != nil else { return }
+      let run = session.subagent(parent) { run in
+        run.steps += steps
+        if let words { run.result = words }
+      }
+      emitSubagent(parent, run: run, state: nil, in: session)
+      return
+    }
     session.currentMessageID = messageID
     for block in message.array("content") where block.string("type") == "tool_use" {
-      guard let toolID = block.string("id"), let name = block.string("name") else { continue }
-      let input = block.object("input") ?? JSONObject([:])
+      guard let toolID = block.string("id"),
+            let part = ClaudeCodeFrames.toolUse(block, state: .running, at: Date(), planAsText: false)
+      else { continue }
       session.rememberTool(toolID, in: messageID)
-      emit(.partUpdated(
-        sessionID: session.id,
-        messageID: messageID,
-        part: .activity(AgentActivity(
-          id: toolID,
-          name: name,
-          summary: Self.summary(forTool: name, input: input),
-          state: .running,
-          files: Self.files(forTool: name, input: input),
-          startedAt: Date(),
-          diff: FileDiff.forTool(name, input: input.raw)
-        ))
-      ))
+      emit(.partUpdated(sessionID: session.id, messageID: messageID, part: part))
     }
   }
 
   private func handleToolResult(_ frame: JSONObject, in session: LiveSession) {
-    guard let message = frame.object("message") else { return }
+    guard frame.string("parent_tool_use_id") == nil, let message = frame.object("message") else { return }
+    let meta = frame.object("tool_use_result")
     for block in message.array("content") where block.string("type") == "tool_result" {
-      // A subagent's messages move `currentMessageID` on; its result belongs to
-      // the message that called it.
-      guard let toolID = block.string("tool_use_id"),
-            let messageID = session.home(ofTool: toolID) ?? session.currentMessageID
+      guard let result = ClaudeCodeFrames.toolResult(block, meta: meta, at: Date()),
+            let messageID = session.home(ofTool: result.id) ?? session.currentMessageID
       else { continue }
-      let failed = block.bool("is_error") ?? false
-      emit(.partUpdated(
-        sessionID: session.id,
-        messageID: messageID,
-        part: .activity(AgentActivity(
-          id: toolID,
-          name: "",
-          state: failed ? .failed : .completed,
-          detail: block.toolOutput("content"),
-          endedAt: Date()
-        ))
-      ))
+      emit(.partUpdated(sessionID: session.id, messageID: messageID, part: .activity(result)))
     }
+  }
+
+  private func handleTask(_ frame: JSONObject, in session: LiveSession) {
+    guard let toolID = frame.string("tool_use_id") else { return }
+    switch frame.string("subtype") {
+    case "task_progress":
+      let doing = frame.string("description")
+      emitSubagent(toolID, run: session.subagent(toolID) { $0.doing = doing }, state: .running, in: session)
+    case "task_notification":
+      let report = frame.bool("summary_is_report") == true ? frame.string("summary") : nil
+      let run = session.subagent(toolID) { run in
+        run.doing = nil
+        if run.result == nil { run.result = report }
+      }
+      emitSubagent(toolID, run: run, state: ClaudeCodeFrames.taskEnd(frame.string("status")), in: session)
+    default:
+      break
+    }
+  }
+
+  private func emitSubagent(_ toolID: String, run: SubagentRun, state: AgentActivity.State?, in session: LiveSession) {
+    guard let messageID = session.home(ofTool: toolID) else { return }
+    if let state, state != .running { session.endSubagent(toolID, as: state) }
+    var activity = AgentActivity(id: toolID, name: "", state: session.subagentState(toolID), subagent: run)
+    if let state, state != .running { activity.endedAt = Date() }
+    emit(.partUpdated(sessionID: session.id, messageID: messageID, part: .activity(activity)))
   }
 
   private func handleResult(_ frame: JSONObject, in session: LiveSession) {
@@ -1088,6 +1108,12 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       self.log.debug("letting the idle process of \(session.id, privacy: .public) go")
       self.endProcess(of: session.id)
     })
+  }
+
+  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
+    await Task.detached {
+      ClaudeCodeTranscript.locate(sessionID: sessionID).flatMap { ClaudeCodeFrames.output(ofTool: toolID, in: $0.url) }
+    }.value
   }
 
   static func resources(forTool tool: String, input: JSONObject) -> [String] {

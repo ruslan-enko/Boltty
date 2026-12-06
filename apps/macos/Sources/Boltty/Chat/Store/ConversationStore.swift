@@ -695,7 +695,10 @@ final class ConversationStore: ObservableObject {
       touch(id)
 
     case let .partUpdated(_, messageID, part):
-      mutateMessage(messageID, in: id) { $0.upsert(part) }
+      mutateMessage(messageID, in: id) {
+        $0.upsert(part)
+        $0.keepOnlyWhatIsShown(ofPart: part.id)
+      }
 
     case let .partDelta(_, messageID, partID, kind, delta):
       mutateMessage(messageID, in: id) { $0.appendDelta(delta, toPart: partID, kind: kind) }
@@ -731,7 +734,7 @@ final class ConversationStore: ObservableObject {
     case let .interactionResolved(_, requestID, resolution):
       resolveInteraction(id: requestID, in: id, with: resolution)
 
-    case .fileChanged:
+    case .fileChanged, .note:
       touch(id)
 
     case .sessionDeleted:
@@ -768,15 +771,21 @@ final class ConversationStore: ObservableObject {
     }
     if let index = warmTranscripts[conversationID]!.messages.lastIndex(where: { $0.id == messageID }) {
       body(&warmTranscripts[conversationID]!.messages[index])
-      warmTranscripts[conversationID]!.messages[index].keepOnlyWhatIsShown()
     } else {
       var message = ConversationMessage(id: messageID, role: .agent, createdAt: clock())
       body(&message)
-      message.keepOnlyWhatIsShown()
       warmTranscripts[conversationID]!.messages.append(message)
       warmTranscripts[conversationID]!.messages.sort(by: ConversationMessage.precedes)
     }
-    touch(conversationID)
+    touchWhileStreaming(conversationID)
+  }
+
+  private func touchWhileStreaming(_ id: UUID) {
+    guard let index = conversations.firstIndex(where: { $0.id == id }) else { return }
+    let now = clock()
+    // Every change to `conversations` reaches every subscriber, so not once a token.
+    if abs(now.timeIntervalSince(conversations[index].updatedAt)) >= 1 { conversations[index].updatedAt = now }
+    scheduleIndexSave()
   }
 
   private func remember(_ eventID: String?) {

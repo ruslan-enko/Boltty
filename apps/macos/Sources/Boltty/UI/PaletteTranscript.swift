@@ -1,42 +1,45 @@
 import Foundation
 
-enum AgentActivityGroup {
-  enum Kind: CaseIterable, Equatable {
-    case edit, browse, read, search, command, other
-
-    func counted(_ count: Int) -> String {
-      switch self {
-      case .edit: String(localized: "Edited \(count) files")
-      case .browse: String(localized: "Visited \(count) pages")
-      case .read: String(localized: "Read \(count) files")
-      case .search: String(localized: "Ran \(count) searches")
-      case .command: String(localized: "Ran \(count) commands")
-      case .other: String(localized: "Used \(count) tools")
-      }
-    }
-
-    var progressive: String {
-      switch self {
-      case .edit: String(localized: "Editing…")
-      case .browse: String(localized: "Browsing…")
-      case .read: String(localized: "Reading…")
-      case .search: String(localized: "Searching…")
-      case .command: String(localized: "Running a command…")
-      case .other: String(localized: "Using a tool…")
-      }
-    }
-
-    func progressive(on name: String) -> String {
-      switch self {
-      case .edit: String(localized: "Editing \(name)")
-      case .browse: String(localized: "Browsing \(name)")
-      case .read: String(localized: "Reading \(name)")
-      case .search: String(localized: "Searching \(name)")
-      case .command: String(localized: "Running a command \(name)")
-      case .other: String(localized: "Using a tool \(name)")
-      }
+extension AgentActivity.Kind {
+  func counted(_ count: Int) -> String {
+    switch self {
+    case .edit: String(localized: "Edited \(count) files")
+    case .browse: String(localized: "Visited \(count) pages")
+    case .read: String(localized: "Read \(count) files")
+    case .search: String(localized: "Ran \(count) searches")
+    case .command: String(localized: "Ran \(count) commands")
+    case .agent: String(localized: "Ran \(count) agents")
+    case .other: String(localized: "Used \(count) tools")
     }
   }
+
+  var progressive: String {
+    switch self {
+    case .edit: String(localized: "Editing…")
+    case .browse: String(localized: "Browsing…")
+    case .read: String(localized: "Reading…")
+    case .search: String(localized: "Searching…")
+    case .command: String(localized: "Running a command…")
+    case .agent: String(localized: "Running an agent…")
+    case .other: String(localized: "Using a tool…")
+    }
+  }
+
+  func progressive(on name: String) -> String {
+    switch self {
+    case .edit: String(localized: "Editing \(name)")
+    case .browse: String(localized: "Browsing \(name)")
+    case .read: String(localized: "Reading \(name)")
+    case .search: String(localized: "Searching \(name)")
+    case .command: String(localized: "Running a command \(name)")
+    case .agent: String(localized: "Running an agent \(name)")
+    case .other: String(localized: "Using a tool \(name)")
+    }
+  }
+}
+
+enum AgentActivityGroup {
+  typealias Kind = AgentActivity.Kind
 
   static let thoughtName = "boltty.thought"
 
@@ -77,21 +80,52 @@ enum AgentActivityGroup {
   }
 
   static func kind(of activity: AgentActivity) -> Kind {
+    if let kind = activity.kind { return kind }
     let named = kind(ofName: activity.name)
     if named != .other { return named }
     return activity.summary.map(kind(ofName:)) ?? .other
   }
 
-  private static func kind(ofName raw: String) -> Kind {
-    let name = raw.lowercased()
-    func has(_ words: [String]) -> Bool { words.contains { name.contains($0) } }
-    if has(["todo", "task"]) { return .other }
-    if has(["web", "browser", "fetch", "navigate", "playwright", "chrome", "url"]) { return .browse }
-    if has(["edit", "write", "patch", "delete", "move", "notebook", "replace", "create"]) { return .edit }
-    if has(["grep", "glob", "search", "find"]) { return .search }
-    if has(["read", "view", "image", "list", "open", "cat"]) { return .read }
-    if has(["bash", "shell", "exec", "command", "terminal", "run"]) { return .command }
+  static func kind(ofName raw: String) -> Kind {
+    let whole = raw.lowercased()
+    if let known = knownNames[whole] { return known }
+    let words = Set(Self.words(in: raw))
+    func has(_ list: [String]) -> Bool { list.contains(where: words.contains) }
+    if has(["todo", "todos", "task", "tasks"]) { return .other }
+    if has(["agent", "subagent"]) { return .agent }
+    if has(["web", "browser", "fetch", "navigate", "playwright", "chrome", "url", "browse"]) { return .browse }
+    if has(["edit", "write", "patch", "delete", "move", "notebook", "replace", "create", "rename", "remove"]) { return .edit }
+    if has(["grep", "glob", "search", "find", "query"]) { return .search }
+    if has(["read", "view", "image", "list", "open", "cat", "ls"]) { return .read }
+    if has(["bash", "shell", "exec", "execute", "command", "terminal", "run"]) { return .command }
     return .other
+  }
+
+  private static let knownNames: [String: Kind] = [
+    "websearch": .browse, "webfetch": .browse, "web_search": .browse, "multiedit": .edit,
+    "notebookedit": .edit, "apply_patch": .edit, "str_replace": .edit, "todowrite": .other,
+    "bashoutput": .command, "killshell": .command,
+  ]
+
+  static func words(in name: String) -> [String] {
+    var words: [String] = []
+    var word = ""
+    var previous: Character?
+    for character in name {
+      if !character.isLetter && !character.isNumber {
+        if !word.isEmpty { words.append(word) }
+        word = ""
+      } else {
+        if character.isUppercase, let previous, previous.isLowercase, !word.isEmpty {
+          words.append(word)
+          word = ""
+        }
+        word.append(character)
+      }
+      previous = character
+    }
+    if !word.isEmpty { words.append(word) }
+    return words.map { $0.lowercased() }
   }
 
   static func summary(of activities: [AgentActivity]) -> String {
@@ -120,6 +154,7 @@ enum AgentActivityGroup {
   }
 
   static func progress(for activity: AgentActivity) -> String {
+    if let doing = activity.subagent?.doing { return doing }
     let kind = kind(of: activity)
     if kind == .command {
       let line = activity.headline
@@ -129,7 +164,8 @@ enum AgentActivityGroup {
     if let file = activity.files.first {
       return kind.progressive(on: (file as NSString).lastPathComponent)
     }
-    return kind.progressive
+    let said = activity.headline
+    return said.isEmpty || said.caseInsensitiveCompare(activity.name) == .orderedSame ? kind.progressive : said
   }
 
   static func id(of activities: [AgentActivity]) -> String {

@@ -87,11 +87,12 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Engine — the one seam between store and adapters | `Chat/Store/ConversationEngine.swift` |
 | Adapter protocol, capabilities, registry | `Chat/Agent/AgentClient.swift`, `AgentCapabilities.swift`, `AgentRegistry.swift` (`FakeAgentClient` drives tests) |
 | Line-protocol plumbing | `Chat/Agent/JSONLineProcess.swift`, `JSONRPCPeer.swift` (calls, deadlines, requests and `IdleReaper` for Codex and ACP), `OneShotCommand.swift`, `JSONObject.swift` |
-| Adapters | `Chat/OpenCode/`, `Chat/ClaudeCode/`, `Chat/Codex/`, `Chat/Grok/`, `Chat/Antigravity/` |
+| Adapters | `Chat/OpenCode/`, `Chat/ClaudeCode/` (live and record read one frame alike: `ClaudeCodeFrames`), `Chat/Codex/`, `Chat/Grok/`, `Chat/Antigravity/` |
 | CLI records, transcript readers, usage stats | `Chat/Native/` |
 | Agents' installers | `Services/AgentInstaller.swift`, `UI/Settings/AgentInstallButton.swift` |
 | Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
 | Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`, what the shell is and what Escape does in `UI/PaletteSurface.swift` |
+| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`; the growing paragraph: `UI/PaletteStreamingTail.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
 | Notch face | `UI/NotchMascotController.swift` |
 | Mascot | `Chat/UI/ConversationAvatar.swift`, `MascotRenderer.swift`, `MascotShaders.metal`; `Models/MascotShape.swift`, `MascotPalette.swift`, `MascotLook.swift` |
@@ -157,6 +158,13 @@ model, effort and mode, in the same folder. A last request nobody answered goes 
 its composer, not into the history: a spent plan is the usual reason to move. Undo
 counts only the chat's own questions; Fork from Here on a carried answer carries
 again, in the same agent too.
+
+**Edit and Try Again** go on in a new chat, where the agent declares `.forking` (else the
+messages are carried): Edit (a pencil beside a question's Copy) opens it from before that
+question with its words in the composer; Try Again (beside the last answer's Copy) sends
+the question again there (`ConversationEngine.branch`, `ChatTimeline.edits` /
+`regenerates`). The first question branches into a fresh chat of the same agent, folder,
+model and mode. Not while a turn runs or a card waits.
 
 **Undo Changes from Here…** (a question's right click, where the agent declares
 `.fileUndo`: Claude Code, OpenCode) puts the agent's changes to files back as they
@@ -350,6 +358,19 @@ implementation first. Versions say what was measured.
 - A command left running in the background can end after its turn; the CLI then
   opens a turn of its own (`system init` while idle, a reply, a `result`).
   Fixture: `Fixtures/claude-background-wake.jsonl`.
+- A subagent (`Agent`/`Task`) streams its own frames with `parent_tool_use_id`, and
+  `system` `task_progress` / `task_notification` say what it does and how it ended
+  (2.1.337). The main record keeps none of its calls: they are in
+  `<session-id>/subagents/agent-<agentId>.jsonl` beside `.meta.json`, `agentId` in
+  the result's `toolUseResult`. A background one's result is `status:
+  async_launched`, the CLI's note to the model, not what it found. Live and record
+  both make one row of it with its steps and result (`SubagentRun`); read as main
+  frames, its calls stood in the chat as messages of their own. Fixture:
+  `Fixtures/claude-subagent.jsonl`, and `ClaudeCodeLiveRecordTests` holds that
+  what is shown live is what the record reads back.
+- The record writes each content block of one message as a record line of its own,
+  under one `message.id`: parts are numbered per message (`ClaudeCodeBlockIndex`),
+  else two blocks took one id.
 - History is `~/.claude/projects/<mangled-cwd>/<session-id>.jsonl`. The folder
   name is lossy; take `cwd` from the records. Only that depth is a session:
   `<session-id>/subagents/agent-….jsonl` are its subagents', and one can sit in two
@@ -418,7 +439,12 @@ implementation first. Versions say what was measured.
   answered for them.
 - Codex's own Computer Use comes with the ChatGPT app and answers only OpenAI's own
   processes ("Sender process is not authenticated" to any other MCP client). Boltty's
-  is beside it (*Computer Use*), not in its place.
+  is beside it (*Computer Use*), not in its place. The ChatGPT app writes
+  `notify = [SkyComputerUseClient, "turn-ended"]` into `config.toml`; run under Boltty
+  after each turn it asked macOS to let Boltty control "Codex Computer Use", so Boltty's
+  app-server starts with `-c notify=[]` when that is the hook (`appServerArguments`; the
+  person's own hook stays). Its plugin is skills only, and its MCP server is off there
+  (0.172).
 - `item/permissions/requestApproval` is granted only by sending the asked
   `permissions` back; an empty object grants nothing. The card shows them.
 - `item/tool/requestUserInput` is a real multiple-choice question; the answer
@@ -439,6 +465,22 @@ implementation first. Versions say what was measured.
 - A `reasoning` item's `summary` and `content` are arrays of strings (0.172); the
   rollout keeps the summary as `summary_text` parts, empty unless summaries were asked
   for. Read as one string, a finished thought wiped the words it had streamed.
+- The rollout files each finished item as `event_msg` `item_completed` in the
+  app-server's shape, but PascalCase (`CommandExecution`, `McpToolCall`); read
+  through `CodexMapper.rolloutItem`, a command keeps its command line, exit code
+  and duration. A code-mode `exec` or `js` call is a wrapper: what it ran stands in
+  its place, and its own output is a script's log (0.174).
+- A subagent (0.174) is a `subAgentActivity` item in the parent's turn (`kind` started, interacted,
+  interrupted, completed; `agentThreadId`, `agentPath`), and its own thread's items and messages
+  come on the same connection under that thread's id; `collabAgentToolCall` (spawn, wait…) says
+  nothing worth a row. Its rollout is a file of its own whose first lines copy the parent's history,
+  to `subagent_history_start_ordinal`. Live and record both make one row of it (`SubagentRun`).
+  Fixture: `Fixtures/codex-subagent.jsonl` and `codex-subagent/`; `AgentLiveRecordTests` holds that
+  each agent shows live what its record reads back.
+- `item/commandExecution/outputDelta` is the command's output as plain text while it
+  runs; the row's detail is its last 32 000 bytes, sent at most every 0.25 s.
+  `error` with `willRetry` is a retry, and `mcpServer/startupStatus/updated` with a
+  failure says a server did not start: each is an `AgentNote` (0.174).
 - With its in-app browser Codex closes the browser's work with a commentary message
   that is only `::browser-complete{title="…"}`, meant for its own app; both readers
   take the line out (`InjectedText.codexDirectives`), else it stood in the answer.
@@ -485,6 +527,11 @@ implementation first. Versions say what was measured.
   runs here, a read is the record up to its request and then the live turn; a request
   sent here keeps the time it was sent (`ACPClient.record(_:joinedWith:running:)`).
   Read alone, the live reply stood above its question and its words came twice.
+- A command's call (1.0.104) is named by `_meta["x.ai/tool"].name` (`run_terminal_command`); its
+  title turns into "Execute `…`" as it runs, so the name is taken from `_meta`. Its first content is
+  `rawInput.description`, not output; each `in_progress` update carries the output so far, whole.
+  `rawOutput.exit_code` is 0 until it ends. The record's `tool_result` opens "exit: N", and the whole
+  output is kept as `<session>/terminal/<call>.log`.
 - Text after a tool call starts a new part (`textSegment`): one part ran the turn's
   sentences together ("…in the hole.Low is hollow…").
 - `session/set_model` and `session/set_config_option` work on a loaded session; the
@@ -574,6 +621,11 @@ could not ask, so Boltty decided every call.
   (`gemini-3.8-flash`), `thought_level` the level. `session/new` lists ids with the level
   in them (`gemini-3.8-flash-high`).
 - Edits come with a `diff` in `tool_call_update`.
+- A call's run is step 132 (1.5.25): the command's own output at 140.2.3.10.3.4, its exit code at
+  .3, the whole output's file at 140.2.7, started 5.6, ended 5.8 (`AntigravityTranscript.run`).
+  Over ACP a command's output comes only when it ends, after "Command exited with code N.
+  Command output:", which is taken off (`ACPToolCall.withoutPreamble`); the call's `name` is
+  `run_command`, its `title` the command line.
 - Plan mode writes its plan as markdown into `~/.gemini/antigravity-cli/brain/<conversation>/`
   (`rawInput` `Path`, `ArtifactMetadata.RequestFeedback`) and ends the turn; the file becomes
   the plan card (`ACPAgent.planFile`). It asks before commands even there.
@@ -718,6 +770,13 @@ OpenCode 2.0 renamed much of its API; one build of Boltty speaks both 2.0 and
 - A bare `OpenCodeClient` subscribed to `/api/event` hears nothing in tests;
   drive OpenCode through `ConversationEngine`.
 - `"\r\n"` is one `Character` in Swift; the SSE parser is byte-based.
+- Measured on OpenCode 2.4.5: a tool's `metadata` holds `exit` and `truncated`, and a cut
+  output ends "full output saved to <path>]"; `time.ran` is when it started. A code-mode
+  `execute` call lists what its script called in `metadata.toolCalls`. A running shell's output
+  is only on `GET /api/shell/{id}/output?cursor=&limit=` (with the session's `location`), its id
+  in `session.tool.progress` `metadata.shellID`; Boltty reads it every 0.4 s while the call runs.
+  `session.tool.called` carries no tool name. `session.retry.scheduled` is a retry note. The
+  `/history` route is gone (404).
 
 ## Reading the CLIs' records
 
@@ -989,7 +1048,22 @@ The loop that must keep working:
   command"), and a bare id of a known kind as that kind ("execute" → "Ran 1
   command", `saysOnlyItsName`); Antigravity's calls fall back to their command
   and file, OpenCode's `shell` to its command line (its record keeps no title).
-  Work rows of two messages in a row stand as close as rows of one.
+  Work rows of two messages in a row stand as close as rows of one. **What a call
+  is, is the adapter's to say** (`AgentActivity.kind`, from each CLI's own tool
+  names); a name is guessed at only where none was said, by whole words
+  (`AgentActivityGroup.words(in:)`: "thread" is not "read"). A row keeps what was
+  run (`input`: a command line, a pattern, a URL, an agent's prompt), shown over
+  its output, and its exit code and time ("Exit 1 · 3 s"); a failed row's line
+  ends with its first line of error. Output is cleaned of terminal escapes
+  (`TerminalText`). A cut output offers **Show All Output**: the whole of it, read
+  again from the CLI's record (`AgentClient.fullOutput`), opened as a text file
+  over the panel. A subagent is one row, its steps in the well, its doing on the
+  working line.
+- While a command runs, the working line has its last three lines of output under
+  it (`workingOutput`). What the CLI says about the turn itself, a retry, a server
+  that did not start, a status, is an `AgentNote` (`AgentEvent.note`,
+  `ConversationEngine.notes`): said on the working line ("Retrying · …"), never
+  stored in the transcript.
 - A finished turn with work gets "Worked for …" and folds to its last prose. A
   running turn, the first one included, shows the transcript and under it a
   working line with the agent's face. **The work since the agent's last words
@@ -1005,17 +1079,35 @@ The loop that must keep working:
 - Streaming prose: the paragraph still growing (`PaletteStreamingTailView`) is
   drawn as the answer draws it, markdown and all, in the same text view, so it
   does not move or change when it closes and joins the reply. Its words fade in
-  through the agent's light (`MascotPalette.arrivalLight`) as their delta comes,
-  never behind it (`previewStreamingWordLag` 0), slowly (1.5 s fade, 2.15 s from
-  light to ink, the hues in a straight line), and the words still arriving when their
-  paragraph closes finish in the reply's row (`continueArrival`). The light is
+  through the agent's light (`MascotPalette.arrivalLight`) the way Codex's app
+  lets its answers out (read off its bundle, `i12N` and `FadeIn`): what came is
+  held and let out a character at a time (`TextBuffer`), the rate following what
+  is held so the text runs a third of a second behind (`previewStreamingLag` 0.35),
+  evenly, whatever bursts the agent sends; each word, from its first character, fades
+  in over 0.35 s on Codex's curve (0.37, 0.55, 0.86, 0.88) while its colour runs from
+  the light to ink in 0.6 s. A second behind, with 0.7 s and 1.1 s, a word took about
+  two seconds to read as ink, and the answer felt slow beside Grok's. Shown as each delta came, a burst landed as a block
+  and then nothing. A cut inside `**` or a backtick is closed for the moment
+  (`closingOpenMarks`), so words do not flip from marks to style. Words not yet
+  out when their paragraph closes go to the reply's row with births at the same
+  pace (`continueArrival`), and the next paragraph waits for them. Following the
+  end, the chat eases after it on a critically damped spring (`followLatest`,
+  0.32 s): a jump a line at a time read as a jolt per line. A scroll of the
+  person's own stops it. The light is
   the layout manager's temporary colour (`WordArrival`): the text is set once
   per change, not once a frame. A face of one hue (Ember, Mist, Lilac)
   has its light fanned 80° round that hue: lifted as it was, it was one
   pastel and read as no light at all.
   A single newline in an answer is a line, as in Messages: plain markdown read
   it as a space and one-item-a-line answers ran together
-  (`PaletteAnswerText.keepingLineBreaks`).
+  (`PaletteAnswerText.keepingLineBreaks`). Inline code keeps a closing mark (". , ) »")
+  a point off its well and an opening one before it, a space or a letter further
+  (`roomAroundInlineCode`): at a fixed 8 it read "ends in (2) .". A list's items stand
+  5 apart, so a wrapped item ends where it is seen to. A code block names its fence's
+  language over the code beside its Copy (`CodeBlock`, `answerCodeBlockHeaderHeight`),
+  wraps at words, and is coloured quietly by a small scanner of Boltty's own
+  (`CodeHighlighting`: comments, strings, numbers, capitalised names, a diff's lines)
+  only for languages it knows; no package.
 - **An edit shows what it changed** (`AgentActivity.diff`, `FileDiff`): its row says
   "+3 −1" after its words, in green and red written in OKLCH, and opens to the lines
   with two of context and ⋯ between hunks (`previewActivityDiffLineCap` 80; 200 kept).
@@ -1465,9 +1557,12 @@ so in the orb ("No sound is reaching the microphone…",
   starts a new chat, since that turn has not stopped yet.
   A click or Escape takes it sooner; the panel opening does too. What it drew
   outlasts it, until a click or Escape.
-- "Thinking…" beside the face wears the shimmer a working
-  row has in the chat list (`ShimmerBand`, one layer for both): a band of the
-  face's arrival light across the words; under Reduce Motion they stay plain.
+- While it works the words beside the face say what it does, as the chat's working
+  line does (`BolttyAISessionList.liveStep`), read-only or not: its reasoning's title
+  while it thinks, a tool's file, else the tool's own words ("Editing…" only when it
+  gives none). Under them, in the same bubble, the turn's last two steps done stand
+  with a check, newest first (`liveTrail`, `AskBolttyStepTrail`), so the work is seen
+  to move. They are plain: the chat list's shimmer across them was tried and removed.
 - The overlay is one `PassivePanel`; frames are snapped to pixels so the face's
   drawable never reallocates.
 - Ask Boltty chats raise no banner, unread mark or notch line. They are kept, as
@@ -1487,8 +1582,7 @@ so in the orb ("No sound is reaching the microphone…",
   permission (what the agent asks the person still reaches them), Claude Code and
   Codex start without write tools, and asked to change something it says where the
   switch is. With "Can make changes" on it does what it is clearly asked, told not
-  to narrate, and the words beside the face follow the turn's step
-  (`AskBolttySession.step`) in place of "Thinking…". Back at work after saying
+  to narrate. Back at work after saying
   something it returns to the step, and what it says when done has its own two
   sentences. Claude
   Code's read-only tools include WebSearch and WebFetch, let through without
@@ -2030,7 +2124,11 @@ processes, so it is Boltty's to give.
 - **Type**: five sizes in `AgentPaletteMetrics` — 18, 15 (`typeSecondary` and
   `typeChat`), 13, 11; the first screen's 20 is the exception (key hints
   take the typed size), and so are the notch badge's digit at 9 and a chat's folder
-  and model chips at 14.5 (`folderChipFontSize`). Whole points only, SF Pro Rounded everywhere, no `.kern`.
+  and model chips at 14.5 (`folderChipFontSize`), and an answer's H1 at 21 and H3 at
+  16 (Codex's proportions, *The transcript*). Whole points only, SF Pro Rounded everywhere,
+  no `.kern` but the room round inline code. SF Pro Rounded has no italic (asked for one,
+  it hands back the upright face), so an answer's emphasis leans the same face
+  (`.obliqueness`, `answerObliqueness`).
 - **Increase Contrast** (`MotionPreferences.increaseContrast`) raises the panel's own
   fills and inks (`PaletteInk.contrasted`, the composer's resting and disabled inks,
   the help tags' density) and frosts the shell as Reduce Transparency does; the

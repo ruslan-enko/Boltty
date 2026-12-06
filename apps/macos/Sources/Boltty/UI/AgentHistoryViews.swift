@@ -338,11 +338,10 @@ final class AgentHistoryTabView: NSView {
     let block = isLatest
       ? AgentPaletteMetrics.historyTabClusterSide
       : AgentPaletteMetrics.historyTabMascotSize
-    let spacing = isLatest
-      ? AgentPaletteMetrics.historyTabLatestTextSpacing
-      : AgentPaletteMetrics.historyTabMascotTextSpacing
+    let spacing = AgentPaletteMetrics.historyTabMascotTextSpacing
     let labelHeight = AgentPaletteMetrics.historyTabLabelHeight
-    let top = ((bounds.height - block - spacing - labelHeight) / 2).rounded()
+    let labelTop = bounds.height - AgentPaletteMetrics.historyTabPadding - labelHeight
+    let top = ((labelTop - spacing - block + AgentPaletteMetrics.historyTabPadding) / 2).rounded()
     let left = ((bounds.width - block) / 2).rounded()
     let frames = Self.faceFrames(count: faces.count, isCluster: isLatest)
     for (view, placed) in zip(faces, frames) {
@@ -353,7 +352,7 @@ final class AgentHistoryTabView: NSView {
       live.frame = still.frame
     }
     let labelFrame = NSRect(
-      x: 0, y: top + block + spacing, width: bounds.width, height: labelHeight
+      x: 0, y: labelTop, width: bounds.width, height: labelHeight
     )
     if label.frame != labelFrame { label.frame = labelFrame }
     let size = badge.fittingSize

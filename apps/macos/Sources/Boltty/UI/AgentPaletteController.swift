@@ -240,6 +240,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       self.beginAddressing(side)
       self.panelView.focusField(caretAtEnd: true)
     }
+    panelView.onEditQuestion = { [weak self] question in self?.branch(before: question, sending: false) }
+    panelView.onRegenerate = { [weak self] question in self?.branch(before: question, sending: true) }
+    panelView.onShowAllOutput = { [weak self] activity, source in self?.showAllOutput(of: activity, from: source) }
     panelView.onForkMessageInto = { [weak self] message, agent in
       guard let self, let id = self.panelView.addressedSessionID else { return }
       self.fork(id, after: message.id, into: agent)
@@ -1202,6 +1205,44 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     guard let forked else { return }
     if panelView.addressedSessionID != nil { panelView.leaveAddressing(animated: false) }
     beginAddressing(forked)
+  }
+
+  private func showAllOutput(of activity: AgentActivity, from source: NSView) {
+    guard let conversations, let id = panelView.addressedSessionID else { return }
+    Task { @MainActor [weak source] in
+      let whole = await conversations.fullOutput(of: activity.id, in: id) ?? activity.detail ?? ""
+      guard let source, !whole.isEmpty, let file = Self.outputFile(for: activity, holding: whole)
+      else { return NSSound.beep() }
+      FileQuickLookStore.shared.show(url: file, from: source)
+    }
+  }
+
+  private static func outputFile(for activity: AgentActivity, holding text: String) -> URL? {
+    let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("Boltty/Output", isDirectory: true)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let name = activity.headline.components(separatedBy: CharacterSet(charactersIn: "/:\\\n")).joined(separator: " ")
+      .trimmingCharacters(in: .whitespaces).prefix(60)
+    let file = folder.appendingPathComponent((name.isEmpty ? "Output" : String(name)) + ".txt")
+    let prompt = AgentActivityGroup.kind(of: activity) == .command ? "$ " : ""
+    let shown = activity.input.map { "\(prompt)\($0)\n\n" } ?? ""
+    do {
+      try (shown + TerminalText.clean(text)).write(to: file, atomically: true, encoding: .utf8)
+      return file
+    } catch {
+      return nil
+    }
+  }
+
+  private func branch(before question: ConversationMessage, sending: Bool) {
+    guard let conversations, let id = panelView.addressedSessionID,
+          let branch = conversations.branch(id, before: question.id)
+    else { return NSSound.beep() }
+    let words = PromptDraft(question.copyableText)
+    if !sending { conversations.saveDraft(words, for: branch) }
+    panelView.leaveAddressing(animated: false)
+    beginAddressing(branch)
+    if sending { submit(words) } else { _ = panelView.focusField(caretAtEnd: true) }
   }
 
   private func confirmUndo(in id: UUID, from question: ConversationMessage) {

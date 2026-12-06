@@ -7,6 +7,7 @@ enum BolttyIcon: String, CaseIterable {
   case stop
   case eye
   case copy
+  case pencil
   case speaker
   case mic
   case settings

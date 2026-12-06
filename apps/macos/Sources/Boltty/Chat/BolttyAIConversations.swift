@@ -50,9 +50,12 @@ protocol BolttyAIConversations: AnyObject {
   func forkAgents(for id: UUID) -> [AgentId]
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID?
   func canSideChat(_ id: UUID) -> Bool
+  func canBranch(_ id: UUID) -> Bool
+  func branch(_ id: UUID, before questionID: String) -> UUID?
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID?
 
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error>
+  func fullOutput(of activityID: String, in id: UUID) async -> String?
   func undoChanges(_ id: UUID, from questionID: String) async -> String?
 
   func recordSentFiles(_ files: [SentFile], in id: UUID)
@@ -458,7 +461,9 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       queuedPrompt: outbox.queuedPrompt(id),
       canFork: engine.canFork(id),
       forkAgents: forkAgents(for: id),
-      canUndo: engine.canUndoChanges(id)
+      canUndo: engine.canUndoChanges(id),
+      canBranch: engine.canBranch(id),
+      note: engine.notes[id]
     )
   }
 
@@ -477,6 +482,14 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   }
 
   func canSideChat(_ id: UUID) -> Bool { engine.canFork(id) || engine.canCarry(id) }
+
+  func canBranch(_ id: UUID) -> Bool { engine.canBranch(id) }
+
+  func fullOutput(of activityID: String, in id: UUID) async -> String? {
+    await engine.fullOutput(of: activityID, in: id)
+  }
+
+  func branch(_ id: UUID, before questionID: String) -> UUID? { engine.branch(id, before: questionID) }
 
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? {
     guard let side = engine.canFork(id) ? engine.fork(id, after: messageID) : engine.carry(id, after: messageID)

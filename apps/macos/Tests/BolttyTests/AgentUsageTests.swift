@@ -468,16 +468,13 @@ final class PlanUsageRingTests: XCTestCase {
       card.appearance = NSAppearance(named: .darkAqua)
       card.frame = NSRect(x: 0, y: 0, width: 520, height: 600)
       card.apply(preview)
-      let measured = card.measuredHeight()
-      XCTAssertGreaterThan(measured, AgentPaletteMetrics.previewMinHeight)
-      XCTAssertLessThan(measured, 600)
       card.layoutSubtreeIfNeeded()
       if name == "permission" {
         XCTAssertEqual(card.questionTitleForTesting, "Needs your approval")
         XCTAssertEqual(card.permissionWellTextForTesting, question.detail)
       }
       if let directory = ProcessInfo.processInfo.environment["BOLTTY_DESIGN_RENDER_DIR"] {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: ceil(measured)))
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: 600))
         root.wantsLayer = true
         root.layer?.backgroundColor = NSColor.black.cgColor
         let window = NSWindow(contentRect: root.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
