@@ -3,7 +3,7 @@ import Carbon
 import Combine
 
 @MainActor
-final class AskBolttyController {
+final class AskBolttyController: RegionAsking {
   let session: AskBolttySession
   private let overlay = AskBolttyOverlayController()
   var overlayForTesting: AskBolttyOverlayController { overlay }
@@ -19,6 +19,7 @@ final class AskBolttyController {
   private var stepClicks: Any?
 
   var onNeedsYou: ((UUID) -> Void)?
+  var onAsked: (() -> Void)?
   var launchKeyName: (() -> String?)?
   var finderSelection = FinderSelectionService()
 
@@ -118,11 +119,11 @@ final class AskBolttyController {
   }
 
   var answeringAgent: AgentId? {
-    target(for: nil).flatMap { AgentId(rawValue: $0.providerID) }
+    lineup(for: nil).targets.first.flatMap { AgentId(rawValue: $0.providerID) }
   }
 
-  func warmUp(agent: AgentId?) {
-    guard let target = target(for: agent) else { return }
+  func regionReady(agent: AgentId?) {
+    guard let target = lineup(for: agent).targets.first else { return }
     overlay.hide()
     session.warmUp(target, speaksAloud: settings().askBolttySpeaksAloud)
   }
@@ -143,31 +144,27 @@ final class AskBolttyController {
   func ask(
     _ words: String, about selection: ScreenSelection, on displayFrame: CGRect, agent: AgentId?
   ) -> Bool {
-    let targets = targets(for: agent)
-    guard !targets.isEmpty else { return false }
+    let lineup = lineup(for: agent)
+    guard !lineup.targets.isEmpty else { return false }
     lastRegion = selection.frame
     overlay.region = selection.frame
     overlay.holdForArrival()
     session.ask(
-      words, about: selection, on: displayFrame, targets: targets,
-      note: skipNote(wanted: agent, answering: targets.first?.providerID),
+      words, about: selection, on: displayFrame, targets: lineup.targets, note: lineup.note,
       speaksAloud: settings().askBolttySpeaksAloud)
+    onAsked?()
     return true
   }
 
-  func faceArrives(from point: CGPoint?) {
+  func faceLeft(from point: CGPoint?) {
     overlay.arrive(from: point)
   }
 
-  func cancelQuestion() {
+  func regionDropped() {
     session.cancel()
   }
 
-  private func target(for agent: AgentId?) -> AskBolttyTarget? {
-    targets(for: agent).first
-  }
-
-  private func targets(for agent: AgentId?) -> [AskBolttyTarget] {
+  private func lineup(for agent: AgentId?) -> AskBolttyLineup {
     let current = settings()
     let engine = coordinator.engine
     let candidates = AgentHistory.tabOrder
@@ -178,27 +175,11 @@ final class AskBolttyController {
         else { return nil }
         return agent.rawValue
       }
-    let asked = agent?.rawValue ?? current.askBolttyProviderID
-    let byPlan = asked == nil && current.routesAutomatically
-    let ranked = byPlan
-      ? coordinator.routingOrder(among: candidates)
-      : AskBolttyConfiguration.ranked(settings: current, candidates: candidates, chosen: agent?.rawValue)
-    let spent = ranked.filter(isSpent)
-    return (ranked.filter { !spent.contains($0) } + spent).map {
-      AskBolttyConfiguration.target(for: $0, settings: current, models: engine.modelsByProvider)
-    }
-  }
-
-  private func isSpent(_ providerID: String) -> Bool { coordinator.isSpent(providerID) }
-
-  private func skipNote(wanted: AgentId?, answering: String?) -> String? {
-    let current = settings()
-    let first = wanted?.rawValue ?? current.askBolttyProviderID
-      ?? (current.routesAutomatically ? nil : current.agentPreset?.rawValue)
-    guard let first, let answering, first != answering, isSpent(first),
-          let skipped = AgentId(rawValue: first), let next = AgentId(rawValue: answering)
-    else { return nil }
-    return AskBolttySession.handOverNote(skipped: skipped.displayName, why: .spent, next: next.displayName)
+    return AskBolttyConfiguration.lineup(
+      settings: current, candidates: candidates, chosen: agent?.rawValue,
+      routed: { [coordinator] in coordinator.routingOrder(among: $0) },
+      isSpent: { [coordinator] in coordinator.isSpent($0) },
+      models: engine.modelsByProvider)
   }
 
   func apply(_ settings: AppSettings) {

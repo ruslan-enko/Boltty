@@ -395,7 +395,7 @@ final class AskBolttySessionTests: XCTestCase {
     defer { controller.shutDown() }
     controller.session.pictureDirectory = directory.appendingPathComponent("pictures")
     controller.overlayForTesting.pointer = { CGPoint(x: 400, y: 400) }
-    controller.warmUp(agent: .claude)
+    controller.regionReady(agent: .claude)
     XCTAssertTrue(controller.ask("what is this?", about: try selection(), on: displayFrame, agent: .claude))
     try await waitFor("the question") { !self.client.sentMessages.isEmpty }
     let remote = try XCTUnwrap(client.sentMessages.first?.sessionID)

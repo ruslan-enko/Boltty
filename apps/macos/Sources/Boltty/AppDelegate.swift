@@ -169,7 +169,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     askBoltty.onNeedsYou = { [weak self] id in self?.requirePalette()?.addressConversation(id) }
     askBoltty.launchKeyName = { [weak self] in self?.appliedHotkey?.displayName }
+    askBoltty.onAsked = { [weak self] in
+      guard let self else { return }
+      self.sounds?.playSend()
+      if let readAloudID = self.readAloudID, self.speech.isSaying(readAloudID) { self.speech.stop() }
+    }
     self.askBoltty = askBoltty
+    palette?.regionAsker = askBoltty
     computerUse = ComputerUseController(engine: engine, store: store) { [weak coordinator] id in
       await coordinator?.stopConversation(id: id)
     }
@@ -294,18 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       speech.stop()
     }
     palette.onPromptRefused = { [weak self] in self?.sounds?.playRefused() }
-    palette.regionAgent = { [weak self] in self?.askBoltty?.answeringAgent }
-    palette.onRegionReady = { [weak self] agent in self?.askBoltty?.warmUp(agent: agent) }
-    palette.onRegionDropped = { [weak self] in self?.askBoltty?.cancelQuestion() }
-    palette.onRegionFaceLeft = { [weak self] face in self?.askBoltty?.faceArrives(from: face) }
-    palette.onAskAboutRegion = { [weak self] words, selection, displayFrame, agent in
-      guard let self, let askBoltty = self.askBoltty,
-            askBoltty.ask(words, about: selection, on: displayFrame, agent: agent)
-      else { return false }
-      self.sounds?.playSend()
-      if let readAloudID = self.readAloudID, self.speech.isSaying(readAloudID) { self.speech.stop() }
-      return true
-    }
+    palette.regionAsker = askBoltty
     palette.onSpeakMessage = { [weak self] message in
       self?.speech.toggle(markdown: message.copyableText, id: message.id)
     }

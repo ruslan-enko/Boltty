@@ -485,11 +485,8 @@ final class AgentPaletteControllerTests: XCTestCase {
 
   func testARegionOnTheFirstScreenPutsTheShellBesideItAndIsAskedAbout() throws {
     let (controller, conversations, view) = try makeSelectingController()
-    var asked: (words: String, selection: ScreenSelection)?
-    controller.onAskAboutRegion = { words, selection, _, _ in
-      asked = (words, selection)
-      return true
-    }
+    let asker = FakeRegionAsker()
+    controller.regionAsker = asker
     let region = CGRect(x: 120, y: 200, width: 300, height: 180)
 
     view.selectScreenRegionForTesting(region)
@@ -505,11 +502,11 @@ final class AgentPaletteControllerTests: XCTestCase {
 
     view.field.setDraft(PromptDraft("What is this? "))
     _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
-    let sent = expectation(for: NSPredicate { _, _ in asked != nil }, evaluatedWith: nil)
+    let sent = expectation(for: NSPredicate { _, _ in asker.asked != nil }, evaluatedWith: nil)
     let closed = expectation(for: NSPredicate { _, _ in view.screenSelectionPhase == .idle }, evaluatedWith: nil)
     wait(for: [sent, closed], timeout: 5)
 
-    XCTAssertEqual(asked?.words, "What is this?")
+    XCTAssertEqual(asker.asked?.words, "What is this?")
     XCTAssertTrue(conversations.startedPrompts.isEmpty, "Ask Boltty's, not a chat of the panel's")
     XCTAssertEqual(view.screenOutlinesForTesting, [])
     XCTAssertFalse(view.isScreenFrozenForTesting)
@@ -1674,4 +1671,17 @@ final class BolttyAISessionManagementTests: XCTestCase {
     try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
   }
 
+}
+
+@MainActor
+private final class FakeRegionAsker: RegionAsking {
+  var asked: (words: String, selection: ScreenSelection)?
+  var answeringAgent: AgentId? { nil }
+  func regionReady(agent: AgentId?) {}
+  func regionDropped() {}
+  func ask(_ words: String, about selection: ScreenSelection, on displayFrame: CGRect, agent: AgentId?) -> Bool {
+    asked = (words, selection)
+    return true
+  }
+  func faceLeft(from point: CGPoint?) {}
 }

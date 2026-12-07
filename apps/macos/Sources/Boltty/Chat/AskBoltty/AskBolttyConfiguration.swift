@@ -7,7 +7,37 @@ struct AskBolttyTarget: Equatable, Sendable {
   var readOnly: Bool
 }
 
+struct AskBolttyLineup: Equatable {
+  var targets: [AskBolttyTarget]
+  var note: String?
+}
+
 enum AskBolttyConfiguration {
+  static func lineup(
+    settings: AppSettings,
+    candidates: [String],
+    chosen: String?,
+    routed: ([String]) -> [String],
+    isSpent: (String) -> Bool,
+    models: [String: [AgentModelOption]]
+  ) -> AskBolttyLineup {
+    let asked = chosen ?? settings.askBolttyProviderID
+    let order = asked == nil && settings.routesAutomatically
+      ? routed(candidates)
+      : ranked(settings: settings, candidates: candidates, chosen: chosen)
+    let spent = order.filter(isSpent)
+    let targets = (order.filter { !spent.contains($0) } + spent).map {
+      target(for: $0, settings: settings, models: models)
+    }
+    let wanted = asked ?? (settings.routesAutomatically ? nil : settings.agentPreset?.rawValue)
+    var note: String?
+    if let wanted, let answering = targets.first?.providerID, wanted != answering, isSpent(wanted),
+       let skipped = AgentId(rawValue: wanted), let next = AgentId(rawValue: answering) {
+      note = AgentHandOver.sentence(skipped: skipped.displayName, why: .spent, next: next.displayName)
+    }
+    return AskBolttyLineup(targets: targets, note: note)
+  }
+
   static func fastestEffort(_ options: [AgentEffortOption]) -> String? {
     let values = options.map(\.value)
     return effortOrder.first { values.contains($0) } ?? values.first

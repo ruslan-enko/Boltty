@@ -107,7 +107,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Permissions window | `Services/AccessPermissions.swift`, `UI/Settings/AccessPermissionsWindow.swift` |
 | Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `ChatWorkspaceCoordinator.routingOrder`, `ChatOutbox` (`AgentHandOver.verdict`) |
 | Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift` |
-| Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/`, `UI/AskBolttyOverlayController.swift`, `UI/AskBolttyDrawingLayer.swift`; the region is the panel's (`AgentPaletteController.beginScreenAsk`) |
+| Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyOverlayController.swift`, `UI/AskBolttyDrawingLayer.swift`; the region is the panel's, its frozen screen and readings `Services/ScreenGrab.swift`, and the panel hands the question over through one seam, `RegionAsking` |
 | Computer Use | `Services/ComputerUse/` (`ComputerUseServer`, `MacControl`), `Chat/ComputerUseController.swift`, `UI/ComputerUseIndicator.swift`, `Models/ComputerUseMention.swift` |
 | Dictation, speech, sounds | `Services/` (`BilingualDictationEngine`, `SpeechOutput`, `InterfaceSounds`), sounds rendered by `scripts/render-sounds.py` |
 | Local voice models | `Services/LocalVoice/` (`LocalModelStore`, `LocalVoiceModel`, `LocalVoiceCatalog` written by `scripts/pin-local-model.py`); Supertonic in `Supertonic/` (`SupertonicText`, `SupertonicSynthesizer`, `SupertonicSpeaker`) |
@@ -1332,7 +1332,7 @@ stood over the page each time the panel opened.
 Once a region is drawn the shell is the face, the words and the microphone:
 no folder chip or usage ring, and ↓ ↑ Tab do nothing (↓ used to open the
 list over the region), but for ↑ ↓ in a question being typed (below). ⇧Tab still changes the agent; it wears Ask
-Boltty's (`regionAgent`) from the selection's first frame, and the first
+Boltty's (`RegionAsking.answeringAgent`) from the selection's first frame, and the first
 screen gets its agent back afterwards. **Escape or a click off the region lets
 go of the whole question** (`letGoOfRegion`): the microphone stops first (left
 running, its silence sent the words as a chat with the first screen's agent),
@@ -1446,7 +1446,7 @@ so in the orb ("No sound is reaching the microphone…",
   words are the panel's (*Selecting the screen*); Ask Boltty is the session
   and the answer. The freehand trail and the ring at the pointer
   were removed: a region says what is meant exactly.
-- A region drawn warms up the chat and its session (`warmUp`); let go of
+- A region drawn warms up the chat and its session (`RegionAsking.regionReady`); let go of
   unasked, a chat made for it goes (`cancel`).
 - Sent: the screen at 1568 px with the region outlined (what 0–1000 measures
   across) and the region up close, the window under the region, Vision's text
@@ -1598,7 +1598,7 @@ so in the orb ("No sound is reaching the microphone…",
   ("Automatic", first on the strip and the default), whoever a new chat would go
   to among agents that take pictures, in its default model. **A used-up
   plan does not refuse a question**: unlike the panel, Ask Boltty passes over an
-  agent, chosen or not (`AskBolttyController.targets`, in `AgentRouting`'s order or
+  agent, chosen or not (`AskBolttyConfiguration.lineup`, in `AgentRouting`'s order or
   `AskBolttyConfiguration.ranked`'s), whose plan window is exhausted or that hit its
   limit here (until the reset, else 15 minutes), and says so beside the face
   ("Claude Code's limit is used up · Codex answers"). A turn that fails before

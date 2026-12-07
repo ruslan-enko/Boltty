@@ -99,6 +99,49 @@ final class AskBolttyConfigurationTests: XCTestCase {
     XCTAssertFalse(AskBolttyConfiguration.isSpent(nil, now: now))
   }
 
+  private func lineup(
+    _ settings: AppSettings, candidates: [String], chosen: String? = nil, spent: Set<String> = []
+  ) -> AskBolttyLineup {
+    AskBolttyConfiguration.lineup(
+      settings: settings, candidates: candidates, chosen: chosen,
+      routed: { $0.reversed() }, isSpent: { spent.contains($0) }, models: models)
+  }
+
+  func testWithNobodyChosenTheAutomaticRouteDecides() {
+    let lineup = lineup(AppSettings(), candidates: ["claude", "codex"])
+    XCTAssertEqual(lineup.targets.map(\.providerID), ["codex", "claude"])
+    XCTAssertNil(lineup.note)
+  }
+
+  func testAChosenAgentGoesFirstWhateverTheRoute() {
+    var settings = AppSettings()
+    settings.askBolttyProviderID = "claude"
+    XCTAssertEqual(lineup(settings, candidates: ["claude", "codex"]).targets.map(\.providerID), ["claude", "codex"])
+    XCTAssertEqual(
+      lineup(AppSettings(), candidates: ["claude", "codex", "grok"], chosen: "grok").targets.first?.providerID, "grok")
+  }
+
+  func testASpentAgentIsTriedLastAndTheSkipIsSaid() {
+    var settings = AppSettings()
+    settings.askBolttyProviderID = "claude"
+    let lineup = lineup(settings, candidates: ["claude", "codex"], spent: ["claude"])
+    XCTAssertEqual(lineup.targets.map(\.providerID), ["codex", "claude"])
+    XCTAssertEqual(lineup.note, "Claude Code's limit is used up · Codex CLI answers")
+  }
+
+  func testOnTheFixedRouteTheSkippedPresetIsSaid() {
+    var settings = AppSettings()
+    settings.routesAutomatically = false
+    settings.agentPreset = .claude
+    let lineup = lineup(settings, candidates: ["claude", "codex"], spent: ["claude"])
+    XCTAssertEqual(lineup.targets.first?.providerID, "codex")
+    XCTAssertNotNil(lineup.note)
+  }
+
+  func testOnTheAutomaticRouteNothingIsSaidOfASkip() {
+    XCTAssertNil(lineup(AppSettings(), candidates: ["claude", "codex"], spent: ["codex"]).note)
+  }
+
   func testNoAgentThatSeesIsNoAskBoltty() {
     XCTAssertNil(AskBolttyConfiguration.resolve(settings: AppSettings(), candidates: [], models: models))
   }

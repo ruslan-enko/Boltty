@@ -54,11 +54,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   func setSpeakingMessage(_ id: String?) { panelView.setSpeakingMessage(id) }
   var onPromptRefused: (() -> Void)?
 
-  var regionAgent: (() -> AgentId?)?
-  var onRegionReady: ((AgentId?) -> Void)?
-  var onAskAboutRegion: ((_ words: String, _ selection: ScreenSelection, _ displayFrame: CGRect,
-                          _ agent: AgentId?) -> Bool)?
-  var onRegionFaceLeft: ((CGPoint?) -> Void)?
+  weak var regionAsker: RegionAsking?
   private var opensForRegion = false
   private var isHandingRegionOver = false
   private var regionFaceFlies = false
@@ -66,7 +62,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private var regionMicrophoneRetried = false
   private var regionMicrophoneWait: DispatchWorkItem?
   private var hidesAtOnce = false
-  var onRegionDropped: (() -> Void)?
   private var regionChoseAgent = false
 
   var onVisibilityChange: ((_ visible: Bool, _ screen: NSScreen?, _ conversationID: UUID?) -> Void)?
@@ -296,7 +291,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       self.dropRegionWords()
       self.panelView.setVoiceListening(false, ending: .cancelled)
       self.finishScreenSelection()
-      self.onRegionDropped?()
+      self.regionAsker?.regionDropped()
       if self.regionChoseAgent {
         self.regionChoseAgent = false
         self.panelView.resetAgentChoice()
@@ -740,7 +735,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       }
       panelView.endScreenSelection()
       finishScreenSelection()
-      onRegionDropped?()
+      regionAsker?.regionDropped()
     }
     regionChoseAgent = false
     opensForRegion = false
@@ -971,7 +966,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
             self.isShowing,
             self.panelView.addressedSessionID == nil,
             self.panelView.currentDraft.isEffectivelyEmpty,
-            self.freezeTask == nil
+            !self.screenGrab.isActive
       else { return }
       self.panelView.appendAttachments(urls)
     }
@@ -987,7 +982,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private func beginScreenSelection(wearing: Bool = true) {
     panelView.letRecallGo()
     if wearing { wearRegionAgent() }
-    let isFirstRegion = frozenScreen == nil && freezeTask == nil
+    let isFirstRegion = !screenGrab.isActive
     if isFirstRegion { draftBeforeRegion = panelView.currentDraft }
     guard screenRecordingAccess() else {
       panelView.cancelScreenSelection()
@@ -1006,54 +1001,30 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     isProgrammaticMove = false
     panelView.layoutSubtreeIfNeeded()
 
-    frozenScreen = nil
-    freezeTask?.cancel()
     dropRegionAsk()
-    if panelView.addressedSessionID == nil { regionReading?.cancel() }
-    regionReading = nil
-    let freeze = screenFreeze
-    let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
-    freezeTask = Task { [weak self] in
-      do {
-        let frozen = try await freeze(displayID)
-        guard let self, !Task.isCancelled else { return }
-        self.frozenScreen = frozen
-        self.panelView.showFrozenScreen(
-          frozen.image, frame: frozen.displayFrameInAppKit(primaryScreenHeight: primaryHeight))
-      } catch {
-        guard let self, !Task.isCancelled else { return }
+    screenGrab.begin(
+      display: displayID, screenHeight: screen.frame.height,
+      cancelsReading: panelView.addressedSessionID == nil,
+      onFrozen: { [weak self] frozen, frame in
+        self?.panelView.showFrozenScreen(frozen.image, frame: frame)
+      },
+      onFailure: { [weak self] error in
+        guard let self else { return }
         self.panelView.cancelScreenSelection()
         self.panelView.showError(
           error as? ScreenRegionCapture.Failure == .notAllowed
             ? Self.screenRecordingNeeded
             : String(localized: "Could not capture the screen."))
-      }
-    }
-  }
-
-  @discardableResult
-  private func read(_ region: CGRect, readsLabels: Bool) -> RegionReading {
-    if let regionReading, regionReading.frame == region { return regionReading }
-    regionReading?.cancel()
-    let freezing = freezeTask
-    let reading = RegionReading(
-      of: region, primaryScreenHeight: NSScreen.screens.first?.frame.height ?? region.maxY,
-      readsLabels: readsLabels
-    ) { [weak self] in
-      await freezing?.value
-      return self?.frozenScreen
-    }
-    regionReading = reading
-    return reading
+      })
   }
 
   private func readRegionAhead() {
     guard panelView.addressedSessionID == nil, let region = panelView.screenSelectionFrame else { return }
-    read(region, readsLabels: true)
+    screenGrab.read(region, readsLabels: true)
   }
 
   private func putScreenRegionInChat(_ region: CGRect) {
-    let reading = read(region, readsLabels: false)
+    let reading = screenGrab.read(region, readsLabels: false)
     Task { [weak self] in
       let selection = await reading.selection(waitingForWords: AgentPaletteMetrics.regionCardWordsWait)
       guard let self, self.isShowing else { return }
@@ -1062,18 +1033,14 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       } else {
         self.panelView.showError(String(localized: "Could not capture that part of the screen."))
       }
-      guard self.regionReading === reading else { return }
+      guard self.screenGrab.isCurrent(reading) else { return }
       self.panelView.endScreenSelection()
       self.finishScreenSelection()
     }
   }
 
   private func finishScreenSelection() {
-    freezeTask?.cancel()
-    freezeTask = nil
-    frozenScreen = nil
-    regionReading?.cancel()
-    regionReading = nil
+    screenGrab.end()
     dropRegionAsk()
     guard isShowing else { return }
     coverActiveScreen()
@@ -1083,13 +1050,12 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     String(localized: "Boltty needs Screen Recording to see the screen. Allow it in System Settings › Privacy & Security, then quit Boltty and open it again.")
 
   var attachmentStore: PromptAttachmentStoring = PromptAttachmentStore.shared
-  private var freezeTask: Task<Void, Never>?
-  private var frozenScreen: FrozenScreen?
-  private var regionReading: RegionReading?
+  private let screenGrab = ScreenGrab()
   private var regionAsk: Task<Void, Never>?
   var screenRecordingAccess: () -> Bool = { ScreenRegionCapture.ensureAccess() }
-  var screenFreeze: (CGDirectDisplayID) async throws -> FrozenScreen = {
-    try await ScreenRegionCapture.freeze(displayID: $0)
+  var screenFreeze: (CGDirectDisplayID) async throws -> FrozenScreen {
+    get { screenGrab.freeze }
+    set { screenGrab.freeze = newValue }
   }
 
   private func chooseAttachments() {
@@ -1470,7 +1436,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
   private func wearRegionAgent() {
     guard panelView.addressedSessionID == nil, panelView.chosenAgent == nil,
-          let agent = regionAgent?()
+          let agent = regionAsker?.answeringAgent
     else { return }
     panelView.chooseAgent(agent)
     regionChoseAgent = panelView.chosenAgent != nil
@@ -1480,7 +1446,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     silentMicrophoneCheck?.cancel()
     silentMicrophoneCheck = nil
     regionLoudest = 0
-    onRegionReady?(panelView.agentForNewPrompt)
+    regionAsker?.regionReady(agent: panelView.agentForNewPrompt)
     readRegionAhead()
     regionMicrophoneRetried = false
     listenForRegion()
@@ -1544,10 +1510,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     isSubmitting = true
     panelView.setRegionAsking(true)
-    let reading = read(region, readsLabels: true)
     regionAsk?.cancel()
     regionAsk = Task { [weak self] in
-      let selection = await reading.selection(waitingForWords: AgentPaletteMetrics.regionWordsWait)
+      guard let grab = self?.screenGrab else { return }
+      let question = await grab.question(about: region, waitingForWords: AgentPaletteMetrics.regionWordsWait)
       guard let self, !Task.isCancelled else { return }
       self.regionAsk = nil
       self.isSubmitting = false
@@ -1555,15 +1521,13 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         self.panelView.releaseQuestionWords()
         return
       }
-      let primaryHeight = NSScreen.screens.first?.frame.height ?? region.maxY
-      guard let selection,
-            let displayFrame = self.frozenScreen?.displayFrameInAppKit(primaryScreenHeight: primaryHeight)
-      else {
+      guard let question else {
         self.panelView.releaseQuestionWords()
         self.panelView.showError(String(localized: "Could not capture that part of the screen."))
         return
       }
-      guard self.onAskAboutRegion?(words, selection, displayFrame, self.panelView.agentForNewPrompt) == true
+      guard self.regionAsker?.ask(
+        words, about: question.selection, on: question.displayFrame, agent: self.panelView.agentForNewPrompt) == true
       else {
         self.panelView.releaseQuestionWords()
         self.panelView.showError(
@@ -1594,7 +1558,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     hidesAtOnce = true
     hide()
-    if flies { onRegionFaceLeft?(face) }
+    if flies { regionAsker?.faceLeft(from: face) }
   }
 
   private func dropRegionAsk() {
@@ -1609,7 +1573,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     guard isShowing, !isHandingRegionOver else { return }
     dropRegionAsk()
     stopRegionVoice()
-    onRegionDropped?()
+    regionAsker?.regionDropped()
     isHandingRegionOver = true
     regionFaceFlies = false
     isSubmitting = true
