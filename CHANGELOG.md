@@ -2,6 +2,12 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.20.4
+
+**Ask Boltty**
+- Under the hood: who answers, the steps and the frozen screen each have one
+  home, so Ask Boltty behaves as before and is easier to keep right.
+
 ## 0.20.3
 
 **Notifications**
