@@ -241,7 +241,7 @@ final class ConversationEngineTests: XCTestCase {
     XCTAssertTrue(client.sentMessages.isEmpty)
     XCTAssertNotNil(engine.notices[id])
     XCTAssertTrue(
-      engine.notices[id]!.text.contains("could not confirm"),
+      engine.notices[id]!.text.contains("couldn't confirm"),
       "the honest answer is that we do not know"
     )
   }

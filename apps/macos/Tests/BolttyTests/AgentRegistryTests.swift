@@ -61,7 +61,7 @@ final class AgentRegistryTests: XCTestCase {
     XCTAssertTrue(store.transcript(id: orphan).messages.isEmpty, "nothing was recorded")
     XCTAssertEqual(store.conversation(id: orphan)?.draft, "hello", "the prompt is kept")
     XCTAssertNotNil(engine.notices[orphan])
-    XCTAssertTrue(engine.notices[orphan]!.text.contains("not installed"))
+    XCTAssertTrue(engine.notices[orphan]!.text.contains("isn't installed"))
   }
 
   func testAnEventIsAppliedToItsOwnAgentsConversation() async {

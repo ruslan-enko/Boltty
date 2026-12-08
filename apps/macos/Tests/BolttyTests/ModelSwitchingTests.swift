@@ -182,11 +182,11 @@ final class ModelSwitchingTests: XCTestCase {
 
   func testOtherFailuresKeepTheOneSentence() throws {
     var message = ConversationMessage(id: "m", role: .agent, createdAt: Date(), completedAt: Date())
-    message.failure = MessageFailure(name: "APIError", message: "Overloaded")
+    message.failure = MessageFailure(name: "APIError", message: "Unexpected token in stream")
     let report = try XCTUnwrap(AgentFailureReport.make(from: BolttyAISessionPreview(
       id: UUID(), title: "t", agent: .claude, state: .failed, body: "", messages: [message],
       modelChip: BolttyAIModelChip(name: "Opus", help: ""))))
-    XCTAssertEqual(report.sentence, AgentFailureReport.universalSentence)
+    XCTAssertEqual(report.sentence, AgentFailureReport.universalSentence, "a cause the evidence does not name")
     XCTAssertFalse(report.offersModelChoice)
   }
 

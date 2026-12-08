@@ -70,7 +70,7 @@ final class BolttyAIFollowUpTests: XCTestCase {
     let message = BolttyAIFollowUp.busyMessage(agent: .claude)
     XCTAssertFalse(message.contains(AgentId.claude.shortDisplayName), message)
     XCTAssertTrue(message.contains("above"), message)
-    XCTAssertTrue(message.contains("reply to it"), message)
+    XCTAssertTrue(message.contains("Reply to it"), message)
     XCTAssertFalse(message.contains("send anyway"))
   }
 
