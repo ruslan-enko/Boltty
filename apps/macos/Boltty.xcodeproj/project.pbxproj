@@ -46,7 +46,6 @@
 		194407BEE997593917999168 /* AgentPaletteViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FF6DC03931ECF758E364B3F /* AgentPaletteViewTests.swift */; };
 		1BF540AFACC98A1D04178DDE /* SettingsChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CAB907A495E0F0B078F6AC7 /* SettingsChrome.swift */; };
 		1C747CE305746503C55676F6 /* GrokChatHistoryTranscript.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593B09EF6680F6344FBE5E25 /* GrokChatHistoryTranscript.swift */; };
-		7A1C0B2E4D5F60718293A4B5 /* GrokSessionRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0B2E4D5F60718293A4B6 /* GrokSessionRecord.swift */; };
 		1D792E9F3C71DF988A3895E4 /* PendingCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709F8EF336D56481DE4E5237 /* PendingCards.swift */; };
 		1E63A509735049C32E4AA661 /* claude-subagent.jsonl in Resources */ = {isa = PBXBuildFile; fileRef = EE22E60B9A4F250AB485319B /* claude-subagent.jsonl */; };
 		1E977961D5FA545853C9B641 /* MascotPaletteContactSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB195FE1886ECB64C7E2073C /* MascotPaletteContactSheet.swift */; };
@@ -301,6 +300,7 @@
 		BA9DAAB3DB9912C0737D66BD /* ParakeetTranscriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = C050D28D03F204E227436FE9 /* ParakeetTranscriber.swift */; };
 		BAC8D9B5BA082E15291B3270 /* AppIconChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36198B72BDC4CF095387C491 /* AppIconChoice.swift */; };
 		BB228AB293EAB173936FC111 /* MascotShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D6ADE090D4AF8C188208C9 /* MascotShape.swift */; };
+		BB5C3DA43EFB1322910C7136 /* GrokSessionRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37CBC872E6A6409669088B32 /* GrokSessionRecord.swift */; };
 		BC2EFAB5F33BA6352D859000 /* NotchMascotController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B5A46902FC1B2C9FEC926E /* NotchMascotController.swift */; };
 		BD42E1882B6FA9BAFD2F2407 /* BolttyAISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E954DF2A6913EBED92FEF1B /* BolttyAISettingsView.swift */; };
 		BD5D3A29EC272D56AAC43E3D /* AgentIcons in Resources */ = {isa = PBXBuildFile; fileRef = 24568FB2D3EA339880D65CBF /* AgentIcons */; };
@@ -515,6 +515,7 @@
 		374D78531806A173D2369A9C /* ClaudeCodeSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCodeSession.swift; sourceTree = "<group>"; };
 		3753766B6E76DDA8240341FF /* PaletteAskedRegionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteAskedRegionView.swift; sourceTree = "<group>"; };
 		37B150EECF419B1FAACA3BC0 /* PaletteNoticeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteNoticeView.swift; sourceTree = "<group>"; };
+		37CBC872E6A6409669088B32 /* GrokSessionRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokSessionRecord.swift; sourceTree = "<group>"; };
 		37ED8543FD1E3D6007241DC9 /* CopyConfirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyConfirmation.swift; sourceTree = "<group>"; };
 		37FE0089A218D7229D3E597A /* VoiceGlowPhase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceGlowPhase.swift; sourceTree = "<group>"; };
 		383A1B1D7B514676B627274F /* ForkInMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForkInMenu.swift; sourceTree = "<group>"; };
@@ -567,7 +568,6 @@
 		56DB3FBF99C5BBD0C57488D3 /* ScreenSelectionOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSelectionOverlay.swift; sourceTree = "<group>"; };
 		5738DE8A849C0A21AE992D98 /* WorkingDirectoryChipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkingDirectoryChipView.swift; sourceTree = "<group>"; };
 		593B09EF6680F6344FBE5E25 /* GrokChatHistoryTranscript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokChatHistoryTranscript.swift; sourceTree = "<group>"; };
-		7A1C0B2E4D5F60718293A4B6 /* GrokSessionRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokSessionRecord.swift; sourceTree = "<group>"; };
 		5A72C01C0AF2B0B8B881DDA8 /* ScreenGrabTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenGrabTests.swift; sourceTree = "<group>"; };
 		5A94638B89B61B01E7833DBE /* AgentPaletteInstallHints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPaletteInstallHints.swift; sourceTree = "<group>"; };
 		5AA12ED1E33F83D8CD3FD6D5 /* FirstRunShowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunShowController.swift; sourceTree = "<group>"; };
@@ -1386,7 +1386,7 @@
 				00894897FE655EBA2F6100AE /* CodexRolloutTranscript.swift */,
 				12C25ED4E6C89BC193C19E2C /* CodexSessionStore.swift */,
 				593B09EF6680F6344FBE5E25 /* GrokChatHistoryTranscript.swift */,
-				7A1C0B2E4D5F60718293A4B6 /* GrokSessionRecord.swift */,
+				37CBC872E6A6409669088B32 /* GrokSessionRecord.swift */,
 				EE5380B89E5B8ACBF100B178 /* GrokSessionStore.swift */,
 				46D1157C937F52D72DA6DA1D /* NativeSession.swift */,
 			);
@@ -1856,8 +1856,8 @@
 				10468A43DC1633BDC36D3C64 /* GitRepository.swift in Sources */,
 				824D514240FB10D5C7343404 /* GlobalHotkeyService.swift in Sources */,
 				1C747CE305746503C55676F6 /* GrokChatHistoryTranscript.swift in Sources */,
-				7A1C0B2E4D5F60718293A4B5 /* GrokSessionRecord.swift in Sources */,
 				AE6924139F699EF1A2E2EFAA /* GrokClient.swift in Sources */,
+				BB5C3DA43EFB1322910C7136 /* GrokSessionRecord.swift in Sources */,
 				D1215D8ABEBDF663E72E5035 /* GrokSessionStore.swift in Sources */,
 				934B620C846CA0E8DE0BD98A /* HistoryLimitsCapsule.swift in Sources */,
 				CFFB378A217FEDC181F7BF85 /* HotkeyBinding.swift in Sources */,
@@ -2176,7 +2176,7 @@
 				CODE_SIGN_IDENTITY = "$(BOLTTY_LOCAL_SIGN_IDENTITY)";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 51;
+				CURRENT_PROJECT_VERSION = 52;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_TESTABILITY = YES;
@@ -2191,7 +2191,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.20.4;
+				MARKETING_VERSION = 0.21.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.boltty.app;
 				PRODUCT_NAME = Boltty;
 				SDKROOT = macosx;
@@ -2225,7 +2225,7 @@
 				CODE_SIGN_ENTITLEMENTS = Boltty.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 51;
+				CURRENT_PROJECT_VERSION = 52;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -2239,7 +2239,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.20.4;
+				MARKETING_VERSION = 0.21.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.boltty.app;
 				PRODUCT_NAME = Boltty;
 				SDKROOT = macosx;

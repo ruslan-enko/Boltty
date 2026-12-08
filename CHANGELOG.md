@@ -2,6 +2,31 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.21.0
+
+**Grok**
+- Works with Grok 2: chats keep their history after a relaunch, Show All Output
+  and chat names read its new record, and limits come from `grok usage`.
+- Grok 2 has no reasoning levels, so none are offered for it.
+
+**Failures**
+- A failed turn says why when the cause is plain: signed out, servers busy, no
+  network, the CLI stopped.
+- A spent plan offers Ask <agent> when another agent has room; a signed-out
+  agent offers Copy Command.
+- Errors wear two colours of their own: red for something broken, orange for
+  something waiting.
+
+**Chats**
+- The working line glides away at a turn's end, and a queued request flies up
+  from its slot.
+- A quote card is as wide as its words.
+- Cards fade in and out; buttons press and swap their glyphs more gently.
+- Resizing the panel gives a little past its limits and ticks there.
+
+**Ask Boltty**
+- With "Questions can be typed" on, a question about a region can be typed.
+
 ## 0.20.4
 
 **Ask Boltty**
