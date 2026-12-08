@@ -146,7 +146,7 @@ final class AppUpdater: ObservableObject {
         if let release = Self.release(from: data) {
           result = Self.isNewer(release.version, than: currentVersion) ? .available(release) : .upToDate
         } else {
-          result = .failed(String(localized: "GitHub answered with something that is not a release."))
+          result = .failed(String(localized: "GitHub answered with something that isn't a release."))
         }
       case 404:
         result = .failed(String(localized: "No release of Boltty has been published yet."))

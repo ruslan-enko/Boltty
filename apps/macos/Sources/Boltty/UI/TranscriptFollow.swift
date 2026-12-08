@@ -6,7 +6,6 @@ struct TranscriptFollow: Equatable {
     case still
     case easing
     case flying
-    case gliding
   }
 
   enum Scroll: Equatable {
@@ -30,7 +29,8 @@ struct TranscriptFollow: Equatable {
   }
 
   mutating func contentChanged(
-    follow: Bool, changedConversation: Bool, sent: Bool, isBusy: Bool, hasContent: Bool
+    follow: Bool, changedConversation: Bool, sent: Bool, isBusy: Bool, wasBusy: Bool = false,
+    hasContent: Bool
   ) -> Scroll {
     if move == .flying {
       owesJump = owesJump || follow
@@ -39,7 +39,7 @@ struct TranscriptFollow: Equatable {
     guard hasContent else { return changedConversation ? .rest : .none }
     owesJump = follow
     guard follow else { return .keep }
-    if !changedConversation, !sent, isBusy {
+    if !changedConversation, !sent, isBusy || wasBusy {
       owesJump = false
       return .ease
     }
@@ -51,7 +51,7 @@ struct TranscriptFollow: Equatable {
   }
 
   mutating func tailGrew() -> Bool {
-    followsEnd && move != .flying && move != .gliding
+    followsEnd && move != .flying
   }
 
   mutating func reflowed() -> Bool {
@@ -96,25 +96,12 @@ struct TranscriptFollow: Equatable {
     if move == .easing { move = .still }
   }
 
-  mutating func glideBegan() {
-    easedOrigin = nil
-    move = .gliding
-    followsEnd = true
-    offersLatest = false
-  }
-
-  mutating func glideEnded() {
-    move = .still
-  }
-
   enum Heard: Equatable {
-    case ignored
     case own
     case person(stoppedEasing: Bool)
   }
 
   mutating func scrolled(to origin: CGFloat, distanceFromEnd: CGFloat, hasTranscript: Bool) -> Heard {
-    guard move != .gliding else { return .ignored }
     var stopped = false
     if let eased = easedOrigin {
       guard abs(origin - eased) > 0.5 else {
@@ -146,12 +133,13 @@ struct TranscriptFollow: Equatable {
     var isSettled: Bool { abs(offset) < 0.5 && abs(velocity) < 8 }
 
     mutating func advance(by elapsed: TimeInterval, response: TimeInterval) {
-      let step = min(max(elapsed, 0), 1.0 / 30)
       let omega = 2 * CGFloat.pi / CGFloat(response)
-      for _ in 0..<4 {
-        let dt = CGFloat(step) / 4
+      var left = CGFloat(min(max(elapsed, 0), 0.25))
+      while left > 0 {
+        let dt = min(left, 1.0 / 240)
         velocity += (-omega * omega * offset - 2 * omega * velocity) * dt
         offset += velocity * dt
+        left -= dt
       }
     }
   }

@@ -198,7 +198,7 @@ final class AskBolttySession: ObservableObject {
     }.value
     guard !Task.isCancelled, phase == .thinking else { return }
     guard let screenURL = urls.0, let areaURL = urls.1 else {
-      return fail(String(localized: "Boltty could not keep a picture of the screen."))
+      return fail(String(localized: "Boltty couldn't keep a picture of the screen."))
     }
     var place: FinderPlace?
     if let spot = selection.finderSpot { place = await findPlace?(spot) }
@@ -247,7 +247,7 @@ final class AskBolttySession: ObservableObject {
     turnBegan = false
     sentencesSaid = 0
     guard coordinator.sendFollowUp(bracket + words, pictures: pictures, to: id) else {
-      return fail(String(localized: "That question was not sent."))
+      return fail(String(localized: "That question wasn't sent."))
     }
     isNewConversation = false
     watch(id)
@@ -365,12 +365,12 @@ final class AskBolttySession: ObservableObject {
       case .spent:
         let reset = failure?.rateLimit?.resetsAt.flatMap { $0 > now() ? $0 : nil }
         return fail(reset.map {
-          String(localized: "\(who)'s limit is used up — it comes back \(AgentUsageWindow.resetPhrase($0, now: now())).")
+          String(localized: "\(who)'s limit is used up until \(AgentUsageWindow.resetPhrase($0, now: now())).")
         } ?? String(localized: "\(who)'s limit is used up."))
       case .modelGone:
         return fail(String(localized: "\(who)'s model isn't available any more."))
       case .failed:
-        return fail(String(localized: "\(who) could not answer that."))
+        return fail(String(localized: "\(who) couldn't answer that."))
       }
     }
     let next = fallbacks.removeFirst()

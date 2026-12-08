@@ -76,7 +76,7 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
   func probe() async -> AgentAvailability {
     guard await server.locateExecutable() != nil else { return .notInstalled }
     guard let version = await server.version() else {
-      return .unavailable(String(localized: "OpenCode did not report a version."))
+      return .unavailable(String(localized: "OpenCode didn't report a version."))
     }
     return .available(version: version)
   }
@@ -540,7 +540,7 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
         body: OpenCodeDTO.MoveRequest(directory: directory), on: own ? ownServer : server
       )
     } catch AgentClientError.sessionNotFound {
-      throw AgentClientError.transport(String(localized: "This OpenCode cannot move a chat to another folder."))
+      throw AgentClientError.transport(String(localized: "This OpenCode can't move a chat to another folder."))
     } catch let AgentClientError.indeterminate(detail) {
       throw AgentClientError.transport(detail)
     }

@@ -40,7 +40,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       cachedCommands = [:]
     }
     guard let handshake = await handshake() else {
-      return .unavailable(String(localized: "Claude Code did not answer. Try running `claude` once in a terminal."))
+      return .unavailable(String(localized: "Claude Code didn't answer. Try running `claude` once in a terminal."))
     }
     guard Self.isSignedIn(handshake.object("account")) else {
       return .needsLogin(String(localized: "Signed out — run `claude auth login` in a terminal."))
@@ -227,7 +227,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       "session_id": sessionID
     ]
     guard let line = JSONObject.encode(frame) else {
-      throw AgentClientError.transport(String(localized: "That message could not be encoded."))
+      throw AgentClientError.transport(String(localized: "That message couldn't be encoded."))
     }
     session.rememberOutgoing(messageID: messageID, text: text)
     try session.process.writeLine(line)
@@ -247,7 +247,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       "session_id": sessionID
     ]
     guard let line = JSONObject.encode(frame) else {
-      throw AgentClientError.transport(String(localized: "That message could not be encoded."))
+      throw AgentClientError.transport(String(localized: "That message couldn't be encoded."))
     }
     session.rememberOutgoing(messageID: messageID, text: text)
     try session.process.writeLine(line)
@@ -260,7 +260,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       "message": ["role": "user", "content": [["type": "text", "text": "/compact"]]],
       "parent_tool_use_id": NSNull(),
       "session_id": sessionID
-    ]) else { throw AgentClientError.transport(String(localized: "That request could not be encoded.")) }
+    ]) else { throw AgentClientError.transport(String(localized: "That request couldn't be encoded.")) }
     try session.process.writeLine(line)
     session.executionState = .working
     emit(.executionStateChanged(sessionID: sessionID, state: .working))
@@ -342,7 +342,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       "response": ["subtype": "success", "request_id": pending.controlRequestID, "response": response],
     ]
     guard let line = JSONObject.encode(frame) else {
-      throw AgentClientError.transport(String(localized: "That reply could not be encoded."))
+      throw AgentClientError.transport(String(localized: "That reply couldn't be encoded."))
     }
     try session.process.writeLine(line)
   }
@@ -382,7 +382,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       ]
     ]
     guard let line = JSONObject.encode(frame) else {
-      throw AgentClientError.transport(String(localized: "That reply could not be encoded."))
+      throw AgentClientError.transport(String(localized: "That reply couldn't be encoded."))
     }
     try session.process.writeLine(line)
   }
@@ -432,7 +432,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       "response": ["subtype": "success", "request_id": pending.controlRequestID, "response": response],
     ]
     guard let line = JSONObject.encode(frame) else {
-      throw AgentClientError.transport(String(localized: "That reply could not be encoded."))
+      throw AgentClientError.transport(String(localized: "That reply couldn't be encoded."))
     }
     try session.process.writeLine(line)
     if decision == .abandoned { try await stop(sessionID: sessionID) }
@@ -770,7 +770,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
         subtype: "rewind_files", directory: directory, arguments: ["--resume", sessionID], parameters: parameters)
     }
     guard let response, response.bool("canRewind") != false else {
-      throw AgentClientError.transport(response?.string("error") ?? String(localized: "Claude Code cannot undo that."))
+      throw AgentClientError.transport(response?.string("error") ?? String(localized: "Claude Code can't undo that."))
     }
     return FileUndo(
       files: response.raw["filesChanged"] as? [String] ?? [],

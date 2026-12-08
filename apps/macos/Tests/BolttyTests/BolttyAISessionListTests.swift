@@ -154,7 +154,7 @@ final class BolttyAISessionListTests: XCTestCase {
       selectedID: nil
     )
 
-    XCTAssertEqual(items[0].subtitle, "History could not be read")
+    XCTAssertEqual(items[0].subtitle, "History couldn't be read")
   }
 
   func testTheSelectedConversationIsTheCurrentRow() {

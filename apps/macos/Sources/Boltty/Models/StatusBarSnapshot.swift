@@ -83,7 +83,7 @@ enum BolttyAISessionList {
     previewLimit: Int = .max
   ) -> String {
     if damaged {
-      return String(localized: "History could not be read")
+      return String(localized: "History couldn't be read")
     }
     switch conversation.lastKnownState {
     case .working: return liveStep(in: transcript) ?? String(localized: "Working…")

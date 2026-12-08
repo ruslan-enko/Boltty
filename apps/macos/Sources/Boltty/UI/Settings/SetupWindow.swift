@@ -225,7 +225,7 @@ private struct SetupAgentsVisual: View {
     let row = installable.first { $0.agent == hovered }
       ?? installable.first { $0.install?.failure != nil }
     if let failure = row?.install?.failure {
-      return String(localized: "\(row?.agent.displayName ?? "") was not installed: \(failure)")
+      return String(localized: "\(row?.agent.displayName ?? "") wasn't installed: \(failure)")
     }
     return String(localized: "Install runs the agent’s own installer. You sign in to it afterwards.")
   }

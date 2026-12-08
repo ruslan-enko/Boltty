@@ -202,10 +202,6 @@ enum AgentPaletteMetrics {
   static var attachmentThumbnailSide: CGFloat { attachmentCardSide * 2 }
   static var attachmentQuoteCardMinWidth: CGFloat { attachmentCardSide * 2 }
   static var attachmentQuoteCardMaxWidth: CGFloat { 320 }
-  static var attachmentQuoteBarWidth: CGFloat { 2 }
-  static var attachmentQuoteBarRise: CGFloat { 2 }
-  static var attachmentQuoteTextLeading: CGFloat { attachmentCardInset + attachmentQuoteBarWidth + 8 }
-  static var attachmentQuoteBarFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.3)) }
   static var attachmentTagHeight: CGFloat { 18 }
   static let attachmentTagPadding: CGFloat = 7
   static var attachmentTagFill: NSColor { PaletteInk.tertiaryFill }
@@ -391,6 +387,7 @@ enum AgentPaletteMetrics {
   static var hoverFadeDuration: TimeInterval { Motion.quick }
   static var helpTagDelay: TimeInterval { 0.45 }
   static let helpTagWarmWindow: TimeInterval = 0.5
+  static let controlPressedTravel: CGFloat = 4
 
   static let panelFadeOutDuration: TimeInterval = 0.10
   static var lockedTopGap: CGFloat { 30 }
@@ -543,7 +540,7 @@ enum AgentPaletteMetrics {
   static let answerListNestIndent: CGFloat = 22
   static let answerListItemSpacing: CGFloat = 5
   static var answerCodeFontSize: CGFloat { typeMeta }
-  static var answerInlineCodeFill: NSColor { PaletteInk.fill }
+  static var answerInlineCodeFill: NSColor { PaletteInk.secondaryFill }
   static var answerInlineCodeCornerRadius: CGFloat { 6 }
   static let answerInlineCodeInset: CGFloat = 4
   static let answerObliqueness: CGFloat = 0.18
@@ -594,10 +591,10 @@ enum AgentPaletteMetrics {
   static func previewBubbleMaxWidth(in column: CGFloat) -> CGFloat {
     onPixelGrid(column * previewBubbleMaxWidthFraction)
   }
-  static var previewUserBubbleFill: NSColor { NSColor.white.withAlphaComponent(0.94) }
-  static let previewUserBubbleInk = NSColor.black
-  static var previewUserBubbleHorizontalPadding: CGFloat { 13 }
-  static var previewUserBubbleVerticalPadding: CGFloat { 5.5 }
+  static var previewUserBubbleFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.12)) }
+  static var previewUserBubbleInk: NSColor { PaletteInk.primary }
+  static var previewUserBubbleHorizontalPadding: CGFloat { 16 }
+  static var previewUserBubbleVerticalPadding: CGFloat { 8 }
   static var previewUserBubbleCornerRadius: CGFloat { 18 }
   static let previewMessageSpacing: CGFloat = 25.5
   static var previewQuestionAnswerSpacing: CGFloat { 28 }
@@ -664,14 +661,15 @@ enum AgentPaletteMetrics {
   static let previewActivityDetailTopMargin: CGFloat = 4
   static let previewActivityDetailWellInset: CGFloat = 8
   static let previewActivityDetailWellCornerRadius: CGFloat = 8
-  static var previewActivityDetailWellFill: NSColor { PaletteInk.tertiaryFill }
+  static var previewActivityDetailWellFill: NSColor { failureDetailsFill }
   static var previewActivityDetailIndent: CGFloat { previewActivityGlyphSize + previewActivityRowSpacing * 2 }
   static let previewActivityDetailLineCap = 40
   static let previewActivityDiffLineCap = 80
   static var previewDiffAddedInk: NSColor { OKLCH(0.8, 0.15, 148).color }
-  static var previewDiffRemovedInk: NSColor { OKLCH(0.72, 0.16, 24).color }
+  static var previewDiffRemovedInk: NSColor { BolttyBrand.failureOnGlass }
 
   static var previewTurnHeaderLabelHeight: CGFloat { previewActivityRowHeight }
+  static var previewTurnHeaderFontSize: CGFloat { typeFootnote }
   static var previewTurnHeaderHeight: CGFloat { previewTurnHeaderLabelHeight }
   static let previewTurnHeaderSpacing: CGFloat = 6
 
@@ -703,6 +701,7 @@ enum AgentPaletteMetrics {
   static let previewStreamingCharactersFloor: Double = 40
   static let previewStreamingLastDrain: TimeInterval = 0.4
   static let transcriptFollowResponse: TimeInterval = 0.32
+  static let transcriptGlideResponse: TimeInterval = 0.4
 
   static var previewRevealDuration: TimeInterval { Motion.standard }
   static let previewRevealStagger: TimeInterval = 0.06
@@ -736,15 +735,17 @@ enum AgentPaletteMetrics {
   static let previewFooterFontSize: CGFloat = typeFootnote
   static let previewFooterTextColor = PaletteInk.secondary
 
-  static var failureCardCornerRadius: CGFloat { 20 }
+  static var failureCardCornerRadius: CGFloat { failureDetailsCornerRadius + failureCardPadding }
   static var failureCardPadding: CGFloat { 16 }
   static var failureDetailsCornerRadius: CGFloat { 12 }
   static let failureDetailsPadding: CGFloat = 12
   static let failureDetailsCopyInset: CGFloat = 6
   static let failureDetailsCopyGap: CGFloat = 8
   static var failureCardFill: NSColor { PaletteInk.secondaryFill }
+  static var askingCardFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.14)) }
   static var failureDetailsFill: NSColor { NSColor.black.withAlphaComponent(0.22) }
-  static let failureCardAccent = NSColor.systemOrange
+  static var failureCardAccent: NSColor { BolttyBrand.failureOnGlass }
+  static var waitingAccent: NSColor { BolttyBrand.waitingOnGlass }
 
   static var serviceEyebrowFontSize: CGFloat { typeMeta }
   static let serviceEyebrowGap: CGFloat = 4
@@ -820,7 +821,8 @@ enum AgentPaletteMetrics {
   static let helpActionHeight: CGFloat = 26
   static var planRingTrack: NSColor { ComposerControlGroup.disabledInk }
   static let planRingWarningPercent = 80
-  static let surfaceResizeGive: CGFloat = 40
+  static let surfaceResizeGive: CGFloat = 120
+  static let surfaceResizePull: CGFloat = 0.55
   static var planRingInk: NSColor { ComposerControlGroup.restingInk }
   static var planRingDiameter: CGFloat { 20 }
   static var planRingStroke: CGFloat { 2.5 }
@@ -851,6 +853,7 @@ enum AgentPaletteMetrics {
   static var noticeHorizontalPadding: CGFloat { 14 }
   static var noticeVerticalPadding: CGFloat { 10 }
   static let noticeGlyphSpacing: CGFloat = 6
+  static let noticeActionInset: CGFloat = 5
   static let noticeShellSpacing: CGFloat = 8
   static let noticeChatInset: CGFloat = 16
   static let errorMinimumHeight: CGFloat = 16

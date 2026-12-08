@@ -130,7 +130,7 @@ final class ConversationEngine: ObservableObject {
       try await client.setPermissionMode(resolved, sessionID: remote)
     } catch {
       notices[conversationID] = EngineNotice(
-        text: String(localized: "\(agentName(for: conversationID)) did not take that change. It will apply to the next conversation."),
+        text: String(localized: "\(agentName(for: conversationID)) didn't take that change. It will apply to the next conversation."),
         isBlocking: false
       )
     }
@@ -573,7 +573,7 @@ final class ConversationEngine: ObservableObject {
       try await client.compact(sessionID: remote)
     } catch {
       notices[conversationID] = EngineNotice(
-        text: String(localized: "\(agentName(for: conversationID)) could not compact this conversation: \(error.localizedDescription)"),
+        text: String(localized: "\(agentName(for: conversationID)) couldn't compact this conversation: \(error.localizedDescription)"),
         isBlocking: false
       )
     }
@@ -716,7 +716,7 @@ final class ConversationEngine: ObservableObject {
     guard let conversation = store.conversation(id: conversationID) else { return false }
     guard !Self.folderIsGone(conversation.workingDirectory) else {
       notices[conversationID] = EngineNotice(
-        text: String(localized: "\(Self.abbreviated(conversation.workingDirectory)) is not on this Mac any more."),
+        text: String(localized: "\(Self.abbreviated(conversation.workingDirectory)) isn't on this Mac any more."),
         isBlocking: false,
         folderIsGone: true
       )
@@ -816,7 +816,7 @@ final class ConversationEngine: ObservableObject {
       )
       store.setExecutionState(.idle, for: conversationID)
       notices[conversationID] = EngineNotice(
-        text: (error as? LocalizedError)?.errorDescription ?? String(localized: "That message was not sent."),
+        text: (error as? LocalizedError)?.errorDescription ?? String(localized: "That message wasn't sent."),
         isBlocking: false
       )
       return false
@@ -846,10 +846,10 @@ final class ConversationEngine: ObservableObject {
   private func reason(_ error: Error, for conversationID: UUID) -> String {
     let name = agentName(for: conversationID)
     if case AgentClientError.notInstalled = error {
-      return String(localized: "\(name) is not installed.")
+      return String(localized: "\(name) isn't installed.")
     }
     guard let described = (error as? LocalizedError)?.errorDescription else {
-      return String(localized: "\(name) could not be started.")
+      return String(localized: "\(name) couldn't be started.")
     }
     return "\(name): \(described)"
   }
@@ -874,7 +874,7 @@ final class ConversationEngine: ObservableObject {
       )
       store.setExecutionState(.idle, for: conversationID)
       notices[conversationID] = EngineNotice(
-        text: String(localized: "That message did not reach \(agentName(for: conversationID)). It is back in the composer — send it again when you are ready."),
+        text: String(localized: "That message didn't reach \(agentName(for: conversationID)). It's back in the composer — send it again when you're ready."),
         isBlocking: false
       )
       return false
@@ -884,7 +884,7 @@ final class ConversationEngine: ObservableObject {
         store.setExecutionState(.idle, for: conversationID)
       }
       notices[conversationID] = EngineNotice(
-        text: String(localized: "Boltty could not confirm whether that message was sent. Check the conversation before sending it again."),
+        text: String(localized: "Boltty couldn't confirm whether that message was sent. Check the conversation before sending it again."),
         isBlocking: false
       )
       return true
@@ -1034,7 +1034,7 @@ final class ConversationEngine: ObservableObject {
         text: String(localized: "Files are back as they were before “\(Self.title(from: words))”."), isBlocking: false)
     } catch {
       notices[conversationID] = EngineNotice(
-        text: String(localized: "\(agentName(for: conversationID)) could not undo its changes."), isBlocking: false)
+        text: String(localized: "\(agentName(for: conversationID)) couldn't undo its changes."), isBlocking: false)
     }
     return nil
   }
@@ -1179,7 +1179,7 @@ final class ConversationEngine: ObservableObject {
       await refresh(conversationID: conversationID)
     } catch {
       notices[conversationID] = EngineNotice(
-        text: String(localized: "Boltty could not reach \(agentName(for: conversationID)) to stop that."),
+        text: String(localized: "Boltty couldn't reach \(agentName(for: conversationID)) to stop that."),
         isBlocking: false
       )
     }
@@ -1255,7 +1255,7 @@ final class ConversationEngine: ObservableObject {
     } catch {
       store.cancelSubmitting(interactionID: interactionID, in: conversationID)
       notices[conversationID] = EngineNotice(
-        text: String(localized: "That answer was not delivered. Try again."),
+        text: String(localized: "That answer wasn't delivered. Try again."),
         isBlocking: false
       )
       return false
@@ -1314,7 +1314,7 @@ final class ConversationEngine: ObservableObject {
     } catch {
       store.cancelSubmitting(interactionID: permissionID, in: conversationID)
       notices[conversationID] = EngineNotice(
-        text: String(localized: "That reply was not delivered. Try again."),
+        text: String(localized: "That reply wasn't delivered. Try again."),
         isBlocking: false
       )
       return false
@@ -1369,7 +1369,7 @@ final class ConversationEngine: ObservableObject {
     } catch {
       store.cancelSubmitting(interactionID: planID, in: conversationID)
       notices[conversationID] = EngineNotice(
-        text: String(localized: "That reply was not delivered. Try again."),
+        text: String(localized: "That reply wasn't delivered. Try again."),
         isBlocking: false
       )
       return false

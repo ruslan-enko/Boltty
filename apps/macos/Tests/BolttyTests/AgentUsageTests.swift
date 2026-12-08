@@ -197,7 +197,7 @@ final class AgentContextTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 1_790_440_000)
     XCTAssertTrue(AgentFailureReport.rateLimitSentence(
       RateLimitHit(resetsAt: now.addingTimeInterval(3_600)), now: now)
-      .hasPrefix("Your plan's limit is used up — it comes back "))
+      .hasPrefix("Your plan's limit is used up until "))
     XCTAssertEqual(
       AgentFailureReport.rateLimitSentence(RateLimitHit(resetsAt: nil), now: now),
       "Your plan's limit is used up — try again once it resets.")

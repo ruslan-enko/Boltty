@@ -182,7 +182,10 @@ final class ReadmeShotsOnScreen: XCTestCase {
     let region = CGRect(x: heading.x - 70, y: heading.y - 30, width: 300, height: 60)
     let (controller, _) = makePanel()
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-    view.onScreenRegionReady = nil
+    let regionEvents = view.onRegionEvent
+    view.onRegionEvent = { event in
+      if event != .ready { regionEvents?(event) }
+    }
     let frozen = try frozenScene(on: screen)
     controller.screenFreeze = { _ in frozen }
 

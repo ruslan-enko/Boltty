@@ -65,9 +65,20 @@ holds, and colours are mixed in Oklab.
 |---|---|---|---|---|
 | **Honey** | `#FFEB01` | | icon only | the field's top |
 | **Amber** | `#FFA500` | | icon only | the field's foot |
-| **Accent** | `#FFBF00` `oklch(0.845 0.2 82.7)` | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accent`, `Color.bolttyAccent` | always a fill: what is selected, a switch that is on, a meter, chart bars, a chosen ring, a tag, the one prominent button |
+| **Accent** | `#FFBF00` `oklch(0.845 0.2 82.7)` | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accent`, `Color.bolttyAccent` | always a fill: what is selected, a switch that is on, a meter, a chosen ring, the one prominent button |
 | **On accent** | `#000000` | `#000000` | `BolttyBrand.onAccent`, `Color.bolttyOnAccent` | words and glyphs on an accent fill |
 | **Accent on glass** | | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accentOnGlass` | the accent on the panel's glass, always dark; fixed because it ends up as a `CGColor` |
+
+### Errors
+
+Two colours of their own, for marks only, never fills or words, on the panel's glass:
+
+| Token | Dark | Swift | For |
+|---|---|---|---|
+| **Failure** | `oklch(0.78 0.17 24)` | `BolttyBrand.failureOnGlass` | something broke: a turn, a capture, a tool; a diff's removed lines |
+| **Waiting** | `oklch(0.86 0.15 62)` | `BolttyBrand.waitingOnGlass` | something waits on the person or on time: a limit, a sign-in, a permission |
+
+A hint that is neither keeps the secondary label colour.
 
 ### Contrast, measured
 
@@ -84,12 +95,11 @@ holds, and colours are mixed in Oklab.
 | A chosen tile's ring and its name's capsule | Words or icons in yellow, in either theme |
 | A shortcut's key while it listens for a new one | A darkened yellow or brown, anywhere |
 | A chosen name under a face: a yellow capsule | Button and menu labels (they stay in label colour) |
-| A tag ("Preferred"): a yellow capsule | Large backgrounds and page washes |
-| A switch that is on | A warning or an error (those keep the system's orange and red) |
+| | Large backgrounds and page washes |
+| A switch that is on | A warning or an error (those have their own two colours, above) |
 | A chosen ring or outline | Agents' faces and chat backdrops |
 | | The selected page in the sidebar (grey) and a chosen segment (glass) |
-| A meter, with its figure beside it | Every button in a row |
-| Chart bars and the activity grid | |
+| A plan limit's meter, with its figure beside it | Every button in a row |
 | The one default button in a window or on a card | |
 
 While the window is not the one in use, a selection goes the system's quiet grey,

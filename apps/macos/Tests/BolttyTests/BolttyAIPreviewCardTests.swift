@@ -819,6 +819,16 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     XCTAssertFalse(card.isAnswering)
     XCTAssertTrue(card.optionLabelsForTesting.isEmpty)
   }
+
+  func testTheTurnsLastChangeEasesToTheEnd() {
+    var follow = TranscriptFollow()
+    XCTAssertEqual(follow.contentChanged(
+      follow: true, changedConversation: false, sent: false, isBusy: false, wasBusy: true, hasContent: true), .ease)
+    XCTAssertEqual(follow.contentChanged(
+      follow: true, changedConversation: false, sent: false, isBusy: false, wasBusy: false, hasContent: true), .jump)
+    XCTAssertEqual(follow.contentChanged(
+      follow: true, changedConversation: true, sent: false, isBusy: false, wasBusy: true, hasContent: true), .jump)
+  }
 }
 
 @MainActor
@@ -1364,7 +1374,9 @@ final class PaletteAnswerCopyTests: XCTestCase {
     let card = BolttyAIPreviewCard()
     card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 320)
     var spoken: [String] = []
-    card.onSpeak = { spoken.append($0.id) }
+    card.onMessageAction = { action in
+      if case let .speak(message) = action { spoken.append(message.id) }
+    }
     let answer = message("a", role: .agent, parts: [prose("t", "Two files changed.")])
     card.apply(BolttyAISessionPreview(
       id: UUID(), title: "Chat", agent: .opencode, state: .finished, body: "",

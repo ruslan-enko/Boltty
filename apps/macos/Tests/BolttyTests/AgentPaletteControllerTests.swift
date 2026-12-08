@@ -1646,7 +1646,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
 
     XCTAssertEqual(conversations.answered.map(\.answer.values), [["reject", "use pnpm"]])
     XCTAssertEqual(panel.currentDraft.typedText, "use pnpm")
-    XCTAssertEqual(panel.visibleErrorForTesting, "That reply was not delivered. Try again.")
+    XCTAssertEqual(panel.visibleErrorForTesting, "That reply wasn't delivered. Try again.")
   }
 }
 

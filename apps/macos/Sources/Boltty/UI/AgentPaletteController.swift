@@ -151,6 +151,13 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       guard let words else { return nil }
       return queued?.prompt == words ? queued?.draft : PromptDraft(words)
     }
+    panelView.onHandOverChat = { [weak self] sessionID, agent in
+      guard let self, self.isShowing, !self.isSubmitting else { return }
+      self.fork(sessionID, after: nil, into: agent)
+      guard self.panelView.addressedSessionID != sessionID else { return }
+      let draft = self.panelView.currentDraft
+      if !draft.isEffectivelyEmpty { self.submit(draft) }
+    }
     panelView.onRetryPrompt = { [weak self] sessionID, prompt in
       guard let self, self.isShowing, !self.isSubmitting else { return }
       self.sendFollowUp(prompt, to: sessionID)
@@ -210,36 +217,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       let commands = await conversations.commands(providerID: providerID, folder: folder)
       return commands.isEmpty ? nil : (agent, commands)
     }
-    panelView.onSpeakMessage = { [weak self] in self?.onSpeakMessage?($0) }
-    panelView.onUndoFromMessage = { [weak self] message in
-      guard let self, let id = self.panelView.addressedSessionID else { return }
-      self.confirmUndo(in: id, from: message)
-    }
-    panelView.onForkMessage = { [weak self] message in
-      guard let self, let id = self.panelView.addressedSessionID else { return }
-      self.fork(id, after: message.id)
-    }
+    panelView.onMessageAction = { [weak self] in self?.perform($0) }
     panelView.offersSideChat = { [weak self] in
       guard let self, let id = self.panelView.addressedSessionID else { return false }
       return self.conversations?.canSideChat(id) == true
-    }
-    panelView.onSideChat = { [weak self] message, quote in
-      guard let self, let id = self.panelView.addressedSessionID,
-            let side = self.conversations?.sideChat(id, after: message.id, quoting: quote)
-      else { return }
-      self.panelView.leaveAddressing(animated: false)
-      self.beginAddressing(side)
-      self.panelView.focusField(caretAtEnd: true)
-    }
-    panelView.onEditQuestion = { [weak self] question in self?.branch(before: question, sending: false) }
-    panelView.onRegenerate = { [weak self] question in self?.branch(before: question, sending: true) }
-    panelView.onShowAllOutput = { [weak self] activity, source, done in
-      guard let self else { return done() }
-      self.showAllOutput(of: activity, from: source, done: done)
-    }
-    panelView.onForkMessageInto = { [weak self] message, agent in
-      guard let self, let id = self.panelView.addressedSessionID else { return }
-      self.fork(id, after: message.id, into: agent)
     }
     panelView.onStop = { [weak self] in
       guard let self, let id = self.panelView.addressedSessionID else { return }
@@ -275,36 +256,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.onChooseAttachments = { [weak self] in
       self?.chooseAttachments()
     }
-    panelView.onScreenSelectionBegan = { [weak self] in
-      self?.beginScreenSelection()
-    }
-    panelView.onScreenRegionSelected = { [weak self] region in
-      self?.putScreenRegionInChat(region)
-    }
-    panelView.onLetGoOfRegion = { [weak self] in self?.letGoOfRegion() }
-    panelView.onScreenSelectionCancelled = { [weak self] in
-      guard let self else { return }
-      guard self.panelView.addressedSessionID == nil else {
-        self.finishScreenSelection()
-        return
-      }
-      self.dropRegionWords()
-      self.panelView.setVoiceListening(false, ending: .cancelled)
-      self.finishScreenSelection()
-      self.regionAsker?.regionDropped()
-      if self.regionChoseAgent {
-        self.regionChoseAgent = false
-        self.panelView.resetAgentChoice()
-      }
-    }
-    panelView.onScreenRegionReady = { [weak self] in
-      self?.regionReady()
-    }
-    panelView.onScreenRegionRedrawn = { [weak self] in
-      self?.readRegionAhead()
-      self?.listenForRegion()
-    }
-    panelView.onScreenRegionEdited = { [weak self] in self?.readRegionAhead() }
+    panelView.onRegionEvent = { [weak self] in self?.regionEvent($0) }
     panelView.onSurfaceSizesChange = { sizes in
       sizes.save()
     }
@@ -986,7 +938,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if isFirstRegion { draftBeforeRegion = panelView.currentDraft }
     guard screenRecordingAccess() else {
       panelView.cancelScreenSelection()
-      panelView.showError(Self.screenRecordingNeeded)
+      showScreenRecordingNeeded()
       return
     }
     guard let window, let screen = window.screen ?? NSScreen.main, let displayID = screen.displayID else {
@@ -1011,10 +963,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       onFailure: { [weak self] error in
         guard let self else { return }
         self.panelView.cancelScreenSelection()
-        self.panelView.showError(
-          error as? ScreenRegionCapture.Failure == .notAllowed
-            ? Self.screenRecordingNeeded
-            : String(localized: "Could not capture the screen."))
+        if error as? ScreenRegionCapture.Failure == .notAllowed {
+          self.showScreenRecordingNeeded()
+        } else {
+          self.panelView.showError(String(localized: "Couldn't capture the screen."))
+        }
       })
   }
 
@@ -1031,7 +984,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       if let selection {
         self.panelView.insertScreenSelection(selection)
       } else {
-        self.panelView.showError(String(localized: "Could not capture that part of the screen."))
+        self.panelView.showError(String(localized: "Couldn't capture that part of the screen."))
       }
       guard self.screenGrab.isCurrent(reading) else { return }
       self.panelView.endScreenSelection()
@@ -1046,8 +999,14 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     coverActiveScreen()
   }
 
-  static let screenRecordingNeeded =
-    String(localized: "Boltty needs Screen Recording to see the screen. Allow it in System Settings › Privacy & Security, then quit Boltty and open it again.")
+  static let screenRecordingNeeded = String(localized: "Boltty needs Screen Recording to see the screen.")
+
+  private func showScreenRecordingNeeded() {
+    panelView.showError(Self.screenRecordingNeeded, look: .waiting(.lock), action: String(localized: "Open System Settings")) {
+      guard let pane = AccessKind.screen.settingsPane else { return }
+      NSWorkspace.shared.open(pane)
+    }
+  }
 
   var attachmentStore: PromptAttachmentStoring = PromptAttachmentStore.shared
   private let screenGrab = ScreenGrab()
@@ -1200,6 +1159,31 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
   }
 
+  private func perform(_ action: ChatMessageAction) {
+    let id = panelView.addressedSessionID
+    switch action {
+    case let .speak(message):
+      onSpeakMessage?(message)
+    case let .showAllOutput(activity, source, done):
+      showAllOutput(of: activity, from: source, done: done)
+    case let .edit(question):
+      branch(before: question, sending: false)
+    case let .regenerate(question):
+      branch(before: question, sending: true)
+    case let .fork(message):
+      if let id { fork(id, after: message.id) }
+    case let .forkInto(message, agent):
+      if let id { fork(id, after: message.id, into: agent) }
+    case let .undo(question):
+      if let id { confirmUndo(in: id, from: question) }
+    case let .sideChat(message, quote):
+      guard let id, let side = conversations?.sideChat(id, after: message.id, quoting: quote) else { return }
+      panelView.leaveAddressing(animated: false)
+      beginAddressing(side)
+      panelView.focusField(caretAtEnd: true)
+    }
+  }
+
   private func branch(before question: ConversationMessage, sending: Bool) {
     guard let conversations, let id = panelView.addressedSessionID,
           let branch = conversations.branch(id, before: question.id)
@@ -1222,7 +1206,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       let asked = ConversationEngine.title(from: question.plainText)
       switch preview {
       case let .failure(error):
-        alert.messageText = String(localized: "\(agent) cannot undo its changes here.")
+        alert.messageText = String(localized: "\(agent) can't undo its changes here.")
         alert.informativeText = (error as? LocalizedError)?.errorDescription ?? ""
         alert.addButton(withTitle: String(localized: "OK"))
         self.runAlert(alert)
@@ -1284,7 +1268,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private func deleteChat(_ id: UUID) {
     commitPendingDeletion()
     let commit = DispatchWorkItem { [weak self] in
-      MainActor.assumeIsolated { self?.commitPendingDeletion() }
+      MainActor.assumeIsolated { self?.commitPendingDeletion(timedOut: true) }
     }
     pendingDeletion = (id, commit)
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoDeleteDelay, execute: commit)
@@ -1292,11 +1276,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.showUndoDelete { [weak self] in self?.undoDeletion() }
   }
 
-  private func commitPendingDeletion() {
+  private func commitPendingDeletion(timedOut: Bool = false) {
     guard let pending = pendingDeletion else { return }
     pendingDeletion = nil
     pending.commit.cancel()
-    panelView.hideUndoDelete()
+    panelView.hideUndoDelete(fading: timedOut)
     Task { [weak conversations] in await conversations?.deleteChat(id: pending.id) }
   }
 
@@ -1442,6 +1426,41 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     regionChoseAgent = panelView.chosenAgent != nil
   }
 
+  private func regionEvent(_ event: RegionQuestion.Event) {
+    switch event {
+    case .began:
+      beginScreenSelection()
+    case .ready:
+      regionReady()
+    case .redrawn:
+      readRegionAhead()
+      listenForRegion()
+    case .edited:
+      readRegionAhead()
+    case let .card(region):
+      putScreenRegionInChat(region)
+    case .letGo:
+      letGoOfRegion()
+    case .cancelled:
+      regionCancelled()
+    }
+  }
+
+  private func regionCancelled() {
+    guard panelView.addressedSessionID == nil else {
+      finishScreenSelection()
+      return
+    }
+    dropRegionWords()
+    panelView.setVoiceListening(false, ending: .cancelled)
+    finishScreenSelection()
+    regionAsker?.regionDropped()
+    if regionChoseAgent {
+      regionChoseAgent = false
+      panelView.resetAgentChoice()
+    }
+  }
+
   private func regionReady() {
     silentMicrophoneCheck?.cancel()
     silentMicrophoneCheck = nil
@@ -1523,7 +1542,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       }
       guard let question else {
         self.panelView.releaseQuestionWords()
-        self.panelView.showError(String(localized: "Could not capture that part of the screen."))
+        self.panelView.showError(String(localized: "Couldn't capture that part of the screen."))
         return
       }
       guard self.regionAsker?.ask(
@@ -1531,7 +1550,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       else {
         self.panelView.releaseQuestionWords()
         self.panelView.showError(
-          String(localized: "No agent that can see the screen is ready. Turn one on in Settings › Agents."))
+          String(localized: "No agent that can see the screen is ready. Turn one on in Settings › Agents."),
+          look: .waiting(.power))
         return
       }
       self.draftIsDictated = false
@@ -1655,9 +1675,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         let others = !conversations.launchableProviderIDs().isEmpty
         panelView.showError(chosen.map {
           others
-            ? String(localized: "\($0.displayName) is not ready. Press Shift-Tab for another agent.")
-            : String(localized: "\($0.displayName) is not ready. Check Agents in Settings.")
-        } ?? String(localized: "No enabled agent is available. Check Agents in Settings."))
+            ? String(localized: "\($0.displayName) isn't ready. Press Shift-Tab for another agent.")
+            : String(localized: "\($0.displayName) isn't ready. Check Agents in Settings.")
+        } ?? String(localized: "No enabled agent is available. Check Agents in Settings."), look: .waiting(.power))
         _ = panelView.focusField()
         return
       }
@@ -1678,7 +1698,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
     } catch {
       isSubmitting = false
-      panelView.showError(error.localizedDescription)
+      panelView.showError(
+        (error as? LocalizedError)?.errorDescription ?? String(localized: "Couldn't start this chat."))
       panelView.layoutSubtreeIfNeeded()
       _ = panelView.focusField()
     }
@@ -1760,7 +1781,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     let preview = conversations?.preview(for: sessionID)
     if let preview, let question = preview.question, !question.isLate {
       isSubmitting = false
-      panelView.showError(BolttyAIFollowUp.busyMessage(agent: preview.agent))
+      panelView.showError(BolttyAIFollowUp.busyMessage(agent: preview.agent), look: .info(.arrowUpCircle))
       panelView.layoutSubtreeIfNeeded()
       _ = panelView.focusField()
       return
@@ -1788,7 +1809,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     guard conversations?.sendFollowUp(
       prompt, pictures: files.compactMap(\.file.picture), to: sessionID) == true else {
       isSubmitting = false
-      panelView.showError(String(localized: "Could not send to this chat. Your message is still here."))
+      panelView.showError(String(localized: "Couldn't send to this chat. Your message is still here."))
       return
     }
     promptSent(to: sessionID)
@@ -1874,7 +1895,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
           } else if !delivered {
             self.panelView.showError(
               preview.question == question
-                ? String(localized: "That reply was not delivered. Try again.")
+                ? String(localized: "That reply wasn't delivered. Try again.")
                 : String(localized: "This question is no longer waiting for an answer.")
             )
           } else if self.panelView.currentDraft == submittedDraft,
@@ -1891,7 +1912,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         self.answerTask = nil
         guard self.panelView.addressedSessionID == sessionID,
               self.panelView.addressedQuestion == question else { return }
-        self.panelView.showError(String(localized: "Could not reach the agent"))
+        self.panelView.showError(String(localized: "Couldn't reach the agent."))
       }
     }
   }

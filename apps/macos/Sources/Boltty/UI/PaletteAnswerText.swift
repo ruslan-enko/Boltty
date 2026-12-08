@@ -921,7 +921,9 @@ final class PaletteCodeBlockView: NSView {
   }
 
   private func applyCopyGlyph(_ icon: BolttyIcon) {
-    copyButton.image = icon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: String(localized: "Copy code"))
+    MotionPreferences.crossfade(copyButton)
+    let glyph = icon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: String(localized: "Copy code"))
+    if icon == .check { copyButton.springImage(glyph) } else { copyButton.image = glyph }
   }
 
   private static func textTop(for block: CodeBlock) -> CGFloat {

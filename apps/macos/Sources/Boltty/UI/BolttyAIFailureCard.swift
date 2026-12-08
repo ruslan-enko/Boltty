@@ -4,12 +4,20 @@ final class BolttyAIFailureCard: NSView {
   var onRetry: ((String) -> Void)?
   var onChooseModel: (() -> Void)?
   var onChooseFolder: (() -> Void)?
+  var onHandOver: ((AgentId) -> Void)?
 
   private let symbol = NSImageView()
   private let sentence = NSTextField(wrappingLabelWithString: "")
   private let retryButton = GlassPillButton.titled(String(localized: "Retry"))
   private let chooseModelButton = GlassPillButton.titled(String(localized: "Choose Model"))
   private let chooseFolderButton = GlassPillButton.titled(String(localized: "Choose Folder…"))
+  private let handOverButton = GlassPillButton.titled("")
+  private let signInButton = GlassPillButton.titled(String(localized: "Copy Command"))
+  private lazy var signInCopying = CopyConfirmation { [weak self] copied in
+    guard let self else { return }
+    MotionPreferences.crossfade(self.signInButton)
+    self.signInButton.title = copied ? BolttyAIApprovalBar.copiedTitle : String(localized: "Copy Command")
+  }
   private let disclosure = PaletteDisclosureButton()
   private let detailsText = NSTextField(wrappingLabelWithString: "")
   private let copyButton = PaletteIconButton()
@@ -23,6 +31,9 @@ final class BolttyAIFailureCard: NSView {
   var isShowingDetailsForTesting: Bool { !detailsBox.isHidden }
   var detailsTextForTesting: String { detailsText.stringValue }
   var isRetryVisibleForTesting: Bool { !retryButton.isHidden }
+  var handOverTitleForTesting: String? { handOverButton.isHidden ? nil : handOverButton.title }
+  var isSignInVisibleForTesting: Bool { !signInButton.isHidden }
+  var shownReport: AgentFailureReport? { report }
   func toggleDetailsForTesting() { toggleDetails(disclosure) }
   func retryForTesting() { retry(retryButton.button) }
   func copyDetailsForTesting() { copyDetails(copyButton) }
@@ -45,7 +56,7 @@ final class BolttyAIFailureCard: NSView {
     sentence.textColor = PaletteInk.primary
     sentence.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-    for button in [retryButton, chooseModelButton, chooseFolderButton, disclosure, copyButton] as [NSView] {
+    for button in [retryButton, chooseModelButton, chooseFolderButton, handOverButton, signInButton, disclosure, copyButton] as [NSView] {
       button.translatesAutoresizingMaskIntoConstraints = false
     }
     retryButton.button.target = self
@@ -59,6 +70,14 @@ final class BolttyAIFailureCard: NSView {
     chooseFolderButton.button.action = #selector(chooseFolder(_:))
     chooseFolderButton.setAccessibilityIdentifier("boltty.ask.failure.folder")
     chooseFolderButton.isHidden = true
+    handOverButton.button.target = self
+    handOverButton.button.action = #selector(handOver(_:))
+    handOverButton.setAccessibilityIdentifier("boltty.ask.failure.handOver")
+    handOverButton.isHidden = true
+    signInButton.button.target = self
+    signInButton.button.action = #selector(copySignIn(_:))
+    signInButton.setAccessibilityIdentifier("boltty.ask.failure.signIn")
+    signInButton.isHidden = true
     disclosure.font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
     disclosure.imagePosition = .imageTrailing
     disclosure.contentTintColor = PaletteInk.secondary
@@ -108,7 +127,8 @@ final class BolttyAIFailureCard: NSView {
     controls.alignment = .centerY
     controls.spacing = 8
     controls.translatesAutoresizingMaskIntoConstraints = false
-    controls.setViews([chooseFolderButton, chooseModelButton, retryButton, disclosure], in: .leading)
+    controls.setViews(
+      [chooseFolderButton, chooseModelButton, handOverButton, signInButton, retryButton, disclosure], in: .leading)
 
     column.orientation = .vertical
     column.alignment = .leading
@@ -189,11 +209,17 @@ final class BolttyAIFailureCard: NSView {
     let isNewFailure = self.report?.details != report.details
     self.report = report
     sentence.stringValue = report.sentence
+    let look = PaletteNoticeView.Look(report.kind)
+    symbol.image = look.icon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewBodyFontSize + 3))
+    symbol.contentTintColor = look.tint
     detailsText.stringValue = report.details
     retryButton.isHidden = !report.canRetry
     retryButton.button.isEnabled = report.canRetry
     chooseModelButton.isHidden = !report.offersModelChoice
     chooseFolderButton.isHidden = !report.offersFolderChoice
+    handOverButton.isHidden = report.handOver == nil
+    signInButton.isHidden = report.signInCommand == nil
+    if let agent = report.handOver { handOverButton.title = String(localized: "Ask \(agent.shortDisplayName)") }
     if isNewFailure { collapseDetails() }
     applyCopyGlyph(.copy)
     setAccessibilityLabel(report.sentence)
@@ -214,6 +240,7 @@ final class BolttyAIFailureCard: NSView {
 
   @objc private func toggleDetails(_ sender: NSButton) {
     detailsBox.isHidden.toggle()
+    if !detailsBox.isHidden { MotionPreferences.fadeIn(detailsBox, over: Motion.quick) }
     applyDisclosure()
     needsLayout = true
     superview?.needsLayout = true
@@ -228,8 +255,10 @@ final class BolttyAIFailureCard: NSView {
   }
 
   private func applyCopyGlyph(_ icon: BolttyIcon) {
-    copyButton.image = icon.image(
+    MotionPreferences.crossfade(copyButton)
+    let glyph = icon.image(
       size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: String(localized: "Copy the details"))
+    if icon == .check { copyButton.springImage(glyph) } else { copyButton.image = glyph }
   }
 
   @objc private func retry(_ sender: NSButton) {
@@ -240,6 +269,15 @@ final class BolttyAIFailureCard: NSView {
 
   @objc private func chooseModel(_ sender: NSButton) { onChooseModel?() }
   @objc private func chooseFolder(_ sender: NSButton) { onChooseFolder?() }
+  @objc private func copySignIn(_ sender: NSButton) {
+    guard let command = report?.signInCommand else { return }
+    signInCopying.copy(command)
+  }
+
+  @objc private func handOver(_ sender: NSButton) {
+    guard let agent = report?.handOver else { return }
+    onHandOver?(agent)
+  }
 
   @objc private func copyDetails(_ sender: NSButton) {
     guard let details = report?.details else { return }
@@ -248,6 +286,7 @@ final class BolttyAIFailureCard: NSView {
 }
 
 final class PaletteServiceStack: NSStackView {
+  var fill = AgentPaletteMetrics.failureCardFill
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
@@ -264,7 +303,7 @@ final class PaletteServiceStack: NSStackView {
     edgeInsets = NSEdgeInsets(
       top: styled ? Self.eyebrowTopInset : 0, left: inset,
       bottom: styled ? bottom ?? inset : 0, right: inset)
-    layer?.backgroundColor = (styled ? AgentPaletteMetrics.failureCardFill : .clear).cgColor
+    layer?.backgroundColor = (styled ? fill : .clear).cgColor
     layer?.applyPaletteCorner(radius: AgentPaletteMetrics.failureCardCornerRadius)
   }
 

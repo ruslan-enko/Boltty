@@ -432,14 +432,3 @@ final class DictationWaveView: NSView {
   }
 }
 
-private extension NSFont {
-  var withMonospacedDigits: NSFont {
-    let descriptor = fontDescriptor.addingAttributes([
-      .featureSettings: [[
-        NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType,
-        NSFontDescriptor.FeatureKey.selectorIdentifier: kMonospacedNumbersSelector,
-      ]],
-    ])
-    return NSFont(descriptor: descriptor, size: pointSize) ?? self
-  }
-}

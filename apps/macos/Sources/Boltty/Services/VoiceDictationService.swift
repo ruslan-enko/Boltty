@@ -268,7 +268,7 @@ final class VoiceDictationService {
       try audioEngine.start()
       state = .listening
     } catch {
-      fail(String(localized: "Boltty could not start the microphone."))
+      fail(String(localized: "Boltty couldn't start the microphone."))
     }
   }
 
@@ -363,7 +363,7 @@ final class VoiceDictationService {
     case .restricted:
       String(localized: "Speech recognition is restricted on this Mac.")
     case .notDetermined:
-      String(localized: "Speech recognition permission was not granted.")
+      String(localized: "Speech recognition permission wasn't granted.")
     case .authorized:
       ""
     @unknown default:

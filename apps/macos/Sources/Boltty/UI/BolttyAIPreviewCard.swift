@@ -68,16 +68,10 @@ final class BolttyAIPreviewCard: NSView {
   var onClose: (() -> Void)?
   var onRecover: ((String) -> Void)?
   var onUseFile: ((URL) -> Void)?
-  var onSpeak: ((ConversationMessage) -> Void)?
-  var onFork: ((ConversationMessage) -> Void)?
+  var onMessageAction: ((ChatMessageAction) -> Void)?
   private var canFork = false
-  var onForkInto: ((ConversationMessage, AgentId) -> Void)?
   private var forkAgents: [AgentId] = []
-  var onUndo: ((ConversationMessage) -> Void)?
   private var canUndo = false
-  var onEdit: ((ConversationMessage) -> Void)?
-  var onRegenerate: ((ConversationMessage) -> Void)?
-  var onShowAllOutput: ((AgentActivity, NSView, @escaping () -> Void) -> Void)?
   var speakingMessageID: String? {
     didSet {
       guard speakingMessageID != oldValue else { return }
@@ -87,6 +81,9 @@ final class BolttyAIPreviewCard: NSView {
   var onRetry: ((String) -> Void)?
   var onChooseModel: (() -> Void)?
   var onChooseFolder: (() -> Void)?
+  var onHandOver: ((AgentId) -> Void)?
+  private var retriedReport: AgentFailureReport?
+  private var failureWatch: DispatchWorkItem?
   private let recoverButton: PaletteIconButton = {
     let button = PaletteIconButton()
     button.translatesAutoresizingMaskIntoConstraints = false
@@ -160,7 +157,10 @@ final class BolttyAIPreviewCard: NSView {
     didSet { offersLatest = follow.offersLatest }
   }
   private var followLink: CADisplayLink?
+  private var sendFlightRun = 0
+  private var flightLandings: [Int: () -> Void] = [:]
   private var followSpring = TranscriptFollow.Spring(offset: 0)
+  private var followResponse = AgentPaletteMetrics.transcriptFollowResponse
   private var followTime: CFTimeInterval = 0
   var turnHeaderTextsForTesting: [String] {
     messages.arrangedSubviews.compactMap { ($0 as? PaletteTurnHeaderView)?.textForTesting }
@@ -232,6 +232,8 @@ final class BolttyAIPreviewCard: NSView {
     applyFloatingBottomInset()
     scroll.hasVerticalScroller = true
     scroll.hasHorizontalScroller = false
+    scroll.verticalScrollElasticity = .none
+    scroll.horizontalScrollElasticity = .none
     scroll.autohidesScrollers = true
     scroll.borderType = .noBorder
     scroll.scrollerStyle = .overlay
@@ -262,7 +264,7 @@ final class BolttyAIPreviewCard: NSView {
 
     queuedLabel.translatesAutoresizingMaskIntoConstraints = false
     queuedLabel.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize)
-    queuedLabel.textColor = PaletteInk.primary
+    queuedLabel.textColor = PaletteInk.secondary
     queuedLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     cancelQueuedButton.translatesAutoresizingMaskIntoConstraints = false
     cancelQueuedButton.button.target = self
@@ -300,6 +302,7 @@ final class BolttyAIPreviewCard: NSView {
     approvalHost.isHidden = true
     questionSurface.setViews([questionTitle, bodyLabel, permissionWell,
                               options, optionsFooter, approvalHost], in: .leading)
+    questionSurface.fill = AgentPaletteMetrics.askingCardFill
     questionSurface.setStyled(false)
     content.setViews(
       [messages, streamingTail, workingLine, workingOutputBox, queuedRow, questionSurface, statusLabel, failureCard,
@@ -310,7 +313,7 @@ final class BolttyAIPreviewCard: NSView {
     workingOutputBox.isHidden = true
     workingOutput.translatesAutoresizingMaskIntoConstraints = false
     workingOutput.font = NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular)
-    workingOutput.textColor = PaletteInk.tertiary
+    workingOutput.textColor = PaletteInk.secondary
     workingOutput.maximumNumberOfLines = AgentPaletteMetrics.workingOutputLines
     workingOutput.lineBreakMode = .byTruncatingTail
     workingOutputBox.addSubview(workingOutput)
@@ -328,7 +331,8 @@ final class BolttyAIPreviewCard: NSView {
     recoverButton.action = #selector(recoverPrompt)
     recoverButton.isHidden = true
     failureCard.isHidden = true
-    failureCard.onRetry = { [weak self] prompt in self?.onRetry?(prompt) }
+    failureCard.onRetry = { [weak self] prompt in self?.retry(prompt) }
+    failureCard.onHandOver = { [weak self] agent in self?.onHandOver?(agent) }
     failureCard.onChooseModel = { [weak self] in self?.onChooseModel?() }
     failureCard.onChooseFolder = { [weak self] in self?.onChooseFolder?() }
     scroll.documentView = content
@@ -475,6 +479,16 @@ final class BolttyAIPreviewCard: NSView {
     fileFlightOriginsAt = Date()
   }
 
+  private func queuedWordsSnapshot() -> FlightOrigin? {
+    let bounds = queuedLabel.bounds
+    guard queuedLabel.window != nil, bounds.width > 1, bounds.height > 1,
+          let rep = queuedLabel.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+    queuedLabel.cacheDisplay(in: bounds, to: rep)
+    let image = NSImage(size: bounds.size)
+    image.addRepresentation(rep)
+    return FlightOrigin(frameInWindow: queuedLabel.convert(bounds, to: nil), image: image)
+  }
+
   func prepareWordsFlight(_ origin: FlightOrigin?) {
     wordsFlightOrigin = origin
     fileFlightOriginsAt = Date()
@@ -496,8 +510,11 @@ final class BolttyAIPreviewCard: NSView {
     let origins = takeFileFlightOrigins()
     fileFlightsForTesting = []
     fileFlightGrowsForTesting = []
-    guard let row = messageRows[message.id], let window, window.isVisible,
-          !MotionPreferences.reduceMotion else { return }
+    guard let row = messageRows[message.id], let window, window.isVisible else { return }
+    guard !MotionPreferences.reduceMotion else {
+      MotionPreferences.fadeIn(row, over: Motion.standard)
+      return
+    }
     let target = scroll.contentView.bounds.origin
     let landing = convert(row.bounds, from: row)
     let landedBubble = convert(row.bubbleFrameForFlight, from: row)
@@ -576,33 +593,30 @@ final class BolttyAIPreviewCard: NSView {
     let ghosts = risers.map(\.view) + morphs.flatMap { [$0.card, $0.chip].compactMap { $0 } }
       + whips + [wordsMorph?.bubble, wordsMorph?.typed, wordsMorph?.landed].compactMap { $0 }
     // The clip view's animator() runs on the main thread, which a starting turn keeps busy.
+    sendFlightRun += 1
+    let run = sendFlightRun
+    flightLandings[run] = { [weak self, weak row] in
+      ghosts.forEach { $0.removeFromSuperview() }
+      row?.alphaValue = 1
+      guard let self else { return }
+      self.scroll.reflectScrolledClipView(self.scroll.contentView)
+      if self.follow.flightLanded() { self.followLatest() }
+    }
+    // A completion block can be lost (the panel ordered out mid-flight); the timer lands it then.
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(Motion.scaled(duration) + AgentPaletteMetrics.lightboxCloseGrace))
+      self?.landFlight(run)
+    }
     CATransaction.begin()
-    CATransaction.setCompletionBlock { [weak self, weak row] in
-      MainActor.assumeIsolated {
-        ghosts.forEach { $0.removeFromSuperview() }
-        row?.alphaValue = 1
-        guard let self else { return }
-        self.scroll.reflectScrolledClipView(self.scroll.contentView)
-        if self.follow.flightLanded() { self.scrollToLatest() }
-      }
+    CATransaction.setCompletionBlock { [weak self] in
+      MainActor.assumeIsolated { self?.landFlight(run) }
     }
     let clip = scroll.contentView
     clip.setBoundsOrigin(origin)
-    let clipBefore = clip.layer?.bounds.origin
-    let documentBefore = content.layer?.position
+    let before = scrollPlace
     clip.setBoundsOrigin(target)
     scroll.reflectScrolledClipView(clip)
-    for (layer, keyPath, before, after) in [
-      (clip.layer, "bounds.origin", clipBefore, clip.layer?.bounds.origin),
-      (content.layer, "position", documentBefore, content.layer?.position),
-    ] {
-      guard let layer, let before, let after,
-            hypot(before.x - after.x, before.y - after.y) > 0.5 else { continue }
-      layer.add(Self.glide(
-        keyPath, by: CGPoint(x: before.x - after.x, y: before.y - after.y), over: duration),
-        forKey: "sendScroll")
-      break
-    }
+    glideScroll(from: before, over: duration, key: "sendScroll")
     for riser in risers {
       let start = riser.view.frame.origin
       riser.view.setFrameOrigin(riser.landing)
@@ -631,7 +645,7 @@ final class BolttyAIPreviewCard: NSView {
       grow.timingFunction = Motion.emphasizedCurve
       wordsMorph.bubble.layer?.add(grow, forKey: "sendFlight")
       wordsMorph.bubble.layer?.add(
-        Self.fade([0, 1, 1], at: [0, 0.45, 1], over: duration), forKey: "sendFade")
+        Self.fade([0, 1, 1], at: [0, 0.12, 1], over: duration), forKey: "sendFade")
       let rise = { (words: NSView) in
         words.layer?.add(Self.glide(
           "position", by: CGPoint(x: -wordsMorph.by.x, y: -wordsMorph.by.y), over: duration),
@@ -714,6 +728,89 @@ final class BolttyAIPreviewCard: NSView {
 
   /// Additive, so the model value is already where it ends and anything AppKit
   /// sets on the layer meanwhile does not cut the flight short.
+  private static var personJustActed: Bool {
+    guard let event = NSApp.currentEvent,
+          [.keyDown, .leftMouseDown, .leftMouseUp].contains(event.type) else { return false }
+    return ProcessInfo.processInfo.systemUptime - event.timestamp < 1
+  }
+
+  private func retry(_ prompt: String) {
+    retriedReport = failureCard.shownReport
+    leaveFading(failureCard)
+    failureCard.isHidden = true
+    layoutSubtreeIfNeeded()
+    onRetry?(prompt)
+    watchFailure(retriedReport, within: Self.retryStartGrace)
+  }
+
+  private static let retryStartGrace: TimeInterval = 3
+
+  private func watchFailure(_ report: AgentFailureReport?, within grace: TimeInterval? = nil) {
+    failureWatch?.cancel()
+    failureWatch = nil
+    let due = grace ?? report?.retryReturns.map { $0.timeIntervalSinceNow + 1 }
+    guard let due, report != nil else { return }
+    let watch = DispatchWorkItem { [weak self] in
+      guard let self, let preview = self.timeline?.preview else { return }
+      self.retriedReport = nil
+      self.showFailure(AgentFailureReport.make(from: preview))
+    }
+    failureWatch = watch
+    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, due), execute: watch)
+  }
+
+  private func showFailure(_ report: AgentFailureReport?) {
+    guard let report else { return }
+    let wasHidden = failureCard.isHidden
+    failureCard.apply(report)
+    failureCard.isHidden = false
+    if wasHidden { MotionPreferences.fadeIn(failureCard, over: Motion.standard) }
+    layoutSubtreeIfNeeded()
+    if follow.follows(changedConversation: false, sent: false) { followLatest() }
+    watchFailure(report)
+  }
+
+  private func leaveFading(_ card: NSView) {
+    guard window?.isVisible == true, !card.isHidden, let host = card.superview,
+          card.bounds.width > 1, card.bounds.height > 1,
+          let rep = card.bitmapImageRepForCachingDisplay(in: card.bounds) else { return }
+    card.cacheDisplay(in: card.bounds, to: rep)
+    let image = NSImage(size: card.bounds.size)
+    image.addRepresentation(rep)
+    let ghost = NSImageView(frame: card.frame)
+    ghost.image = image
+    ghost.imageScaling = .scaleNone
+    host.addSubview(ghost, positioned: .above, relativeTo: card)
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Motion.quick
+      context.timingFunction = Motion.emphasizedCurve
+      ghost.animator().alphaValue = 0
+    } completionHandler: { [weak ghost] in
+      MainActor.assumeIsolated { ghost?.removeFromSuperview() }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Motion.scaled(Motion.quick) + AgentPaletteMetrics.lightboxCloseGrace) {
+      [weak ghost] in ghost?.removeFromSuperview()
+    }
+  }
+
+  private var scrollPlace: (clip: CGPoint?, document: CGPoint?) {
+    (scroll.contentView.layer?.bounds.origin, content.layer?.position)
+  }
+
+  private func glideScroll(
+    from before: (clip: CGPoint?, document: CGPoint?), over duration: TimeInterval, key: String
+  ) {
+    for (layer, keyPath, start, end) in [
+      (scroll.contentView.layer, "bounds.origin", before.clip, scroll.contentView.layer?.bounds.origin),
+      (content.layer, "position", before.document, content.layer?.position),
+    ] {
+      guard let layer, let start, let end, hypot(start.x - end.x, start.y - end.y) > 0.5 else { continue }
+      layer.add(Self.glide(
+        keyPath, by: CGPoint(x: start.x - end.x, y: start.y - end.y), over: duration), forKey: key)
+      return
+    }
+  }
+
   private static func glide(_ keyPath: String, by offset: CGPoint, over duration: TimeInterval) -> CAAnimation {
     let glide = CABasicAnimation(keyPath: keyPath)
     glide.isAdditive = true
@@ -829,7 +926,7 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   /// While words come the chat eases after its end on a spring, rather than jumping a line at a time.
-  private func followLatest() {
+  private func followLatest(response: TimeInterval = AgentPaletteMetrics.transcriptFollowResponse) {
     let distance = latestOrigin.y - scroll.contentView.bounds.origin.y
     guard let window, window.isVisible, !MotionPreferences.reduceMotion,
           abs(distance) <= scroll.contentView.bounds.height
@@ -838,8 +935,10 @@ final class BolttyAIPreviewCard: NSView {
     follow.easingBegan(moving: moving)
     guard moving else { return }
     followSpring = TranscriptFollow.Spring(offset: -distance)
+    followResponse = response
     followTime = Motion.now
     let link = displayLink(target: self, selector: #selector(followTick))
+    link.preferredFrameRateRange = MotionPreferences.highFrameRateRange
     link.add(to: .main, forMode: .common)
     followLink = link
   }
@@ -849,7 +948,7 @@ final class BolttyAIPreviewCard: NSView {
     let now = Motion.now
     let target = latestOrigin.y
     followSpring.offset = clip.bounds.origin.y - target
-    followSpring.advance(by: now - followTime, response: AgentPaletteMetrics.transcriptFollowResponse)
+    followSpring.advance(by: now - followTime, response: followResponse)
     followTime = now
     let scale = window?.backingScaleFactor ?? 2
     let settled = followSpring.isSettled
@@ -867,42 +966,34 @@ final class BolttyAIPreviewCard: NSView {
     follow.easingEnded()
   }
 
+  private func landFlight(_ run: Int) {
+    flightLandings.removeValue(forKey: run)?()
+  }
+
   @objc func glideToLatest() {
     stopEasing()
     let target = latestOrigin
     let clip = scroll.contentView
-    guard let window, window.isVisible, !MotionPreferences.reduceMotion,
-          abs(target.y - clip.bounds.origin.y) > 1 else {
-      scrollToLatest()
-      return
-    }
     let screen = clip.bounds.height
     if target.y - clip.bounds.origin.y > screen * 1.5 {
       clip.setBoundsOrigin(NSPoint(x: 0, y: target.y - screen))
+      scroll.reflectScrolledClipView(clip)
     }
-    follow.glideBegan()
-    NSAnimationContext.runAnimationGroup({ context in
-      context.duration = Motion.standard
-      context.timingFunction = Motion.emphasizedCurve
-      context.allowsImplicitAnimation = true
-      clip.animator().setBoundsOrigin(target)
-    }, completionHandler: { [weak self] in
-      MainActor.assumeIsolated {
-        guard let self else { return }
-        self.follow.glideEnded()
-        self.scroll.reflectScrolledClipView(self.scroll.contentView)
-        if abs(self.scroll.contentView.bounds.origin.y - target.y) <= 1 {
-          self.scrollToLatest()
-        } else {
-          self.clipViewDidScroll()
-        }
-      }
-    })
+    followLatest(response: AgentPaletteMetrics.transcriptGlideResponse)
   }
 
   private var expandedActivities: Set<String> = []
 
   var expandedActivitiesForTesting: Set<String> { expandedActivities }
+
+  private func relay(_ action: ChatMessageAction) {
+    if case let .regenerate(answer) = action {
+      guard let question = timeline?.question(before: answer.id) else { return }
+      onMessageAction?(.regenerate(question))
+    } else {
+      onMessageAction?(action)
+    }
+  }
 
   private func toggleActivity(_ id: String) {
     if expandedActivities.contains(id) {
@@ -1086,6 +1177,16 @@ final class BolttyAIPreviewCard: NSView {
     }()
     let follows = follow.follows(changedConversation: changedConversation, sent: sent != nil)
     let scrollPosition = scroll.contentView.bounds.origin
+    let wasWorking = !workingLine.isHidden
+    let cardsBefore = (question: questionSurface.isHidden, failure: failureCard.isHidden)
+    let placeBefore = scrollPlace
+    let report = AgentFailureReport.make(from: preview)
+    if preview.isBusy || report != retriedReport { retriedReport = nil }
+    let cardReport = report == retriedReport ? nil : report
+    if !changedConversation, !Self.personJustActed {
+      if question != nil, preview.question == nil { leaveFading(questionSurface) }
+      if !failureCard.isHidden, cardReport == nil { leaveFading(failureCard) }
+    }
     timeline = next
     applyQuestion(preview.question)
     let isTranscript = next.isTranscript
@@ -1116,6 +1217,9 @@ final class BolttyAIPreviewCard: NSView {
     }
     questionSurface.isHidden = bodyLabel.isHidden && preview.question == nil
     applyServiceGaps()
+    if sent != nil, !queuedRow.isHidden, preview.queuedPrompt == nil, let origin = queuedWordsSnapshot() {
+      prepareWordsFlight(origin)
+    }
     queuedPrompt = preview.queuedPrompt
     queuedRow.isHidden = preview.queuedPrompt == nil
     if let queued = preview.queuedPrompt {
@@ -1123,11 +1227,19 @@ final class BolttyAIPreviewCard: NSView {
       queuedLabel.toolTip = queued
     }
 
-    let report = AgentFailureReport.make(from: preview)
-    if let report {
-      failureCard.apply(report)
+    if let cardReport {
+      failureCard.apply(cardReport)
     }
-    failureCard.isHidden = report == nil
+    failureCard.isHidden = cardReport == nil
+    if retriedReport == nil { watchFailure(report) }
+    for (card, wasHidden) in [(questionSurface as NSView, cardsBefore.question), (failureCard, cardsBefore.failure)]
+    where wasHidden && !card.isHidden {
+      if changedConversation {
+        card.alphaValue = 1
+      } else {
+        MotionPreferences.fadeIn(card, over: Motion.standard)
+      }
+    }
 
     var status = ""
     if report == nil, !preview.isBusy, preview.question == nil, isTranscript, next.saidNothing {
@@ -1143,7 +1255,8 @@ final class BolttyAIPreviewCard: NSView {
     layoutSubtreeIfNeeded()
     switch follow.contentChanged(
       follow: follows, changedConversation: changedConversation, sent: sent != nil,
-      isBusy: preview.isBusy, hasContent: !next.visibleMessages.isEmpty || preview.question != nil) {
+      isBusy: preview.isBusy, wasBusy: previous?.preview.isBusy == true,
+      hasContent: !next.visibleMessages.isEmpty || preview.question != nil) {
     case .ease: followLatest()
     case .jump: scrollToLatest()
     case .keep: scroll.contentView.scroll(to: scrollPosition)
@@ -1151,6 +1264,10 @@ final class BolttyAIPreviewCard: NSView {
     case .none, .afterLanding: break
     }
     scroll.reflectScrolledClipView(scroll.contentView)
+    if wasWorking, workingLine.isHidden, follows, !changedConversation, sent == nil,
+       follow.move != .flying, window?.isVisible == true, !MotionPreferences.reduceMotion {
+      glideScroll(from: placeBefore, over: AgentPaletteMetrics.transcriptFollowResponse, key: "workingLineGone")
+    }
     if let sent, follow.move != .flying {
       follow.sending()
       launch(sent, from: scrollPosition)
@@ -1199,19 +1316,10 @@ final class BolttyAIPreviewCard: NSView {
             message: message, folded: folded, offersCopy: copies.contains(message.id))
           made.onUseFile = { [weak self] in self?.onUseFile?($0) }
           made.onToggleActivity = { [weak self] in self?.toggleActivity($0) }
-          made.onShowAllOutput = { [weak self] in self?.onShowAllOutput?($0, $1, $2) }
-          made.onSpeak = { [weak self] in self?.onSpeak?($0) }
-          made.onFork = { [weak self] message in self?.onFork?(message) }
-          made.forks = { [weak self] in self?.canFork == true && self?.onFork != nil }
-          made.onForkInto = { [weak self] message, agent in self?.onForkInto?(message, agent) }
-          made.forkAgents = { [weak self] in self?.onForkInto == nil ? [] : self?.forkAgents ?? [] }
-          made.onUndo = { [weak self] message in self?.onUndo?(message) }
-          made.onEdit = { [weak self] message in self?.onEdit?(message) }
-          made.onRegenerate = { [weak self] message in
-            guard let question = self?.timeline?.question(before: message.id) else { return }
-            self?.onRegenerate?(question)
-          }
-          made.undoes = { [weak self] in self?.canUndo == true && self?.onUndo != nil }
+          made.onAction = { [weak self] in self?.relay($0) }
+          made.forks = { [weak self] in self?.canFork == true && self?.onMessageAction != nil }
+          made.forkAgents = { [weak self] in self?.onMessageAction == nil ? [] : self?.forkAgents ?? [] }
+          made.undoes = { [weak self] in self?.canUndo == true && self?.onMessageAction != nil }
           if revealsArrivals, message.id != sentID { arrived.append(made) }
           return made
         }()
@@ -1222,8 +1330,8 @@ final class BolttyAIPreviewCard: NSView {
         view.apply(message, folded: folded, offersCopy: copies.contains(message.id))
         view.isSpeaking = message.id == speakingMessageID
         view.isAnswered = answered.contains(message.id)
-        view.offersEdit = onEdit != nil && timeline.edits(message)
-        view.offersRegenerate = onRegenerate != nil
+        view.offersEdit = onMessageAction != nil && timeline.edits(message)
+        view.offersRegenerate = onMessageAction != nil
           && timeline.regenerates(message, offersCopy: copies.contains(message.id))
         view.revealsNewContent = message.id != streamedMessageID
         wanted.append(view)
@@ -1583,7 +1691,7 @@ final class PaletteTurnHeaderView: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
+    label.font = roundedAppFont(size: AgentPaletteMetrics.previewTurnHeaderFontSize).withMonospacedDigits
     label.textColor = PaletteInk.secondary
     label.lineBreakMode = .byTruncatingTail
     chevron.translatesAutoresizingMaskIntoConstraints = false
@@ -1594,10 +1702,8 @@ final class PaletteTurnHeaderView: NSView {
     button.title = ""
     button.target = self
     button.action = #selector(didPress)
-    button.onHover = { [weak self] lit in
-      self?.label.textColor = lit ? PaletteInk.primary : PaletteInk.secondary
-      self?.chevron.contentTintColor = lit ? PaletteInk.secondary : PaletteInk.tertiary
-    }
+    button.onHover = { [weak self] _ in self?.applyInk() }
+    button.onPress = { [weak self] _ in self?.applyInk() }
     for view in [label, chevron, button] { addSubview(view) }
     NSLayoutConstraint.activate([
       heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewTurnHeaderHeight),
@@ -1635,6 +1741,12 @@ final class PaletteTurnHeaderView: NSView {
     )
     setAccessibilityLabel(label.stringValue)
     setAccessibilityValue(value.isRunning ? nil : (value.isCollapsed ? String(localized: "collapsed") : String(localized: "expanded")))
+  }
+
+  private func applyInk() {
+    let lit = button.isHovered && !button.isPressed
+    label.textColor = button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
+    chevron.contentTintColor = lit ? PaletteInk.secondary : PaletteInk.tertiary
   }
 
   func tick() {
@@ -1675,7 +1787,7 @@ final class PaletteWorkingLineView: NSView {
       addSubview(view)
     }
     label.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize)
-    label.textColor = PaletteInk.primary
+    label.textColor = PaletteInk.secondary
     label.wantsLayer = true
     for gradient in [band, halo] {
       gradient.startPoint = CGPoint(x: 0, y: 0.5)
@@ -1729,12 +1841,28 @@ final class PaletteWorkingLineView: NSView {
     motionChanged()
   }
 
+  private var announcedKind = ""
+  private var announcedAt: CFTimeInterval = 0
+
   func say(_ words: String) {
     guard label.stringValue != words else { return }
     label.stringValue = words
     setAccessibilityLabel(words)
     maskedSize = .zero
     needsLayout = true
+    announce(words)
+  }
+
+  private func announce(_ words: String) {
+    let kind = words.split(separator: " ").first.map(String.init) ?? words
+    let now = CACurrentMediaTime()
+    guard kind != announcedKind, now - announcedAt >= 2, window != nil, !isHidden,
+          NSWorkspace.shared.isVoiceOverEnabled else { return }
+    announcedKind = kind
+    announcedAt = now
+    NSAccessibility.post(
+      element: self, notification: .announcementRequested,
+      userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.low.rawValue])
   }
 
   func suspend() {

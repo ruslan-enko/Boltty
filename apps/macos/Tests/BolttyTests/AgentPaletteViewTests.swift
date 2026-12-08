@@ -1221,6 +1221,7 @@ final class AgentPaletteViewTests: XCTestCase {
     let far = AgentPaletteView.resisting(1200, 400, 800)
     XCTAssertTrue(near.isPast)
     XCTAssertGreaterThan(near.value, 800)
+    XCTAssertLessThan(near.value - 800, 20, "it resists from the first point past the limit")
     XCTAssertLessThan(far.value - 800, AgentPaletteMetrics.surfaceResizeGive)
     XCTAssertLessThan(far.value - near.value, 1200 - 820)
     XCTAssertLessThan(AgentPaletteView.resisting(300, 400, 800).value, 400)
@@ -1604,7 +1605,7 @@ final class AgentPaletteViewTests: XCTestCase {
     ring.compactForTesting()
     XCTAssertEqual(compacted, 1)
     view.setContext(nil, canCompact: false)
-    XCTAssertTrue(ring.detailForTesting.contains("usage is not available"))
+    XCTAssertTrue(ring.detailForTesting.contains("usage isn't available"))
     XCTAssertFalse(ring.offersCompactForTesting)
   }
 

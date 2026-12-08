@@ -65,6 +65,7 @@ final class PaletteActivityRowView: NSView {
     button.target = self
     button.action = #selector(didPress)
     button.onHover = { [weak self] _ in self?.applyInk() }
+    button.onPress = { [weak self] _ in self?.applyInk() }
 
     let head = NSStackView(views: [glyph, headline, counts, chevron])
     head.translatesAutoresizingMaskIntoConstraints = false
@@ -148,10 +149,10 @@ final class PaletteActivityRowView: NSView {
   }
 
   private func applyInk() {
-    let lit = button.isHovered
+    let lit = button.isHovered && !button.isPressed
     headline.textColor = activity.state == .failed
       ? Self.tint(for: .failed)
-      : (lit ? PaletteInk.primary : PaletteInk.secondary)
+      : button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
     chevron.contentTintColor = lit ? PaletteInk.secondary : PaletteInk.tertiary
   }
 
@@ -197,14 +198,14 @@ final class PaletteActivityRowView: NSView {
     if let exit = activity.exitCode, exit != 0 {
       pieces.append(NSAttributedString(
         string: String(localized: "Exit \(exit)"),
-        attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.failureCardAccent]))
+        attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.previewDiffRemovedInk]))
     }
     if activity.state != .running, let start = activity.startedAt, let end = activity.endedAt {
       let seconds = end.timeIntervalSince(start)
       if seconds >= 1, seconds < 24 * 3600 {
         pieces.append(NSAttributedString(
           string: PaletteTurnHeader.duration(Int(seconds.rounded())),
-          attributes: [.font: font, .foregroundColor: PaletteInk.tertiary]))
+          attributes: [.font: font, .foregroundColor: PaletteInk.secondary]))
       }
     }
     let words = NSMutableAttributedString()
@@ -289,8 +290,13 @@ final class PaletteActivityRowView: NSView {
       counts.attributedStringValue = Self.facts(value)
     }
     counts.isHidden = counts.attributedStringValue.length == 0
+    let wasShut = well.isHidden
     detail.isHidden = value.plan != nil || !(opens && expanded)
     well.isHidden = detail.isHidden
+    if wasShut, !well.isHidden {
+      MotionPreferences.fadeIn(well, over: Motion.quick)
+      MotionPreferences.fadeIn(detail, over: Motion.quick)
+    }
     allButton.isHidden = detail.isHidden || !Self.isCut(value)
     detail.attributedStringValue = detail.isHidden ? NSAttributedString() : Self.wellText(for: value)
     setAccessibilityLabel(headline.stringValue)
@@ -407,7 +413,7 @@ final class PaletteActivityRowView: NSView {
     if more > 0 {
       text.append(NSAttributedString(
         string: "\n… " + String(localized: "\(more) more lines"),
-        attributes: [.font: font, .foregroundColor: PaletteInk.tertiary, .paragraphStyle: paragraph]))
+        attributes: [.font: font, .foregroundColor: PaletteInk.secondary, .paragraphStyle: paragraph]))
     }
     return text
   }
@@ -560,6 +566,7 @@ final class PaletteActivityGroupView: NSView {
     button.target = self
     button.action = #selector(didPress)
     button.onHover = { [weak self] _ in self?.applyInk() }
+    button.onPress = { [weak self] _ in self?.applyInk() }
 
     list.translatesAutoresizingMaskIntoConstraints = false
     list.orientation = .vertical
@@ -612,8 +619,8 @@ final class PaletteActivityGroupView: NSView {
   @objc private func didPress() { onToggle?(groupID) }
 
   private func applyInk() {
-    let lit = button.isHovered
-    headline.textColor = lit ? PaletteInk.primary : PaletteInk.secondary
+    let lit = button.isHovered && !button.isPressed
+    headline.textColor = button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
     chevron.contentTintColor = lit ? PaletteInk.secondary : PaletteInk.tertiary
   }
 
@@ -647,8 +654,13 @@ final class PaletteActivityGroupView: NSView {
     for (row, activity) in zip(rows, value) {
       row.apply(activity, isExpanded: expanded.contains(activity.id))
     }
+    let wasShut = list.isHidden
     list.isHidden = !isExpanded
     thread.isHidden = !isExpanded
+    if wasShut, isExpanded {
+      MotionPreferences.fadeIn(list, over: Motion.quick)
+      MotionPreferences.fadeIn(thread, over: Motion.quick)
+    }
     setAccessibilityLabel(headline.stringValue)
     setAccessibilityValue(isExpanded ? String(localized: "expanded") : String(localized: "collapsed"))
     needsLayout = true

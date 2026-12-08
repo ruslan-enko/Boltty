@@ -103,6 +103,7 @@ final class ModelChipButton: PaletteIconButton {
     bezelStyle = .regularSquare
     imagePosition = .noImage
     title = ""
+    opensMenuOnPress = true
     setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     for label in [nameLabel, effortLabel] {
       label.font = Self.chipFont

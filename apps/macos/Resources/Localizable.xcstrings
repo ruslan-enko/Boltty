@@ -690,7 +690,7 @@
         }
       }
     },
-    "%@ cannot undo its changes here." : {
+    "%@ can't undo its changes here." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -742,7 +742,7 @@
         }
       }
     },
-    "%@ could not answer that." : {
+    "%@ couldn't answer that." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -794,7 +794,7 @@
         }
       }
     },
-    "%@ could not answer · %@ answers" : {
+    "%@ couldn't answer · %@ answers" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -852,7 +852,7 @@
         }
       }
     },
-    "%@ could not be started." : {
+    "%@ couldn't be started." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -904,7 +904,7 @@
         }
       }
     },
-    "%@ could not compact this conversation: %@" : {
+    "%@ couldn't compact this conversation: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -962,7 +962,59 @@
         }
       }
     },
-    "%@ could not undo its changes." : {
+    "%@ couldn't reach its server. Your conversation is saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat seinen Server nicht erreicht. Dein Gespräch ist gespeichert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no pudo contactar con su servidor. Tu conversación está guardada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas pu joindre son serveur. Votre conversation est enregistrée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ がサーバーに接続できませんでした。会話は保存されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@이(가) 서버에 연결하지 못했습니다. 대화는 저장되어 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não conseguiu alcançar o servidor. Sua conversa está salva."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не достукався до свого сервера. Розмову збережено."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 无法连接到它的服务器。你的对话已保存。"
+          }
+        }
+      }
+    },
+    "%@ couldn't undo its changes." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1014,7 +1066,7 @@
         }
       }
     },
-    "%@ did not list its models. Scan for Agents asks again." : {
+    "%@ didn't list its models. Scan for Agents asks again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1066,7 +1118,7 @@
         }
       }
     },
-    "%@ did not start: %@" : {
+    "%@ didn't start: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1124,7 +1176,7 @@
         }
       }
     },
-    "%@ did not take that change. It will apply to the next conversation." : {
+    "%@ didn't take that change. It will apply to the next conversation." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1436,318 +1488,6 @@
         }
       }
     },
-    "%@ is not available for on-device dictation on this Mac." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ist auf diesem Mac nicht für Diktat auf dem Gerät verfügbar."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ no está disponible para dictado en el dispositivo en este Mac."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ n’est pas disponible pour la dictée sur l’appareil sur ce Mac."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@はこのMacではデバイス上の音声入力に対応していません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@은(는) 이 Mac에서 기기 내 받아쓰기를 지원하지 않습니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ não está disponível para ditado no dispositivo neste Mac."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ не підтримує диктування на пристрої на цьому Маку."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 在这台 Mac 上不支持设备端听写。"
-          }
-        }
-      }
-    },
-    "%@ is not downloaded yet. Open Settings ▸ Boltty AI to install it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ist noch nicht geladen. Öffne Einstellungen ▸ Boltty AI, um es zu installieren."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ aún no está descargado. Abre Ajustes ▸ Boltty AI para instalarlo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ n’est pas encore téléchargé. Ouvrez Réglages ▸ Boltty AI pour l’installer."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@はまだダウンロードされていません。設定 ▸ Boltty AIを開いてインストールしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@이(가) 아직 다운로드되지 않았습니다. 설정 ▸ Boltty AI를 열어 설치하세요."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ainda não foi baixado. Abra Ajustes ▸ Boltty AI para instalá-lo."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ще не завантажено. Відкрийте Параметри ▸ Boltty AI, щоб установити."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 尚未下载。打开“设置” ▸ Boltty AI 进行安装。"
-          }
-        }
-      }
-    },
-    "%@ is not installed." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ist nicht installiert."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ no está instalado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ n’est pas installé."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@はインストールされていません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@이(가) 설치되어 있지 않습니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ não está instalado."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ не встановлено."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 未安装。"
-          }
-        }
-      }
-    },
-    "%@ is not on this Mac any more." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ist nicht mehr auf diesem Mac."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ya no está en este Mac."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ n’est plus sur ce Mac."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@はもうこのMacにありません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@이(가) 더 이상 이 Mac에 없습니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ não está mais neste Mac."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ більше немає на цьому Маку."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 已不在这台 Mac 上。"
-          }
-        }
-      }
-    },
-    "%@ is not ready. Check Agents in Settings." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ist nicht bereit. Prüfe die Agenten in den Einstellungen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ no está listo. Revisa los agentes en Ajustes."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ n’est pas prêt. Vérifiez les agents dans les Réglages."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@は準備ができていません。設定でエージェントを確認してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@이(가) 준비되지 않았습니다. 설정에서 에이전트를 확인하세요."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ não está pronto. Verifique os agentes nos Ajustes."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ не готовий. Перевірте агентів у Параметрах."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 尚未就绪。请在“设置”中检查智能体。"
-          }
-        }
-      }
-    },
-    "%@ is not ready. Press Shift-Tab for another agent." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ist nicht bereit. Drück Umschalt-Tab für einen anderen Agenten."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ no está listo. Pulsa Mayúsculas-Tab para otro agente."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ n’est pas prêt. Appuyez sur Maj-Tab pour un autre agent."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@は準備ができていません。Shift-Tabで別のエージェントを選べます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@이(가) 준비되지 않았습니다. Shift-Tab을 눌러 다른 에이전트를 고르세요."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ não está pronto. Pressione Shift-Tab para outro agente."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ не готовий. Натисніть Shift-Tab, щоб вибрати іншого агента."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 尚未就绪。按 Shift-Tab 换一个智能体。"
-          }
-        }
-      }
-    },
     "%@ is the newest release." : {
       "localizations" : {
         "de" : {
@@ -1858,6 +1598,214 @@
         }
       }
     },
+    "%@ isn't available for on-device dictation on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist auf diesem Mac nicht für Diktat auf dem Gerät verfügbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está disponible para dictado en el dispositivo en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas disponible pour la dictée sur l’appareil sur ce Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@はこのMacではデバイス上の音声入力に対応していません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@은(는) 이 Mac에서 기기 내 받아쓰기를 지원하지 않습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não está disponível para ditado no dispositivo neste Mac."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не підтримує диктування на пристрої на цьому Маку."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 在这台 Mac 上不支持设备端听写。"
+          }
+        }
+      }
+    },
+    "%@ isn't downloaded yet. Open Settings ▸ Boltty AI to install it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist noch nicht geladen. Öffne Einstellungen ▸ Boltty AI, um es zu installieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aún no está descargado. Abre Ajustes ▸ Boltty AI para instalarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas encore téléchargé. Ouvrez Réglages ▸ Boltty AI pour l’installer."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@はまだダウンロードされていません。設定 ▸ Boltty AIを開いてインストールしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@이(가) 아직 다운로드되지 않았습니다. 설정 ▸ Boltty AI를 열어 설치하세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ainda não foi baixado. Abra Ajustes ▸ Boltty AI para instalá-lo."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ще не завантажено. Відкрийте Параметри ▸ Boltty AI, щоб установити."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 尚未下载。打开“设置” ▸ Boltty AI 进行安装。"
+          }
+        }
+      }
+    },
+    "%@ isn't installed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht installiert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está instalado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas installé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@はインストールされていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@이(가) 설치되어 있지 않습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não está instalado."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не встановлено."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 未安装。"
+          }
+        }
+      }
+    },
+    "%@ isn't on this Mac any more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht mehr auf diesem Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ya no está en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est plus sur ce Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@はもうこのMacにありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@이(가) 더 이상 이 Mac에 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não está mais neste Mac."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ більше немає на цьому Маку."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 已不在这台 Mac 上。"
+          }
+        }
+      }
+    },
     "%@ isn't ready" : {
       "localizations" : {
         "de" : {
@@ -1964,6 +1912,162 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ 尚未就绪 — 已改为发送给 %2$@。"
+          }
+        }
+      }
+    },
+    "%@ isn't ready. Check Agents in Settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht bereit. Prüfe die Agenten in den Einstellungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está listo. Revisa los agentes en Ajustes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas prêt. Vérifiez les agents dans les Réglages."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@は準備ができていません。設定でエージェントを確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@이(가) 준비되지 않았습니다. 설정에서 에이전트를 확인하세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não está pronto. Verifique os agentes nos Ajustes."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не готовий. Перевірте агентів у Параметрах."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 尚未就绪。请在“设置”中检查智能体。"
+          }
+        }
+      }
+    },
+    "%@ isn't ready. Press Shift-Tab for another agent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht bereit. Drück Umschalt-Tab für einen anderen Agenten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está listo. Pulsa Mayúsculas-Tab para otro agente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas prêt. Appuyez sur Maj-Tab pour un autre agent."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@は準備ができていません。Shift-Tabで別のエージェントを選べます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@이(가) 준비되지 않았습니다. Shift-Tab을 눌러 다른 에이전트를 고르세요."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não está pronto. Pressione Shift-Tab para outro agente."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не готовий. Натисніть Shift-Tab, щоб вибрати іншого агента."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 尚未就绪。按 Shift-Tab 换一个智能体。"
+          }
+        }
+      }
+    },
+    "%@ isn't signed in. Your conversation is saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht angemeldet. Dein Gespräch ist gespeichert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no ha iniciado sesión. Tu conversación está guardada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas connecté. Votre conversation est enregistrée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ にサインインしていません。会話は保存されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 로그인되어 있지 않습니다. 대화는 저장되어 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não está conectado. Sua conversa está salva."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не ввійшов в обліковий запис. Розмову збережено."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 尚未登录。你的对话已保存。"
           }
         }
       }
@@ -2495,6 +2599,58 @@
         }
       }
     },
+    "%@ stopped unexpectedly. Your conversation is saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wurde unerwartet beendet. Dein Gespräch ist gespeichert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ se detuvo inesperadamente. Tu conversación está guardada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ s’est arrêté de façon inattendue. Votre conversation est enregistrée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ が予期せず停止しました。会話は保存されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@이(가) 예기치 않게 멈췄습니다. 대화는 저장되어 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ parou inesperadamente. Sua conversa está salva."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ несподівано зупинився. Розмову збережено."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 意外停止了。你的对话已保存。"
+          }
+        }
+      }
+    },
     "%@ takes %@ on this Mac." : {
       "localizations" : {
         "de" : {
@@ -2605,7 +2761,7 @@
         }
       }
     },
-    "%@ was not installed: %@" : {
+    "%@ wasn't installed: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2721,6 +2877,64 @@
         }
       }
     },
+    "%@'s limit is used up until %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Limit von %1$@ ist bis %2$@ aufgebraucht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El límite de %1$@ está agotado hasta %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La limite de %1$@ est atteinte jusqu’à %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@の上限に達しました。%2$@まで使えません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@의 한도를 다 썼습니다. %2$@까지 사용할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O limite do %1$@ acabou até %2$@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ліміт %1$@ вичерпано до %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 的限额已用完，%2$@ 前无法使用。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@'s limit is used up until %2$@."
+          }
+        }
+      }
+    },
     "%@'s limit is used up · %@ answers" : {
       "localizations" : {
         "de" : {
@@ -2775,64 +2989,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ 的限额已用完 · 由 %2$@ 回答"
-          }
-        }
-      }
-    },
-    "%@'s limit is used up — it comes back %@." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Limit von %1$@ ist aufgebraucht – es kommt %2$@ zurück."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@'s limit is used up — it comes back %2$@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El límite de %1$@ se ha agotado: vuelve %2$@."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La limite de %1$@ est atteinte — elle revient %2$@."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@の上限に達しました — %2$@に戻ります。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@의 한도를 다 썼습니다 — %2$@에 다시 채워집니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O limite do %1$@ acabou — ele volta %2$@."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ліміт %1$@ вичерпано — він повернеться %2$@."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 的限额已用完 — 将于 %2$@ 恢复。"
           }
         }
       }
@@ -2995,6 +3151,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 的模型已不再可用。"
+          }
+        }
+      }
+    },
+    "%@'s servers are busy. Your conversation is saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Server von %@ sind ausgelastet. Dein Gespräch ist gespeichert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los servidores de %@ están ocupados. Tu conversación está guardada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les serveurs de %@ sont surchargés. Votre conversation est enregistrée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のサーバーが混み合っています。会話は保存されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 서버가 혼잡합니다. 대화는 저장되어 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os servidores do %@ estão ocupados. Sua conversa está salva."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервери %@ перевантажені. Розмову збережено."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 的服务器繁忙。你的对话已保存。"
           }
         }
       }
@@ -8829,7 +9037,7 @@
         }
       }
     },
-    "Automatic gives a new chat to whoever has the most of their plan left: now %@. If it cannot answer, the next one does. %@" : {
+    "Automatic gives a new chat to whoever has the most of their plan left: now %@. If it can't answer, the next one does. %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9992,7 +10200,7 @@
         }
       }
     },
-    "Boltty could not be replaced: %@" : {
+    "Boltty couldn't be replaced: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10044,7 +10252,7 @@
         }
       }
     },
-    "Boltty could not confirm whether that message was sent. Check the conversation before sending it again." : {
+    "Boltty couldn't confirm whether that message was sent. Check the conversation before sending it again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10096,7 +10304,7 @@
         }
       }
     },
-    "Boltty could not confirm whether that was sent: %@" : {
+    "Boltty couldn't confirm whether that was sent: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10148,7 +10356,7 @@
         }
       }
     },
-    "Boltty could not keep a picture of the screen." : {
+    "Boltty couldn't keep a picture of the screen." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10200,7 +10408,7 @@
         }
       }
     },
-    "Boltty could not reach %@ to stop that." : {
+    "Boltty couldn't reach %@ to stop that." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10252,7 +10460,7 @@
         }
       }
     },
-    "Boltty could not register %@." : {
+    "Boltty couldn't register %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10304,7 +10512,7 @@
         }
       }
     },
-    "Boltty could not start the microphone." : {
+    "Boltty couldn't start the microphone." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10618,54 +10826,54 @@
         }
       }
     },
-    "Boltty needs Screen Recording to see the screen. Allow it in System Settings › Privacy & Security, then quit Boltty and open it again." : {
+    "Boltty needs Screen Recording to see the screen." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty braucht Bildschirmaufnahme, um den Bildschirm zu sehen. Erlaube sie in Systemeinstellungen › Datenschutz & Sicherheit, beende Boltty dann und öffne es neu."
+            "value" : "Boltty braucht Bildschirmaufnahme, um den Bildschirm zu sehen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty necesita Grabación de pantalla para ver la pantalla. Permítela en Ajustes del Sistema › Privacidad y seguridad, y luego sal de Boltty y vuelve a abrirlo."
+            "value" : "Boltty necesita Grabación de pantalla para ver la pantalla."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty a besoin de l’Enregistrement de l’écran pour voir l’écran. Autorisez-le dans Réglages Système › Confidentialité et sécurité, puis quittez Boltty et rouvrez-le."
+            "value" : "Boltty a besoin de l’Enregistrement de l’écran pour voir l’écran."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bolttyが画面を見るには画面収録が必要です。システム設定 › プライバシーとセキュリティで許可してから、Bolttyを終了して開き直してください。"
+            "value" : "Bolttyが画面を見るには画面収録が必要です。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "화면을 보려면 Boltty에 화면 기록 권한이 필요합니다. 시스템 설정 › 개인정보 보호 및 보안에서 허용한 다음 Boltty를 종료하고 다시 여세요."
+            "value" : "화면을 보려면 Boltty에 화면 기록 권한이 필요합니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Boltty precisa de Gravação de Tela para ver a tela. Permita em Ajustes do Sistema › Privacidade e Segurança, depois encerre o Boltty e abra de novo."
+            "value" : "O Boltty precisa de Gravação de Tela para ver a tela."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Щоб бачити екран, Boltty потрібен Запис екрана. Дозвольте його в Системних параметрах › Приватність і безпека, а тоді вийдіть із Boltty й відкрийте знову."
+            "value" : "Щоб бачити екран, Boltty потрібен Запис екрана."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty 需要“屏幕录制”才能看到屏幕。请在“系统设置” › “隐私与安全性”中允许，然后退出并重新打开 Boltty。"
+            "value" : "Boltty 需要“屏幕录制”才能看到屏幕。"
           }
         }
       }
@@ -11613,7 +11821,7 @@
         }
       }
     },
-    "Chat context: usage is not available." : {
+    "Chat context: usage isn't available." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12757,7 +12965,7 @@
         }
       }
     },
-    "Claude Code cannot undo that." : {
+    "Claude Code can't undo that." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12861,7 +13069,7 @@
         }
       }
     },
-    "Claude Code did not answer. Try running `claude` once in a terminal." : {
+    "Claude Code didn't answer. Try running `claude` once in a terminal." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13592,7 +13800,7 @@
         }
       }
     },
-    "Codex did not offer that answer." : {
+    "Codex didn't offer that answer." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13644,7 +13852,7 @@
         }
       }
     },
-    "Codex did not return a thread id." : {
+    "Codex didn't return a thread id." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14843,7 +15051,7 @@
         }
       }
     },
-    "Could not capture that part of the screen." : {
+    "Couldn't capture that part of the screen." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14895,7 +15103,7 @@
         }
       }
     },
-    "Could not capture the screen." : {
+    "Couldn't capture the screen." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14943,162 +15151,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法截取屏幕。"
-          }
-        }
-      }
-    },
-    "Could not prepare “%@” for the agent." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„%@“ konnte nicht für den Agenten vorbereitet werden."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo preparar «%@» para el agente."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de préparer « %@ » pour l’agent."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「%@」をエージェント用に準備できませんでした。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "에이전트를 위해 '%@'을(를) 준비할 수 없습니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não foi possível preparar “%@” para o agente."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не вдалося підготувати «%@» для агента."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法为智能体准备“%@”。"
-          }
-        }
-      }
-    },
-    "Could not reach the agent" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Agent ist nicht erreichbar"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo contactar con el agente"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de joindre l’agent"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "エージェントに接続できませんでした"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "에이전트에 연결할 수 없습니다"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não foi possível alcançar o agente"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не вдалося достукатися до агента"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法联系智能体"
-          }
-        }
-      }
-    },
-    "Could not send to this chat. Your message is still here." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konnte nicht an diesen Chat senden. Deine Nachricht ist noch da."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo enviar a este chat. Tu mensaje sigue aquí."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible d’envoyer à cette discussion. Votre message est toujours là."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このチャットに送信できませんでした。メッセージはそのまま残っています。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 채팅으로 보낼 수 없습니다. 메시지는 그대로 남아 있습니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não foi possível enviar para este chat. Sua mensagem continua aqui."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не вдалося надіслати в цей чат. Ваше повідомлення на місці."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法发送到这个聊天。你的消息还在这里。"
           }
         }
       }
@@ -15207,6 +15259,110 @@
         }
       }
     },
+    "Couldn't prepare “%@” for the agent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ konnte nicht für den Agenten vorbereitet werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo preparar «%@» para el agente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de préparer « %@ » pour l’agent."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」をエージェント用に準備できませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트를 위해 '%@'을(를) 준비할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível preparar “%@” para o agente."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося підготувати «%@» для агента."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法为智能体准备“%@”。"
+          }
+        }
+      }
+    },
+    "Couldn't reach the agent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Agent ist nicht erreichbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo contactar con el agente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre l’agent."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントに接続できませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트에 연결할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível alcançar o agente."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося достукатися до агента."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法联系智能体。"
+          }
+        }
+      }
+    },
     "Couldn't register that shortcut — another app took it in the moment." : {
       "localizations" : {
         "de" : {
@@ -15255,6 +15411,110 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法注册这个快捷键 — 另一个 App 刚刚占用了它。"
+          }
+        }
+      }
+    },
+    "Couldn't send to this chat. Your message is still here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konnte nicht an diesen Chat senden. Deine Nachricht ist noch da."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo enviar a este chat. Tu mensaje sigue aquí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’envoyer à cette discussion. Votre message est toujours là."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このチャットに送信できませんでした。メッセージはそのまま残っています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 채팅으로 보낼 수 없습니다. 메시지는 그대로 남아 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível enviar para este chat. Sua mensagem continua aqui."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося надіслати в цей чат. Ваше повідомлення на місці."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法发送到这个聊天。你的消息还在这里。"
+          }
+        }
+      }
+    },
+    "Couldn't start this chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Chat konnte nicht gestartet werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo iniciar este chat."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de démarrer cette discussion."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このチャットを開始できませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 채팅을 시작할 수 없습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível iniciar este chat."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося почати цей чат."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法开始此对话。"
           }
         }
       }
@@ -20326,7 +20586,7 @@
         }
       }
     },
-    "GitHub answered with something that is not a release." : {
+    "GitHub answered with something that isn't a release." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21002,7 +21262,7 @@
         }
       }
     },
-    "History could not be read" : {
+    "History couldn't be read" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -28409,6 +28669,58 @@
         }
       }
     },
+    "Open System Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Systemeinstellungen öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Ajustes del Sistema"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir Réglages Système"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム設定を開く"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시스템 설정 열기"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Ajustes do Sistema"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити Системні параметри"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开系统设置"
+          }
+        }
+      }
+    },
     "Open With" : {
       "localizations" : {
         "de" : {
@@ -28721,7 +29033,7 @@
         }
       }
     },
-    "OpenCode did not report a version." : {
+    "OpenCode didn't report a version." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -38175,7 +38487,7 @@
         }
       }
     },
-    "Speech recognition permission was not granted." : {
+    "Speech recognition permission wasn't granted." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40005,7 +40317,7 @@
         }
       }
     },
-    "That agent is not installed." : {
+    "That agent isn't installed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40057,7 +40369,7 @@
         }
       }
     },
-    "That answer could not be encoded." : {
+    "That answer couldn't be encoded." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40109,7 +40421,7 @@
         }
       }
     },
-    "That answer was not delivered. Try again." : {
+    "That answer wasn't delivered. Try again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40214,7 +40526,7 @@
         }
       }
     },
-    "That message could not be encoded." : {
+    "That message couldn't be encoded." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40266,7 +40578,7 @@
         }
       }
     },
-    "That message did not reach %@. It is back in the composer — send it again when you are ready." : {
+    "That message didn't reach %@. It's back in the composer — send it again when you're ready." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40318,7 +40630,7 @@
         }
       }
     },
-    "That message was not sent." : {
+    "That message wasn't sent." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40370,7 +40682,7 @@
         }
       }
     },
-    "That question was not sent." : {
+    "That question wasn't sent." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40422,7 +40734,7 @@
         }
       }
     },
-    "That reply could not be encoded." : {
+    "That reply couldn't be encoded." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40474,7 +40786,7 @@
         }
       }
     },
-    "That reply was not delivered. Try again." : {
+    "That reply wasn't delivered. Try again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40526,7 +40838,7 @@
         }
       }
     },
-    "That request could not be encoded." : {
+    "That request couldn't be encoded." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40734,7 +41046,7 @@
         }
       }
     },
-    "The agent could not start: %@" : {
+    "The agent couldn't start: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40786,7 +41098,7 @@
         }
       }
     },
-    "The agent did not become ready in time." : {
+    "The agent didn't become ready in time." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -41358,7 +41670,7 @@
         }
       }
     },
-    "The download does not match its checksum." : {
+    "The download doesn't match its checksum." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -41566,7 +41878,7 @@
         }
       }
     },
-    "The installer finished, but %@ was not found." : {
+    "The installer finished, but %@ wasn't found." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -41670,7 +41982,7 @@
         }
       }
     },
-    "The new Boltty is not signed the way this one is (%@)." : {
+    "The new Boltty isn't signed the way this one is (%@)." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -41827,54 +42139,54 @@
         }
       }
     },
-    "There's a question above waiting for an answer — reply to it first" : {
+    "There's a question above waiting for an answer. Reply to it first." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oben wartet eine Frage auf eine Antwort – beantworte sie zuerst"
+            "value" : "Oben wartet eine Frage auf eine Antwort. Beantworte sie zuerst."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arriba hay una pregunta esperando respuesta: respóndela primero"
+            "value" : "Arriba hay una pregunta esperando respuesta. Respóndela primero."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une question attend une réponse plus haut — répondez-y d’abord"
+            "value" : "Une question attend une réponse plus haut. Répondez-y d’abord."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "上に回答待ちの質問があります — 先に答えてください"
+            "value" : "上に回答待ちの質問があります。先に答えてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "위에 답을 기다리는 질문이 있습니다 — 먼저 답하세요"
+            "value" : "위에 답을 기다리는 질문이 있습니다. 먼저 답하세요."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Há uma pergunta acima esperando resposta — responda a ela primeiro"
+            "value" : "Há uma pergunta acima esperando resposta. Responda a ela primeiro."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вище чекає запитання — спершу дайте на нього відповідь"
+            "value" : "Вище чекає запитання. Спершу дайте на нього відповідь."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "上面有一个问题在等你回答 — 请先回答它"
+            "value" : "上面有一个问题在等你回答。请先回答它。"
           }
         }
       }
@@ -41983,7 +42295,7 @@
         }
       }
     },
-    "This OpenCode cannot move a chat to another folder." : {
+    "This OpenCode can't move a chat to another folder." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -42035,7 +42347,7 @@
         }
       }
     },
-    "This agent cannot compact a conversation." : {
+    "This agent can't compact a conversation." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -42087,7 +42399,7 @@
         }
       }
     },
-    "This agent cannot take words mid-turn." : {
+    "This agent can't take words mid-turn." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -42139,7 +42451,7 @@
         }
       }
     },
-    "This agent cannot undo its changes." : {
+    "This agent can't undo its changes." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -43804,7 +44116,7 @@
         }
       }
     },
-    "Usage is not available from this agent." : {
+    "Usage isn't available from this agent." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -47149,54 +47461,54 @@
         }
       }
     },
-    "Your plan's limit is used up — it comes back %@." : {
+    "Your plan's limit is used up until %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Limit deines Tarifs ist aufgebraucht – es kommt %@ zurück."
+            "value" : "Das Limit deines Tarifs ist bis %@ aufgebraucht."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El límite de tu plan se ha agotado: vuelve %@."
+            "value" : "El límite de tu plan está agotado hasta %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La limite de votre forfait est atteinte — elle revient %@."
+            "value" : "La limite de votre forfait est atteinte jusqu’à %@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "プランの上限に達しました — %@に戻ります。"
+            "value" : "プランの上限に達しました。%@まで使えません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "요금제 한도를 다 썼습니다 — %@에 다시 채워집니다."
+            "value" : "요금제 한도를 다 썼습니다. %@까지 사용할 수 없습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O limite do seu plano acabou — ele volta %@."
+            "value" : "O limite do seu plano acabou até %@."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ліміт вашого плану вичерпано — він повернеться %@."
+            "value" : "Ліміт вашого плану вичерпано до %@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的套餐限额已用完 — 将于 %@ 恢复。"
+            "value" : "你的套餐限额已用完，%@ 前无法使用。"
           }
         }
       }

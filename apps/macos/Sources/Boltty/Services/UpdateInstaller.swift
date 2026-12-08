@@ -16,13 +16,13 @@ enum UpdateInstaller {
     var errorDescription: String? {
       switch self {
       case let .download(reason): String(localized: "The download failed: \(reason)")
-      case .checksum: String(localized: "The download does not match its checksum.")
+      case .checksum: String(localized: "The download doesn't match its checksum.")
       case let .mount(reason): String(localized: "The disk image would not open: \(reason)")
       case .noApp: String(localized: "The disk image holds no Boltty.")
       case let .wrongVersion(found): String(localized: "The disk image holds Boltty \(found), not the release.")
-      case let .signature(reason): String(localized: "The new Boltty is not signed the way this one is (\(reason)).")
+      case let .signature(reason): String(localized: "The new Boltty isn't signed the way this one is (\(reason)).")
       case let .notWritable(folder): String(localized: "Boltty can't write to \(folder).")
-      case let .replace(reason): String(localized: "Boltty could not be replaced: \(reason)")
+      case let .replace(reason): String(localized: "Boltty couldn't be replaced: \(reason)")
       }
     }
   }

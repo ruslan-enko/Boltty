@@ -96,18 +96,18 @@ extension AgentClient {
   func commands(folder: String) async -> [AgentCommand] { [] }
   func fullOutput(ofTool toolID: String, sessionID: String) async -> String? { nil }
   func previewUndo(sessionID: String, question: Int, directory: String) async throws -> FileUndo {
-    throw AgentClientError.transport(String(localized: "This agent cannot undo its changes."))
+    throw AgentClientError.transport(String(localized: "This agent can't undo its changes."))
   }
   func undo(sessionID: String, question: Int, directory: String) async throws -> FileUndo {
-    throw AgentClientError.transport(String(localized: "This agent cannot undo its changes."))
+    throw AgentClientError.transport(String(localized: "This agent can't undo its changes."))
   }
   func contextUsage(sessionID: String) async -> AgentContextUsage? { nil }
   func activityHistory() async -> AgentActivityHistory? { nil }
   func steer(messageID: String, text: String, to sessionID: String) async throws {
-    throw AgentClientError.transport(String(localized: "This agent cannot take words mid-turn."))
+    throw AgentClientError.transport(String(localized: "This agent can't take words mid-turn."))
   }
   func compact(sessionID: String) async throws {
-    throw AgentClientError.transport(String(localized: "This agent cannot compact a conversation."))
+    throw AgentClientError.transport(String(localized: "This agent can't compact a conversation."))
   }
   func setConversationResolver(_ resolve: @escaping @Sendable (String) -> UUID?) {}
   func answerPlan(
@@ -425,11 +425,11 @@ enum AgentClientError: LocalizedError, Equatable {
   var errorDescription: String? {
     switch self {
     case .notInstalled:
-      return String(localized: "That agent is not installed.")
+      return String(localized: "That agent isn't installed.")
     case let .serverStartFailed(detail):
-      return String(localized: "The agent could not start: \(detail)")
+      return String(localized: "The agent couldn't start: \(detail)")
     case .startupTimedOut:
-      return String(localized: "The agent did not become ready in time.")
+      return String(localized: "The agent didn't become ready in time.")
     case let .processExited(code):
       return String(localized: "The agent process exited (status \(code)).")
     case .unauthorized:
@@ -439,7 +439,7 @@ enum AgentClientError: LocalizedError, Equatable {
     case .requestGone:
       return String(localized: "That request is no longer open.")
     case let .indeterminate(detail):
-      return String(localized: "Boltty could not confirm whether that was sent: \(detail)")
+      return String(localized: "Boltty couldn't confirm whether that was sent: \(detail)")
     case let .transport(detail):
       return detail
     }

@@ -132,6 +132,7 @@ w("chevrons-up-down", P(poly([(5, 6.438), (8, 3.5), (11, 6.438)]), poly([(5, 9.5
 w("arrow-down", P(line((8, 2.25), (8, 13.5 - APEX)), poly([(3.25, 8.75), (8, 13.5), (12.75, 8.75)])))
 
 w("circle", C(8, 8, 6.25))
+w("clock", C(8, 8, 6.25), P(poly([(8, 4.25), (8, 8), (10.75, 9.75)])))
 w("stop", R(4, 4, 8, 8, J).replace("/>", ' fill="#000"/>'))
 w("circle-dashed", *[P(arc(8, 8, 6.25, k * 45 - 90 + 9.5, k * 45 - 90 + 35.5)) for k in range(8)])
 w("circle-dotted", *[D(*pol(8, 8, 6.25, k * 30 - 90), 0.8) for k in range(12)])

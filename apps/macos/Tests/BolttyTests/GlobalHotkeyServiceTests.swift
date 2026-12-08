@@ -151,6 +151,6 @@ final class GlobalHotkeyServiceTests: XCTestCase {
   func testTheTwoRefusalsAreDistinguished() {
     let binding = HotkeyBinding(keyCode: UInt32(kVK_ANSI_J), carbonModifiers: UInt32(controlKey))
     XCTAssertTrue(HotkeyAvailability.taken.takenSentence(for: binding).contains("another app"))
-    XCTAssertTrue(HotkeyAvailability.failed(status: -1).takenSentence(for: binding).contains("could not"))
+    XCTAssertTrue(HotkeyAvailability.failed(status: -1).takenSentence(for: binding).contains("couldn't"))
   }
 }

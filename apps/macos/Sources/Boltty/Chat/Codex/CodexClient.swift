@@ -191,7 +191,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       response = try await request("thread/start", params: params, on: server)
     }
     guard let threadID = response.object("thread")?.string("id") ?? response.string("threadId")
-    else { throw AgentClientError.transport(String(localized: "Codex did not return a thread id.")) }
+    else { throw AgentClientError.transport(String(localized: "Codex didn't return a thread id.")) }
     lock.withLock { wanted[threadID] = (options.directory, options.computerUseSocket) }
 
     lock.withLock {
@@ -573,7 +573,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       guard let chosen = pending.decisions.isEmpty
         ? Self.decision(for: decision)
         : pending.decisions[decision] ?? (decision == .rejectAlways ? pending.decisions[.reject] : nil)
-      else { throw AgentClientError.transport(String(localized: "Codex did not offer that answer.")) }
+      else { throw AgentClientError.transport(String(localized: "Codex didn't offer that answer.")) }
       try answer(pending, result: ["decision": chosen])
     case "mcpServer/elicitation/request":
       try answer(pending, result: Self.elicitationAnswer(
@@ -1130,7 +1130,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
             let reason = params.string("failureReason") ?? params.rendered("error")
       else { return }
       emit(.note(sessionID: threadID, note: AgentNote(
-        kind: .warning, text: String(localized: "\(name) did not start: \(reason)"))))
+        kind: .warning, text: String(localized: "\(name) didn't start: \(reason)"))))
 
     case "error":
       log.debug("codex error: \(params.rendered("message") ?? "", privacy: .public)")

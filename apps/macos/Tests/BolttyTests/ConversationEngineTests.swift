@@ -185,7 +185,7 @@ final class ConversationEngineTests: XCTestCase {
     XCTAssertTrue(client.sentMessages.isEmpty, "no automatic retry")
     XCTAssertEqual(store.conversation(id: id)?.lastKnownState, .idle)
     XCTAssertNotNil(engine.notices[id])
-    XCTAssertTrue(engine.notices[id]!.text.contains("did not reach"))
+    XCTAssertTrue(engine.notices[id]!.text.contains("didn't reach"))
     XCTAssertTrue(store.transcript(id: id).messages.isEmpty)
     XCTAssertEqual(store.conversation(id: id)?.draft, "risky")
   }

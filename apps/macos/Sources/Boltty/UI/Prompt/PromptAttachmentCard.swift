@@ -94,7 +94,7 @@ final class PromptAttachmentCard: NSView {
     let font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
     let line = quote.replacingOccurrences(of: "\n", with: " ")
     let words = ceil(NSAttributedString(string: line, attributes: [.font: font]).size().width)
-    let chrome = AgentPaletteMetrics.attachmentQuoteTextLeading + AgentPaletteMetrics.attachmentCardInset
+    let chrome = AgentPaletteMetrics.attachmentCardInset * 2
       + labelCellPadding * 2
     return min(
       max(words + chrome, AgentPaletteMetrics.attachmentQuoteCardMinWidth),
@@ -202,7 +202,6 @@ final class PromptAttachmentCard: NSView {
 
   private let surface = CardSurface()
   private let thumbnail = NSView()
-  private let quoteBar = NSView()
   private let wordsLabel = NSTextField(wrappingLabelWithString: "")
   private let tagBackground = NSView()
   private let tagLabel = NSTextField(labelWithString: "")
@@ -228,14 +227,14 @@ final class PromptAttachmentCard: NSView {
   convenience init(attachment: PromptAttachment, corner: CGFloat) {
     self.init(look: Self.look(for: attachment), url: nil, corner: corner)
     attachmentID = attachment.id
-    toolTip = attachment.tooltip
+    if look.quote == nil { toolTip = attachment.tooltip }
     setAccessibilityLabel(attachment.tooltip)
   }
 
   convenience init(sentPath path: String, name: String?, corner: CGFloat) {
     self.init(look: Self.look(forSentPath: path, name: name), url: URL(fileURLWithPath: path), corner: corner)
-    toolTip = path
-    setAccessibilityLabel(name ?? URL(fileURLWithPath: path).lastPathComponent)
+    if look.quote == nil { toolTip = path }
+    setAccessibilityLabel(look.quote ?? name ?? URL(fileURLWithPath: path).lastPathComponent)
   }
 
   private init(look: Look, url: URL?, corner: CGFloat) {
@@ -264,11 +263,6 @@ final class PromptAttachmentCard: NSView {
     thumbnail.autoresizingMask = [.width, .height]
     thumbnail.frame = surface.bounds
     surface.addSubview(thumbnail)
-
-    quoteBar.wantsLayer = true
-    quoteBar.layer?.backgroundColor = AgentPaletteMetrics.attachmentQuoteBarFill.cgColor
-    quoteBar.isHidden = look.quote == nil
-    surface.addSubview(quoteBar)
 
     wordsLabel.isSelectable = false
     wordsLabel.isEditable = false
@@ -334,23 +328,12 @@ final class PromptAttachmentCard: NSView {
     tagLabel.frame = NSRect(
       x: tag.minX, y: tag.midY - labelHeight / 2, width: tag.width, height: labelHeight)
     let cellPadding = Self.labelCellPadding
-    let leading = look.quote == nil ? inset : AgentPaletteMetrics.attachmentQuoteTextLeading
+    let leading = inset
     let wordsWidth = bounds.width - leading - inset
     wordsLabel.preferredMaxLayoutWidth = wordsWidth + cellPadding * 2
     wordsLabel.frame = NSRect(
       x: leading - cellPadding, y: inset - 1,
       width: wordsWidth + cellPadding * 2, height: tagTop - inset)
-    guard look.quote != nil else { return }
-    let lineHeight = AgentPaletteMetrics.attachmentCardLineHeight
-    let drawn = wordsLabel.attributedStringValue.boundingRect(
-      with: NSSize(width: wordsWidth, height: .greatestFiniteMagnitude),
-      options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-    let lines = min(max(1, (drawn / lineHeight).rounded()), CGFloat(AgentPaletteMetrics.attachmentCardLines))
-    let rise = AgentPaletteMetrics.attachmentQuoteBarRise
-    let bar = AgentPaletteMetrics.attachmentQuoteBarWidth
-    quoteBar.frame = NSRect(
-      x: inset, y: inset - 1 + rise, width: bar, height: lines * lineHeight - rise * 2)
-    quoteBar.layer?.applyPaletteCorner(radius: bar / 2)
   }
 
   private static let labelCellPadding: CGFloat = 2
@@ -393,8 +376,10 @@ final class PromptAttachmentCard: NSView {
     setPressed(false)
   }
 
+  private var opens: Bool { !look.isMissing && look.quote == nil }
+
   override func mouseDown(with event: NSEvent) {
-    guard !look.isMissing else { return }
+    guard opens else { return }
     setPressed(true)
   }
 
@@ -406,7 +391,7 @@ final class PromptAttachmentCard: NSView {
   }
 
   override func accessibilityPerformPress() -> Bool {
-    guard !look.isMissing else { return false }
+    guard opens else { return false }
     open()
     return true
   }
@@ -418,6 +403,12 @@ final class PromptAttachmentCard: NSView {
 
   override func menu(for event: NSEvent) -> NSMenu? {
     guard let sentURL, !look.isMissing else { return super.menu(for: event) }
+    if look.quote != nil {
+      guard onUse != nil else { return nil }
+      let menu = NSMenu()
+      menu.addItem(withTitle: String(localized: "Use in Follow-up"), action: #selector(useInFollowUp), keyEquivalent: "").target = self
+      return menu
+    }
     let menu = FileActions.menu(for: sentURL) { [weak self] in self?.open() }
     if onUse != nil {
       menu.addItem(.separator())
@@ -450,6 +441,7 @@ final class PromptAttachmentCard: NSView {
     guard shown != isHovered else { return }
     isHovered = shown
     syncClose()
+    guard opens else { return }
     MotionPreferences.animate(duration: Motion.quick) {
       surface.layer?.backgroundColor = (shown
         ? AgentPaletteMetrics.previewFileCardHoverFill
@@ -490,7 +482,6 @@ final class PromptAttachmentCard: NSView {
 
   private func showRestingContent(_ shown: Bool) {
     wordsLabel.isHidden = !shown
-    quoteBar.isHidden = !shown || look.quote == nil
     tagBackground.isHidden = !shown
     tagLabel.isHidden = !shown
   }

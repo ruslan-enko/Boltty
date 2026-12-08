@@ -93,12 +93,12 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
 | Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`, what the shell is and what Escape does in `UI/PaletteSurface.swift` |
 | Chat list: which rows, which tab, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); the view only draws it |
-| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`; the growing paragraph: `UI/PaletteStreamingTail.swift` |
+| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what it asks of the chat, one `ChatMessageAction` up to the controller's `perform`; the growing paragraph: `UI/PaletteStreamingTail.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
 | Notch face | `UI/NotchMascotController.swift` |
 | What is told to the person (banner, unread, read aloud, the words for a state) | `Models/Attention.swift` (`Attention`, `Attention.Notice`) |
 | Mascot | `Chat/UI/ConversationAvatar.swift`, `MascotRenderer.swift`, `MascotShaders.metal`; `Models/MascotShape.swift`, `MascotPalette.swift`, `MascotLook.swift` |
-| Screen selection | `Services/ScreenRegionCapture.swift`, `ScreenTextReader.swift`, `RegionReading.swift`, `Models/ScreenSelection.swift`, `UI/ScreenSelectionOverlay.swift` |
+| Screen selection | `Services/ScreenRegionCapture.swift`, `ScreenTextReader.swift`, `RegionReading.swift`, `Models/ScreenSelection.swift`, `UI/ScreenSelectionOverlay.swift`; the question's phase, typing and key hints: `Models/RegionQuestion.swift` (the view draws it and says what happened as one `RegionQuestion.Event`) |
 | Boltty's icons | `UI/BolttyIcon.swift`, `Resources/Icons`, drawn by `scripts/render-icons.py` and judged by `scripts/check-icons.py` |
 | Brand colours | `UI/Appearance/BolttyBrand.swift`, [BRAND.md](BRAND.md) |
 | Shader effects | `UI/Effects/` |
@@ -535,8 +535,8 @@ implementation first. Versions say what was measured.
   without `rewind_points.jsonl` does not load in 2.0 ("Path not found"), so its chat goes
   on in a new session.
 - Grok mints session ids (`session/new`). `session/load` replays history as
-  notifications into the asking process and is **not** a read; read
-  `chat_history.jsonl` (`GrokChatHistoryTranscript`). `send` loads a session it
+  notifications into the asking process and is **not** a read; read the record
+  (`GrokChatHistoryTranscript`, Grok 2's first). `send` loads a session it
   has not seen (`ensureLoaded`). **`session/load` requires `cwd`** (1.0.77: "missing
   field `cwd`"); without it every chat after a relaunch read as forgotten and went on
   in a new session.
@@ -853,7 +853,8 @@ The loop that must keep working:
 - **One shell, one spring.** Prompt, list, chat and listening orb are states of
   one glass shell (`PaletteGlassHost`), morphing on a critically damped spring
   (`surfaceResponse` 0.3). Content is never scaled. Under Reduce Motion
-  geometry settles directly.
+  geometry settles directly and the content fades in (0.15 s), as a sent question
+  does: a cut of the whole panel is not what Reduce Motion asks for.
 - **It drips out of the notch** (or the top edge): the shell itself, on its own
   retargeted spring (`beginDrip` / `beginDripOut`, `PaletteDrip`). Keyframes on
   a glass view's layer do not move the glass; the view's frame does. Never put
@@ -866,13 +867,17 @@ The loop that must keep working:
   through `BackgroundCursor` (private `CGSSetConnectionProperty`, looked up with
   `dlsym`). Sizes are kept in `BolttyAISurfaceSizes`.
 - **Resizing gives a little past its limits** (`resisting`, `surfaceResizeGive`):
-  the further it is pulled the less it follows, the trackpad ticks once as a limit
-  is reached (`NSHapticFeedbackManager` `.alignment`), and it springs back on release.
+  a rubber band, resisting from the first point past the limit and never a wall
+  (`surfaceResizePull` 0.55 at the edge, at most 120): 1:1 at the edge, it followed
+  freely and then stopped dead. The trackpad ticks once as a limit is reached
+  (`NSHapticFeedbackManager` `.alignment`), and it springs back on release: the drag
+  is let go before the size is put back, or the shell snapped there.
 - **Sizes:** first screen 540 × 92 capsule; once the draft wraps or holds a
   card it widens to 680 (until emptied) and grows up to five lines, with the
   cards' band over them; list five rows; chat 584 × 680 default. They reserve their space; short content does
   not shrink them.
-- **Return while a turn runs queues** (one slot, shown, cancellable); a second
+- **Return while a turn runs queues** (one slot, shown, cancellable; sent at the
+  turn's end, its words fly up from that slot, `queuedWordsSnapshot`); a second
   Return adds to it, a blank line between, never in its place. Pictures wait with
   it, and Edit Message puts its cards back in the composer, not their paths.
   **⌘Return** steers where the agent declares `.steering`. **⌘.** stops where it
@@ -943,10 +948,12 @@ The loop that must keep working:
   name always shows) over a tag saying what it is (`MP4`, `Folder`): video and
   PDF too, with no thumbnail. Pasted text says how it begins. A quote is the one
   card wider than it is tall (`PromptAttachmentKind.quote`, `attachmentQuoteCard*`):
-  as wide as its words want from 200 to 320, up to three lines in primary ink beside
-  a filled bar, over its tag; square, it showed too few words to tell what was quoted.
+  as wide as its words want from 200 to 320, up to three lines in primary ink over its
+  tag, with no bar beside them; square, it showed too few words to tell what was quoted.
   It goes to the agent as a markdown `>` quote before the words, and is lifted back
   into its card from the bubble (`SentFile.expansion`, a `quote…txt` of Boltty's own).
+  It is words, not a file: no press, help tag, hover light or file menu (only Use in
+  Follow-up); Quick Look showed Boltty's own `.txt` and its path.
   The tag is a filled
   capsule, since borders are never stroked. The × comes with the pointer and
   stands centred on the corner's curve at 45° (`attachmentCloseOverhang(corner:)`): past the
@@ -1032,13 +1039,14 @@ The loop that must keep working:
 
 ### The transcript
 
-- The question is a white bubble with black text, round and with no tail
+- The question is a bubble of white at 12% with white words, round and with no tail
   (`MessageBubbleView`: a capsule while it is one line, else the layer's
-  continuous corner of 18; a Messages tail was tried and removed); the answer is prose on the
+  continuous corner of 18; a Messages tail was tried and removed; a white bubble with
+  black words was there and outshone the answer it asked for); the answer is prose on the
   glass, Codex's proportions (headings 1.5/1.25/1.125×, line 24 on 15). A
   turn's last answer always has Copy and, where it can be read, the speaker
-  under it; a question's row (status, time, Copy) shows under the pointer, 6
-  below the bubble, in room kept for it.
+  under it; a question's row (status, time, Copy) fades in under the pointer, 6
+  below the bubble, in room kept for it, and stays until Copy's check has shown.
   The open chat's header names it, centred between the back disc and its mirror
   (`headerTitle`, 13 semibold).
   A question stands nearer its answer (`previewQuestionAnswerSpacing`) than
@@ -1079,20 +1087,29 @@ The loop that must keep working:
   ends with its first line of error. Output is cleaned of terminal escapes
   (`TerminalText`). A cut output offers **Show All Output**: the whole of it, read
   again from the CLI's record (`AgentClient.fullOutput`), opened as a text file
-  over the panel. A subagent is one row, its steps in the well, its doing on the
+  over the panel. Opened, a row's steps fade in (0.12 s) while its height snaps
+  (sizes are arithmetic); pressed, its words dim at once. A command's output well is
+  the permission card's, black 22%. A subagent is one row, its steps in the well, its doing on the
   working line.
 - While a command runs, the working line has its last three lines of output under
   it (`workingOutput`). What the CLI says about the turn itself, a retry, a server
   that did not start, a status, is an `AgentNote` (`AgentEvent.note`,
   `ConversationEngine.notes`): said on the working line ("Retrying · …"), never
   stored in the transcript.
-- A finished turn with work gets "Worked for …" and folds to its last prose. A
+- A finished turn with work gets "Worked for …" and folds to its last prose. That
+  line is a caption (11, tabular figures, `previewTurnHeaderFontSize`): at a work
+  row's size and ink it read as one more run of work. A
   running turn, the first one included, shows the transcript and under it a
   working line with the agent's face. **The work since the agent's last words
   is said there**, not as a line of its own above it ("Reading config.ts",
   "Running npm test", else "Thinking"; `liveWork`, `liveWords`), and joins the
   transcript as its folded line once the agent speaks again or the turn ends:
-  a line of work over a "Thinking" line read as two statuses.
+  a line of work over a "Thinking" line read as two statuses. Its words, the running
+  command's output under it and a queued request are in secondary ink: in primary they
+  stood level with the answer streaming above. When it goes at a turn's end the
+  transcript glides down on the follow spring's time (`glideScroll`), as words that
+  came during a send flight do when it lands (`followLatest`), never a jump. VoiceOver
+  hears it when the work changes kind, at most every 2 s (`announce`).
 - **What the agent thinks is a row of its work** (`AgentActivityGroup.thought(id:text:)`,
   `reasoning`), as Codex's app shows it: titled by the reasoning's bold heading (Codex's
   summaries) or its first line, opened to the rest in the well, in prose rather than mono. A
@@ -1115,7 +1132,8 @@ The loop that must keep working:
   pace (`continueArrival`), and the next paragraph waits for them. Following the
   end, the chat eases after it on a critically damped spring (`followLatest`,
   0.32 s): a jump a line at a time read as a jolt per line. A scroll of the
-  person's own stops it. The light is
+  person's own stops it, the Latest pill's trip too (the same spring at 0.4 s,
+  `glideToLatest`): an animator's glide ignored the scroll. The light is
   the layout manager's temporary colour (`WordArrival`): the text is set once
   per change, not once a frame. A face of one hue (Ember, Mist, Lilac)
   has its light fanned 80° round that hue: lifted as it was, it was one
@@ -1170,7 +1188,7 @@ The loop that must keep working:
   from the right (`AgentPaletteMetrics.sentCardFrames`; `Conversation.sentFiles`,
   `SentFile.lift`), stored on the conversation because providers re-file requests
   under their own ids. A follow-up's words fly up as Messages sends them: a picture
-  of the typed words leaves the composer where they stood and fades into the white
+  of the typed words leaves the composer where they stood and fades into the
   bubble, which grows round them from 0.9 on the way (only the bubble: the words keep
   their size, the typed picture fading into one of the bubble's words on the same path; where the
   composer wraps them otherwise, the typed words fade where they stand) (`makeWordsMorph`,
@@ -1194,7 +1212,30 @@ The loop that must keep working:
   model that has gone (`saysModelIsGone`): that card
   offers Choose Model, its Retry sends the request again, and the chip wears the
   failure's accent. A turn that failed before any reply keeps its words on an empty
-  agent message.
+  agent message. A cause the evidence names plainly (signed out, servers busy, no
+  network, the CLI stopped) is said in the sentence (`AgentFailureReport.reason`, by
+  whole words and whole status codes); anything else is the one sentence, and the CLI's
+  own words stay under Details. A used-up plan offers no Retry until its reset (it would
+  fail again, `retryReturns`), and offers **Ask <agent>** where another is ready with plan
+  left (`nextAgent`): Fork Chat In to that agent, its unanswered request sent at once.
+  A signed-out agent offers **Copy Command** (its `signInCommand`, "Copied" for 1.2 s) in
+  Retry's place, since signing in is the person's, in a terminal.
+  Retry takes the card away as it is pressed; it comes back if no turn starts within 3 s.
+- **An error's mark says how bad it is** (`PaletteNoticeView.Look`, `AgentFailureReport.Kind`),
+  in Boltty's own two colours on glass (`BolttyBrand.failureOnGlass`, a coral red, the diff's
+  removed ink; `waitingOnGlass`, a warm orange between it and the honey accent): something broke
+  is the red warning (a turn, a capture, a tool); something waits on the person or on time is
+  Waiting's colour with what it waits for (a lock to sign in or to allow, a clock for a limit, the folder,
+  power for an agent not ready, a warning for a gone model); a hint is in secondary ink (an
+  arrow up to the question above). One orange for all of them read as one alarm.
+- **Errors are said on Boltty's glass, never in an `NSAlert`**: an alert activates Boltty,
+  which the panel never does, and the panel hides under it. A failure of a turn is its
+  card; anything else is the notice over the composer (`PaletteNoticeView`), one sentence
+  ending in a stop, Mac's contractions ("Couldn't", "isn't"), never an error's raw
+  `localizedDescription`. A notice that needs the person elsewhere carries the one button
+  that takes them there (Screen Recording: Open System Settings). It rises in as it comes
+  and fades out (0.12 s) before the shell closes round where it stood. `NSAlert` is kept
+  for confirming what cannot be undone (Undo Changes from Here…).
 - The answer text view is contiguous layout: non-contiguous layout drew long
   answers blank when first shown at their foot.
 - Where a line is the point (a table's rule, a quote's bar) it is filled, never
@@ -1204,7 +1245,9 @@ The loop that must keep working:
 - Sizes are arithmetic: the same function measures and draws.
 - **The chat rests on its last words**, as Messages does, never on blank under
   them: a floor that let the question stand at the top of the view, during a
-  turn or after it, was tried and removed.
+  turn or after it, was tried and removed. Nor does it bounce past either end
+  (`verticalScrollElasticity` `.none`): the trackpad's rubber band showed blank
+  under the last words.
 - **The card stands in the panel at its width before it measures a chat**
   (`enterAddressing`). Measured with no width, the words wrapped narrow and the
   first long chat since launch opened on the blank under its end. A new width
@@ -1233,7 +1276,8 @@ The loop that must keep working:
 - Questions: digits answer on an empty composer (not on a permission); a
   question that takes typed answers says so. Return with nothing chosen says so under the
   card with the system alert, and a second press shakes that line and alerts again
-  (`refuse`, `shakeNotice`); the line goes with its question, with a choice made or a
+  (`refuse`, `shakeNotice`: even swings that die away over 0.4 s, as a Mac's password
+  field shakes); the line goes with its question, with a choice made or a
   key typed.
 - A re-read closes every open card its snapshot leaves out, so each adapter lists the
   asks its CLI still waits on (`OpenAsks` in ACP and Codex, the live session in Claude
@@ -1251,7 +1295,12 @@ The loop that must keep working:
   lists the ask reopens it, as after a crash with the service up. Permissions and
   plans are never answered late: a yes to a tool no longer waiting means nothing.
 - All cards that ask or wait share one scale and one set of gaps
-  (`serviceEyebrow*`, `service*Gap`).
+  (`serviceEyebrow*`, `service*Gap`). A card that holds the turn stands on the
+  densest fill in the transcript (`askingCardFill`, 14%, the question's bubble 12%; a failure's
+  is 8%): with no borders, at a code block's fill it did not outrank one. Its corner
+  is concentric with its wells (`failureCardCornerRadius` = well + padding). It fades
+  in as it arrives (0.2 s); an answer takes it away at once, and one the agent takes
+  away fades out of a picture of itself (`leaveFading`, 0.12 s).
 
 ### The chat list
 
@@ -1327,7 +1376,8 @@ The loop that must keep working:
   beside a disc, cut by it).
 - Right click: Open Chat, Fork Chat, Fork Chat In, Show in Finder, Delete Chat
   (Boltty's own, to the Trash). It asks nothing: the row goes at once and an Undo
-  Delete pill stands in the limits capsule's place for 6 s (`undoDeleteDelay`); the
+  Delete pill stands in the limits capsule's place for 6 s (`undoDeleteDelay`),
+  the two crossfading as it comes and as it times out (pressed, it goes at once); the
   chat is trashed when it goes, or when the panel hides. An alert for a thing the
   Trash keeps anyway trained the hand to click through. No pin.
 - Typing after ↓ searches. `/` and `@` are plain text there, with no list of their own.
@@ -1364,7 +1414,7 @@ long as the region stands and keys that would type or paste do nothing. On
 (`regionTakesTyping`), the microphone still opens, and the first key that says
 something (a paste too; not a space or a Backspace over nothing) stops it and the
 orb becomes the first screen's field, with the words already heard in it
-(`regionIsTyped`, `takesRegionEdit`): no folder chip or ring, always 540 wide (at
+(`RegionQuestion.isTyped`, `takesEdit`): no folder chip or ring, always 540 wide (at
 680 it could change sides of the region), ↑ ↓ walk its lines, ⌘D dictates into it
 as on the first screen. A microphone that fails leaves that field, in place of
 letting go (`typeAboutRegion`). Either way only words are sent: a paste is plain
@@ -2211,7 +2261,15 @@ processes, so it is Boltty's to give.
   `-boltty.slowMotion N` slows them.
 - **Buttons**: every control has hover, press and disabled states;
   `PaletteIconButton`, system glass buttons, or rows. Presses scale about the
-  centre (`MotionPreferences.springScale`). A control in a faded surface is not
+  centre (`MotionPreferences.springScale`), by at most 4 pt of width
+  (`controlPressedTravel`): 0.95 on a disc, about 0.98 on a wide pill, where 0.95 read
+  as a jump. A menu button opens on press (`opensMenuOnPress`, the folder and model
+  chips), as a Mac's pop-up does. A focus moved by a key changes its fill at once;
+  only hover fades. A glyph the system swaps (Copy's check, Send ↔ Stop when a turn
+  starts or ends) crossfades (`MotionPreferences.crossfade`); one a key swaps does not,
+  and Copy's check grows from 0.85 (`springImage`, the glyph alone). Dragged off while
+  pressed, a button grows back (`PaletteIconButtonCell`), so letting go is seen to do
+  nothing. A control in a faded surface is not
   under the pointer (`isOutOfSight`). A wrapping label that is a control's face
   sets `isSelectable = false`.
 - A shut card holds nothing required that has a size (unsatisfiable-constraint
@@ -2221,7 +2279,8 @@ processes, so it is Boltty's to give.
   `NSFont.systemFont(ofSize:)`. `scripts/lint-baseline.txt` may only shrink.
 - **Help tags** (a view that shows one keeps its `toolTip` from AppKit, as
   `PaletteIconButton` does, or the system's shows too) are drawn like a menu row inside the panel, above the control,
-  450 ms delay, instant when moving between controls. They stand on the
+  450 ms delay, instant when moving between controls. A cold one fades in and grows
+  from 0.97 (`MotionPreferences.popIn`), as the selection bar does from 0.96. They stand on the
   system's glass with black density over it (`helpDensity`), as a Mac's
   popovers and menus are glass; a flat `#202020` read as a grey patch on the
   shell. A tag names the action in a word or two, title case, with its key

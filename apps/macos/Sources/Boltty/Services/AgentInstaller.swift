@@ -79,7 +79,7 @@ final class AgentInstaller: ObservableObject {
         ?? String(localized: "The installer failed.")
     }
     guard await locate(agent.program) else {
-      return String(localized: "The installer finished, but \(agent.displayName) was not found.")
+      return String(localized: "The installer finished, but \(agent.displayName) wasn't found.")
     }
     return nil
   }

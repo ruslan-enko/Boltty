@@ -252,7 +252,7 @@ final class ConversationPersistenceTests: XCTestCase {
     XCTAssertEqual(second.transcript(id: good.id).messages.map(\.plainText), ["ok"])
     XCTAssertTrue(second.transcript(id: bad.id).messages.isEmpty)
     XCTAssertTrue(second.damagedConversationIDs.contains(bad.id))
-    XCTAssertEqual(second.subtitle(for: bad.id), "History could not be read")
+    XCTAssertEqual(second.subtitle(for: bad.id), "History couldn't be read")
   }
 
   func testAttachmentsAreCopiedIntoTheConversationAndKept() throws {

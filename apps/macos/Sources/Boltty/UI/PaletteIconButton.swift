@@ -65,7 +65,7 @@ class PaletteIconButton: NSButton {
     didSet {
       guard isKeyboardTarget != oldValue else { return }
       applyTint()
-      animateHoverBackground()
+      animateHoverBackground(animated: false)
     }
   }
 
@@ -152,13 +152,33 @@ class PaletteIconButton: NSButton {
     PaletteHelpPresenter.shared.dismiss(for: self)
   }
 
+  var opensMenuOnPress = false
+
+  override class var cellClass: AnyClass? {
+    get { PaletteIconButtonCell.self }
+    set {}
+  }
+
+  private var pressedScale: CGFloat {
+    pressScale < 1 ? max(pressScale, 1 - AgentPaletteMetrics.controlPressedTravel / max(bounds.width, 1)) : 1
+  }
+
+  fileprivate func pointerHeld(inside: Bool) {
+    guard isPressed else { return }
+    setScale(inside ? pressedScale : 1)
+  }
+
   override func mouseDown(with event: NSEvent) {
     PaletteHelpPresenter.shared.dismissBeforePressing(self)
     isPressed = true
     applyTint()
-    setScale(pressScale)
+    setScale(pressedScale)
 
-    super.mouseDown(with: event)
+    if opensMenuOnPress, isEnabled {
+      sendAction(action, to: target)
+    } else {
+      super.mouseDown(with: event)
+    }
 
     isPressed = false
     if let location = window?.mouseLocationOutsideOfEventStream {
@@ -181,6 +201,30 @@ class PaletteIconButton: NSButton {
     CATransaction.setDisableActions(true)
     MotionPreferences.springScale(target, to: scale)
     CATransaction.commit()
+  }
+
+  func springImage(_ next: NSImage?) {
+    guard let next, !MotionPreferences.reduceMotion, window?.isVisible == true else {
+      image = next
+      return
+    }
+    let glyph = NSImageView(frame: bounds)
+    glyph.image = next
+    glyph.imageScaling = .scaleNone
+    glyph.contentTintColor = contentTintColor
+    glyph.wantsLayer = true
+    addSubview(glyph)
+    image = nil
+    let grow = CABasicAnimation(keyPath: "transform")
+    grow.fromValue = NSValue(caTransform3D: Motion.centredScale(0.85, size: bounds.size))
+    grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+    grow.duration = Motion.pressSpringDuration
+    grow.timingFunction = Motion.emphasizedCurve
+    glyph.layer?.add(grow, forKey: "springImage")
+    DispatchQueue.main.asyncAfter(deadline: .now() + Motion.scaled(Motion.pressSpringDuration)) { [weak self, weak glyph] in
+      if self?.image == nil { self?.image = next }
+      glyph?.removeFromSuperview()
+    }
   }
 
   func applyTint() {
@@ -208,12 +252,15 @@ class PaletteIconButton: NSButton {
     layer?.backgroundFilters = [blur]
   }
 
-  private func animateHoverBackground() {
+  private func animateHoverBackground(animated: Bool = true) {
     guard let layer else { return }
     let target = shownBackground.cgColor
     let previous = layer.backgroundColor
     layer.backgroundColor = target
-    guard !MotionPreferences.reduceMotion else { return }
+    guard animated, !MotionPreferences.reduceMotion else {
+      layer.removeAnimation(forKey: "hoverBackground")
+      return
+    }
     let fade = CABasicAnimation(keyPath: "backgroundColor")
     fade.fromValue = previous
     fade.toValue = target
@@ -259,6 +306,17 @@ final class PaletteDisclosureButton: NSButton {
 
   override func mouseEntered(with event: NSEvent) { isHovered = isEnabled }
   override func mouseExited(with event: NSEvent) { isHovered = false }
+
+  var onPress: ((Bool) -> Void)?
+  private(set) var isPressed = false {
+    didSet { if isPressed != oldValue { onPress?(isPressed) } }
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    isPressed = isEnabled
+    super.mouseDown(with: event)
+    isPressed = false
+  }
 }
 
 extension NSView {
@@ -306,14 +364,14 @@ final class PaletteHelpPresenter {
       Task { @MainActor in
         guard let self, let view, self.owner === view, view.window != nil,
               !view.isOutOfSight else { return }
-        self.show(for: view, text: text, shortcut: shortcut, rows: rows)
+        self.show(for: view, text: text, shortcut: shortcut, rows: rows, cold: true)
       }
     }
   }
 
   func show(
     for view: NSView, text: String, shortcut: String? = nil, rows: [PaletteHelpRow] = [],
-    pinned: Bool = false, actionTitle: String? = nil, action: (() -> Void)? = nil
+    pinned: Bool = false, actionTitle: String? = nil, action: (() -> Void)? = nil, cold: Bool = false
   ) {
     guard let host = view.window?.contentView else { return }
     dismiss()
@@ -330,6 +388,7 @@ final class PaletteHelpPresenter {
     host.addSubview(tag, positioned: .above, relativeTo: nil)
     tag.layoutSubtreeIfNeeded()
     bubble = tag
+    if cold { MotionPreferences.popIn(tag) }
     eventMonitor = NSEvent.addLocalMonitorForEvents(
       matching: [.leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel]
     ) { [weak self] event in
@@ -894,5 +953,12 @@ final class PaletteKeyHints: NSView {
     item.spacing = AgentPaletteMetrics.helpKeycapSpacing
     if let last = caps.last { item.setCustomSpacing(AgentPaletteMetrics.helpKeyWordsGap, after: last) }
     return item
+  }
+}
+
+final class PaletteIconButtonCell: NSButtonCell {
+  override func highlight(_ flag: Bool, withFrame cellFrame: NSRect, in controlView: NSView) {
+    super.highlight(flag, withFrame: cellFrame, in: controlView)
+    (controlView as? PaletteIconButton)?.pointerHeld(inside: flag)
   }
 }

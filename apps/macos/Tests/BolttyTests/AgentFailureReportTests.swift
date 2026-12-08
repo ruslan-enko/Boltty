@@ -7,12 +7,13 @@ final class AgentFailureReportTests: XCTestCase {
     notice: String? = nil,
     messages: [ConversationMessage] = [],
     question: AgentQuestion? = nil,
-    retryPrompt: String? = nil
+    retryPrompt: String? = nil,
+    agent: AgentId = .opencode
   ) -> BolttyAISessionPreview {
     BolttyAISessionPreview(
       id: UUID(),
       title: "A chat",
-      agent: .opencode,
+      agent: agent,
       state: state,
       body: "",
       question: question,
@@ -234,5 +235,44 @@ final class AgentFailureReportTests: XCTestCase {
       )
     )
     XCTAssertEqual(report.details, "boom: bang")
+  }
+
+  func testAKnownCauseIsNamedInTheSentence() throws {
+    let signedOut = try XCTUnwrap(AgentFailureReport.make(from: preview(
+      state: .failed, messages: [failed(name: "auth", message: "Invalid API key · Please run /login")]
+    )))
+    XCTAssertEqual(signedOut.sentence, AgentFailureReport.sentence(for: .signedOut, agent: "OpenCode"))
+    XCTAssertEqual(AgentFailureReport.reason(in: ["API Error: 529 overloaded_error"]), .busy)
+    XCTAssertEqual(AgentFailureReport.reason(in: ["fetch failed: ENOTFOUND api.anthropic.com"]), .offline)
+    XCTAssertEqual(AgentFailureReport.reason(in: ["The agent process exited (status 1)."]), .stopped)
+    XCTAssertNil(AgentFailureReport.reason(in: ["Grok: unknown flag: --output-format"]))
+  }
+
+  func testASpentLimitOffersTheNextAgentAndNoRetry() throws {
+    var spent = preview(state: .failed, retryPrompt: "Fix it")
+    spent.messages = [ConversationMessage(
+      id: "m1", role: .agent, createdAt: Date(timeIntervalSince1970: 0), parts: [],
+      failure: MessageFailure(
+        name: "limit", message: "used up", rateLimit: RateLimitHit(resetsAt: Date().addingTimeInterval(3600))))]
+    spent.nextAgent = .codex
+    let report = try XCTUnwrap(AgentFailureReport.make(from: spent))
+    XCTAssertEqual(report.handOver, .codex)
+    XCTAssertEqual(report.kind, .limit)
+    XCTAssertFalse(report.canRetry, "a retry before the reset fails again")
+
+    spent.nextAgent = nil
+    let alone = try XCTUnwrap(AgentFailureReport.make(from: spent))
+    XCTAssertNil(alone.handOver)
+    XCTAssertFalse(alone.canRetry)
+    XCTAssertNotNil(alone.retryReturns, "Retry comes back at the reset")
+  }
+
+  func testASignedOutAgentOffersItsSignInCommandAndNoRetry() throws {
+    var signedOut = preview(state: .failed, retryPrompt: "Fix it", agent: .claude)
+    signedOut.messages = [failed(name: "auth", message: "Invalid API key · Please run /login")]
+    let report = try XCTUnwrap(AgentFailureReport.make(from: signedOut))
+    XCTAssertEqual(report.signInCommand, AgentId.claude.signInCommand)
+    XCTAssertEqual(report.kind, .signIn)
+    XCTAssertFalse(report.canRetry, "a retry before signing in fails again")
   }
 }

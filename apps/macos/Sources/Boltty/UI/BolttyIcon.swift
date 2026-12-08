@@ -29,6 +29,7 @@ enum BolttyIcon: String, CaseIterable {
   case expand
   case undoCircle = "undo-circle"
   case circle
+  case clock
   case circleDashed = "circle-dashed"
   case circleDotted = "circle-dotted"
   case checkCircle = "check-circle"

@@ -35,6 +35,7 @@ final class WorkingDirectoryChipView: PaletteIconButton {
     focusRingType = .none
     target = self
     action = #selector(chooseFolder)
+    opensMenuOnPress = true
     setAccessibilityIdentifier("boltty.ask.workingDirectory")
 
     icon.imageScaling = .scaleNone
@@ -220,11 +221,11 @@ enum PlanUsageRingReading {
     let heading = agent.map { String(localized: "\($0.displayName) plan limits") } ?? String(localized: "Plan limits")
     let plan = usage.flatMap { $0.windows.isEmpty ? nil : $0 }.map {
       UsagePillText.windowDetails(for: $0)
-    } ?? (isReading ? UsageGlanceText.waiting(isReading: true) : String(localized: "Usage is not available from this agent."))
+    } ?? (isReading ? UsageGlanceText.waiting(isReading: true) : String(localized: "Usage isn't available from this agent."))
     let contextText = (chatIsOpen ? context : nil).map {
       let used = AgentCompaction.tokens($0.usedTokens), limit = AgentCompaction.tokens($0.limitTokens)
       return String(localized: "Chat context: \($0.percent)% used\n\(used) of \(limit) tokens")
-    } ?? (chatIsOpen ? String(localized: "Chat context: usage is not available.") : String(localized: "Chat context: available after a chat starts."))
+    } ?? (chatIsOpen ? String(localized: "Chat context: usage isn't available.") : String(localized: "Chat context: available after a chat starts."))
     return "\(heading)\n\(plan)\n\n\(contextText)"
   }
 }

@@ -9,6 +9,16 @@ struct AgentFailureReport: Equatable, Sendable {
 
   var offersFolderChoice = false
 
+  var handOver: AgentId? = nil
+
+  var retryReturns: Date? = nil
+
+  var signInCommand: String? = nil
+
+  enum Kind: Equatable, Sendable { case broke, limit, signIn, folder, model }
+
+  var kind: Kind = .broke
+
   var canRetry: Bool { retryPrompt != nil }
 
   static let universalSentence = String(localized: "This turn didn't finish — your conversation is saved.")
@@ -33,11 +43,41 @@ struct AgentFailureReport: Equatable, Sendable {
       || failure.message.lowercased().contains("free usage limit reached")
   }
 
+  enum Reason: Equatable {
+    case signedOut, busy, offline, stopped
+  }
+
+  static func reason(in evidence: [String]) -> Reason? {
+    let words = evidence.joined(separator: "\n").lowercased()
+    func says(_ any: [String]) -> Bool { any.contains { words.contains($0) } }
+    func code(_ any: String) -> Bool { words.range(of: #"\b(\#(any))\b"#, options: .regularExpression) != nil }
+    if says(["not logged in", "/login", "invalid api key", "unauthorized", "authentication_error",
+             "authentication failed", "not signed in", "token has expired"]) || code("401") {
+      return .signedOut
+    }
+    if says(["overloaded", "service unavailable", "internal server error"]) || code("529|503") { return .busy }
+    if says(["enotfound", "econnrefused", "econnreset", "network", "offline", "could not resolve host",
+             "fetch failed", "connection refused", "connection reset", "timed out"]) {
+      return .offline
+    }
+    if says(["process exited", "exited (status", "crashed"]) { return .stopped }
+    return nil
+  }
+
+  static func sentence(for reason: Reason, agent: String) -> String {
+    switch reason {
+    case .signedOut: String(localized: "\(agent) isn't signed in. Your conversation is saved.")
+    case .busy: String(localized: "\(agent)'s servers are busy. Your conversation is saved.")
+    case .offline: String(localized: "\(agent) couldn't reach its server. Your conversation is saved.")
+    case .stopped: String(localized: "\(agent) stopped unexpectedly. Your conversation is saved.")
+    }
+  }
+
   static func rateLimitSentence(_ hit: RateLimitHit, now: Date = Date()) -> String {
     guard let reset = hit.resetsAt, reset > now else {
       return String(localized: "Your plan's limit is used up — try again once it resets.")
     }
-    return String(localized: "Your plan's limit is used up — it comes back \(AgentUsageWindow.resetPhrase(reset, now: now)).")
+    return String(localized: "Your plan's limit is used up until \(AgentUsageWindow.resetPhrase(reset, now: now)).")
   }
 
   static func make(from preview: BolttyAISessionPreview) -> AgentFailureReport? {
@@ -67,23 +107,34 @@ struct AgentFailureReport: Equatable, Sendable {
     let latestHit = latest?.rateLimit
     let modelGone = preview.modelChip?.isGone == true || latest.map(saysModelIsGone) == true
     let freeLimit = latest.map(saysFreeLimitIsUsed) == true
+    let reset = latestHit?.resetsAt.flatMap { $0 > Date() ? $0 : nil }
+    let handOver = latestHit != nil && (reset != nil || latestHit?.resetsAt == nil) ? preview.nextAgent : nil
 
     if preview.folderIsGone {
       return AgentFailureReport(
         sentence: preview.canChooseFolder ? folderGoneSentence : folderGoneFixedSentence,
         details: evidence.joined(separator: "\n\n"),
         retryPrompt: preview.retryPrompt,
-        offersFolderChoice: preview.canChooseFolder
+        offersFolderChoice: preview.canChooseFolder,
+        kind: .folder
       )
     }
+    let cause = reason(in: evidence)
+    let signIn = latestHit == nil && !modelGone && !freeLimit && cause == .signedOut
+      ? preview.agent.signInCommand : nil
     return AgentFailureReport(
       sentence: freeLimit ? freeLimitSentence
-        : latestHit.map { rateLimitSentence($0) } ?? (modelGone ? modelGoneSentence : universalSentence),
+        : latestHit.map { rateLimitSentence($0) } ?? (modelGone ? modelGoneSentence
+          : cause.map { sentence(for: $0, agent: preview.agent.displayName) } ?? universalSentence),
       details: evidence.isEmpty
         ? String(localized: "The agent reported a failure without saying anything about it.")
         : evidence.joined(separator: "\n\n"),
-      retryPrompt: preview.retryPrompt,
-      offersModelChoice: (modelGone || freeLimit) && preview.modelChip != nil
+      retryPrompt: handOver == nil && reset == nil && signIn == nil ? preview.retryPrompt : nil,
+      offersModelChoice: (modelGone || freeLimit) && preview.modelChip != nil,
+      handOver: handOver,
+      retryReturns: reset,
+      signInCommand: signIn,
+      kind: freeLimit || latestHit != nil ? .limit : modelGone ? .model : cause == .signedOut ? .signIn : .broke
     )
   }
 

@@ -38,9 +38,9 @@ enum DictationEngineError: LocalizedError, Equatable {
   var errorDescription: String? {
     switch self {
     case let .languageUnsupported(name):
-      String(localized: "\(name) is not available for on-device dictation on this Mac.")
+      String(localized: "\(name) isn't available for on-device dictation on this Mac.")
     case let .modelNotInstalled(name):
-      String(localized: "\(name) is not downloaded yet. Open Settings ▸ Boltty AI to install it.")
+      String(localized: "\(name) isn't downloaded yet. Open Settings ▸ Boltty AI to install it.")
     case let .modelDownloadFailed(name):
       String(localized: "Downloading the \(name) dictation model failed.")
     case .engineUnavailable:

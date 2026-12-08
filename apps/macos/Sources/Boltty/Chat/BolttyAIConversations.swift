@@ -462,6 +462,10 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       queuedPrompt: outbox.queuedPrompt(id),
       canFork: engine.canFork(id),
       forkAgents: forkAgents(for: id),
+      nextAgent: conversation.lastKnownState == .rateLimited || conversation.lastKnownState == .failed
+        ? routingOrder(among: forkAgents(for: id).map(\.rawValue))
+          .first { !isSpent($0) }.flatMap(AgentId.init(rawValue:))
+        : nil,
       canUndo: engine.canUndoChanges(id),
       canBranch: engine.canBranch(id),
       note: engine.notes[id]

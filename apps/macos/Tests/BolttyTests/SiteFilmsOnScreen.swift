@@ -198,7 +198,10 @@ final class SiteFilmsOnScreen: XCTestCase {
                       y: (note.frame.midY - size.height / 2).rounded(), width: size.width, height: size.height)
     let (controller, _) = makePanel()
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-    view.onScreenRegionReady = nil
+    let regionEvents = view.onRegionEvent
+    view.onRegionEvent = { event in
+      if event != .ready { regionEvents?(event) }
+    }
     let frozen = try frozenScene(on: screen)
     controller.screenFreeze = { _ in frozen }
     let overlay = AskBolttyOverlayController()

@@ -6,6 +6,7 @@ final class CopyConfirmation {
 
   private let show: (_ copied: Bool) -> Void
   private var reset: DispatchWorkItem?
+  private(set) var isShowing = false
 
   init(show: @escaping (_ copied: Bool) -> Void) {
     self.show = show
@@ -16,9 +17,13 @@ final class CopyConfirmation {
     let pasteboard = NSPasteboard.general
     pasteboard.clearContents()
     pasteboard.setString(text, forType: .string)
+    isShowing = true
     show(true)
     reset?.cancel()
-    let work = DispatchWorkItem { [weak self] in self?.show(false) }
+    let work = DispatchWorkItem { [weak self] in
+      self?.isShowing = false
+      self?.show(false)
+    }
     reset = work
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.shownFor, execute: work)
   }

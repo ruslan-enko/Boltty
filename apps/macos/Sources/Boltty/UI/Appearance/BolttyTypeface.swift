@@ -5,6 +5,18 @@ func roundedAppFont(size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
   RoundedFontCache.shared.font(size: size, weight: weight)
 }
 
+extension NSFont {
+  var withMonospacedDigits: NSFont {
+    let descriptor = fontDescriptor.addingAttributes([
+      .featureSettings: [[
+        NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType,
+        NSFontDescriptor.FeatureKey.selectorIdentifier: kMonospacedNumbersSelector,
+      ]],
+    ])
+    return NSFont(descriptor: descriptor, size: pointSize) ?? self
+  }
+}
+
 private final class RoundedFontCache: @unchecked Sendable {
   static let shared = RoundedFontCache()
 

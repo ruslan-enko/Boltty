@@ -38,7 +38,7 @@ enum BolttyAIFollowUp {
   }
 
   static func busyMessage(agent: AgentId) -> String {
-    String(localized: "There's a question above waiting for an answer — reply to it first")
+    String(localized: "There's a question above waiting for an answer. Reply to it first.")
   }
 
   static func statusLabel(reported: AgentReportedState?) -> String {
@@ -95,6 +95,7 @@ struct BolttyAISessionPreview: Equatable, Sendable {
   var queuedPrompt: String? = nil
   var canFork = false
   var forkAgents: [AgentId] = []
+  var nextAgent: AgentId? = nil
   var canUndo = false
   var canBranch = false
   var note: AgentNote? = nil

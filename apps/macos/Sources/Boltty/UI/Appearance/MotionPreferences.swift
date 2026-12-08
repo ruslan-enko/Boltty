@@ -119,6 +119,63 @@ extension Motion {
 
 extension MotionPreferences {
   @MainActor
+  static func fadeIn(_ view: NSView, over duration: TimeInterval) {
+    view.layer?.removeAnimation(forKey: "opacity")
+    guard view.window?.isVisible == true else {
+      view.alphaValue = 1
+      return
+    }
+    view.alphaValue = 0
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = duration
+      context.timingFunction = Motion.emphasizedCurve
+      view.animator().alphaValue = 1
+    }
+  }
+
+  @MainActor
+  static func fadeAway(_ view: NSView, over duration: TimeInterval) {
+    guard view.window?.isVisible == true else {
+      view.isHidden = true
+      return
+    }
+    view.isHidden = false
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = duration
+      context.timingFunction = Motion.emphasizedCurve
+      view.animator().alphaValue = 0
+    } completionHandler: { [weak view] in
+      MainActor.assumeIsolated {
+        guard let view, view.alphaValue < 0.01 else { return }
+        view.isHidden = true
+        view.alphaValue = 1
+      }
+    }
+  }
+
+  @MainActor
+  static func crossfade(_ view: NSView, over duration: TimeInterval = Motion.quick) {
+    guard !reduceMotion, view.window?.isVisible == true, let layer = view.layer else { return }
+    let fade = CATransition()
+    fade.type = .fade
+    fade.duration = duration
+    fade.timingFunction = Motion.emphasizedCurve
+    layer.add(fade, forKey: "crossfade")
+  }
+
+  @MainActor
+  static func popIn(_ view: NSView, from scale: CGFloat = 0.97) {
+    fadeIn(view, over: Motion.quick)
+    guard !reduceMotion, view.window?.isVisible == true, let layer = view.layer else { return }
+    let grow = CABasicAnimation(keyPath: "transform")
+    grow.fromValue = NSValue(caTransform3D: Motion.centredScale(scale, size: layer.bounds.size))
+    grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+    grow.duration = Motion.quick
+    grow.timingFunction = Motion.emphasizedCurve
+    layer.add(grow, forKey: "popIn")
+  }
+
+  @MainActor
   static func animate(
     duration: TimeInterval,
     timingName: CAMediaTimingFunctionName = .easeOut,

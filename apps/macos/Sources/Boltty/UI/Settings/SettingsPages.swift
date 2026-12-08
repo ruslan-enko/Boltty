@@ -335,7 +335,7 @@ private struct NewChatsPicker: View {
     let once = String(localized: "Shift-Tab on the first screen picks an agent for one chat.")
     guard let next = model.nextChatAgent else { return String(localized: "No agent is ready. \(once)") }
     return model.routesAutomatically
-      ? String(localized: "Automatic gives a new chat to whoever has the most of their plan left: now \(next.shortDisplayName). If it cannot answer, the next one does. \(once)")
+      ? String(localized: "Automatic gives a new chat to whoever has the most of their plan left: now \(next.shortDisplayName). If it can't answer, the next one does. \(once)")
       : String(localized: "Every new chat goes to \(next.shortDisplayName). \(once)")
   }
 }
@@ -528,7 +528,7 @@ private struct AgentSettingsDetail: View {
             .foregroundStyle(.secondary)
         } label: {
           Text("Model")
-          Text("\(row.agent.shortDisplayName) did not list its models. Scan for Agents asks again.")
+          Text("\(row.agent.shortDisplayName) didn't list its models. Scan for Agents asks again.")
         }
         .accessibilityIdentifier("boltty.settings.model.\(row.agent.rawValue).unlisted")
       }

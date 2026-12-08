@@ -25,7 +25,7 @@ enum HotkeyAvailability: Equatable, Sendable {
     case .taken:
       String(localized: "\(binding.displayName) is already used by another app.")
     case .failed:
-      String(localized: "Boltty could not register \(binding.displayName).")
+      String(localized: "Boltty couldn't register \(binding.displayName).")
     case .needsInputMonitoring:
       String(localized: "\(binding.displayName) needs Input Monitoring: allow Boltty in System Settings › Privacy & Security › Input Monitoring.")
     }

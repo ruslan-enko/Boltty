@@ -4,7 +4,7 @@ final class BolttyAIOptionRow: NSView {
   var isFocused: Bool = false {
     didSet {
       guard isFocused != oldValue else { return }
-      refreshFill(animated: true)
+      refreshFill()
     }
   }
 
@@ -172,7 +172,10 @@ final class BolttyAIOptionRow: NSView {
       : isHovered ? PaletteInk.tertiaryFill : NSColor.clear).cgColor
     let previous = layer.presentation()?.backgroundColor ?? layer.backgroundColor
     layer.backgroundColor = target
-    guard animated, !MotionPreferences.reduceMotion else { return }
+    guard animated, !MotionPreferences.reduceMotion else {
+      layer.removeAnimation(forKey: "hover")
+      return
+    }
     let fade = CABasicAnimation(keyPath: "backgroundColor")
     fade.fromValue = previous
     fade.toValue = target
@@ -511,7 +514,9 @@ final class BolttyAIApprovalBar: NSView {
   private let returnReach: Int
   private let copyButton = GlassPillLabelButton(frame: .zero)
   private lazy var copying = CopyConfirmation { [weak self] copied in
-    self?.copyButton.title = copied ? Self.copiedTitle : Self.copyTitle
+    guard let self else { return }
+    MotionPreferences.crossfade(self.copyButton)
+    self.copyButton.title = copied ? Self.copiedTitle : Self.copyTitle
   }
   private let row = NSStackView()
   private let spacer = NSView()
@@ -695,7 +700,7 @@ final class BolttyAIApprovalBar: NSView {
     button.hoverBackground = asDefault
       ? BolttyBrand.accentOnGlassHover
       : .clear
-    button.pressScale = asDefault ? AgentPaletteMetrics.controlPressedScale : 1
+    button.pressScale = AgentPaletteMetrics.controlPressedScale
     button.restingTint = asDefault ? BolttyBrand.onAccent : AgentPaletteMetrics.directoryChipTextColor
     button.hoverTint = asDefault ? BolttyBrand.onAccent : .white
     button.layer?.applyPaletteCorner(radius: asDefault ? buttonHeight / 2 : 0)

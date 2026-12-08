@@ -161,7 +161,7 @@ extension ClaudeCodeClient {
         "type": "control_request",
         "request_id": requestID,
         "request": request
-      ]) else { throw AgentClientError.transport(String(localized: "That request could not be encoded.")) }
+      ]) else { throw AgentClientError.transport(String(localized: "That request couldn't be encoded.")) }
 
       let timeoutTask = Task { [weak self] in
         try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))

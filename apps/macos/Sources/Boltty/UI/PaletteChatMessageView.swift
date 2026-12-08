@@ -1,5 +1,16 @@
 import AppKit
 
+enum ChatMessageAction {
+  case speak(ConversationMessage)
+  case fork(after: ConversationMessage)
+  case forkInto(after: ConversationMessage, AgentId)
+  case undo(from: ConversationMessage)
+  case edit(ConversationMessage)
+  case regenerate(ConversationMessage)
+  case sideChat(after: ConversationMessage, quoting: String)
+  case showAllOutput(AgentActivity, from: NSView, done: () -> Void)
+}
+
 final class PaletteChatMessageView: NSView {
   private let bubble = MessageBubbleView()
   private let bodyStack = NSStackView()
@@ -15,7 +26,9 @@ final class PaletteChatMessageView: NSView {
   private(set) var isFolded = false
   private var expandedActivities: Set<String> = []
   var onToggleActivity: ((String) -> Void)?
-  var onShowAllOutput: ((AgentActivity, NSView, @escaping () -> Void) -> Void)?
+  var onAction: ((ChatMessageAction) -> Void)? {
+    didSet { syncAnswerActions() }
+  }
   var textFieldsForTesting: [NSTextField] { textViews }
   var answerViewsForTesting: [PaletteAnswerTextView] { answerViews }
   var activityGroupsForTesting: [PaletteActivityGroupView] { groupViews }
@@ -78,28 +91,24 @@ final class PaletteChatMessageView: NSView {
   }
 
   private let copyButton = PaletteIconButton()
-  private lazy var copying = CopyConfirmation { [weak self] copied in self?.applyCopyGlyph(copied ? .check : .copy) }
+  private lazy var copying = CopyConfirmation { [weak self] copied in
+    guard let self else { return }
+    self.applyCopyGlyph(copied ? .check : .copy)
+    if !copied { self.setCopyRevealed(self.isHovered) }
+  }
   private let speakButton = PaletteIconButton()
   private let regenerateButton = PaletteIconButton()
   private let editButton = PaletteIconButton()
   private var regenerateAfterSpeak: NSLayoutConstraint?
   private var regenerateAfterCopy: NSLayoutConstraint?
-  var onEdit: ((ConversationMessage) -> Void)?
-  var onRegenerate: ((ConversationMessage) -> Void)?
   var offersEdit = false {
     didSet { if offersEdit != oldValue { setCopyRevealed(isHovered) } }
   }
   var offersRegenerate = false {
     didSet { if offersRegenerate != oldValue { syncAnswerActions() } }
   }
-  var onSpeak: ((ConversationMessage) -> Void)? {
-    didSet { syncAnswerActions() }
-  }
-  var onFork: ((ConversationMessage) -> Void)?
   var forks: (() -> Bool)?
-  var onForkInto: ((ConversationMessage, AgentId) -> Void)?
   var forkAgents: (() -> [AgentId])?
-  var onUndo: ((ConversationMessage) -> Void)?
   var undoes: (() -> Bool)?
 
   static let undoTitle = String(localized: "Undo Changes from Here…")
@@ -108,7 +117,7 @@ final class PaletteChatMessageView: NSView {
     guard message.role == .user, message.carriedFrom == nil, undoes?() == true else { return [] }
     return [WorkingDirectoryMenuItem(title: Self.undoTitle) { [weak self] in
       guard let self else { return }
-      self.onUndo?(self.message)
+      self.onAction?(.undo(from: self.message))
     }]
   }
 
@@ -120,12 +129,12 @@ final class PaletteChatMessageView: NSView {
     if forks?() == true {
       items.append(WorkingDirectoryMenuItem(title: Self.forkTitle) { [weak self] in
         guard let self else { return }
-        self.onFork?(self.message)
+        self.onAction?(.fork(after: self.message))
       })
     }
     let into = ForkInMenu.item(fromHere: true, agents: forkAgents?() ?? []) { [weak self] agent in
       guard let self else { return }
-      self.onForkInto?(self.message, agent)
+      self.onAction?(.forkInto(after: self.message, agent))
     }
     if let into { items.append(into) }
     return items
@@ -147,7 +156,15 @@ final class PaletteChatMessageView: NSView {
     }
     return (inSelf(copyButton), inSelf(answerViews.last ?? textViews.first ?? bodyStack))
   }
-  var bubbleFrameForFlight: NSRect { convert(bubble.bounds, from: bubble) }
+  var bubbleFrameForFlight: NSRect {
+    let live = convert(bubble.bounds, from: bubble)
+    guard message.role == .user else { return live }
+    let top = Self.userBubbleOffset(for: message, width: bounds.width)
+    let height = max(0, bounds.height - top - Self.questionMetaHeight(for: message))
+    return NSRect(
+      x: live.minX, y: isFlipped ? top : bounds.height - top - height,
+      width: live.width, height: height)
+  }
   func bubbleTextSnapshotForFlight() -> (frame: NSRect, image: NSImage)? {
     let rect = bodyStack.bounds
     guard rect.width > 1, rect.height > 1,
@@ -405,7 +422,8 @@ final class PaletteChatMessageView: NSView {
   }
 
   private func applyCopyGlyph(_ icon: BolttyIcon) {
-    copyButton.image = Self.copyImage(icon)
+    MotionPreferences.crossfade(copyButton)
+    if icon == .check { copyButton.springImage(Self.copyImage(icon)) } else { copyButton.image = Self.copyImage(icon) }
   }
 
   private static func copyImage(_ icon: BolttyIcon) -> NSImage? {
@@ -418,16 +436,26 @@ final class PaletteChatMessageView: NSView {
   private func setCopyRevealed(_ revealed: Bool) {
     isHovered = revealed
     guard message.role == .user else { return }
-    questionMeta.isHidden = Self.questionMetaHeight(for: message) == 0 || !revealed
-    copyButton.isHidden = questionMeta.isHidden
-    editButton.isHidden = questionMeta.isHidden || !offersEdit
+    let shows = Self.questionMetaHeight(for: message) != 0 && (revealed || copying.isShowing)
+    let views: [NSView] = [questionMeta, copyButton] + (offersEdit ? [editButton] : [])
+    if !offersEdit { editButton.isHidden = true }
+    let wasShown = !questionMeta.isHidden && questionMeta.alphaValue > 0.99
+    guard shows != wasShown else { return }
+    for view in views {
+      if shows {
+        view.isHidden = false
+        MotionPreferences.fadeIn(view, over: Motion.quick)
+      } else {
+        MotionPreferences.fadeAway(view, over: 0.08)
+      }
+    }
   }
 
   private func syncAnswerActions() {
     guard message.role != .user else { return }
     let offered = offersCopy && !message.copyableText.isEmpty
     copyButton.isHidden = !offered
-    speakButton.isHidden = !(offered && onSpeak != nil && speaksThisAnswer)
+    speakButton.isHidden = !(offered && onAction != nil && speaksThisAnswer)
     regenerateButton.isHidden = !(offered && offersRegenerate)
     regenerateAfterSpeak?.isActive = !speakButton.isHidden
     regenerateAfterCopy?.isActive = speakButton.isHidden
@@ -454,12 +482,12 @@ final class PaletteChatMessageView: NSView {
 
   @objc private func speak(_ sender: NSButton) {
     guard !message.copyableText.isEmpty else { return }
-    onSpeak?(message)
+    onAction?(.speak(message))
   }
 
-  @objc private func regenerate(_ sender: NSButton) { onRegenerate?(message) }
+  @objc private func regenerate(_ sender: NSButton) { onAction?(.regenerate(message)) }
 
-  @objc private func edit(_ sender: NSButton) { onEdit?(message) }
+  @objc private func edit(_ sender: NSButton) { onAction?(.edit(message)) }
 
   private static func styleAction(_ button: PaletteIconButton, icon: BolttyIcon, label: String) {
     button.translatesAutoresizingMaskIntoConstraints = false
@@ -623,14 +651,14 @@ final class PaletteChatMessageView: NSView {
             activity: activity, isExpanded: expandedActivities.contains(activity.id)
           )
           row.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
-          row.onShowAll = { [weak self] in self?.onShowAllOutput?($0, $1, $2) }
+          row.onShowAll = { [weak self] in self?.onAction?(.showAllOutput($0, from: $1, done: $2)) }
           bodyStack.addArrangedSubview(row)
           row.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
           activityRows.append(row)
         case let .group(activities):
           let group = PaletteActivityGroupView(activities: activities, expanded: expandedActivities)
           group.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
-          group.onShowAll = { [weak self] in self?.onShowAllOutput?($0, $1, $2) }
+          group.onShowAll = { [weak self] in self?.onAction?(.showAllOutput($0, from: $1, done: $2)) }
           bodyStack.addArrangedSubview(group)
           group.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
           groupViews.append(group)
@@ -664,7 +692,10 @@ final class PaletteChatMessageView: NSView {
 
   static func reveal(_ views: [NSView]) {
     guard let window = views.first?.window, window.isVisible else { return }
-    for (index, view) in views.enumerated() {
+    let starting = views.filter { view in
+      view.alphaValue > 0 && (view.layer?.presentation()?.opacity ?? 1) >= 0.99
+    }
+    for (index, view) in starting.enumerated() {
       view.alphaValue = 0
       let beat = min(index, AgentPaletteMetrics.previewRevealStaggerSteps)
       DispatchQueue.main.asyncAfter(

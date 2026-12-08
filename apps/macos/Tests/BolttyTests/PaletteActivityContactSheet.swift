@@ -530,11 +530,23 @@ final class PaletteActivityContactSheet: XCTestCase {
       id: "a1", role: .agent, createdAt: Date(), parts: [],
       failure: MessageFailure(name: "ProviderError",
                               message: "Provider request failed with HTTP 529: overloaded"))
+    let signedOut = ConversationMessage(
+      id: "a1", role: .agent, createdAt: Date(), parts: [],
+      failure: MessageFailure(name: "auth", message: "Invalid API key · Please run /login"))
+    let spent = ConversationMessage(
+      id: "a1", role: .agent, createdAt: Date(), parts: [],
+      failure: MessageFailure(name: "limit", message: "usage limit reached",
+                              rateLimit: RateLimitHit(resetsAt: Date().addingTimeInterval(2 * 3600 + 600))))
     let states: [(String, (AgentPaletteView) -> Void)] = [
       ("draft", { $0.setChatDraft(PromptDraft(
         "Rename every episode in Season 1 and Season 2 to its English title, keep the "
           + "S01E01 numbering, and do not touch the subtitles that sit beside them")) }),
-      ("error", { $0.showError("Claude Code is not installed. Install it, then try again.") }),
+      ("error", { $0.showError("Claude Code isn't installed. Install it, then try again.") }),
+      ("error-action", { $0.showError(
+        AgentPaletteController.screenRecordingNeeded, look: .waiting(.lock),
+        action: "Open System Settings", perform: {}) }),
+      ("error-info", { $0.showError(
+        BolttyAIFollowUp.busyMessage(agent: .claude), look: .info(.arrowUpCircle)) }),
       ("chat-error", { view in
         view.enterAddressing(chat(.finished, [ask, reply]))
         view.showError("This chat is open in OpenCode right now. Sending from here too would put two of you in it.")
@@ -567,6 +579,13 @@ final class PaletteActivityContactSheet: XCTestCase {
       ("failure", { $0.enterAddressing(chat(.failed, [ask, failed]) {
         $0.retryPrompt = ask.plainText
       }) }),
+      ("failure-cause", { $0.enterAddressing(chat(.failed, [ask, signedOut]) {
+        $0.retryPrompt = ask.plainText
+      }) }),
+      ("failure-limit", { $0.enterAddressing(chat(.failed, [ask, spent]) {
+        $0.retryPrompt = ask.plainText
+        $0.nextAgent = .codex
+      }) }),
       ("queued", { $0.enterAddressing(chat(.running, [ask, reply]) {
         $0.queuedPrompt = "And move the subtitles with them"
       }) }),
@@ -591,7 +610,8 @@ final class PaletteActivityContactSheet: XCTestCase {
       view.layoutSubtreeIfNeeded()
       let ground = NSView(frame: view.frame)
       ground.wantsLayer = true
-      ground.layer?.backgroundColor = NSColor(calibratedWhite: 0.06, alpha: 1).cgColor
+      ground.layer?.backgroundColor = NSColor(
+        calibratedWhite: name.hasSuffix("-light") ? 0.86 : 0.06, alpha: 1).cgColor
       ground.addSubview(view)
       try write(ground, to: directory.appendingPathComponent("tour-\(name).png"),
                 settle: { view.cancelAllAnimationsAndSettle() })
