@@ -134,19 +134,19 @@ extension AgentUsage {
   }
 
   static func grok(_ result: JSONObject) -> AgentUsage? {
-    guard let config = result.object("config"),
-          let period = config.object("currentPeriod"),
-          let start = period.string("start").flatMap(ISO8601Stamp.date(from:)),
-          let end = period.string("end").flatMap(ISO8601Stamp.date(from:)),
-          end > start
-    else { return nil }
-    let used = config.double("creditUsagePercent") ?? 0
-    return AgentUsage(windows: [
-      AgentUsageWindow(
-        kind: .init(minutes: Int((end.timeIntervalSince(start) / 60).rounded())),
-        usedPercent: Int(used.rounded()),
-        resetsAt: end)
-    ])
+    guard result.string("status") == "ok", let used = result.double("usedPercent") else { return nil }
+    let resetsAt = result.string("resetsAt").flatMap(ISO8601Stamp.date(from:))
+    let kind: AgentUsageWindow.Kind
+    if let period = result.object("period"),
+       let start = period.string("start").flatMap(ISO8601Stamp.date(from:)),
+       let end = period.string("end").flatMap(ISO8601Stamp.date(from:)), end > start {
+      kind = .init(minutes: Int((end.timeIntervalSince(start) / 60).rounded()))
+    } else if let plan = result.string("plan"), !plan.isEmpty {
+      kind = .named(plan, order: 3)
+    } else {
+      return nil
+    }
+    return AgentUsage(windows: [AgentUsageWindow(kind: kind, usedPercent: Int(used.rounded()), resetsAt: resetsAt)])
   }
 }
 

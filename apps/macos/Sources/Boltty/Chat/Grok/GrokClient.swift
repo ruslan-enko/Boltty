@@ -9,12 +9,11 @@ struct ACPAgent: Sendable {
   var history: (@Sendable (String) throws -> DiskTranscript?)?
   var output: (@Sendable (_ sessionID: String, _ toolID: String) -> String?)?
   var recordedName: (@Sendable (String) -> String?)? = nil
-  var usage: (method: String, read: @Sendable (JSONObject) -> AgentUsage?)?
   var planMethod: String? = nil
   var askMethods: Set<String> = []
   var elicitMethods: Set<String> = []
   var alwaysApproveCommand = false
-  var effortConfigID = "reasoning_effort"
+  var effortConfigID: String? = "reasoning_effort"
   var modelConfigID: String? = nil
   var modeID: @Sendable (AgentSessionOptions) -> String = { $0.planMode && !$0.readOnly ? "plan" : "default" }
   var planFile: (@Sendable (JSONObject) -> String?)? = nil
@@ -35,18 +34,26 @@ struct ACPAgent: Sendable {
     arguments: ["--permission-mode", "default", "agent", "stdio"],
     capabilities: [
       .modelSelection, .modelSwitching, .permissions, .attachments, .images, .interrupt, .resumeSession,
-      .workingDirectory, .reasoningEffort, .usageReporting,
+      .workingDirectory, .usageReporting,
       .rereadableTranscript, .usageLimits, .questions, .commands, .planMode, .computerUse,
     ],
     history: { try GrokChatHistoryTranscript.transcript(sessionID: $0) },
     output: { GrokChatHistoryTranscript.output(sessionID: $0, toolID: $1) },
     recordedName: { GrokChatHistoryTranscript.recordedName(sessionID: $0) },
-    usage: ("_x.ai/billing", { AgentUsage.grok($0) }),
     planMethod: "x.ai/exit_plan_mode",
     askMethods: ["x.ai/ask_user_question", "_x.ai/ask_user_question"],
     elicitMethods: ["x.ai/mcp/elicit", "_x.ai/mcp/elicit"],
-    alwaysApproveCommand: true
+    alwaysApproveCommand: true,
+    effortConfigID: nil,
+    reads: Reads(limits: ACPAgent.grokLimits)
   )
+
+  static func grokLimits(_ executable: String) async -> AgentUsage? {
+    guard let answer = await OneShotCommand.run(executable, ["usage", "--json"], deadline: 15),
+          answer.exitCode == 0
+    else { return nil }
+    return JSONObject(line: answer.output).flatMap(AgentUsage.grok)
+  }
 
   static let grokAutoReview: ACPAgent = {
     var agent = ACPAgent.grok
@@ -196,11 +203,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       guard let executable = locate() else { return nil }
       return await limits(executable)
     }
-    guard let usage = agent.usage,
-          (try? await connect()) != nil,
-          let result = try? await request(usage.method, params: [:])
-    else { return nil }
-    return usage.read(result)
+    return nil
   }
 
   private static func efforts(in model: JSONObject) -> [AgentEffortOption] {
@@ -244,7 +247,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   private func applyLeniently(model: ModelSelection?, effort: String?, to sessionID: String) async {
     if let model { try? await set(model: model, on: sessionID) }
-    if let effort { try? await set(effort: effort, on: sessionID) }
+    if let effort, agent.effortConfigID != nil { try? await set(effort: effort, on: sessionID) }
   }
 
   private func set(model: ModelSelection, on sessionID: String) async throws {
@@ -285,8 +288,9 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   private func set(effort: String, on sessionID: String) async throws {
+    guard let config = agent.effortConfigID else { return }
     _ = try await request("session/set_config_option", params: [
-      "sessionId": sessionID, "configId": agent.effortConfigID, "value": effort
+      "sessionId": sessionID, "configId": config, "value": effort
     ])
   }
 
@@ -313,7 +317,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       try await set(model: model, on: id)
       lock.withLock { sessions[id]?.model = model }
     }
-    if let effort = options.effort, effort != current.effort {
+    if let effort = options.effort, effort != current.effort, agent.effortConfigID != nil {
       try await set(effort: effort, on: id)
     }
     lock.withLock { sessions[id]?.effort = options.effort }

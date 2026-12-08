@@ -151,7 +151,7 @@ final class AgentAdapterLiveTests: XCTestCase {
     guard await client.probe().isAvailable else { throw XCTSkip("grok is not usable here") }
     defer { Task { await client.shutdown() } }
     let read = await client.usageLimits()
-    let usage = try XCTUnwrap(read, "_x.ai/billing answered nothing")
+    let usage = try XCTUnwrap(read, "grok usage --json answered nothing")
     XCTAssertEqual(usage.windows.count, 1)
     XCTAssertTrue(usage.windows.allSatisfy { (0...100).contains($0.usedPercent) })
   }

@@ -32,7 +32,7 @@ really offers:
 | **Antigravity** | one `agy acp` (ACP JSON-RPC over stdio), a second `agy acp --dangerously-skip-permissions` for Skip Permissions chats |
 
 **Every adapter reads history from the CLI's own record** — Claude Code's
-`.jsonl`, Codex's rollout, Grok's `chat_history.jsonl`, Antigravity's
+`.jsonl`, Codex's rollout, Grok's `session.sqlite`, Antigravity's
 conversation `.db`, OpenCode's database through the server. The process is for
 *doing* things: starting a turn, answering a permission. Never ask a process to
 replay history.
@@ -519,13 +519,28 @@ implementation first. Versions say what was measured.
   is global, before `agent`. `acceptEdits` changes nothing over ACP.
 - The native installer puts `grok` in `~/.grok/bin`, which is in
   `ExecutableLookup.searchDirectories` (a GUI launch has a short PATH).
+- **Grok 2 (2.0.15) is another engine**, Cursor's agent under Grok's ACP: the stream,
+  modes, permissions and `/always-approve` are as before, the record, efforts and limits
+  are not. Its record is `~/.grok/agent-host/sessions/<id>/session.sqlite`
+  (`GrokSessionRecord`): blobs in `cursorDiskKV` keyed `agentKv:blob:<sha256>`,
+  `ItemTable`'s `agentHost:sessionManifest` naming the root, whose protobuf field 1 lists
+  the messages in order, each JSON (`role` user, assistant, tool; `tool-call`,
+  `tool-result`, `providerOptions.cursor.highLevelToolCallResult`); `meta.json` has the
+  title and `workspacePaths`. The record names a call by Cursor's tool (`Shell`, `Read`,
+  `StrReplace`, `CallDynamicTool`), the stream by Grok's (`run_terminal_command`,
+  `read_file`, `search_replace`, `web_fetch`): the reader turns one into the other
+  (`liveName`). A request carries `<timestamp>…(UTC+2)</timestamp>` before its
+  `<user_query>`, the only time the record keeps. `agent-transcripts/<id>.jsonl` beside it
+  keeps no tool results. 1.x sessions in `~/.grok/sessions` are still read there; one
+  without `rewind_points.jsonl` does not load in 2.0 ("Path not found"), so its chat goes
+  on in a new session.
 - Grok mints session ids (`session/new`). `session/load` replays history as
   notifications into the asking process and is **not** a read; read
   `chat_history.jsonl` (`GrokChatHistoryTranscript`). `send` loads a session it
   has not seen (`ensureLoaded`). **`session/load` requires `cwd`** (1.0.77: "missing
   field `cwd`"); without it every chat after a relaunch read as forgotten and went on
   in a new session.
-- `chat_history.jsonl` keeps no times and is written behind the stream. While a turn
+- The record is written behind the stream. While a turn
   runs here, a read is the record up to its request and then the live turn; a request
   sent here keeps the time it was sent (`ACPClient.record(_:joinedWith:running:)`).
   Read alone, the live reply stood above its question and its words came twice.
@@ -543,10 +558,13 @@ implementation first. Versions say what was measured.
   Grok does not declare `.folderMoving`.
 - `session/prompt` returns only when the turn ends; streaming is
   `session/update`. `session/cancel` is a notification, not a request.
-- `session/set_config_option` takes `configId`; `reasoning_effort` is the one
-  that matters. The model catalogue, with per-model efforts, is in
-  `initialize`'s `_meta.modelState` (1.0.52); a throwaway `session/new` is the
-  fallback only, because it starts MCP servers.
+- The model catalogue is in `initialize`'s `_meta.modelState` (1.0.52); a throwaway
+  `session/new` is the fallback only, because it starts MCP servers. 2.0.15 lists one
+  model, `grok-4.7`, with no efforts, and `session/set_config_option reasoning_effort`
+  answers "unknown config option" (its only option is `model`): the effort is the
+  model's (the record says `grok-4.7-medium`) or `grok agent --reasoning-effort` for a
+  whole process. So Grok declares no `.reasoningEffort` and sends no effort
+  (`ACPAgent.effortConfigID` nil); a stored one would have refused every send.
 - Pictures: `initialize` says `image: false`, but an ACP `image` block reaches
   the model (1.0.50). The adapter declares `.images`.
 - Typed text sits inside `<user_query>`, beside `<image_files>` and
@@ -580,7 +598,9 @@ implementation first. Versions say what was measured.
   Grok.
 - An MCP server's ask is `_x.ai/mcp/elicit`, answered `{outcome: accept|decline,
   content}`; any other shape is a cancel (1.0.92).
-- `_x.ai/billing` gives the plan's `creditUsagePercent`.
+- Plan limits are `grok usage --json` (2.0.15; `_x.ai/billing` is gone, "Method not
+  found"): `{status, plan, period, usedPercent, resetsAt}`, `period` null on Free, so
+  that window is named by the plan (`AgentUsage.grok`).
 - Skills reach only a session: `available_commands_update` after `session/new`
   or a load lists them with `_meta.path` and `scope`, beside the CLI's own
   commands (no `_meta`; `/always-approve` among them). `initialize` names only
@@ -789,7 +809,7 @@ Where each CLI keeps sessions (private formats — read defensively):
 | Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-…-<id>.jsonl` | the rollout; `session_index.jsonl` only for titles (it is not an index) |
 | Claude Code | `~/.claude/projects/<mangled cwd>/<uuid>.jsonl` | the file |
 | Antigravity | `~/.gemini/antigravity-cli/conversations/<id>.db` | `steps` rows |
-| Grok | `~/.grok/sessions/<encoded cwd>/<id>/` | `summary.json`, `chat_history.jsonl` |
+| Grok | `~/.grok/agent-host/sessions/<id>/` (2.0); `~/.grok/sessions/<encoded cwd>/<id>/` (1.x) | `session.sqlite`, `meta.json`; 1.x `summary.json`, `chat_history.jsonl` |
 | OpenCode | `~/.local/share/opencode/opencode.db` | nothing: its server reads it (`GET /session/{id}/message`); the file also holds credentials |
 
 - One timestamp reader, `ISO8601Stamp` (a scan; `ISO8601DateFormatter` per

@@ -109,7 +109,12 @@ enum GrokChatHistoryTranscript {
     }
   }
 
-  static func output(sessionID: String, toolID: String, root: URL = defaultRoot) -> String? {
+  static func output(
+    sessionID: String, toolID: String, root: URL = defaultRoot, host: URL = GrokSessionRecord.defaultRoot
+  ) -> String? {
+    if GrokSessionRecord.folder(sessionID: sessionID, in: host) != nil {
+      return GrokSessionRecord.output(sessionID: sessionID, toolID: toolID, in: host)
+    }
     guard let folder = locate(sessionID: sessionID, in: root) else { return nil }
     let callID = toolID.range(of: "call-").map { String(toolID[$0.lowerBound...]) } ?? toolID
     // A command's whole output is kept beside the record as terminal/<call>.log (1.0.104).
@@ -149,7 +154,12 @@ enum GrokChatHistoryTranscript {
     return nil
   }
 
-  static func recordedName(sessionID: String, in root: URL = defaultRoot) -> String? {
+  static func recordedName(
+    sessionID: String, in root: URL = defaultRoot, host: URL = GrokSessionRecord.defaultRoot
+  ) -> String? {
+    if GrokSessionRecord.folder(sessionID: sessionID, in: host) != nil {
+      return GrokSessionRecord.recordedName(sessionID: sessionID, in: host)
+    }
     guard let directory = locate(sessionID: sessionID, in: root),
           let data = try? Data(contentsOf: directory.appendingPathComponent("summary.json")),
           let summary = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -157,7 +167,10 @@ enum GrokChatHistoryTranscript {
     return summary["generated_title"] as? String ?? summary["session_summary"] as? String
   }
 
-  static func transcript(sessionID: String, in root: URL = defaultRoot) throws -> DiskTranscript? {
+  static func transcript(
+    sessionID: String, in root: URL = defaultRoot, host: URL = GrokSessionRecord.defaultRoot
+  ) throws -> DiskTranscript? {
+    if let record = try GrokSessionRecord.transcript(sessionID: sessionID, in: host) { return record }
     guard let directory = locate(sessionID: sessionID, in: root) else { return nil }
     let history = directory.appendingPathComponent("chat_history.jsonl")
     let exists = FileManager.default.fileExists(atPath: history.path)

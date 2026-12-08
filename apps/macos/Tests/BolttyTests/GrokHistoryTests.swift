@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import XCTest
 @testable import Boltty
 
@@ -15,6 +16,90 @@ final class GrokHistoryTests: XCTestCase {
   }
 
   private var sessions: URL { root.appendingPathComponent("sessions") }
+  private var host: URL { root.appendingPathComponent("agent-host/sessions") }
+
+  private func writeHostSession(id: String, records: [String], title: String?, cwd: String) throws {
+    let folder = host.appendingPathComponent(id)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    var meta: [String: Any] = ["schemaVersion": 1, "sessionId": id, "workspacePaths": [cwd]]
+    if let title { meta["title"] = title }
+    try JSONSerialization.data(withJSONObject: meta).write(to: folder.appendingPathComponent("meta.json"))
+
+    var handle: OpaquePointer?
+    XCTAssertEqual(sqlite3_open(folder.appendingPathComponent("session.sqlite").path, &handle), SQLITE_OK)
+    defer { sqlite3_close(handle) }
+    sqlite3_exec(handle, "CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB);"
+      + "CREATE TABLE cursorDiskKV (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB);", nil, nil, nil)
+    func put(_ table: String, _ key: String, _ value: Data) {
+      var statement: OpaquePointer?
+      sqlite3_prepare_v2(handle, "INSERT INTO \(table) (key, value) VALUES (?1, ?2)", -1, &statement, nil)
+      let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      sqlite3_bind_text(statement, 1, key, -1, transient)
+      _ = value.withUnsafeBytes { sqlite3_bind_blob(statement, 2, $0.baseAddress, Int32(value.count), transient) }
+      XCTAssertEqual(sqlite3_step(statement), SQLITE_DONE)
+      sqlite3_finalize(statement)
+    }
+    func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
+    var tree = Data()
+    for (index, record) in records.enumerated() {
+      let hash = (0..<32).map { UInt8(($0 * 7 + index * 13) & 0xFF) }
+      put("cursorDiskKV", "agentKv:blob:" + hex(hash), Data(record.utf8))
+      tree.append(contentsOf: [0x0A, 0x20] + hash)
+    }
+    tree.append(contentsOf: [0x52, 0x02, 0x10, 0x02])
+    let root = (0..<32).map { _ in UInt8(0xAB) }
+    put("cursorDiskKV", "agentKv:blob:" + hex(root), tree)
+    put("ItemTable", "agentHost:sessionManifest", Data(#"{"sessionId":"\#(id)","latestRootBlobIdHex":"\#(hex(root))"}"#.utf8))
+  }
+
+  private static let hostRecords = [
+    #"{"role":"system","content":"You are an AI coding assistant, powered by Grok 4.7."}"#,
+    #"{"role":"user","content":"<user_info>\nOS Version: darwin 27.2.0\n</user_info>"}"#,
+    #"{"role":"user","content":[{"type":"text","text":"<timestamp>Tuesday, Dec 8, 2026, 5:19 PM (UTC+2)</timestamp>\n<user_query>\nRun `echo probe` and write note.txt\n</user_query>"}]}"#,
+    #"{"role":"assistant","content":[{"type":"reasoning","text":"","signature":"x"},{"type":"text","text":"I'll run it."},{"type":"tool-call","toolCallId":"call-1\nfc_1","toolName":"Shell","args":{"command":"echo probe","description":"Echo"}},{"type":"tool-call","toolCallId":"call-2\nfc_2","toolName":"Write","args":{"path":"/Users/me/work/note.txt","contents":"hi"}}]}"#,
+    #"{"role":"tool","content":[{"type":"tool-result","toolCallId":"call-1\nfc_1","toolName":"Shell","result":"exit: 0\nprobe\n"}],"providerOptions":{"cursor":{"highLevelToolCallResult":{"outputDigest":{"success":{"command":"echo probe","interleavedOutput":"probe\n"}},"isError":false}}}}"#,
+    #"{"role":"tool","content":[{"type":"tool-result","toolCallId":"call-2\nfc_2","toolName":"Write","result":"The file /Users/me/work/note.txt has been created."}]}"#,
+    #"{"role":"assistant","content":[{"type":"text","text":"done"}]}"#,
+    #"{"role":"user","content":[{"type":"text","text":"<system_reminder>\nThis session was reopened.\n</system_reminder>"},{"type":"text","text":"<timestamp>Tuesday, Dec 8, 2026, 5:22 PM (UTC+2)</timestamp>\n<user_query>\nfetch example.com\n</user_query>"}]}"#,
+    #"{"role":"assistant","content":[{"type":"tool-call","toolCallId":"call-3","toolName":"CallDynamicTool","args":{"namespace":"cursor","toolName":"WebFetch","arguments":{"url":"https://example.com"}}}]}"#,
+    #"{"role":"tool","content":[{"type":"tool-result","toolCallId":"call-3","toolName":"CallDynamicTool","result":"Example Domain"}]}"#,
+    #"{"role":"assistant","content":[{"type":"text","text":"It is an example page."}]}"#,
+  ]
+
+  func testGrokTwosRecordIsReadFromItsStore() async throws {
+    try writeHostSession(id: "two", records: Self.hostRecords, title: "Echo probe", cwd: "/Users/me/work")
+
+    let snapshot = try await client().loadSession(id: "two")
+
+    XCTAssertEqual(snapshot.messages.map(\.plainText), [
+      "Run `echo probe` and write note.txt", "I'll run it.", "done", "fetch example.com", "", "It is an example page.",
+    ])
+    XCTAssertEqual(snapshot.info.title, "Echo probe")
+    XCTAssertEqual(snapshot.info.directory, "/Users/me/work")
+    XCTAssertEqual(snapshot.messages[0].createdAt, Date(timeIntervalSince1970: 1_796_743_140))
+    let work = snapshot.messages.flatMap(\.parts).compactMap { part -> AgentActivity? in
+      if case let .activity(activity) = part { return activity }
+      return nil
+    }
+    XCTAssertEqual(work.map(\.name), ["run_terminal_command", "write", "web_fetch"], "named as the stream names them")
+    XCTAssertEqual(work[0].exitCode, 0)
+    XCTAssertEqual(work[0].detail, "probe")
+    XCTAssertEqual(work[0].input, "echo probe")
+    XCTAssertNotNil(work[1].diff)
+    XCTAssertEqual(work[1].files, ["/Users/me/work/note.txt"])
+    XCTAssertEqual(work[2].input, "https://example.com")
+    XCTAssertEqual(
+      GrokChatHistoryTranscript.output(sessionID: "two", toolID: "call-1\nfc_1", root: sessions, host: host), "probe\n")
+  }
+
+  func testGrokTwosRecordComesBeforeAnOlderCopyOfTheSameChat() throws {
+    try writeSession(id: "both", history: [#"{"type":"assistant","content":"old"}"#])
+    try writeHostSession(id: "both", records: [#"{"role":"assistant","content":[{"type":"text","text":"new"}]}"#], title: nil, cwd: "/Users/me/work")
+
+    let record = try XCTUnwrap(GrokChatHistoryTranscript.transcript(sessionID: "both", in: sessions, host: host))
+
+    XCTAssertEqual(record.messages.map(\.plainText), ["new"])
+  }
 
   @discardableResult
   private func writeSession(id: String, history: [String]?) throws -> URL {
@@ -34,7 +119,8 @@ final class GrokHistoryTests: XCTestCase {
   private func client(executable: String = "/nonexistent/grok") -> ACPClient {
     let sessions = sessions
     var agent = ACPAgent.grok
-    agent.history = { try GrokChatHistoryTranscript.transcript(sessionID: $0, in: sessions) }
+    let host = host
+    agent.history = { try GrokChatHistoryTranscript.transcript(sessionID: $0, in: sessions, host: host) }
     return ACPClient(agent: agent, executable: executable)
   }
 

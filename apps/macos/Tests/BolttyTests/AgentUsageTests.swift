@@ -49,35 +49,31 @@ final class AgentUsageTests: XCTestCase {
     XCTAssertEqual(usage.windows[1].resetsAt, Date(timeIntervalSince1970: 1_790_501_367))
   }
 
-  func testGrokReportsItsCreditPeriodAsOneWindow() throws {
+  func testGrokFreePlanIsOneWindowNamedByThePlan() throws {
     let usage = try XCTUnwrap(AgentUsage.grok(object("""
-      {"config":{"creditUsagePercent":13.0,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY",
-        "start":"2026-09-24T15:27:03.926825+00:00","end":"2026-10-01T15:27:03.926825+00:00"},
-        "onDemandCap":{"val":0},"onDemandUsed":{"val":0},"prepaidBalance":{"val":0},
-        "isUnifiedBillingUser":true},"subscription_tier":"X Premium"}
+      {"status":"ok","plan":"Free","period":null,"usedPercent":2.0,
+        "resetsAt":"2026-12-25T09:41:41Z","payAsYouGo":{"mode":"disabled"},"partialFailure":null}
       """)))
-    XCTAssertEqual(usage.windows.map(\.kind), [.weekly], "named by the period's length")
-    XCTAssertEqual(usage.pressing?.usedPercent, 13)
-    XCTAssertEqual(
-      usage.windows[0].resetsAt?.timeIntervalSince1970 ?? 0, 1_790_868_424, accuracy: 1)
+    XCTAssertEqual(usage.windows.map(\.kind), [.named("Free", order: 3)])
+    XCTAssertEqual(usage.pressing?.usedPercent, 2)
+    XCTAssertEqual(usage.windows[0].resetsAt?.timeIntervalSince1970 ?? 0, 1_798_191_701, accuracy: 1)
   }
 
-  func testGrokOmitsAZeroPercentAndThatReadsAsNothingSpent() throws {
+  func testGrokPeriodNamesTheWindowByItsLength() throws {
     let usage = try XCTUnwrap(AgentUsage.grok(object("""
-      {"config":{"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY",
-        "start":"2026-10-01T15:27:03.926825+00:00","end":"2026-10-08T15:27:03.926825+00:00"},
-        "onDemandCap":{"val":0},"onDemandUsed":{"val":0},"prepaidBalance":{"val":0},
-        "isUnifiedBillingUser":true},"subscription_tier":"X Premium"}
+      {"status":"ok","plan":"SuperGrok","usedPercent":13,"resetsAt":"2026-10-01T15:27:03Z",
+        "period":{"start":"2026-09-24T15:27:03Z","end":"2026-10-01T15:27:03Z"}}
       """)))
     XCTAssertEqual(usage.windows.map(\.kind), [.weekly])
-    XCTAssertEqual(usage.pressing?.usedPercent, 0)
+    XCTAssertEqual(usage.pressing?.usedPercent, 13)
   }
 
-  func testGrokWithoutACreditPercentSaysNothing() {
-    XCTAssertNil(AgentUsage.grok(object(#"{"config":{"prepaidBalance":{"val":0}}}"#)))
+  func testGrokWithoutAReadingSaysNothing() {
+    XCTAssertNil(AgentUsage.grok(object(#"{"status":"error","usedPercent":5,"plan":"Free"}"#)))
+    XCTAssertNil(AgentUsage.grok(object(#"{"status":"ok","plan":"Free"}"#)))
     XCTAssertNil(
-      AgentUsage.grok(object(#"{"config":{"creditUsagePercent":5}}"#)),
-      "a percentage of no stated period is not a window")
+      AgentUsage.grok(object(#"{"status":"ok","usedPercent":5}"#)),
+      "a percentage of no stated period or plan is not a window")
   }
 
   func testAFullWindowOutranksAFullerLookingOne() {
