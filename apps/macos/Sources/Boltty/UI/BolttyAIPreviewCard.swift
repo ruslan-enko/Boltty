@@ -1011,7 +1011,6 @@ final class BolttyAIPreviewCard: NSView {
 
   private var workingLineAside = false
 
-  // Only its ink goes: taking its room as words began, the chat sank by its height and rose again.
   private func standAside(_ aside: Bool, animated: Bool) {
     guard aside != workingLineAside else { return }
     workingLineAside = aside

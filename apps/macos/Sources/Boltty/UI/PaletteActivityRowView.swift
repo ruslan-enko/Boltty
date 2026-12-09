@@ -15,7 +15,7 @@ final class PaletteActivityRowView: NSView {
   private let well = NSView()
   private let steps = NSStackView()
   private let button = PaletteDisclosureButton()
-  private let allButton = NSButton(title: "", target: nil, action: nil)
+  private let allButton = GlassPillLabelButton(frame: .zero)
   private var rowHeight: NSLayoutConstraint!
 
   var headlineForTesting: String { headline.stringValue }
@@ -82,9 +82,10 @@ final class PaletteActivityRowView: NSView {
     addSubview(steps)
     addSubview(button)
     allButton.translatesAutoresizingMaskIntoConstraints = false
-    allButton.isBordered = false
     allButton.target = self
     allButton.action = #selector(didPressAll)
+    allButton.titleFontSize = AgentPaletteMetrics.previewActivityDetailFontSize
+    allButton.height = AgentPaletteMetrics.previewActivityRowHeight
     setAllButtonReading(false)
     allButton.isHidden = true
     addSubview(allButton)
@@ -169,12 +170,7 @@ final class PaletteActivityRowView: NSView {
 
   private func setAllButtonReading(_ reading: Bool) {
     allButton.isEnabled = !reading
-    allButton.attributedTitle = NSAttributedString(
-      string: reading ? String(localized: "Reading Output…") : String(localized: "Show All Output"),
-      attributes: [
-        .font: roundedAppFont(size: AgentPaletteMetrics.previewActivityDetailFontSize),
-        .foregroundColor: reading ? PaletteInk.tertiary : PaletteInk.secondary,
-      ])
+    allButton.title = reading ? String(localized: "Reading Output…") : String(localized: "Show All Output")
   }
 
   static func isCut(_ activity: AgentActivity) -> Bool {

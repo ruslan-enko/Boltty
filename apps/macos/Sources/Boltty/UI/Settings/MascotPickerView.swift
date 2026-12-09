@@ -128,6 +128,7 @@ struct MascotPickerView: View {
       HStack {
         Spacer()
         Button("Restore Default") { model.restoreDefaultMascot(for: agent) }
+          .bolttyQuietButton()
           .disabled(!model.canRestoreDefaultMascot(for: agent))
           .accessibilityIdentifier("boltty.settings.mascot.\(agent.rawValue).reset")
       }

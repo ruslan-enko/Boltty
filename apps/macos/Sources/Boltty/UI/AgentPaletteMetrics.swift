@@ -773,9 +773,7 @@ enum AgentPaletteMetrics {
   static func labelHeight(_ font: NSFont) -> CGFloat {
     ceil(font.ascender - font.descender + font.leading)
   }
-  static var helpDensity: NSColor {
-    NSColor.black.withAlphaComponent(MotionPreferences.increaseContrast ? 0.75 : 0.55)
-  }
+  static let helpSurface = NSColor.black
   static var helpCornerRadius: CGFloat { helpKeycapSize / 2 + helpVerticalPadding }
 
   static let selectionBarInset: CGFloat = 4
@@ -783,7 +781,6 @@ enum AgentPaletteMetrics {
   static var selectionBarFontSize: CGFloat { typeSecondary }
   static var selectionBarButtonHeight: CGFloat { 2 * (helpCornerRadius - selectionBarInset) }
   static var selectionBarButtonCorner: CGFloat { helpCornerRadius - selectionBarInset }
-  static let selectionBarWordPadding: CGFloat = 12
   static let selectionBarGap: CGFloat = 8
 
   static let mentionWidth: CGFloat = 400
@@ -832,6 +829,8 @@ enum AgentPaletteMetrics {
   }
 
   static let glassButtonHeight: CGFloat = 32
+  static let wordButtonCorner: CGFloat = 10
+  static let wordButtonInset: CGFloat = 14
   static let latestComposerSpacing: CGFloat = fromMock(6)
   static var glassButtonFontSize: CGFloat { typeMeta }
   static let directoryChipTextColor = PaletteInk.primary

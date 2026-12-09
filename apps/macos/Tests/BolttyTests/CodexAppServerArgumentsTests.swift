@@ -28,3 +28,19 @@ final class CodexAppServerArgumentsTests: XCTestCase {
     XCTAssertEqual(CodexClient.appServerArguments(config: "model = \"o3\"\n"), ["app-server"])
   }
 }
+
+final class CodexShellScriptTests: XCTestCase {
+  func testACommandWrappedInALoginShellShowsWhatItRuns() {
+    XCTAssertEqual(
+      ShellScript.unwrapped(#"/bin/zsh -lc "cat ~/a.md; sed -n '1,5p' \"b c.swift\"""#),
+      #"cat ~/a.md; sed -n '1,5p' "b c.swift""#)
+    XCTAssertEqual(ShellScript.unwrapped(#"bash -c 'echo it'"'"'s'"#), "echo it's")
+    XCTAssertEqual(ShellScript.unwrapped("/bin/zsh -lc ls"), "ls")
+  }
+
+  func testACommandThatIsNotOneWrappedScriptStaysAsItCame() {
+    XCTAssertEqual(ShellScript.unwrapped("git status"), "git status")
+    XCTAssertEqual(ShellScript.unwrapped("/bin/zsh -lc ls extra"), "/bin/zsh -lc ls extra")
+    XCTAssertEqual(ShellScript.unwrapped(#"/bin/zsh -lc "unclosed"#), #"/bin/zsh -lc "unclosed"#)
+  }
+}

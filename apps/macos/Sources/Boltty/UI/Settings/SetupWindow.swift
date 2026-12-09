@@ -124,7 +124,7 @@ struct SetupView: View {
     HStack(spacing: 10) {
       if asksForAgent, let next {
         Button("Not Now") { go(to: next) }
-          .buttonStyle(.glass)
+          .bolttyQuietButton()
           .controlSize(.extraLarge)
           .accessibilityIdentifier("boltty.setup.continue")
       } else if let next {
@@ -144,7 +144,7 @@ struct SetupView: View {
           .focusEffectDisabled()
           .disabled(access.asking != nil)
         Button("Not Now", action: finish)
-          .buttonStyle(.glass)
+          .bolttyQuietButton()
           .controlSize(.extraLarge)
       } else {
         Button(action: finish) { SetupButtonLabel(title: String(localized: "Let’s Go")) }
@@ -157,7 +157,7 @@ struct SetupView: View {
       }
       if let previous {
         Button("Back") { go(to: previous) }
-          .buttonStyle(.glass)
+          .bolttyQuietButton()
           .controlSize(.extraLarge)
           .keyboardShortcut(.cancelAction)
       }
@@ -316,8 +316,6 @@ private struct SetupAgentTile: View {
   private var footnote: some View {
     if let install = row.install {
       AgentInstallButton(model: model, agent: row.agent, install: install)
-        .buttonStyle(.glass)
-        .buttonBorderShape(.capsule)
         .controlSize(.small)
     } else if !row.isReady {
       Text(row.needsLogin ? String(localized: "Signed out") : row.status)

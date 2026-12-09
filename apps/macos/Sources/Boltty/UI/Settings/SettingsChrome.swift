@@ -34,6 +34,92 @@ extension EnvironmentValues {
   @Entry var settingsControlIsPressed = false
 }
 
+extension View {
+  func bolttyProminentButton() -> some View {
+    bolttyWordButton(primary: true)
+  }
+
+  func bolttyQuietButton() -> some View {
+    bolttyWordButton(primary: false)
+  }
+
+  func bolttyWordButton(primary: Bool) -> some View {
+    buttonStyle(BolttyWordButtonStyle(primary: primary))
+      .focusEffectDisabled()
+  }
+}
+
+struct BolttyWordButtonStyle: ButtonStyle {
+  var primary: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    BolttyWordButtonFace(primary: primary, isPressed: configuration.isPressed) {
+      configuration.label
+    }
+  }
+}
+
+private struct BolttyWordButtonFace<Content: View>: View {
+  var primary: Bool
+  var isPressed: Bool
+  @Environment(\.isEnabled) private var isEnabled
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.controlSize) private var controlSize
+  @State private var hovered = false
+  @ViewBuilder var content: Content
+
+  private var compact: Bool { controlSize == .small || controlSize == .mini }
+  private var height: CGFloat { compact ? 22 : AgentPaletteMetrics.glassButtonHeight }
+  private var corner: CGFloat { height * AgentPaletteMetrics.wordButtonCorner / AgentPaletteMetrics.glassButtonHeight }
+  private var inset: CGFloat { compact ? 10 : AgentPaletteMetrics.wordButtonInset }
+
+  var body: some View {
+    content
+      .font(BolttyInterfaceTypography.fixed(size: compact ? 12 : 13, weight: .medium))
+      .foregroundStyle(ink)
+      .padding(.horizontal, inset)
+      .frame(height: height)
+      .background(fill, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+      .overlay {
+        if showsEdge {
+          RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .strokeBorder(edge, lineWidth: 1)
+        }
+      }
+      .opacity(isEnabled ? 1 : 0.4)
+      .scaleEffect(isPressed && isEnabled ? 0.98 : 1, anchor: .center)
+      .animation(motion, value: isPressed)
+      .animation(motion, value: hovered)
+      .onHover { hovered = $0 }
+  }
+
+  private var motion: Animation? {
+    MotionPreferences.reduceMotion ? nil : SettingsMotion.press
+  }
+
+  private var dark: Bool { colorScheme == .dark }
+
+  private var showsEdge: Bool { !primary || !dark }
+
+  private var ink: Color {
+    if primary { return .black }
+    return dark ? .white : .black
+  }
+
+  private var fill: Color {
+    let hot = hovered || isPressed
+    if primary {
+      return Color.white.opacity(hot ? (dark ? 0.85 : 0.92) : 1)
+    }
+    let alpha = PaletteInk.contrasted(hot ? (dark ? 0.09 : 0.07) : 0.04)
+    return (dark ? Color.white : Color.black).opacity(alpha)
+  }
+
+  private var edge: Color {
+    (dark ? Color.white : Color.black).opacity(PaletteInk.contrasted(0.16))
+  }
+}
+
 struct SettingsPressStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label

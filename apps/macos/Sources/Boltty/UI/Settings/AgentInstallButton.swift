@@ -18,6 +18,7 @@ struct AgentInstallButton: View {
       Button(install.failure == nil ? String(localized: "Install") : String(localized: "Try Again")) {
         model.install(agent)
       }
+      .bolttyQuietButton()
       .help(install.command)
       .accessibilityLabel("Install \(agent.displayName)")
       .accessibilityIdentifier("boltty.agent.\(agent.rawValue).install")

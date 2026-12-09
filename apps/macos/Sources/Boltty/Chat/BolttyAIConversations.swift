@@ -456,6 +456,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       modelChip: modelChip(for: conversation),
       notice: engine.notices[id]?.text,
       folderIsGone: engine.notices[id]?.folderIsGone == true,
+      cutOffByQuit: pending == nil && conversation.lastKnownState == .interrupted,
       canChooseFolder: canChangeWorkingDirectory(of: id),
       handOverNote: outbox.handOver(id)?.sentence,
       retryPrompt: outbox.failedPrompt(id)

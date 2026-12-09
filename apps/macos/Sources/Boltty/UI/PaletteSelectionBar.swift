@@ -9,8 +9,8 @@ final class PaletteSelectionBar: NSView {
 
   var onAction: ((Action) -> Void)?
   private let row = NSStackView()
-  private let sideChat: PaletteIconButton
-  private let quote: PaletteIconButton
+  private let sideChat: GlassPillLabelButton
+  private let quote: GlassPillLabelButton
   private let dictate: PaletteIconButton
 
   init() {
@@ -65,17 +65,13 @@ final class PaletteSelectionBar: NSView {
 
   override func mouseDown(with event: NSEvent) {}
 
-  private static func wordButton(_ title: String) -> PaletteIconButton {
-    let button = styled(PaletteIconButton())
+  private static func wordButton(_ title: String) -> GlassPillLabelButton {
+    let button = GlassPillLabelButton(frame: .zero)
+    button.translatesAutoresizingMaskIntoConstraints = false
     button.title = title
-    button.font = roundedAppFont(size: AgentPaletteMetrics.selectionBarFontSize)
-    button.imagePosition = .noImage
-    let height = AgentPaletteMetrics.selectionBarButtonHeight
-    let width = ceil(button.intrinsicContentSize.width) + AgentPaletteMetrics.selectionBarWordPadding * 2
-    NSLayoutConstraint.activate([
-      button.heightAnchor.constraint(equalToConstant: height),
-      button.widthAnchor.constraint(equalToConstant: width),
-    ])
+    button.titleFontSize = AgentPaletteMetrics.selectionBarFontSize
+    button.height = AgentPaletteMetrics.selectionBarButtonHeight
+    button.cornerRadius = AgentPaletteMetrics.selectionBarButtonCorner
     return button
   }
 

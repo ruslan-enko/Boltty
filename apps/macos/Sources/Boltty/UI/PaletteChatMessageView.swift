@@ -857,7 +857,6 @@ final class PaletteChatMessageView: NSView {
     fit(width: bounds.width > 0 ? bounds.width : 464)
   }
 
-  // Sized only in layout, the pass that hid the tail set the chat short and the clip view pulled it back.
   func fit(width: CGFloat) {
     let inner = Self.textWidth(for: message, in: width)
     for field in textViews { field.preferredMaxLayoutWidth = inner }

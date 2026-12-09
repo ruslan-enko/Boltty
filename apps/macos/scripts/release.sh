@@ -156,8 +156,35 @@ done
 codesign "${sign_flags[@]}" --entitlements "$project/Boltty.entitlements" "$app"
 codesign --verify --deep --strict "$app"
 
+under_boltty() {
+  local pid=$$ name
+  while (( pid > 1 )); do
+    name=$(ps -o comm= -p $pid 2>/dev/null) || return 1
+    [[ ${name:t} == Boltty ]] && return 0
+    pid=$(ps -o ppid= -p $pid 2>/dev/null | tr -d ' ') || return 1
+  done
+  return 1
+}
+
 if $local_build; then
   installed=/Applications/Boltty.app
+  if under_boltty; then
+    pending="${app_dir:A}/.release/pending/Boltty.app"
+    step "Boltty is running this build: it goes in once Boltty quits"
+    pkill -f "boltty-pending-install" 2>/dev/null || true
+    rm -rf "$pending"
+    mkdir -p "${pending:h}"
+    ditto "$app" "$pending"
+    lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+    perl -MPOSIX -e 'setsid(); exec @ARGV' -- /bin/zsh -c '
+      : boltty-pending-install
+      while pgrep -xq Boltty; do sleep 1; done
+      rm -rf "$1" && ditto "$2" "$1" && rm -rf "$2" && "$3" -f "$1" && open "$1"
+    ' boltty-pending-install "$installed" "$pending" "$lsregister" </dev/null >/dev/null 2>&1 &!
+    print "  Boltty $version ($build) is built and waits in .release/pending."
+    print "  Tell the person to choose Quit Boltty once no chat is working: the new build then installs and opens by itself."
+    exit 0
+  fi
   if pgrep -xq Boltty; then
     step "Quitting the running Boltty"
     osascript -e 'tell application id "com.boltty.app" to quit' >/dev/null 2>&1 || true

@@ -508,8 +508,7 @@ final class PaletteHelpPresenter {
 }
 
 final class PaletteHelpBackdrop: NSView {
-  private let glass = NSGlassEffectView()
-  private let density = NSView()
+  private let surface = NSView()
 
   static func install(in tag: NSView) {
     let backdrop = PaletteHelpBackdrop()
@@ -525,12 +524,9 @@ final class PaletteHelpBackdrop: NSView {
 
   private init() {
     super.init(frame: .zero)
-    glass.style = .regular
-    glass.contentView = NSView()
-    density.wantsLayer = true
-    density.layer?.backgroundColor = AgentPaletteMetrics.helpDensity.cgColor
-    addSubview(glass)
-    addSubview(density)
+    surface.wantsLayer = true
+    surface.layer?.backgroundColor = AgentPaletteMetrics.helpSurface.cgColor
+    addSubview(surface)
   }
 
   @available(*, unavailable)
@@ -540,11 +536,9 @@ final class PaletteHelpBackdrop: NSView {
 
   override func layout() {
     super.layout()
-    glass.frame = bounds
-    density.frame = bounds
+    surface.frame = bounds
     let corner = min(AgentPaletteMetrics.helpCornerRadius, bounds.height / 2)
-    glass.cornerRadius = corner
-    density.layer?.applyPaletteCorner(radius: corner)
+    surface.layer?.applyPaletteCorner(radius: corner)
   }
 }
 

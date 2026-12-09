@@ -1,7 +1,11 @@
 import AppKit
 
 final class GlassPillLabelButton: PaletteIconButton {
-  static let horizontalInset: CGFloat = 12
+  static var horizontalInset: CGFloat { AgentPaletteMetrics.wordButtonInset }
+
+  var isPrimary = false {
+    didSet { if isPrimary != oldValue { applyChrome() } }
+  }
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
@@ -14,19 +18,42 @@ final class GlassPillLabelButton: PaletteIconButton {
   }
 
   private func configure() {
-    isBordered = true
-    bezelStyle = .glass
-    borderShape = .capsule
-    controlSize = .large
+    isBordered = false
+    bezelStyle = .regularSquare
+    focusRingType = .none
     imagePosition = .noImage
     wantsLayer = true
-    restingTint = AgentPaletteMetrics.directoryChipTextColor
-    hoverTint = .white
-    restingBackground = .clear
-    hoverBackground = .clear
-    pressScale = 1
-    applyRestingBackground()
+    cornerRadius = AgentPaletteMetrics.wordButtonCorner
+    pressScale = AgentPaletteMetrics.controlPressedScale
+    applyChrome()
+  }
+
+  private func applyChrome() {
+    if isPrimary {
+      restingBackground = .white
+      hoverBackground = NSColor.white.withAlphaComponent(0.85)
+      restingTint = .black
+      hoverTint = .black
+    } else {
+      restingBackground = NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.04))
+      hoverBackground = NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.09))
+      restingTint = .white
+      hoverTint = .white
+    }
+    applyEdge()
     applyTitle()
+  }
+
+  override func layout() {
+    super.layout()
+    applyEdge()
+  }
+
+  private func applyEdge() {
+    layer?.borderWidth = isPrimary ? 0 : 1
+    layer?.borderColor = NSColor.white.withAlphaComponent(
+      PaletteInk.contrasted(isEnabled ? 0.16 : 0.08)
+    ).cgColor
   }
 
   override var title: String {
@@ -36,8 +63,13 @@ final class GlassPillLabelButton: PaletteIconButton {
   private var word = ""
 
   override func applyTint() {
+    if isPrimary {
+      let fill: NSColor = isEnabled ? .white : NSColor.white.withAlphaComponent(0.4)
+      if restingBackground != fill { restingBackground = fill }
+    }
     super.applyTint()
     applyTitle()
+    applyEdge()
   }
 
   override var isEnabled: Bool {
@@ -52,11 +84,16 @@ final class GlassPillLabelButton: PaletteIconButton {
   }
 
   private func applyTitle() {
-    let colour = !isEnabled ? PaletteInk.tertiary : isHovered ? hoverTint : restingTint
+    let colour: NSColor
+    if !isEnabled {
+      colour = isPrimary ? NSColor.black.withAlphaComponent(0.35) : PaletteInk.tertiary
+    } else {
+      colour = isHovered ? hoverTint : restingTint
+    }
     let words = NSMutableAttributedString()
     words.append(NSAttributedString(
       string: word,
-      attributes: [.font: roundedAppFont(size: titleFontSize), .foregroundColor: colour]
+      attributes: [.font: roundedAppFont(size: titleFontSize, weight: .medium), .foregroundColor: colour]
     ))
     attributedTitle = words
   }

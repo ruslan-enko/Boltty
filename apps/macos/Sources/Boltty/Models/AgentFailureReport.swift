@@ -19,13 +19,17 @@ struct AgentFailureReport: Equatable, Sendable {
 
   var signInCommand: String? = nil
 
-  enum Kind: Equatable, Sendable { case broke, limit, signIn, folder, model }
+  enum Kind: Equatable, Sendable { case broke, limit, signIn, folder, model, quit }
 
   var kind: Kind = .broke
 
   var canRetry: Bool { retryPrompt != nil }
 
   static let universalSentence = String(localized: "This turn didn't finish — your conversation is saved.")
+
+  static let quitSentence = String(localized: "Boltty quit while this turn ran. Your conversation is saved.")
+
+  static let continueRequest = "Continue where you left off."
 
   static let modelGoneSentence = String(localized: "This model isn't available any more. Choose another, then try again.")
 
@@ -104,7 +108,9 @@ struct AgentFailureReport: Equatable, Sendable {
        !notice.isEmpty {
       evidence.append(notice)
     }
-    for message in preview.messages {
+    let lastFailure = preview.messages.lastIndex { $0.failure != nil } ?? preview.messages.endIndex
+    let turnStart = preview.messages[..<lastFailure].lastIndex { $0.role == .user }.map { $0 + 1 } ?? 0
+    for message in preview.messages[turnStart...] {
       guard let failure = message.failure, !failure.isAbort else { continue }
       let line = describe(failure)
       if !evidence.contains(line) { evidence.append(line) }
@@ -126,6 +132,14 @@ struct AgentFailureReport: Equatable, Sendable {
         retryPrompt: preview.retryPrompt,
         offersFolderChoice: preview.canChooseFolder,
         kind: .folder
+      )
+    }
+    if preview.cutOffByQuit, evidence.isEmpty {
+      return AgentFailureReport(
+        sentence: quitSentence,
+        details: "",
+        retryPrompt: preview.retryPrompt ?? continueRequest,
+        kind: .quit
       )
     }
     let cause = reason(in: evidence)

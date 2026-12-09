@@ -997,7 +997,7 @@ The loop that must keep working:
   eight at the `@`, above the line where there is room inside the shell (a
   chat's composer), else under the shell (the first screen, whose line is at its
   top: a one-row list fitted above stood over its edge),
-  on the help tags' glass. What follows the `@` filters it; ↑ ↓ choose, Return
+  on the help tags' black. What follows the `@` filters it; ↑ ↓ choose, Return
   or Tab adds the file as a card and the `@word` goes, Escape lets that `@` be.
   The chat's folder is walked (hidden files, `skippedNames` and the plain lines
   of its `.gitignore` left out; 40 000 entries or 2 s); where a file is gives way
@@ -1086,7 +1086,7 @@ The loop that must keep working:
   it keeps the focus until a key goes to the composer
   (`routeKeyFromReadingText`).
 - **Words selected in an answer get a bar over them** (`PaletteSelectionBar`, on
-  the help tags' glass, `syncSelectionBar`): **Start a Side Chat** forks the chat
+  the help tags' black, its two words quiet word buttons, `syncSelectionBar`): **Start a Side Chat** forks the chat
   from that answer with the words as a quote card in the new chat's composer
   (`sideChat(_:after:quoting:)`; an agent without `.forking` carries the messages
   to a new chat of its own), **Quote** adds them to this composer as a quote card,
@@ -1241,7 +1241,10 @@ The loop that must keep working:
   model that has gone (`saysModelIsGone`): that card
   offers Choose Model, its Retry sends the request again, and the chip wears the
   failure's accent. A turn that failed before any reply keeps its words on an empty
-  agent message. A cause the evidence names plainly (signed out, servers busy, no
+  agent message. A turn cut off by Boltty quitting says so (`quitSentence`, a hint,
+  no Details), and its Retry sends "Continue where you left off.". A re-read keeps a
+  failure the CLI's record does not hold; Details are the latest turn's alone. A
+  cause the evidence names plainly (signed out, servers busy, no
   network, the CLI stopped) is said in the sentence (`AgentFailureReport.reason`, by
   whole words and whole status codes); anything else is the one sentence, and the CLI's
   own words stay under Details. A used-up plan offers no Retry until its reset (it would
@@ -1302,9 +1305,10 @@ The loop that must keep working:
   without a new reason. On an empty composer ← and → walk the lit answer
   across the buttons in the order they stand (`moveApprovalFocus`), and Return
   presses the lit one; with words typed the arrows stay with the words.
-  The lit one is a fill of its own, not the glass's `bezelColor` (the system
-  drops that while the panel is not key), and every answer keeps the width it
-  has on glass, so nothing moves as the light does. Titles are title case, as
+  The lit one is white with black words (`GlassPillLabelButton.isPrimary`).
+  A glass bezel's `bezelColor` drops while the panel is not key, so the fill
+  is the button's own. The quiet answers keep the same inset, so nothing
+  moves as the light does. Titles are title case, as
   a Mac's buttons are ("Allow Once").
 - **Words typed on a permission card refuse it and go to the agent**
   (`.permissionMessage` where the protocol carries them; otherwise refuse,
@@ -2222,13 +2226,19 @@ processes, so it is Boltty's to give.
   hand could stop at any angle. The ink fills the box to about 1 from each edge,
   and a stroke breaks to let a small solid detail stand in the gap (a dot, a check).
   Icons stand still: a movement as the pointer came to a button was tried and removed.
-- **Glass is the system's**, in five kinds: the shell (`PaletteGlassHost`, bare
+- **Glass is the system's**, in four kinds: the shell (`PaletteGlassHost`, bare
   clear glass under a black ramp), controls (regular
-  glass), glass buttons (`NSButton` with `.glass` bezel — `GlassCircleButton`,
-  `GlassPillLabelButton`), the selected history tab, and help tags
-  (`PaletteHelpBackdrop`). Density goes *over* the
+  glass), glass discs (`NSButton` with `.glass` bezel — `GlassCircleButton`),
+  and the selected history tab. Help tags are not glass (*Help tags*). Density goes *over* the
   glass, never into its tint. The system's Tinted/Clear setting is respected.
   A glass host's corner must be set again whenever its size changes.
+- **A word button is drawn here** (`GlassPillLabelButton` in the panel,
+  `BolttyWordButtonStyle` in Settings, setup and the permissions window):
+  32 high, corner 10, 14 of inset, rounded 13 medium. Quiet is a faint fill
+  and a 1 pt hairline. The primary is white with black words
+  (`.bolttyProminentButton()`): Let's Go, Allow All, the lit permission
+  answer, and Install once an update is ready. On a light page the white one
+  keeps a dark hairline. Icon discs, Send, chips and rows stay glass or flat.
 - The shell casts two shadows: a tight contact one and a pool behind the
   glass with the shell's shape cut out. Close and dense, not spread: at radius 50
   the pool read as a haze.
@@ -2263,7 +2273,7 @@ processes, so it is Boltty's to give.
   (`.obliqueness`, `answerObliqueness`).
 - **Increase Contrast** (`MotionPreferences.increaseContrast`) raises the panel's own
   fills and inks (`PaletteInk.contrasted`, the composer's resting and disabled inks,
-  the help tags' density) and frosts the shell as Reduce Transparency does; the
+  the word buttons' fills and hairlines) and frosts the shell as Reduce Transparency does; the
   system's glass and label colours follow it themselves. With Differentiate Without
   Colour a nearly spent plan ring also wears a dot in its middle.
 - **Colour**: `PaletteInk` — system label colours (dynamic) and fills written as
@@ -2279,8 +2289,8 @@ processes, so it is Boltty's to give.
   `Color.accentColor` are not used: an `NSAccentColorName` counts only while the
   person's own accent is Multicolor. It is always a fill, under black words (white
   is 1.5:1): words in it were unreadable on white, and an ink dark enough to read
-  was brown and was refused. `.tint` goes on the control (`BolttySwitchStyle`,
-  `.bolttyProminentButton()`), never a page: on Settings' root it turned every
+  was brown and was refused. A word button takes none of it: the primary is
+  white. `.tint` goes on the switch (`BolttySwitchStyle`), never a page: on Settings' root it turned every
   button's and menu's words yellow on white. Focus rings and text selection stay
   the person's, but for a recalled request's (*The panel*).
 - **No borders.** A surface is told by its fill or its glass, a chosen thing by
@@ -2288,7 +2298,7 @@ processes, so it is Boltty's to give.
   glass's own edge is the system's. Left on purpose: table rules, a quote's bar, the
   rule between Boltty's icon and the agents' in Settings,
   the work thread, the screen selection's edge, the Ask pointer's white edge
-  (it stands on any screen), and `RingedChoice`'s ring.
+  (it stands on any screen), `RingedChoice`'s ring, and a quiet word button's hairline.
 - **Spacing**: numbers read off a mock go through `fromMock` / `fromHistoryMock`,
   snapped to the half-point grid. The shell's inset is 12, and nested corners are
   concentric (`outer = inner + inset`), in Settings too: a stage that fills its
@@ -2302,7 +2312,8 @@ processes, so it is Boltty's to give.
   keystroke is answered, not animated. New clocks read `Motion.now` so
   `-boltty.slowMotion N` slows them.
 - **Buttons**: every control has hover, press and disabled states;
-  `PaletteIconButton`, system glass buttons, or rows. Presses scale about the
+  `PaletteIconButton`, glass discs, word buttons (`GlassPillLabelButton`,
+  `BolttyWordButtonStyle`), or rows. Presses scale about the
   centre (`MotionPreferences.springScale`), by at most 4 pt of width
   (`controlPressedTravel`): 0.95 on a disc, about 0.98 on a wide pill, where 0.95 read
   as a jump. A menu button opens on press (`opensMenuOnPress`, the folder and model
@@ -2322,10 +2333,9 @@ processes, so it is Boltty's to give.
 - **Help tags** (a view that shows one keeps its `toolTip` from AppKit, as
   `PaletteIconButton` does, or the system's shows too) are drawn like a menu row inside the panel, above the control,
   450 ms delay, instant when moving between controls. A cold one fades in and grows
-  from 0.97 (`MotionPreferences.popIn`), as the selection bar does from 0.96. They stand on the
-  system's glass with black density over it (`helpDensity`), as a Mac's
-  popovers and menus are glass; a flat `#202020` read as a grey patch on the
-  shell. A tag names the action in a word or two, title case, with its key
+  from 0.97 (`MotionPreferences.popIn`), as the selection bar does from 0.96. They stand on solid
+  black (`helpSurface`, `PaletteHelpBackdrop`); the system's glass with black density
+  over it was there before, and a flat `#202020` read as a grey patch on the shell. A tag names the action in a word or two, title case, with its key
   ("Attach ⇧⌘A"), never a sentence about it; a line under it only where something
   is lost or refused. More than one action is a row each, its keys on the right
   (`PaletteHelpRow`): Send over a running turn is Queue ↵, Send Now ⌘↵ (where the
@@ -2421,6 +2431,10 @@ processes, so it is Boltty's to give.
   the date it was first made, and the system's icon cache, keyed on that date, kept
   the old icon in Finder, the Dock and banners: `release.sh` touches the bundle it
   copies, and `--local` registers the installed copy with LaunchServices again.
+  **Run by an agent inside Boltty, `--local` does not quit Boltty** (`under_boltty`,
+  by the process's ancestors): quitting stopped that agent's own turn and every other
+  chat's, which then read as failures. The build waits in `.release/pending` and a
+  detached waiter installs and opens it once the person quits Boltty.
 - The DMG window is written onto the disk, not asked of Finder (Finder on macOS
   27 drops AppleScript-set icon size, order and background):
   `scripts/make-dmg-layout.py` writes `.DS_Store` into the writable image, using
@@ -2480,7 +2494,8 @@ processes, so it is Boltty's to give.
 1. Read this file, and `.scratch/<feature>/` if work is in flight (gitignored).
 2. TDD for pure logic.
 3. **Run no tests while working.** Build to check it compiles,
-   install with `release.sh --local`, and stop; the maintainer judges by eye.
+   install with `release.sh --local`, and stop; the maintainer judges by eye. From a
+   Boltty chat that install waits for the person to quit Boltty: say so.
    **Before any push, run `make check`** (the linters, and the suites
    that name what changed) and fix what is red in the same push. Left to CI, 13 of
    60 runs went red, nine of them a test still holding what a change had just

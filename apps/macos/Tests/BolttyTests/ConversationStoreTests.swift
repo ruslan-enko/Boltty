@@ -579,6 +579,37 @@ final class ConversationStoreTests: XCTestCase {
     XCTAssertEqual(store.conversation(id: conversation.id)?.lastKnownState, .failed)
   }
 
+  func testAReReadKeepsTheFailureTheRecordDoesNotHold() {
+    let conversation = makeConversation()
+    let request = ConversationMessage(
+      id: "msg_1", role: .user, createdAt: Date(timeIntervalSince1970: 1),
+      completedAt: Date(timeIntervalSince1970: 1),
+      parts: [.text(TextPart(id: "t1", kind: .text, text: "do it"))])
+    store.replaceMessages([request], in: conversation.id, openInteractions: [])
+    let failure = MessageFailure(name: "provider.free-limit", message: "Free usage limit reached")
+    store.apply(envelope(.sessionFailed(sessionID: "ses_1", failure: failure)))
+
+    store.replaceMessages([request], in: conversation.id, openInteractions: [])
+    XCTAssertEqual(store.transcript(id: conversation.id).messages.last?.failure, failure)
+  }
+
+  func testAReReadKeepsTheFailureOnAReplyTheRecordHolds() {
+    let conversation = makeConversation()
+    let failure = MessageFailure(name: "ProviderAuthError", message: "no credentials")
+    let request = ConversationMessage(
+      id: "msg_1", role: .user, createdAt: Date(timeIntervalSince1970: 1),
+      completedAt: Date(timeIntervalSince1970: 1),
+      parts: [.text(TextPart(id: "t1", kind: .text, text: "do it"))])
+    let reply = ConversationMessage(
+      id: "msg_2", role: .agent, createdAt: Date(timeIntervalSince1970: 2),
+      completedAt: Date(timeIntervalSince1970: 3),
+      parts: [.text(TextPart(id: "t2", kind: .text, text: "half"))])
+    store.replaceMessages([request, reply], in: conversation.id, openInteractions: [])
+    store.apply(envelope(.sessionFailed(sessionID: "ses_1", failure: failure)))
+    store.replaceMessages([request, reply], in: conversation.id, openInteractions: [])
+    XCTAssertEqual(store.transcript(id: conversation.id).messages.last { $0.id == "msg_2" }?.failure, failure)
+  }
+
   private func question(id: String = "que_1") -> PendingInteraction {
     PendingInteraction(
       id: id,

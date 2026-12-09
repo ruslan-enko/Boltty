@@ -65,7 +65,7 @@ holds, and colours are mixed in Oklab.
 |---|---|---|---|---|
 | **Honey** | `#FFEB01` | | icon only | the field's top |
 | **Amber** | `#FFA500` | | icon only | the field's foot |
-| **Accent** | `#FFBF00` `oklch(0.845 0.2 82.7)` | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accent`, `Color.bolttyAccent` | always a fill: what is selected, a switch that is on, a meter, a chosen ring, the one prominent button |
+| **Accent** | `#FFBF00` `oklch(0.845 0.2 82.7)` | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accent`, `Color.bolttyAccent` | always a fill: what is selected, a switch that is on, a meter, a chosen ring |
 | **On accent** | `#000000` | `#000000` | `BolttyBrand.onAccent`, `Color.bolttyOnAccent` | words and glyphs on an accent fill |
 | **Accent on glass** | | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accentOnGlass` | the accent on the panel's glass, always dark; fixed because it ends up as a `CGColor` |
 
@@ -99,8 +99,7 @@ A hint that is neither keeps the secondary label colour.
 | A switch that is on | A warning or an error (those have their own two colours, above) |
 | A chosen ring or outline | Agents' faces and chat backdrops |
 | | The selected page in the sidebar (grey) and a chosen segment (glass) |
-| A plan limit's meter, with its figure beside it | Every button in a row |
-| The one default button in a window or on a card | |
+| A plan limit's meter, with its figure beside it | Every button in a row, and a button's fill (the primary word button is white) |
 
 While the window is not the one in use, a selection goes the system's quiet grey,
 as a Mac's own selections and switches do.
@@ -110,8 +109,9 @@ surfaces, separators. So are the **focus ring and text selection**, which follow
 person's Mac, and macOS gives an app no way to change them while that colour is
 set.
 
-The panel's Send disc is the exception on purpose: white, with Return in black,
-the composer's one pure-white fill.
+The panel's Send disc is white, with Return in black, the composer's one
+pure-white fill. A word button's primary is that same white, with black words
+(`BolttyWordButtonStyle`); a quiet one is a faint fill and a hairline.
 
 Permission tiles (microphone, Screen Recording, notifications, Finder) keep their own
 colours so they can be told apart at a glance. They are
@@ -123,8 +123,9 @@ page is a quiet grey fill with semibold words, not yellow.
 - Use `BolttyBrand` and `Color.bolttyAccent`. Never `controlAccentColor`,
   `Color.accentColor` or a colour written out elsewhere.
 - Don't set `.tint` on a page or a window. It reaches every button's and menu's
-  words, yellow on white. Put it on the control: `BolttySwitchStyle` for switches,
-  `.bolttyProminentButton()` for the one prominent button.
+  words, yellow on white. Put it on the switch: `BolttySwitchStyle`.
+  `.bolttyProminentButton()` is the white primary word button;
+  `.bolttyQuietButton()` is the hairline one.
 - A system `List` selection and a segmented `Picker` take the person's accent and
   can't be told otherwise, so Settings draws its own: `SettingsSidebarRow` (a grey
   fill) and `GlassSegments` (a glass thumb).
@@ -152,10 +153,12 @@ Settings uses the system's text styles in the rounded design
 - Soft, continuous corners and no hard vertex, like the hexagon's. Nested corners
   are concentric: outer = inner + inset.
 - No borders: a surface is told by its fill or its glass, a chosen thing by a flat
-  fill. Where a line is the point (a table's rule) it is filled, not stroked.
+  fill. A quiet word button keeps a hairline; that edge is what says it is a
+  button. Where a line is the point (a table's rule) it is filled, not stroked.
   Shadows belong to the panel's glass alone.
 - Glass is the system's, and density goes over it, never into its tint. Never tint
-  glass with brand yellow as a surface: only a button's fill may be yellow.
+  glass with brand yellow as a surface. A button's fill is white when it is the
+  primary, and the accent stays off it.
 - Icons are Boltty's own (`BolttyIcon`): a 16 × 16 grid, 1.3 stroke, round ends, lines and
   true arcs only, every corner evenly round and none sharp, one colour, outlines only, the ink nearly filling the box and broken where a small solid detail stands. Never SF Symbols.
 

@@ -207,6 +207,33 @@ final class AgentFailureReportTests: XCTestCase {
     )
   }
 
+  func testATurnCutOffByAQuitSaysSoAndOffersToGoOn() throws {
+    var cut = preview(state: .failed, messages: [user(id: "m1")])
+    cut.cutOffByQuit = true
+    let report = try XCTUnwrap(AgentFailureReport.make(from: cut))
+    XCTAssertEqual(report.sentence, AgentFailureReport.quitSentence)
+    XCTAssertEqual(report.kind, .quit)
+    XCTAssertEqual(report.details, "")
+    XCTAssertEqual(report.retryPrompt, AgentFailureReport.continueRequest)
+  }
+
+  func testDetailsHoldOnlyTheLatestTurnsFailures() throws {
+    let report = try XCTUnwrap(
+      AgentFailureReport.make(
+        from: preview(
+          state: .failed,
+          messages: [
+            user(id: "u1"),
+            failed(name: "old", message: "first turn", id: "m1"),
+            user(id: "u2"),
+            failed(name: "new", message: "second turn", id: "m2"),
+          ]
+        )
+      )
+    )
+    XCTAssertEqual(report.details, "new: second turn")
+  }
+
   func testANewerUserMessageAloneKeepsTheCard() throws {
     let report = try XCTUnwrap(
       AgentFailureReport.make(

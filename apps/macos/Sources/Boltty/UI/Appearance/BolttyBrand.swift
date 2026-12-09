@@ -35,11 +35,3 @@ struct BolttySwitchStyle: ToggleStyle {
       .tint(Color(nsColor: BolttyBrand.accentOnGlass))
   }
 }
-
-extension View {
-  func bolttyProminentButton() -> some View {
-    buttonStyle(.glassProminent)
-      .tint(Color.bolttyAccent)
-      .foregroundStyle(Color.bolttyOnAccent)
-  }
-}

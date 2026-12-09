@@ -533,14 +533,17 @@ final class ConversationStore: ObservableObject {
       if var existing = byID.removeValue(forKey: message.id) {
         existing.role = message.role
         existing.completedAt = message.completedAt
-        existing.failure = message.failure
+        existing.failure = message.failure ?? existing.failure
         if !message.parts.isEmpty { existing.parts = message.parts }
         merged.append(existing)
       } else {
         merged.append(message)
       }
     }
-    let straggling = byID.values.filter { $0.completedAt == nil }
+    let latest = merged.map(\.createdAt).max() ?? .distantPast
+    let straggling = byID.values.filter {
+      $0.completedAt == nil || ($0.failure != nil && $0.parts.isEmpty && $0.createdAt >= latest)
+    }
     merged.append(contentsOf: straggling)
     merged.sort { $0.createdAt < $1.createdAt }
     transcript.messages = carried + merged

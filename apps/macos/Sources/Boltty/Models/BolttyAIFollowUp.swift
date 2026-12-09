@@ -89,6 +89,7 @@ struct BolttyAISessionPreview: Equatable, Sendable {
   var modelChip: BolttyAIModelChip? = nil
   var notice: String? = nil
   var folderIsGone = false
+  var cutOffByQuit = false
   var canChooseFolder = false
   var handOverNote: String? = nil
   var retryPrompt: String? = nil
@@ -150,7 +151,6 @@ enum StreamingProse {
     return open.isEmpty ? cut.closed : cut.closed + "\n\n" + open
   }
 
-  /// A cut can fall inside `**bold` or `` `code``: closed for the moment, the words do not flip from marks to style.
   static func closingOpenMarks(_ shown: String) -> String {
     guard shown.components(separatedBy: "```").count % 2 == 1 else { return shown }
     var text = shown

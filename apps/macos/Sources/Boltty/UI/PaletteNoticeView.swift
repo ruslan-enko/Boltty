@@ -23,6 +23,7 @@ final class PaletteNoticeView: NSView {
       case .signIn: self = .waiting(.lock)
       case .folder: self = .waiting(.folder)
       case .model: self = .waiting()
+      case .quit: self = .info(.reload)
       }
     }
   }

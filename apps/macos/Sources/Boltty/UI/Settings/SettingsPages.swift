@@ -32,6 +32,7 @@ struct GeneralSettingsPage: View {
           VStack(alignment: .leading, spacing: 8) {
             SettingsNote(String(localized: "Boltty shows the new language once it opens again. Chats still working are stopped."))
             Button("Relaunch Boltty") { model.language.relaunch() }
+              .bolttyQuietButton()
               .accessibilityIdentifier("boltty.settings.relaunch")
           }
         }
@@ -106,8 +107,10 @@ struct GeneralSettingsPage: View {
             Button("Show in Finder") {
               NSWorkspace.shared.activateFileViewerSelecting([model.conversationsDirectory])
             }
+            .bolttyQuietButton()
             .accessibilityIdentifier("boltty.settings.revealConversations")
             Button("Clear History…", role: .destructive) { confirmClearHistory() }
+              .bolttyQuietButton()
               .disabled(model.conversationCount == 0 && !model.keepsEarlierRequests)
               .accessibilityIdentifier("boltty.settings.clearHistory")
           }
@@ -130,6 +133,7 @@ struct GeneralSettingsPage: View {
 
         LabeledContent {
           Button("Review…") { model.onReviewAccess?() }
+            .bolttyQuietButton()
             .accessibilityIdentifier("boltty.settings.reviewAccess")
         } label: {
           Text("Permissions")
@@ -170,6 +174,7 @@ struct GeneralSettingsPage: View {
       VStack(alignment: .leading, spacing: 8) {
         SettingsNote(String(localized: "macOS is waiting for you to allow Boltty in System Settings › General › Login Items."), color: .orange)
         Button("Open Login Items") { model.loginItem.openSystemSettings() }
+          .bolttyQuietButton()
       }
     }
   }
@@ -485,6 +490,7 @@ private struct AgentSettingsDetail: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
           Spacer(minLength: 0)
           Button("Restore Default") { model.restoreDefaultMascot(for: row.agent) }
+            .bolttyQuietButton()
             .disabled(!model.canRestoreDefaultMascot(for: row.agent))
             .accessibilityIdentifier("boltty.settings.mascot.\(row.agent.rawValue).reset")
         }
@@ -514,6 +520,7 @@ private struct AgentSettingsDetail: View {
       Spacer(minLength: 12)
       if row.needsLogin, let command = row.agent.signInCommand {
         CopyCommandButton(command: command)
+          .bolttyQuietButton()
           .help("Copy “\(command)”")
           .accessibilityIdentifier("boltty.settings.agent.\(row.agent.rawValue).copySignIn")
       }
@@ -796,7 +803,7 @@ private struct UpdateStatusRow: View {
       }
       Spacer(minLength: 12)
       Button(buttonTitle) { updater.checkForUpdates() }
-        .controlSize(.large)
+        .bolttyWordButton(primary: updater.available?.isInstallable == true)
         .disabled(updater.isChecking || updater.isInstalling)
         .accessibilityIdentifier("boltty.settings.checkNow")
     }
@@ -1108,6 +1115,7 @@ struct ShortcutsSettingsPage: View {
       Spacer(minLength: 0)
       if model.hasCustomizedShortcuts {
         Button("Restore Defaults") { model.restoreAllDefaultShortcuts() }
+          .bolttyQuietButton()
           .accessibilityIdentifier("boltty.settings.shortcuts.reset")
       }
     }
@@ -1173,6 +1181,7 @@ struct LocalModelProgress: View {
     case .notInstalled:
       if chosen {
         Button("Download (\(model.modelSize(id)))") { model.download(id) }
+          .bolttyQuietButton()
       }
     case let .downloading(fraction):
       HStack(spacing: 8) {
@@ -1185,6 +1194,7 @@ struct LocalModelProgress: View {
           .foregroundStyle(.secondary)
           .monospacedDigit()
         Button("Stop") { model.stopDownload(id) }
+          .bolttyQuietButton()
           .controlSize(.small)
       }
     case .preparing:
@@ -1216,6 +1226,7 @@ struct LocalModelProgress: View {
         VStack(alignment: .leading, spacing: 6) {
           SettingsNote(message, color: .red)
           Button("Try Again") { model.download(id) }
+            .bolttyQuietButton()
         }
       }
     }

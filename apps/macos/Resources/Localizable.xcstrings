@@ -10930,6 +10930,58 @@
         }
       }
     },
+    "Boltty quit while this turn ran. Your conversation is saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boltty wurde beendet, während dieser Durchgang lief. Deine Unterhaltung ist gespeichert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boltty se cerró mientras se ejecutaba este turno. Tu conversación está guardada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boltty a été quitté pendant ce tour. Votre conversation est enregistrée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このターンの実行中に Boltty が終了しました。会話は保存されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 턴이 실행되는 동안 Boltty가 종료되었습니다. 대화는 저장되어 있습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Boltty foi encerrado enquanto este turno rodava. Sua conversa está salva."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boltty закрився, поки тривав цей хід. Розмову збережено."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个回合运行时 Boltty 退出了。你的对话已保存。"
+          }
+        }
+      }
+    },
     "Boltty shows the new language once it opens again. Chats still working are stopped." : {
       "localizations" : {
         "de" : {

@@ -99,7 +99,7 @@ struct AccessPermissionsView: View {
         Spacer()
         if model.hasSomethingToAsk {
           Button("Not Now", action: onDone)
-            .buttonStyle(.glass)
+            .bolttyQuietButton()
             .controlSize(.large)
             .keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("boltty.access.done")
@@ -221,12 +221,12 @@ struct AccessActionControl: View {
           .transition(.scale.combined(with: .opacity))
       case .refused:
         Button("Open Settings…", action: action)
-          .buttonStyle(.glass)
+          .bolttyQuietButton()
           .controlSize(isCompact ? .small : .regular)
           .help("macOS asks only once — this opens the pane where it is changed")
       default:
         Button("Allow", action: action)
-          .buttonStyle(.glass)
+          .bolttyQuietButton()
           .controlSize(isCompact ? .small : .regular)
       }
     }

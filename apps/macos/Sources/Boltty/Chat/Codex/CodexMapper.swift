@@ -134,7 +134,7 @@ enum CodexMapper {
 
   static func command(_ item: JSONObject, id: String, completed: Bool) -> AgentActivity {
     let actions = item.array("commandActions") + item.array("parsed_cmd")
-    let raw = item.string("command") ?? item.strings("command").last ?? ""
+    let raw = item.string("command").map(ShellScript.unwrapped) ?? item.strings("command").last ?? ""
     let shown = actions.count == 1 ? actions[0].string("command") ?? raw : raw
     let exit = item.int("exitCode") ?? item.int("exit_code")
     var activity = AgentActivity(
@@ -200,5 +200,49 @@ enum CodexMapper {
     case "inProgress", "running": return .running
     default: return completed ? .completed : .running
     }
+  }
+}
+
+enum ShellScript {
+  static func unwrapped(_ command: String) -> String {
+    let pattern = #"^\s*(?:\S*/)?(?:zsh|bash|sh)\s+-l?c\s+"#
+    guard let range = command.range(of: pattern, options: .regularExpression),
+          let script = word(String(command[range.upperBound...]))
+    else { return command }
+    return script
+  }
+
+  static func word(_ text: String) -> String? {
+    var result = ""
+    var chars = Array(text.trimmingCharacters(in: .whitespacesAndNewlines))[...]
+    guard !chars.isEmpty else { return nil }
+    while let char = chars.popFirst() {
+      switch char {
+      case "'":
+        guard let end = chars.firstIndex(of: "'") else { return nil }
+        result += String(chars[..<end])
+        chars = chars[(end + 1)...]
+      case "\"":
+        var closed = false
+        while let inner = chars.popFirst() {
+          if inner == "\"" { closed = true; break }
+          if inner == "\\", let next = chars.first, "$`\"\\\n".contains(next) {
+            result.append(next)
+            chars = chars.dropFirst()
+          } else {
+            result.append(inner)
+          }
+        }
+        if !closed { return nil }
+      case "\\":
+        guard let next = chars.popFirst() else { return nil }
+        result.append(next)
+      case _ where char.isWhitespace:
+        return nil
+      default:
+        result.append(char)
+      }
+    }
+    return result
   }
 }

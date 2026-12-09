@@ -243,7 +243,8 @@ final class BolttyAIFailureCard: NSView {
     }
     signInButton.isHidden = report.signInCommand == nil
     if let agent = report.handOver { handOverButton.title = String(localized: "Ask \(agent.shortDisplayName)") }
-    if isNewFailure { collapseDetails() }
+    disclosure.isHidden = report.details.isEmpty
+    if isNewFailure || report.details.isEmpty { collapseDetails() }
     applyCopyGlyph(.copy)
     setAccessibilityLabel(report.sentence)
     needsLayout = true

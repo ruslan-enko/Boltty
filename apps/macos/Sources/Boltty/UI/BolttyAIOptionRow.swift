@@ -632,7 +632,6 @@ final class BolttyAIApprovalBar: NSView {
     let stacked = !Self.fitsInOneRow(
       options, copies: copyText != nil, returnReach: returnReach, width: bounds.width)
     if stacked != isStacked { arrange(stacked: stacked) }
-    defaultButton?.layer?.applyPaletteCorner(radius: Self.buttonHeight / 2)
     if abs(note.preferredMaxLayoutWidth - bounds.width) > 0.5 {
       note.preferredMaxLayoutWidth = bounds.width
       note.invalidateIntrinsicContentSize()
@@ -695,19 +694,11 @@ final class BolttyAIApprovalBar: NSView {
   }
 
   private static func mark(_ button: GlassPillLabelButton, asDefault: Bool) {
-    button.isBordered = !asDefault
-    button.restingBackground = asDefault ? BolttyBrand.accentOnGlass : .clear
-    button.hoverBackground = asDefault
-      ? BolttyBrand.accentOnGlassHover
-      : .clear
-    button.pressScale = AgentPaletteMetrics.controlPressedScale
-    button.restingTint = asDefault ? BolttyBrand.onAccent : AgentPaletteMetrics.directoryChipTextColor
-    button.hoverTint = asDefault ? BolttyBrand.onAccent : .white
-    button.layer?.applyPaletteCorner(radius: asDefault ? buttonHeight / 2 : 0)
+    button.isPrimary = asDefault
   }
 
   private var defaultButton: NSButton? {
-    answerButtonsInRow.first { !$0.isBordered }
+    answerButtonsInRow.first { ($0 as? GlassPillLabelButton)?.isPrimary == true }
   }
 
   var defaultTitleForTesting: String? {
