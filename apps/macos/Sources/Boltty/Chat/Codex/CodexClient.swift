@@ -395,6 +395,25 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     return resumed
   }
 
+  func carry(_ turns: [CarriedHistory.Turn], into sessionID: String) async throws -> Bool {
+    guard !turns.isEmpty else { return true }
+    let server = try await server()
+    try await ensureThread(id: sessionID, on: server)
+    _ = try await request(
+      "thread/inject_items", params: ["threadId": sessionID, "items": Self.historyItems(turns)], on: server)
+    return true
+  }
+
+  static func historyItems(_ turns: [CarriedHistory.Turn]) -> [[String: Any]] {
+    turns.map { turn in
+      let user = turn.role == .user
+      return [
+        "type": "message", "role": user ? "user" : "assistant",
+        "content": [["type": user ? "input_text" : "output_text", "text": turn.text]],
+      ]
+    }
+  }
+
   static func turnInput(text: String, attachments: [OutgoingAttachment]) -> [[String: Any]] {
     var input: [[String: Any]] = []
     if !text.isEmpty { input.append(["type": "text", "text": text]) }

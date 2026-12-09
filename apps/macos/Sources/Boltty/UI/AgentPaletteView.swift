@@ -120,6 +120,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }()
   private var shownModelChip: BolttyAIModelChip?
   var onModelMenu: (() -> Void)?
+  var onAgentMenu: ((NSView) -> Void)?
+  var onResume: ((UUID, Date?) -> Void)?
   var onCyclePermissionMode: (() -> Void)?
   private lazy var latestPillConstraints: [NSLayoutConstraint] = [
     latestPill.centerXAnchor.constraint(equalTo: promptCapsule.centerXAnchor),
@@ -1280,6 +1282,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   @objc private func modelChipPressed() { onModelMenu?() }
 
+  func showMenu(_ menu: NSMenu, under source: NSView) {
+    menu.appearance = NSAppearance(named: .darkAqua)
+    let gap: CGFloat = 4
+    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: source.isFlipped ? source.bounds.maxY + gap : -gap), in: source)
+  }
+
   func showModelMenu(_ menu: NSMenu) {
     menu.appearance = NSAppearance(named: .darkAqua)
     let gap: CGFloat = 4
@@ -1840,6 +1848,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         self.onRetryPrompt?(id, prompt)
       }
       previewCard.onChooseModel = { [weak self] in self?.onModelMenu?() }
+      previewCard.onChooseAgent = { [weak self] source in self?.onAgentMenu?(source) }
+      previewCard.onResume = { [weak self] at in
+        guard let self, let id = self.addressedSessionID else { return }
+        self.onResume?(id, at)
+      }
       previewCard.onHandOver = { [weak self] agent in
         guard let self, let id = self.addressedSessionID else { return }
         self.onHandOverChat?(id, agent)

@@ -17,7 +17,8 @@ final class ConversationEngine: ObservableObject {
   @Published private(set) var usageAnswered: Set<String> = []
   @Published private(set) var usageReadAtByProvider: [String: Date] = [:]
   @Published private(set) var usageMissed: Set<String> = []
-  private var usageReadAt: Date?
+  private var usageStale: Set<String> = []
+  private var usageTriedAt: [String: Date] = [:]
   private var resetWatch: Task<Void, Never>?
   static let usageRefreshInterval: TimeInterval = 5 * 60
   static let usageReadDeadline: TimeInterval = 15
@@ -309,10 +310,14 @@ final class ConversationEngine: ObservableObject {
   }
 
   func refreshUsage(force: Bool = false) async {
-    if !force, let usageReadAt, Date().timeIntervalSince(usageReadAt) < Self.usageRefreshInterval {
-      return
-    }
-    usageReadAt = Date()
+    let now = Date()
+    let due = Set(registry.ready.map(\.provider.rawValue).filter { providerID in
+      force || usageStale.contains(providerID)
+        || usageTriedAt[providerID].map { now.timeIntervalSince($0) >= Self.usageRefreshInterval } ?? true
+    })
+    guard !due.isEmpty else { return }
+    usageStale.subtract(due)
+    for providerID in due { usageTriedAt[providerID] = now }
     for installation in registry.installations
     where !installation.isReady && usageByProvider[installation.provider.rawValue] != nil {
       usageByProvider.removeValue(forKey: installation.provider.rawValue)
@@ -320,7 +325,8 @@ final class ConversationEngine: ObservableObject {
       usageMissed.remove(installation.provider.rawValue)
     }
     await withTaskGroup(of: (String, AgentUsage?).self) { group in
-      for installation in registry.ready where installation.capabilities.contains(.usageLimits) {
+      for installation in registry.ready
+      where installation.capabilities.contains(.usageLimits) && due.contains(installation.provider.rawValue) {
         guard let client = registry.client(for: installation.provider) else { continue }
         group.addTask { (client.providerID, await Self.usageLimits(from: client, within: Self.usageReadDeadline)) }
       }
@@ -498,7 +504,7 @@ final class ConversationEngine: ObservableObject {
          remoteSessionID: sessionID, providerID: envelope.providerID) {
       if notes[conversation.id] != nil { notes[conversation.id] = nil }
       if state == .idle { nameIfDue(conversation.id) }
-      usageReadAt = nil
+      usageStale.insert(conversation.providerID)
       let id = conversation.id
       Task { [weak self] in await self?.refreshContext(conversationID: id) }
     }
@@ -701,6 +707,49 @@ final class ConversationEngine: ObservableObject {
     Task { await client.release(sessionID: remote) }
   }
 
+  func canSwitchAgent(_ conversationID: UUID, to providerID: String) -> Bool {
+    guard let conversation = store.conversation(id: conversationID),
+          !conversation.isAskBoltty, !store.isReadOnly, !conversation.lastKnownState.blocksSending,
+          providerID != conversation.providerID
+    else { return false }
+    return registry.client(forProviderID: providerID) != nil
+  }
+
+  func switchAgent(
+    _ conversationID: UUID, to providerID: String, model: ModelSelection?, effort: String?,
+    permissionMode: String?
+  ) -> ConversationMessage? {
+    guard canSwitchAgent(conversationID, to: providerID),
+          let conversation = store.conversation(id: conversationID)
+    else { return nil }
+    var messages = store.transcript(id: conversationID).messages
+    var dropped: Set<String> = []
+    while let last = messages.last, last.role == .agent, last.parts.isEmpty {
+      dropped.insert(last.id)
+      messages.removeLast()
+    }
+    var request: ConversationMessage?
+    if let last = messages.last, last.role == .user, last.carriedFrom == nil {
+      request = last
+      dropped.insert(last.id)
+    } else if Self.cutOff(messages, state: conversation.lastKnownState) || !dropped.isEmpty {
+      request = messages.last { $0.role == .user }
+    }
+    notices[conversationID] = nil
+    contextByConversation[conversationID] = nil
+    processesToRestart.remove(conversationID)
+    if let remote = conversation.remoteSessionID,
+       let client = registry.client(forProviderID: conversation.providerID) {
+      attached.remove(remote)
+      settingsInForce[remote] = nil
+      Task { await client.release(sessionID: remote) }
+    }
+    store.switchProvider(
+      providerID, model: model, effort: effort, permissionMode: permissionMode,
+      dropping: dropped, for: conversationID)
+    return request
+  }
+
   func keepAskBolttyChat(id: UUID) {
     guard let conversation = store.conversation(id: id), conversation.isAskBoltty else { return }
     store.keepAskBolttyChat(id: id)
@@ -762,7 +811,7 @@ final class ConversationEngine: ObservableObject {
       }
       try await client.send(
         messageID: messageID,
-        text: request(trimmed, in: conversationID),
+        text: await request(trimmed, in: conversationID, carryingInto: remote, of: client),
         attachments: outgoing,
         to: remote
       )
@@ -802,7 +851,7 @@ final class ConversationEngine: ObservableObject {
       )
       if sent {
         notices[conversationID] = EngineNotice(
-          text: String(localized: "\(agentName(for: conversationID)) had no record of this conversation, so Boltty started a new session. The history above is kept, but the agent has not seen it."),
+          text: String(localized: "\(agentName(for: conversationID)) had no record of this conversation, so Boltty started a new session and gave it the history above."),
           isBlocking: false
         )
       }
@@ -823,9 +872,17 @@ final class ConversationEngine: ObservableObject {
     }
   }
 
-  private func request(_ words: String, in conversationID: UUID) -> String {
+  private func request(
+    _ words: String, in conversationID: UUID, carryingInto remote: String, of client: AgentClient
+  ) async -> String {
     guard store.conversation(id: conversationID)?.carriesHistory == true else { return words }
     let carried = store.transcript(id: conversationID).messages.filter { $0.carriedFrom != nil }
+    let turns = CarriedHistory.turns(
+      of: carried, asksAgain: CarriedHistory.asksAgain(words, carrying: carried))
+    if (try? await client.carry(turns, into: remote)) == true {
+      store.setCarriesHistory(false, for: conversationID)
+      return words
+    }
     return CarriedHistory.request(words, carrying: carried)
   }
 
@@ -1057,6 +1114,11 @@ final class ConversationEngine: ObservableObject {
       ?? source.forkedFrom.map { ForkPoint(sessionID: $0.sessionID, messageID: messageID ?? $0.messageID) }
     guard let point else { return nil }
     let messages = Self.messages(store.transcript(id: conversationID).messages, throughTurnOf: messageID)
+      .map { message in
+        var settled = message
+        settled.parts = Self.settled(message.parts)
+        return settled
+      }
     let copy = store.createConversation(
       title: source.title,
       workingDirectory: source.workingDirectory,
@@ -1117,9 +1179,13 @@ final class ConversationEngine: ObservableObject {
     guard canCarry(conversationID), registry.client(forProviderID: providerID) != nil,
           let source = store.conversation(id: conversationID)
     else { return nil }
-    var messages = Self.messages(store.transcript(id: conversationID).messages, throughTurnOf: messageID)
-      .compactMap { Self.carried($0, from: source) }
-    let request = messages.last?.role == .user ? messages.removeLast() : nil
+    let all = store.transcript(id: conversationID).messages
+    let through = Self.messages(all, throughTurnOf: messageID)
+    var messages = through.compactMap { Self.carried($0, from: source) }
+    let state = through.count == all.count ? source.lastKnownState : .idle
+    let request = messages.last?.role == .user
+      ? messages.removeLast()
+      : Self.cutOff(through, state: state) ? messages.last { $0.role == .user } : nil
     guard !messages.isEmpty || request != nil else { return nil }
     let copy = store.createConversation(
       title: source.title,
@@ -1137,13 +1203,23 @@ final class ConversationEngine: ObservableObject {
     return (copy.id, request)
   }
 
-  private static func carried(_ message: ConversationMessage, from source: Conversation) -> ConversationMessage? {
-    let parts = message.parts.map { part -> ConversationPart in
+  static func cutOff(_ messages: [ConversationMessage], state: ConversationExecutionState) -> Bool {
+    guard let last = messages.last, last.role == .agent else { return false }
+    if let failure = last.failure { return !failure.isAbort }
+    return state == .failed || state == .rateLimited
+  }
+
+  private static func settled(_ parts: [ConversationPart]) -> [ConversationPart] {
+    parts.map { part in
       guard case var .activity(activity) = part, activity.state == .running || activity.state == .pending
       else { return part }
       activity.state = .interrupted
       return .activity(activity)
     }
+  }
+
+  private static func carried(_ message: ConversationMessage, from source: Conversation) -> ConversationMessage? {
+    let parts = settled(message.parts)
     guard !parts.isEmpty else { return nil }
     let isCarried = message.carriedFrom != nil
     var carried = ConversationMessage(

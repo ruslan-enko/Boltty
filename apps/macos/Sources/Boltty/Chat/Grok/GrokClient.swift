@@ -9,6 +9,7 @@ struct ACPAgent: Sendable {
   var history: (@Sendable (String) throws -> DiskTranscript?)?
   var output: (@Sendable (_ sessionID: String, _ toolID: String) -> String?)?
   var recordedName: (@Sendable (String) -> String?)? = nil
+  var usage: (method: String, read: @Sendable (JSONObject) -> AgentUsage?)? = nil
   var planMethod: String? = nil
   var askMethods: Set<String> = []
   var elicitMethods: Set<String> = []
@@ -20,10 +21,15 @@ struct ACPAgent: Sendable {
   var turnLimit: (@Sendable (String) -> MessageFailure?)? = nil
   var reads = Reads()
 
+  enum LimitsRead: Sendable {
+    case answered(AgentUsage?)
+    case unsupported
+  }
+
   struct Reads: Sendable {
     var availability: (@Sendable (_ executable: String) async -> AgentAvailability)?
     var models: (@Sendable (_ executable: String) async throws -> [AgentModelOption])?
-    var limits: (@Sendable (_ executable: String) async -> AgentUsage?)?
+    var limits: (@Sendable (_ executable: String) async -> LimitsRead)?
     var commands: (@Sendable (_ executable: String, _ folder: String) async -> [AgentCommand])?
     var title: (@Sendable (_ executable: String, _ material: ChatNaming.Material) async -> String?)?
   }
@@ -40,6 +46,7 @@ struct ACPAgent: Sendable {
     history: { try GrokChatHistoryTranscript.transcript(sessionID: $0) },
     output: { GrokChatHistoryTranscript.output(sessionID: $0, toolID: $1) },
     recordedName: { GrokChatHistoryTranscript.recordedName(sessionID: $0) },
+    usage: ("_x.ai/billing", { AgentUsage.grok($0) }),
     planMethod: "x.ai/exit_plan_mode",
     askMethods: ["x.ai/ask_user_question", "_x.ai/ask_user_question"],
     elicitMethods: ["x.ai/mcp/elicit", "_x.ai/mcp/elicit"],
@@ -48,11 +55,12 @@ struct ACPAgent: Sendable {
     reads: Reads(limits: ACPAgent.grokLimits)
   )
 
-  static func grokLimits(_ executable: String) async -> AgentUsage? {
+  static func grokLimits(_ executable: String) async -> LimitsRead {
     guard let answer = await OneShotCommand.run(executable, ["usage", "--json"], deadline: 15),
-          answer.exitCode == 0
-    else { return nil }
-    return JSONObject(line: answer.output).flatMap(AgentUsage.grok)
+          answer.exitCode == 0,
+          let json = JSONObject(line: answer.output)
+    else { return .unsupported }
+    return .answered(AgentUsage.grok(json))
   }
 
   static let grokAutoReview: ACPAgent = {
@@ -201,9 +209,16 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   func usageLimits() async -> AgentUsage? {
     if let limits = agent.reads.limits {
       guard let executable = locate() else { return nil }
-      return await limits(executable)
+      switch await limits(executable) {
+      case let .answered(usage): return usage
+      case .unsupported: break
+      }
     }
-    return nil
+    guard let usage = agent.usage,
+          (try? await connect()) != nil,
+          let result = try? await request(usage.method, params: [:])
+    else { return nil }
+    return usage.read(result)
   }
 
   private static func efforts(in model: JSONObject) -> [AgentEffortOption] {

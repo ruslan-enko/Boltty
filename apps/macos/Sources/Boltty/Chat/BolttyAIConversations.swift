@@ -49,6 +49,8 @@ protocol BolttyAIConversations: AnyObject {
   func fork(_ id: UUID, after messageID: String?) -> UUID?
   func forkAgents(for id: UUID) -> [AgentId]
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID?
+  func switchAgent(_ id: UUID, to providerID: String) -> PromptDraft?
+  func resume(_ id: UUID, at date: Date?)
   func canSideChat(_ id: UUID) -> Bool
   func canBranch(_ id: UUID) -> Bool
   func branch(_ id: UUID, before questionID: String) -> UUID?
@@ -460,12 +462,14 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
         ?? (pending == nil && !conversation.draft.isEmpty ? conversation.draft : nil)
         ?? requestToRetryOnAnotherModel(in: id),
       queuedPrompt: outbox.queuedPrompt(id),
-      canFork: engine.canFork(id),
+      canFork: canFork(id),
       forkAgents: forkAgents(for: id),
       nextAgent: conversation.lastKnownState == .rateLimited || conversation.lastKnownState == .failed
         ? routingOrder(among: forkAgents(for: id).map(\.rawValue))
           .first { !isSpent($0) }.flatMap(AgentId.init(rawValue:))
         : nil,
+      canResume: !conversation.isAskBoltty,
+      resumesAt: conversation.resumesAt,
       canUndo: engine.canUndoChanges(id),
       canBranch: engine.canBranch(id),
       note: engine.notes[id]
@@ -480,13 +484,13 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     await engine.undoChanges(id, from: questionID)
   }
 
-  func canFork(_ id: UUID) -> Bool { engine.canFork(id) }
+  func canFork(_ id: UUID) -> Bool { engine.canFork(id) || engine.canCarry(id) }
 
   func fork(_ id: UUID, after messageID: String?) -> UUID? {
-    engine.fork(id, after: messageID)
+    engine.canFork(id) ? engine.fork(id, after: messageID) : engine.carry(id, after: messageID)
   }
 
-  func canSideChat(_ id: UUID) -> Bool { engine.canFork(id) || engine.canCarry(id) }
+  func canSideChat(_ id: UUID) -> Bool { canFork(id) }
 
   func canBranch(_ id: UUID) -> Bool { engine.canBranch(id) }
 
@@ -497,8 +501,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   func branch(_ id: UUID, before questionID: String) -> UUID? { engine.branch(id, before: questionID) }
 
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? {
-    guard let side = engine.canFork(id) ? engine.fork(id, after: messageID) : engine.carry(id, after: messageID)
-    else { return nil }
+    guard let side = fork(id, after: messageID) else { return nil }
     var draft = PromptDraft()
     draft.append(PromptAttachment.quote(quote, label: draft.nextGeneratedLabel(for: .quote)))
     store.setPanelDraft(draft, for: side)

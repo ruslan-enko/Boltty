@@ -4,7 +4,6 @@ import Foundation
 struct ChatTimeline {
   let preview: BolttyAISessionPreview
   let visibleMessages: [ConversationMessage]
-  let streamingTail: String?
   let drawn: [ConversationMessage]
   let liveMessages: [ConversationMessage]
   let liveWork: [AgentActivity]
@@ -13,10 +12,9 @@ struct ChatTimeline {
   init(_ preview: BolttyAISessionPreview) {
     self.preview = preview
     visibleMessages = preview.visibleMessages
-    streamingTail = preview.streamingTail
     drawn = visibleMessages.filter(PaletteChatMessageView.draws)
     (liveMessages, liveWork) = Self.splitLiveWork(
-      drawn, holdsWork: preview.isBusy && preview.question == nil && streamingTail == nil)
+      drawn, holdsWork: preview.isBusy && preview.question == nil)
     body = Self.bodyMessage(for: preview, visible: visibleMessages)
   }
 
@@ -51,7 +49,8 @@ struct ChatTimeline {
 
   func items(expandedTurns: Set<String>) -> [PaletteTranscriptItem] {
     if let body { return [.message(body, folded: false)] }
-    return PaletteTranscript.items(for: liveMessages, isBusy: preview.isBusy, expandedTurns: expandedTurns)
+    return PaletteTranscript.items(
+      for: liveMessages, isBusy: preview.isBusy, expandedTurns: expandedTurns, agent: preview.agent.rawValue)
   }
 
   var saidNothing: Bool {

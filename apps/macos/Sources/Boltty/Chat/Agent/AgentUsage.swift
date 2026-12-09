@@ -133,14 +133,28 @@ extension AgentUsage {
     return name
   }
 
+  private static func periodWindow(in period: JSONObject?) -> (kind: AgentUsageWindow.Kind, end: Date)? {
+    guard let period,
+          let start = period.string("start").flatMap(ISO8601Stamp.date(from:)),
+          let end = period.string("end").flatMap(ISO8601Stamp.date(from:)),
+          end > start
+    else { return nil }
+    return (.init(minutes: Int((end.timeIntervalSince(start) / 60).rounded())), end)
+  }
+
   static func grok(_ result: JSONObject) -> AgentUsage? {
+    if let config = result.object("config") {
+      guard let period = periodWindow(in: config.object("currentPeriod")) else { return nil }
+      let used = config.double("creditUsagePercent") ?? 0
+      return AgentUsage(windows: [
+        AgentUsageWindow(kind: period.kind, usedPercent: Int(used.rounded()), resetsAt: period.end)
+      ])
+    }
     guard result.string("status") == "ok", let used = result.double("usedPercent") else { return nil }
     let resetsAt = result.string("resetsAt").flatMap(ISO8601Stamp.date(from:))
     let kind: AgentUsageWindow.Kind
-    if let period = result.object("period"),
-       let start = period.string("start").flatMap(ISO8601Stamp.date(from:)),
-       let end = period.string("end").flatMap(ISO8601Stamp.date(from:)), end > start {
-      kind = .init(minutes: Int((end.timeIntervalSince(start) / 60).rounded()))
+    if let period = periodWindow(in: result.object("period")) {
+      kind = period.kind
     } else if let plan = result.string("plan"), !plan.isEmpty {
       kind = .named(plan, order: 3)
     } else {

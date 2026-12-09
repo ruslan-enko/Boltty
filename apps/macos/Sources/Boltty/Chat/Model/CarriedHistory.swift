@@ -11,41 +11,124 @@ enum CarriedHistory {
 
   static func request(_ words: String, carrying messages: [ConversationMessage]) -> String {
     let opensWithCommand = !words.isEmpty && AgentCommand.leading(in: words) != nil
-    let history = block(of: messages, messageFollows: !opensWithCommand)
+    let history = block(
+      of: messages, messageFollows: !opensWithCommand, asksAgain: asksAgain(words, carrying: messages))
     guard !history.isEmpty else { return words }
     guard !words.isEmpty else { return history }
     return opensWithCommand ? words + "\n\n" + history : history + "\n\n" + words
   }
 
-  static func block(of messages: [ConversationMessage], messageFollows: Bool = true) -> String {
-    let said = messages.compactMap { message in entry(for: message).map { (message, $0) } }
-    guard !said.isEmpty else { return "" }
-    var kept: [String] = []
-    var size = 0
-    for (_, entry) in said.reversed() {
-      guard kept.isEmpty || size + entry.count <= limit else { break }
-      kept.insert(entry, at: 0)
-      size += entry.count + 2
+  struct Turn: Equatable, Sendable {
+    let role: ConversationMessage.Role
+    let text: String
+  }
+
+  static func asksAgain(_ words: String, carrying messages: [ConversationMessage]) -> Bool {
+    let lastRequest = messages.last { $0.role == .user }.map { squeezed($0.plainText) }
+    return !words.isEmpty && lastRequest == squeezed(words)
+  }
+
+  static func turns(of messages: [ConversationMessage], asksAgain: Bool = false) -> [Turn] {
+    let chosen = selection(of: messages)
+    guard !chosen.kept.isEmpty || toDo(in: messages) != nil else { return [] }
+    var note = "The messages after this one, up to the person's new message, are the conversation they "
+      + "had with \(chosen.agents), in the same folder. They go on with it here, with you: take it as your "
+      + "own. What was done in it is done (files it changed are already changed), so do not do it again "
+      + "unless they ask."
+    if chosen.omitted > 0 {
+      note += " Their first request is kept; the \(chosen.omitted) messages after it, up to the latest ones, "
+        + "are left out."
     }
-    var agents: [String] = []
+    if asksAgain {
+      note += " Their new message is their last request again: it stopped before it was done. "
+        + "What was done of it is in the conversation; go on from there rather than start over."
+    }
+    if let toDo = toDo(in: messages) { note += "\n\n" + toDo }
+    return [Turn(role: .user, text: note)] + chosen.kept.map { Turn(role: $0.0.role, text: $0.1) }
+  }
+
+  private static func selection(of messages: [ConversationMessage]) -> (
+    kept: [(ConversationMessage, String)], omitted: Int, agents: String
+  ) {
+    let lastCommand = messages.lazy.reversed().flatMap { $0.parts.reversed() }.compactMap { part -> String? in
+      guard case let .activity(activity) = part, isCommand(activity) else { return nil }
+      return activity.id
+    }.first
+    let said = messages.compactMap { message in
+      entry(for: message, showingOutputOf: lastCommand).map { (message, $0) }
+    }
+    let whole = said.reduce(0) { $0 + $1.1.count + 2 }
+    let firstIndex = whole > limit ? said.firstIndex { $0.0.role == .user } : nil
+    var kept: [(ConversationMessage, String)] = []
+    var size = firstIndex.map { said[$0].1.count + 2 } ?? 0
+    for (index, pair) in said.enumerated().reversed() where index != firstIndex {
+      guard kept.isEmpty || size + pair.1.count <= limit else { break }
+      kept.insert(pair, at: 0)
+      size += pair.1.count + 2
+    }
+    if let firstIndex { kept.insert(said[firstIndex], at: 0) }
+    var names: [String] = []
     for (message, _) in said where message.role == .agent {
       let name = agentName(message.carriedFrom)
-      if !agents.contains(name) { agents.append(name) }
+      if !names.contains(name) { names.append(name) }
     }
-    let with = agents.count > 1
-      ? agents.dropLast().joined(separator: ", ") + " and " + agents[agents.count - 1]
-      : agents.first ?? "another agent"
+    let agents = names.count > 1
+      ? names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+      : names.first ?? "another agent"
+    return (kept, said.count - kept.count, agents)
+  }
+
+  static func block(
+    of messages: [ConversationMessage], messageFollows: Bool = true, asksAgain: Bool = false
+  ) -> String {
+    let chosen = selection(of: messages)
+    guard !chosen.kept.isEmpty || toDo(in: messages) != nil else { return "" }
+    let kept = chosen.kept.map { message, body in
+      "[\(message.role == .user ? "The person" : agentName(message.carriedFrom))]\n" + body
+    }
+    let with = chosen.agents
     var opening = "Before this message, the person had the conversation below with \(with), in the same "
       + "folder. They go on with it here, with you: take it as your own. What was done in it is done "
       + "(files it changed are already changed), so do not do it again unless they ask. Their new "
       + (messageFollows ? "message follows this block." : "message is the one just before this block.")
-    if said.count > kept.count { opening += " The first \(said.count - kept.count) messages are left out." }
-    let body = ([opening] + kept).joined(separator: "\n\n")
+    if chosen.omitted > 0 {
+      opening += " Their first request is kept; the \(chosen.omitted) messages after it, up to the "
+        + "latest ones, are left out."
+    }
+    if asksAgain {
+      opening += " Their new message is their last request again: it stopped before it was done. "
+        + "What was done of it is above; go on from there rather than start over."
+    }
+    let body = ([opening] + kept + [toDo(in: messages)].compactMap { $0 }).joined(separator: "\n\n")
       .replacingOccurrences(of: "</\(tag)>", with: "</\(tag) >")
     return "<\(tag)>\n\(body)\n</\(tag)>"
   }
 
-  private static func entry(for message: ConversationMessage) -> String? {
+  private static func isCommand(_ activity: AgentActivity) -> Bool {
+    activity.input != nil && (activity.kind == .command || activity.exitCode != nil)
+  }
+
+  private static func did(_ activity: AgentActivity, showingOutputOf lastCommand: String?) -> String {
+    guard isCommand(activity), let input = activity.input else {
+      let did = activity.files.isEmpty
+        ? activity.headline
+        : "\(activity.name) \(activity.files.joined(separator: ", "))"
+      return String(did.prefix(240)) + (activity.state == .failed ? " (failed)" : "")
+    }
+    var line = "Ran `\(input.prefix(240))`"
+    if let code = activity.exitCode { line += " · exit \(code)" } else if activity.state == .failed { line += " (failed)" }
+    let failed = (activity.exitCode ?? 0) != 0 || activity.state == .failed
+    guard failed || activity.id == lastCommand,
+          let output = activity.detail.map(TerminalText.clean)?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !output.isEmpty
+    else { return line }
+    let tail = output.count > outputTail ? "…" + output.suffix(outputTail) : output
+    return line + ", its output ending:\n" + tail + "\n"
+  }
+
+  static let outputTail = 800
+
+  private static func entry(for message: ConversationMessage, showingOutputOf lastCommand: String?) -> String? {
     var paragraphs: [String] = []
     var work: [String] = []
     func closeWork() {
@@ -61,10 +144,8 @@ enum CarriedHistory {
         closeWork()
         paragraphs.append(words)
       case let .activity(activity):
-        let did = activity.files.isEmpty
-          ? activity.headline
-          : "\(activity.name) \(activity.files.joined(separator: ", "))"
-        work.append(String(did.prefix(240)))
+        guard activity.plan == nil else { continue }
+        work.append(did(activity, showingOutputOf: lastCommand))
       case let .attachment(attachment):
         closeWork()
         paragraphs.append("Attached: \(attachment.url?.path ?? attachment.displayName)")
@@ -74,8 +155,27 @@ enum CarriedHistory {
     }
     closeWork()
     guard !paragraphs.isEmpty else { return nil }
-    let speaker = message.role == .user ? "The person" : agentName(message.carriedFrom)
-    return "[\(speaker)]\n" + shortened(paragraphs.joined(separator: "\n\n"))
+    return shortened(paragraphs.joined(separator: "\n\n"))
+  }
+
+  private static func toDo(in messages: [ConversationMessage]) -> String? {
+    let steps = messages.lazy.reversed().flatMap { $0.parts.reversed() }.compactMap { part -> [PlanStep]? in
+      guard case let .activity(activity) = part else { return nil }
+      return activity.plan
+    }.first
+    guard let steps, steps.contains(where: { $0.status != .completed }) else { return nil }
+    let lines = steps.map { step in
+      switch step.status {
+      case .completed: "[x] \(step.text)"
+      case .inProgress: "[~] \(step.text)"
+      case .pending: "[ ] \(step.text)"
+      }
+    }
+    return (["[The to-do list as it stood: x done, ~ under way]"] + lines).joined(separator: "\n")
+  }
+
+  private static func squeezed(_ text: String) -> String {
+    text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
   }
 
   private static func agentName(_ providerID: String?) -> String {

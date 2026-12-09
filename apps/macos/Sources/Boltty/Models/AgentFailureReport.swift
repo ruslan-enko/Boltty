@@ -10,8 +10,12 @@ struct AgentFailureReport: Equatable, Sendable {
   var offersFolderChoice = false
 
   var handOver: AgentId? = nil
+  var otherAgents: [AgentId] = []
 
   var retryReturns: Date? = nil
+
+  var resumesAt: Date? = nil
+  var resumes = false
 
   var signInCommand: String? = nil
 
@@ -80,6 +84,10 @@ struct AgentFailureReport: Equatable, Sendable {
     return String(localized: "Your plan's limit is used up until \(AgentUsageWindow.resetPhrase(reset, now: now)).")
   }
 
+  static func resumingSentence(at date: Date, now: Date = Date()) -> String {
+    String(localized: "Your plan's limit is used up. This chat goes on by itself at \(AgentUsageWindow.resetPhrase(date, now: now)).")
+  }
+
   static func make(from preview: BolttyAISessionPreview) -> AgentFailureReport? {
     guard !preview.isBusy, preview.question == nil else { return nil }
 
@@ -108,7 +116,8 @@ struct AgentFailureReport: Equatable, Sendable {
     let modelGone = preview.modelChip?.isGone == true || latest.map(saysModelIsGone) == true
     let freeLimit = latest.map(saysFreeLimitIsUsed) == true
     let reset = latestHit?.resetsAt.flatMap { $0 > Date() ? $0 : nil }
-    let handOver = latestHit != nil && (reset != nil || latestHit?.resetsAt == nil) ? preview.nextAgent : nil
+    let limitHolds = latestHit != nil && (reset != nil || latestHit?.resetsAt == nil)
+    let handOver = latestHit == nil || limitHolds ? preview.nextAgent : nil
 
     if preview.folderIsGone {
       return AgentFailureReport(
@@ -122,17 +131,23 @@ struct AgentFailureReport: Equatable, Sendable {
     let cause = reason(in: evidence)
     let signIn = latestHit == nil && !modelGone && !freeLimit && cause == .signedOut
       ? preview.agent.signInCommand : nil
+    let armed = preview.resumesAt
+    let resumeAt = armed ?? (preview.canResume ? reset : nil)
     return AgentFailureReport(
       sentence: freeLimit ? freeLimitSentence
-        : latestHit.map { rateLimitSentence($0) } ?? (modelGone ? modelGoneSentence
+        : armed.map { resumingSentence(at: $0) }
+        ?? latestHit.map { rateLimitSentence($0) } ?? (modelGone ? modelGoneSentence
           : cause.map { sentence(for: $0, agent: preview.agent.displayName) } ?? universalSentence),
       details: evidence.isEmpty
         ? String(localized: "The agent reported a failure without saying anything about it.")
         : evidence.joined(separator: "\n\n"),
-      retryPrompt: handOver == nil && reset == nil && signIn == nil ? preview.retryPrompt : nil,
+      retryPrompt: !(limitHolds && handOver != nil) && reset == nil && signIn == nil ? preview.retryPrompt : nil,
       offersModelChoice: (modelGone || freeLimit) && preview.modelChip != nil,
       handOver: handOver,
+      otherAgents: handOver == nil ? [] : preview.forkAgents.filter { $0 != handOver },
       retryReturns: reset,
+      resumesAt: freeLimit ? nil : resumeAt,
+      resumes: armed != nil,
       signInCommand: signIn,
       kind: freeLimit || latestHit != nil ? .limit : modelGone ? .model : cause == .signedOut ? .signIn : .broke
     )

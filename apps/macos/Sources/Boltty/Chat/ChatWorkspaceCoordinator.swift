@@ -10,6 +10,8 @@ final class ChatWorkspaceCoordinator {
   private(set) lazy var cards = PendingCards(store: store, engine: engine, outbox: outbox)
 
   private var cancellables: Set<AnyCancellable> = []
+  private var resumeWatch: Task<Void, Never>?
+  static let resumeWords = "Continue where you left off."
   private let attention: Attention
   private var knownIDs: Set<UUID>
 
@@ -35,6 +37,40 @@ final class ChatWorkspaceCoordinator {
     knownIDs = Set(store.conversations.map(\.id))
     engine.onStopRequested = { [unowned self] id in attention.stopRequested(id) }
     observe()
+    watchResumes()
+  }
+
+  func resume(_ id: UUID, at date: Date?) {
+    guard let conversation = store.conversation(id: id), !conversation.isAskBoltty else { return }
+    store.setResumesAt(date, for: id)
+    watchResumes()
+  }
+
+  func watchResumes(now: Date = Date()) {
+    resumeWatch?.cancel()
+    for conversation in store.conversations where (conversation.resumesAt ?? .distantFuture) <= now {
+      resumeNow(conversation.id)
+    }
+    guard let next = store.conversations.compactMap(\.resumesAt).min() else { return }
+    resumeWatch = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(min(max(next.timeIntervalSinceNow, 0) + 1, 60)))
+      guard !Task.isCancelled else { return }
+      self?.watchResumes()
+    }
+  }
+
+  private func resumeNow(_ id: UUID) {
+    guard let conversation = store.conversation(id: id) else { return }
+    store.setResumesAt(nil, for: id)
+    guard !conversation.lastKnownState.blocksSending, engine.hasProbed else {
+      return store.setResumesAt(Date().addingTimeInterval(30), for: id)
+    }
+    let words = outbox.failedPrompt(id)
+      ?? (conversation.remoteSessionID == nil
+        ? store.transcript(id: id).messages.last { $0.role == .user }?.plainText
+        : Self.resumeWords)
+    guard let words, !words.isEmpty else { return }
+    _ = outbox.sendFollowUp(words, to: id)
   }
 
   private func makeOutbox() -> ChatOutbox {
@@ -212,6 +248,17 @@ final class ChatWorkspaceCoordinator {
       store.setPanelDraft(Self.draft(asking: request, files: files), for: forked.id)
     }
     return forked.id
+  }
+
+  func switchAgent(_ id: UUID, to providerID: String) -> PromptDraft? {
+    guard forkAgents(for: id).contains(where: { $0.rawValue == providerID }),
+          engine.canSwitchAgent(id, to: providerID)
+    else { return nil }
+    let files = store.conversation(id: id)?.sentFiles ?? []
+    let start = newChatSettings(for: providerID)
+    let request = engine.switchAgent(
+      id, to: providerID, model: start.model, effort: start.effort, permissionMode: start.permissionMode)
+    return request.map { Self.draft(asking: $0, files: files) } ?? PromptDraft()
   }
 
   static func draft(asking request: ConversationMessage, files: [SentFile]) -> PromptDraft {

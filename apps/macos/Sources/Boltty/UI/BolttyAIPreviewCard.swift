@@ -80,6 +80,8 @@ final class BolttyAIPreviewCard: NSView {
   }
   var onRetry: ((String) -> Void)?
   var onChooseModel: (() -> Void)?
+  var onChooseAgent: ((NSView) -> Void)?
+  var onResume: ((Date?) -> Void)?
   var onChooseFolder: (() -> Void)?
   var onHandOver: ((AgentId) -> Void)?
   private var retriedReport: AgentFailureReport?
@@ -139,6 +141,7 @@ final class BolttyAIPreviewCard: NSView {
   var isCloseVisibleForTesting: Bool { !closeButton.isHidden }
   private var messageRows: [String: PaletteChatMessageView] = [:]
   private var turnHeaders: [String: PaletteTurnHeaderView] = [:]
+  private var agentChanges: [String: PaletteAgentChangeView] = [:]
   private var expandedTurns: Set<String> = []
   private var turnClock: Timer?
   private var reflowedWidth: CGFloat = 0
@@ -176,11 +179,7 @@ final class BolttyAIPreviewCard: NSView {
   private let workingOutput = NSTextField(wrappingLabelWithString: "")
   private let workingOutputBox = NSView()
   var workingLineForTesting: PaletteWorkingLineView { workingLine }
-  private let streamingTail = PaletteStreamingTailView()
   private var streamedMessageID: String?
-  private var pendingHandOff: PaletteStreamingTailView.HandOff?
-  var streamingTailTextForTesting: String? { streamingTail.isHidden ? nil : streamingTail.textForTesting }
-  var streamingTailForTesting: PaletteStreamingTailView { streamingTail }
   private let statusLabel = NSTextField(wrappingLabelWithString: "")
   private(set) var offersLatest = false {
     didSet { if offersLatest != oldValue { onOffersLatestChange?(offersLatest) } }
@@ -305,7 +304,7 @@ final class BolttyAIPreviewCard: NSView {
     questionSurface.fill = AgentPaletteMetrics.askingCardFill
     questionSurface.setStyled(false)
     content.setViews(
-      [messages, streamingTail, workingLine, workingOutputBox, queuedRow, questionSurface, statusLabel, failureCard,
+      [messages, workingLine, workingOutputBox, queuedRow, questionSurface, statusLabel, failureCard,
        recoverButton],
       in: .leading
     )
@@ -324,9 +323,6 @@ final class BolttyAIPreviewCard: NSView {
       workingOutput.topAnchor.constraint(equalTo: workingOutputBox.topAnchor),
       workingOutput.bottomAnchor.constraint(equalTo: workingOutputBox.bottomAnchor),
     ])
-    streamingTail.isHidden = true
-    streamingTail.onHandOff = { [weak self] in self?.pendingHandOff = $0 }
-    streamingTail.onGrow = { [weak self] in self?.streamingTailGrew() }
     recoverButton.target = self
     recoverButton.action = #selector(recoverPrompt)
     recoverButton.isHidden = true
@@ -334,6 +330,8 @@ final class BolttyAIPreviewCard: NSView {
     failureCard.onRetry = { [weak self] prompt in self?.retry(prompt) }
     failureCard.onHandOver = { [weak self] agent in self?.onHandOver?(agent) }
     failureCard.onChooseModel = { [weak self] in self?.onChooseModel?() }
+    failureCard.onChooseAgent = { [weak self] source in self?.onChooseAgent?(source) }
+    failureCard.onResume = { [weak self] at in self?.onResume?(at) }
     failureCard.onChooseFolder = { [weak self] in self?.onChooseFolder?() }
     scroll.documentView = content
     scroll.contentView.scroll(to: restingScrollOrigin)
@@ -380,7 +378,6 @@ final class BolttyAIPreviewCard: NSView {
       messages.widthAnchor.constraint(equalTo: content.widthAnchor),
       workingLine.widthAnchor.constraint(equalTo: content.widthAnchor),
       workingOutputBox.widthAnchor.constraint(equalTo: content.widthAnchor),
-      streamingTail.widthAnchor.constraint(equalTo: content.widthAnchor),
       statusLabel.widthAnchor.constraint(equalTo: content.widthAnchor),
       failureCard.widthAnchor.constraint(equalTo: content.widthAnchor),
     ])
@@ -919,13 +916,6 @@ final class BolttyAIPreviewCard: NSView {
     ))
   }
 
-  private func streamingTailGrew() {
-    guard window != nil else { return }
-    layoutSubtreeIfNeeded()
-    if follow.tailGrew() { followLatest() }
-  }
-
-  /// While words come the chat eases after its end on a spring, rather than jumping a line at a time.
   private func followLatest(response: TimeInterval = AgentPaletteMetrics.transcriptFollowResponse) {
     let distance = latestOrigin.y - scroll.contentView.bounds.origin.y
     guard let window, window.isVisible, !MotionPreferences.reduceMotion,
@@ -1019,9 +1009,30 @@ final class BolttyAIPreviewCard: NSView {
     superview?.needsLayout = true
   }
 
+  private var workingLineAside = false
+
+  // Only its ink goes: taking its room as words began, the chat sank by its height and rose again.
+  private func standAside(_ aside: Bool, animated: Bool) {
+    guard aside != workingLineAside else { return }
+    workingLineAside = aside
+    workingLine.setAccessibilityElement(!aside)
+    workingLine.layer?.removeAnimation(forKey: "opacity")
+    guard animated, window?.isVisible == true else {
+      workingLine.alphaValue = aside ? 0 : 1
+      return
+    }
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Motion.quick
+      context.timingFunction = Motion.emphasizedCurve
+      workingLine.animator().alphaValue = aside ? 0 : 1
+    }
+  }
+
   private func applyWorkingLine(_ timeline: ChatTimeline) {
     let preview = timeline.preview
+    let wasShown = !workingLine.isHidden
     workingLine.isHidden = !preview.isBusy || preview.question != nil
+    standAside(preview.isWriting && !workingLine.isHidden, animated: wasShown)
     let output = workingLine.isHidden ? nil : timeline.workingOutput
     if workingOutput.stringValue != (output ?? "") { workingOutput.stringValue = output ?? "" }
     workingOutputBox.isHidden = output == nil
@@ -1048,40 +1059,13 @@ final class BolttyAIPreviewCard: NSView {
     recoverButton.isEnabled = false
   }
 
-  private func applyStreamingTail(_ timeline: ChatTimeline) {
-    guard let tail = timeline.streamingTail else {
-      streamingTail.isHidden = true
-      streamingTail.clear()
-      content.setCustomSpacing(NSStackView.useDefaultSpacing, after: messages)
-      return
-    }
-    streamedMessageID = timeline.streamedRowID
-    streamingTail.isHidden = false
-    streamingTail.apply(tail, column: contentLayoutWidth, agent: timeline.preview.agent)
-    content.setCustomSpacing(Self.streamingTailSpacing(timeline), after: messages)
-  }
-
-  private static func streamingTailSpacing(_ timeline: ChatTimeline) -> CGFloat {
-    guard let last = timeline.drawn.last else { return AgentPaletteMetrics.previewMessageSpacing }
-    guard last.role == .agent, let segment = last.paletteSegments.last else {
-      return PaletteChatMessageView.spacing(after: last, before: nil, offersCopy: false)
-    }
-    switch segment {
-    case .group: return AgentPaletteMetrics.previewWorkPillSpacingBelow
-    case .text: return AgentPaletteMetrics.answerParagraphSpacing
-    case .activity: return AgentPaletteMetrics.previewActivityRowsTopMargin
-    }
-  }
-
   func suspendAnimations() {
     if followLink != nil { scrollToLatest() }
-    streamingTail.suspend()
     workingLine.suspend()
     stopTurnClock()
   }
 
   func resumeAnimations() {
-    streamingTail.resume()
     if displayedPreview?.isBusy == true { startTurnClock() }
   }
 
@@ -1191,20 +1175,18 @@ final class BolttyAIPreviewCard: NSView {
     applyQuestion(preview.question)
     let isTranscript = next.isTranscript
     messages.isHidden = !isTranscript
-    applyStreamingTail(next)
+    let streamed = preview.isBusy ? next.streamedRowID : nil
     if changedConversation {
       expandedActivities.removeAll()
       expandedTurns.removeAll()
-      if next.streamingTail == nil { streamedMessageID = nil }
+      streamedMessageID = streamed
+    } else if let streamed {
+      streamedMessageID = streamed
     }
     renderTranscript(
       next, changedConversation: changedConversation,
       revealsArrivals: previous != nil && !changedConversation,
       sentID: sent?.id)
-    if let handOff = pendingHandOff {
-      pendingHandOff = nil
-      if !changedConversation, let id = streamedMessageID { messageRows[id]?.continueArrival(handOff) }
-    }
     applyWorkingLine(next)
     let body = preview.question == nil
       ? ""
@@ -1288,7 +1270,7 @@ final class BolttyAIPreviewCard: NSView {
       if case let .message(value, _)? = next { following = value }
       return PaletteChatMessageView.spacing(
         after: message, before: following, offersCopy: copies.contains(message.id))
-    case .turnHeader:
+    case .turnHeader, .agentChange:
       return AgentPaletteMetrics.previewTurnHeaderSpacing
     }
   }
@@ -1305,7 +1287,11 @@ final class BolttyAIPreviewCard: NSView {
     var wanted: [NSView] = []
     var liveRows = Set<String>()
     var liveHeaders = Set<String>()
+    var liveChanges = Set<String>()
     var running = false
+    let column = messages.bounds.width > 0 ? messages.bounds.width : contentLayoutWidth
+    let arriving = revealsArrivals && preview.isBusy ? timeline.streamedRowID : nil
+    let light = MascotLook.face(for: preview.agent).palette.arrivalLight
     for item in items {
       switch item {
       case let .message(message, folded):
@@ -1320,13 +1306,15 @@ final class BolttyAIPreviewCard: NSView {
           made.forks = { [weak self] in self?.canFork == true && self?.onMessageAction != nil }
           made.forkAgents = { [weak self] in self?.onMessageAction == nil ? [] : self?.forkAgents ?? [] }
           made.undoes = { [weak self] in self?.canUndo == true && self?.onMessageAction != nil }
-          if revealsArrivals, message.id != sentID { arrived.append(made) }
+          if revealsArrivals, message.id != sentID, message.id != streamedMessageID { arrived.append(made) }
+          made.fit(width: column)
           return made
         }()
         if let old = messageRows[message.id], old !== view { old.removeFromSuperview() }
         messageRows[message.id] = view
         view.setExpandedActivities(expandedActivities)
         view.agent = preview.agent
+        view.arrivalLight = message.id == arriving ? light : nil
         view.apply(message, folded: folded, offersCopy: copies.contains(message.id))
         view.isSpeaking = message.id == speakingMessageID
         view.isAnswered = answered.contains(message.id)
@@ -1348,7 +1336,17 @@ final class BolttyAIPreviewCard: NSView {
         turnHeaders[header.id] = view
         view.apply(header)
         wanted.append(view)
+      case let .agentChange(change):
+        liveChanges.insert(change.id)
+        let view = agentChanges[change.id] ?? PaletteAgentChangeView()
+        agentChanges[change.id] = view
+        view.apply(change)
+        wanted.append(view)
       }
+    }
+    for (id, change) in agentChanges where !liveChanges.contains(id) {
+      change.removeFromSuperview()
+      agentChanges[id] = nil
     }
     for (id, row) in messageRows where !liveRows.contains(id) {
       row.removeFromSuperview()
@@ -1672,6 +1670,35 @@ final class BolttyAIPreviewCard: NSView {
         .paragraphStyle: paragraph,
       ]
     )
+  }
+}
+
+final class PaletteAgentChangeView: NSView {
+  private let label = NSTextField(labelWithString: "")
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    translatesAutoresizingMaskIntoConstraints = false
+    label.translatesAutoresizingMaskIntoConstraints = false
+    label.font = roundedAppFont(size: AgentPaletteMetrics.previewTurnHeaderFontSize)
+    label.textColor = PaletteInk.secondary
+    label.lineBreakMode = .byTruncatingTail
+    addSubview(label)
+    NSLayoutConstraint.activate([
+      heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewTurnHeaderHeight),
+      label.leadingAnchor.constraint(equalTo: leadingAnchor),
+      label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+      label.topAnchor.constraint(equalTo: topAnchor),
+      label.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewTurnHeaderLabelHeight),
+    ])
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func apply(_ change: PaletteAgentChange) {
+    label.stringValue = change.text
+    setAccessibilityLabel(change.text)
   }
 }
 

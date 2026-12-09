@@ -39,7 +39,7 @@ struct TranscriptFollow: Equatable {
     guard hasContent else { return changedConversation ? .rest : .none }
     owesJump = follow
     guard follow else { return .keep }
-    if !changedConversation, !sent, isBusy || wasBusy {
+    if !changedConversation, !sent, !isBusy, wasBusy {
       owesJump = false
       return .ease
     }
@@ -48,10 +48,6 @@ struct TranscriptFollow: Equatable {
 
   mutating func sending() {
     owesJump = false
-  }
-
-  mutating func tailGrew() -> Bool {
-    followsEnd && move != .flying
   }
 
   mutating func reflowed() -> Bool {

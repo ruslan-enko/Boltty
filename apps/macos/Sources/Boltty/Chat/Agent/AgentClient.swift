@@ -76,6 +76,8 @@ protocol AgentClient: AnyObject, Sendable {
 
   func steer(messageID: String, text: String, to sessionID: String) async throws
 
+  func carry(_ turns: [CarriedHistory.Turn], into sessionID: String) async throws -> Bool
+
   func activityHistory() async -> AgentActivityHistory?
 
   func shutdown() async
@@ -102,6 +104,7 @@ extension AgentClient {
     throw AgentClientError.transport(String(localized: "This agent can't undo its changes."))
   }
   func contextUsage(sessionID: String) async -> AgentContextUsage? { nil }
+  func carry(_ turns: [CarriedHistory.Turn], into sessionID: String) async throws -> Bool { false }
   func activityHistory() async -> AgentActivityHistory? { nil }
   func steer(messageID: String, text: String, to sessionID: String) async throws {
     throw AgentClientError.transport(String(localized: "This agent can't take words mid-turn."))

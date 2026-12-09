@@ -153,10 +153,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     panelView.onHandOverChat = { [weak self] sessionID, agent in
       guard let self, self.isShowing, !self.isSubmitting else { return }
-      self.fork(sessionID, after: nil, into: agent)
-      guard self.panelView.addressedSessionID != sessionID else { return }
-      let draft = self.panelView.currentDraft
-      if !draft.isEffectivelyEmpty { self.submit(draft) }
+      self.continueIn(sessionID, with: agent)
     }
     panelView.onRetryPrompt = { [weak self] sessionID, prompt in
       guard let self, self.isShowing, !self.isSubmitting else { return }
@@ -238,6 +235,14 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     panelView.onModelMenu = { [weak self] in
       self?.showModelMenu()
+    }
+    panelView.onAgentMenu = { [weak self] source in
+      self?.showAgentMenu(under: source)
+    }
+    panelView.onResume = { [weak self] id, at in
+      guard let self else { return }
+      self.conversations?.resume(id, at: at)
+      self.refreshAddressedPreview(id)
     }
     panelView.onCyclePermissionMode = { [weak self] in
       guard let self, let id = self.panelView.addressedSessionID else { return }
@@ -1188,7 +1193,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     guard let conversations, let id = panelView.addressedSessionID,
           let branch = conversations.branch(id, before: question.id)
     else { return NSSound.beep() }
-    let words = PromptDraft(question.copyableText)
+    let words = ChatWorkspaceCoordinator.draft(
+      asking: question, files: conversations.conversation(id: id)?.sentFiles ?? [])
     if !sending { conversations.saveDraft(words, for: branch) }
     panelView.leaveAddressing(animated: false)
     beginAddressing(branch)
@@ -1311,6 +1317,19 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     suppressResignHide = false
   }
 
+  private func showAgentMenu(under source: NSView) {
+    guard let conversations, let id = panelView.addressedSessionID else { return }
+    let next = conversations.preview(for: id)?.nextAgent
+    let agents = [next].compactMap { $0 } + conversations.forkAgents(for: id).filter { $0 != next }
+    guard !agents.isEmpty else { return }
+    let menu = ModelMenu.continueIn(agents) { [weak self] agent in self?.continueIn(id, with: agent) }
+    PaletteHelpPresenter.shared.dismiss()
+    suppressResignHideWorkItem?.cancel()
+    suppressResignHide = true
+    panelView.showMenu(menu, under: source)
+    suppressResignHide = false
+  }
+
   func modelMenu() -> NSMenu? {
     guard let conversations, let id = panelView.addressedSessionID,
           let content = conversations.modelMenu(for: id)
@@ -1319,8 +1338,26 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       content,
       chooseModel: { [weak self] option in self?.conversations?.chooseModel(option, for: id) },
       chooseEffort: { [weak self] effort in self?.conversations?.chooseEffort(effort, for: id) },
-      setPermissionMode: { [weak self] mode in self?.conversations?.setPermissionMode(mode, for: id) }
+      setPermissionMode: { [weak self] mode in self?.conversations?.setPermissionMode(mode, for: id) },
+      continueIn: conversations.conversation(id: id)?.lastKnownState.blocksSending == false
+        ? conversations.forkAgents(for: id) : [],
+      choose: { [weak self] agent in self?.continueIn(id, with: agent) }
     )
+  }
+
+  private func continueIn(_ id: UUID, with agent: AgentId) {
+    guard let conversations, panelView.addressedSessionID == id else { return }
+    let typed = panelView.currentDraft
+    guard var draft = conversations.switchAgent(id, to: agent.rawValue) else { return NSSound.beep() }
+    refreshAddressedPreview(id)
+    guard !typed.isEffectivelyEmpty else {
+      if !draft.isEffectivelyEmpty { submit(draft) }
+      return
+    }
+    draft.append(typed)
+    panelView.setChatDraft(draft)
+    saveCurrentDraft()
+    _ = panelView.focusField(caretAtEnd: true)
   }
 
   func workingDirectoryMenu() -> NSMenu? {

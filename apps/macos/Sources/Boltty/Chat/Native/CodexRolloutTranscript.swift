@@ -29,6 +29,9 @@ enum CodexRolloutTranscript {
     var messages: [ConversationMessage] = []
     var openCalls: [String: (messageIndex: Int, activityID: String)] = [:]
     var wrappers: [(messageIndex: Int, activityID: String)] = []
+    var outsideTurns = false
+    let marksTurns = (try? Data(contentsOf: url, options: .mappedIfSafe))?
+      .range(of: Data(#""task_started""#.utf8)) != nil
 
     let consume: (Data) -> Bool = { line in
       guard let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
@@ -37,7 +40,13 @@ enum CodexRolloutTranscript {
 
       let stamp = (record["timestamp"] as? String).flatMap(ISO8601Stamp.date(from:)) ?? Date()
 
+      if record["type"] as? String == "session_meta" { outsideTurns = marksTurns }
       if record["type"] as? String == "event_msg" {
+        switch payload["type"] as? String {
+        case "task_started": outsideTurns = false
+        case "task_complete", "turn_aborted": outsideTurns = true
+        default: break
+        }
         guard payload["type"] as? String == "item_completed",
               let item = (payload["item"] as? [String: Any]).map(JSONObject.init),
               case var .activity(activity)? = CodexMapper.rolloutItem(item)
@@ -69,7 +78,7 @@ enum CodexRolloutTranscript {
 
       switch payload["type"] as? String {
       case "message":
-        guard let role = payload["role"] as? String, role == "user" || role == "assistant"
+        guard let role = payload["role"] as? String, role == "user" || role == "assistant", !outsideTurns
         else { return true }
         var text = Self.text(in: payload["content"])
         text = role == "user"

@@ -459,12 +459,10 @@ final class PaletteActivityContactSheet: XCTestCase {
       let rect = view.unifiedSurfaceFrameForTesting.insetBy(dx: -16, dy: -16)
       try write(ground, to: directory.appendingPathComponent(name), rect: rect, settle: {
         view.previewCardForTesting.scrollToLatestForTesting()
-        view.previewCardForTesting.streamingTailForTesting.arriveForTesting(every: 0.06)
       })
       try write(ground, to: directory.appendingPathComponent(name.replacingOccurrences(of: ".png", with: "-top.png")),
                 rect: rect, settle: {
         view.previewCardForTesting.scrollForTesting(to: 0)
-        view.previewCardForTesting.streamingTailForTesting.arriveForTesting(every: 0.06)
       })
       if state == .running {
         let line = view.previewCardForTesting.workingLineForTesting
@@ -631,17 +629,18 @@ final class PaletteActivityContactSheet: XCTestCase {
     ground.appearance = NSAppearance(named: .darkAqua)
     ground.wantsLayer = true
     ground.layer?.backgroundColor = NSColor(calibratedWhite: 0.08, alpha: 1).cgColor
-    var tails: [PaletteStreamingTailView] = []
+    var texts: [PaletteAnswerTextView] = []
     for (row, agent) in agents.enumerated() {
       let top = ground.bounds.height - 16 - rowHeight * CGFloat(row)
-      let tail = PaletteStreamingTailView()
-      tail.translatesAutoresizingMaskIntoConstraints = true
-      tail.frame = CGRect(x: 16, y: top - 44, width: width, height: 44)
-      ground.addSubview(tail)
-      tail.apply(
-        "The renderer lives in one file, and the controls call a preset whenever one is chosen from the menu",
-        column: width, agent: agent)
-      tails.append(tail)
+      let text = PaletteAnswerTextView()
+      text.translatesAutoresizingMaskIntoConstraints = true
+      text.frame = CGRect(x: 16, y: top - 44, width: width, height: 44)
+      ground.addSubview(text)
+      text.attributedStringValue = PaletteAnswerText.attributed(
+        markdown: "The renderer lives in one file, and the controls call a preset whenever one is chosen from the menu",
+        color: PaletteInk.primary)
+      text.arrival.light = MascotLook.face(for: agent).palette.arrivalLight
+      texts.append(text)
       for (index, colour) in MascotLook.face(for: agent).palette.arrivalLight.enumerated() {
         let chip = NSView(frame: CGRect(
           x: 16 + CGFloat(index) * (swatch + 6), y: top - 44 - 8 - swatch, width: swatch, height: swatch))
@@ -651,7 +650,13 @@ final class PaletteActivityContactSheet: XCTestCase {
       }
     }
     try write(ground, to: directory.appendingPathComponent("arrival-light.png"), settle: {
-      tails.forEach { $0.arriveForTesting(every: 0.07) }
+      for text in texts {
+        let ranges = ArrivingWords.words(in: text.string)
+        let now = Motion.now
+        text.arrival.show(ranges.enumerated().map {
+          WordArrival.Word(range: $1, born: now - Double(ranges.count - $0) * 0.07)
+        })
+      }
     })
     print("BOLTTY_ARRIVAL_LIGHT \(directory.path)")
   }

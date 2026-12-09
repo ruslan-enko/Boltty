@@ -55,7 +55,8 @@ process (`idleReleaseDelay`) and the next message resumes it: "Always Allow" rul
 that process go with it. Codex's app-server goes 10 minutes after its last thread is
 unsubscribed, the ACP processes (Grok, Antigravity) 10 minutes after the last turn
 (`idleExitDelay`); a reload puts the session's mode back. Plan limits are read at most
-every 5 minutes, and again after a turn ends (`usageRefreshInterval`).
+every 5 minutes per agent, and that agent's again after its turn ends (`usageRefreshInterval`,
+`usageStale`): read all at once, every turn of one ran Antigravity's 4 s `/usage`.
 
 **What each agent can do is declared, not assumed.** `AgentCapabilities` is
 what the UI reads. A model menu, a permission card, an attach button and a stop
@@ -93,7 +94,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
 | Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`, what the shell is and what Escape does in `UI/PaletteSurface.swift` |
 | Chat list: which rows, which tab, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); the view only draws it |
-| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what it asks of the chat, one `ChatMessageAction` up to the controller's `perform`; the growing paragraph: `UI/PaletteStreamingTail.swift` |
+| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what it asks of the chat, one `ChatMessageAction` up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
 | Notch face | `UI/NotchMascotController.swift` |
 | What is told to the person (banner, unread, read aloud, the words for a state) | `Models/Attention.swift` (`Attention`, `Attention.Notice`) |
@@ -141,8 +142,9 @@ and another message lets it go. OpenCode's plan is its reply and has no card: Bu
 chosen as in its TUI. An approval turns plan mode off; nothing else does.
 
 **Forks.** Fork from Here (an answer's right click) and Fork Chat (a list row's)
-make a new chat that goes on from the end of that turn, where the agent declares
-`.forking` (Claude Code, Codex, OpenCode; Grok and Antigravity cannot). It opens
+make a new chat that goes on from the end of that turn: a fork of the CLI's session where
+the agent declares `.forking` (Claude Code, Codex, OpenCode), else its messages carried
+as under *Fork Chat In* (Grok, Antigravity). A native fork opens
 at once with the messages it goes on from, copied in Boltty
 (`ConversationEngine.fork`); its session is made from `Conversation.forkedFrom` by
 its first message (`AgentSessionOptions.forkFrom`), so a fork never written to
@@ -153,11 +155,19 @@ enabled agent but the chat's own, for any agent's chat (`forkAgents`, `ForkInMen
 a submenu of faces, one item when there is one agent). No CLI reads another's
 session, so the messages are copied as carried (`ConversationMessage.carriedFrom`,
 first through every re-read) and go to the new agent as words with its first
-message, once (`Conversation.carriesHistory`, `CarriedHistory`: an
+message, once (`Conversation.carriesHistory`, `CarriedHistory`; Codex takes them as
+messages of its own, *Adapter facts*, the rest as an
 `<earlier-conversation>` block before the words, after them when the words open
-with a command, the latest 60 000 characters). The new chat is the agent's own
+with a command, the latest 60 000 characters and always the first request). A command
+is its line and exit code, and a failed one's or the last one's output ends it (800
+characters), as t3code hands it over: told only "Ran a command", the agent ran it
+again to learn the outcome. The new chat is the agent's own
 model, effort and mode, in the same folder. A last request nobody answered goes to
-its composer, not into the history: a spent plan is the usual reason to move. Undo
+its composer, not into the history: a spent plan is the usual reason to move. A
+last turn cut off midway (a failure that is not a Stop) goes whole into the history,
+what was done of it too, and its request to the composer; sent as it was, the block says
+it is asked again and to go on from what was done (`ConversationEngine.cutOff`). The
+latest to-do list goes at the block's foot, step by step, while a step is left. Undo
 counts only the chat's own questions; Fork from Here on a carried answer carries
 again, in the same agent too.
 
@@ -291,7 +301,9 @@ a directory they guard is missing or a rule's regex does not compile.
   `OneShotCommand`: handlers, a deadline, SIGTERM then SIGKILL, and no waiting on
   a grandchild that holds the pipe.
 - A provider that has forgotten a session is recoverable: the engine drops the
-  dead id and opens a new session, once per send (`ConversationEngine.deliver`).
+  dead id and opens a new session, once per send (`ConversationEngine.deliver`), and
+  gives it the chat so far as carried history: a gone session's messages become carried
+  (`.sessionDeleted` in `ConversationStore.apply`), so a re-read of the new one keeps them.
 - A chat whose folder is gone sends nothing (`ConversationEngine.folderIsGone`,
   checked before every send): every CLI then fails in a way that reads as a
   forgotten session. The card says so and offers Choose Folder… where the
@@ -506,6 +518,14 @@ implementation first. Versions say what was measured.
   words (`CodexRolloutTranscript.prependSkill`).
 - `thread/resume` and `turn/start` take `cwd`; on a turn it holds for the turns
   after (0.167 schema). Boltty sends the chat's folder with both.
+- Carried history goes in as messages of Codex's own: `thread/inject_items` before the
+  first turn, a note of where it came from as a user message, then each message as a
+  Responses `message` (`input_text` / `output_text`; `CodexClient.carry`, `historyItems`,
+  t3code's way). Asked after, the model answered from it (0.174, measured). The rollout
+  files them as `response_item`s before any `task_started`, with no `event_msg`, so the
+  reader leaves out messages outside a turn in a rollout that marks turns: the chat holds
+  them already, as carried. Other agents get the `<earlier-conversation>` block
+  (`AgentClient.carry` answers false).
 - `turn/start` takes `model` and `effort`, per turn; the rollout's `turn_context`
   shows each (0.167). Neither has a "none": a level stays until another is sent,
   so Codex and Grok do not declare `.effortReset` and their menu offers no way back
@@ -600,7 +620,8 @@ implementation first. Versions say what was measured.
   content}`; any other shape is a cancel (1.0.92).
 - Plan limits are `grok usage --json` (2.0.15; `_x.ai/billing` is gone, "Method not
   found"): `{status, plan, period, usedPercent, resetsAt}`, `period` null on Free, so
-  that window is named by the plan (`AgentUsage.grok`).
+  that window is named by the plan (`AgentUsage.grok`); when `grok usage --json` exits
+  non-zero or without JSON (1.x), `ACPClient.usageLimits` falls back to `_x.ai/billing`.
 - Skills reach only a session: `available_commands_update` after `session/new`
   or a load lists them with `_meta.path` and `scope`, beside the CLI's own
   commands (no `_meta`; `/always-approve` among them). `initialize` names only
@@ -931,8 +952,13 @@ The loop that must keep working:
   chosen model's efforts, and the agent's modes, Plan among them, with its CLI's words
   for each. A mode other than the first is a word on the chip ("Opus · High · Plan"), as
   the CLIs say theirs; ⇧Tab in an open chat walks them. A choice waits for the
-  next message, whatever is running. The first screen has no chip: a new chat starts
-  on Settings' choice.
+  next message, whatever is running. Last, **Continue In** lists the other agents
+  (`forkAgents`) while no turn runs and **switches the chat itself** to the one chosen
+  (`ConversationEngine.switchAgent`, `ConversationStore.switchProvider`): its session is
+  let go, its messages become carried, the new agent starts on its own model, effort and
+  mode, and a caption "Continued in Codex" stands where the answers change hands
+  (`PaletteAgentChange`). The typed words go with it, else its unanswered or cut-off
+  request is sent at once. Forking into a new chat made two rows of one task. The first screen has no chip: a new chat starts on Settings' choice.
 - **Key hints after the typed text** read like Siri's "ds — Ask Siri": an em
   dash, then the first hint in secondary ink at the typed size, with no capsule
   and no key ("— Ask Claude", "— Queue"). Only ever that one: a second hint
@@ -1106,8 +1132,11 @@ The loop that must keep working:
   transcript as its folded line once the agent speaks again or the turn ends:
   a line of work over a "Thinking" line read as two statuses. Its words, the running
   command's output under it and a queued request are in secondary ink: in primary they
-  stood level with the answer streaming above. When it goes at a turn's end the
-  transcript glides down on the follow spring's time (`glideScroll`), as words that
+  stood level with the answer streaming above. **While the agent writes words it stands
+  aside** (`isWriting`: the live reply ends in text), keeping its room, and fades back in
+  as work or thinking starts again: taking its room away as words began, the chat sank by
+  its height and rose again. When it goes at a turn's end the
+  transcript glides on the follow spring's time (`glideScroll`), as words that
   came during a send flight do when it lands (`followLatest`), never a jump. VoiceOver
   hears it when the work changes kind, at most every 2 s (`announce`).
 - **What the agent thinks is a row of its work** (`AgentActivityGroup.thought(id:text:)`,
@@ -1115,25 +1144,25 @@ The loop that must keep working:
   summaries) or its first line, opened to the rest in the well, in prose rather than mono. A
   run of thinking with no tool is a folded "Thought" line of its own. While it thinks
   and no tool has run since, the working line says that title in place of "Thinking".
-- Streaming prose: the paragraph still growing (`PaletteStreamingTailView`) is
-  drawn as the answer draws it, markdown and all, in the same text view, so it
-  does not move or change when it closes and joins the reply. Its words fade in
-  through the agent's light (`MascotPalette.arrivalLight`) the way Codex's app
-  lets its answers out (read off its bundle, `i12N` and `FadeIn`): what came is
-  held and let out a character at a time (`TextBuffer`), the rate following what
-  is held so the text runs a third of a second behind (`previewStreamingLag` 0.35),
-  evenly, whatever bursts the agent sends; each word, from its first character, fades
-  in over 0.35 s on Codex's curve (0.37, 0.55, 0.86, 0.88) while its colour runs from
-  the light to ink in 0.6 s. A second behind, with 0.7 s and 1.1 s, a word took about
-  two seconds to read as ink, and the answer felt slow beside Grok's. Shown as each delta came, a burst landed as a block
-  and then nothing. A cut inside `**` or a backtick is closed for the moment
-  (`closingOpenMarks`), so words do not flip from marks to style. Words not yet
-  out when their paragraph closes go to the reply's row with births at the same
-  pace (`continueArrival`), and the next paragraph waits for them. Following the
-  end, the chat eases after it on a critically damped spring (`followLatest`,
-  0.32 s): a jump a line at a time read as a jolt per line. A scroll of the
-  person's own stops it, the Latest pill's trip too (the same spring at 0.4 s,
-  `glideToLatest`): an animator's glide ignored the scroll. The light is
+- **A reply grows in its own row**, one text view from its first word to its last
+  (`ConversationMessage.growingForm`, `StreamingProse.shown`), set as markdown all the
+  way. A paragraph that grew in a view of its own (a tail) and moved into the row as it
+  closed was there and was removed: at every close the two views' heights met a frame
+  apart, the clip view pulled the chat back by the difference, and patches for each
+  case left others. What changes shape once whole waits until it is (`steady`: a link, a
+  table's first rows, a fence, a lone `1.` or `#`), and a cut inside `**` or a backtick
+  is closed for the moment (`closingOpenMarks`), so words do not flip from marks to
+  style. Words are shown as they come, no pacing: each delta's new words fade in where
+  they stand through the agent's light (`MascotPalette.arrivalLight`,
+  `PaletteChatMessageView.arrive`), a burst spread over at most 0.1 s, each word fading
+  in over 0.16 s on Codex's curve (0.37, 0.55, 0.86, 0.88) while its colour runs from
+  the light to ink in 0.28 s. **While a turn runs the chat stands at its end at once**
+  (`TranscriptFollow.contentChanged` answers `.jump`): eased after on a spring, every new
+  line was added under the view and then risen to, and what stood under the words fell
+  and rose with each line. The turn's last change eases (`followLatest`, 0.32 s); a
+  scroll of the person's own lets go of the end, and the Latest pill's trip is the same
+  spring at 0.4 s (`glideToLatest`). A row is sized as it takes new words
+  (`PaletteChatMessageView.fit`), not only in its layout. The light is
   the layout manager's temporary colour (`WordArrival`): the text is set once
   per change, not once a frame. A face of one hue (Ember, Mist, Lilac)
   has its light fanned 80° round that hue: lifted as it was, it was one
@@ -1216,8 +1245,16 @@ The loop that must keep working:
   network, the CLI stopped) is said in the sentence (`AgentFailureReport.reason`, by
   whole words and whole status codes); anything else is the one sentence, and the CLI's
   own words stay under Details. A used-up plan offers no Retry until its reset (it would
-  fail again, `retryReturns`), and offers **Ask <agent>** where another is ready with plan
-  left (`nextAgent`): Fork Chat In to that agent, its unanswered request sent at once.
+  fail again, `retryReturns`). Any failure offers **Ask <agent>** where another is ready
+  with plan left (`nextAgent`), beside Retry but for a used-up plan: the chat switches to
+  that agent as Continue In does, its unanswered request sent at once. **Choose Agent…** beside it lists every other
+  agent there is (`otherAgents`), so the person picks where the chat goes on.
+  A used-up plan with a known reset offers **Continue at 14:30** (`AgentFailureReport.resumesAt`):
+  pressed, the chat goes on by itself then (`Conversation.resumesAt`, stored, so a relaunch keeps
+  it; `ChatWorkspaceCoordinator.watchResumes`, a timer that checks the clock each minute, so a
+  sleep does not skew it), with "Continue where you left off." to a live session, else its
+  request again, as t3code does; the card says so and offers Don't Continue. Any message sent,
+  or a switch of agent, lets it go. Not in Ask Boltty.
   A signed-out agent offers **Copy Command** (its `signInCommand`, "Copied" for 1.2 s) in
   Retry's place, since signing in is the person's, in a terminal.
   Retry takes the card away as it is pressed; it comes back if no turn starts within 3 s.
@@ -1311,8 +1348,10 @@ The loop that must keep working:
   from the tabs, the rows and the search, and from Limits, until it is switched on
   again; its chats stay on disk, and one still working is reached from the tray
   and the notch. Settings › Agents lists every agent, since that is where one is
-  switched on. All wears the faces of enabled agents gathered round the last of them,
-  which stands in the middle (`AgentHistoryTabView.faceFrames`).
+  switched on. All wears the faces of enabled agents with the last of them in
+  front, at a single tab's size, and the others behind its shoulders
+  (`AgentHistoryTabView.faceFrames`); the group stays about one column wide, and
+  what stands above that size grows up into the tab's padding.
 - Ask Boltty's chats are chats like any other, in All and their agent's tab; their
   row carries the latest region asked about, at the face's size, as far in from the
   trailing edge as the face from the leading one
@@ -1339,7 +1378,7 @@ The loop that must keep working:
   disk). `agy` cannot keep no record: each name leaves one conversation, which is
   left alone. No name is no failure: the request stays, and
   the next turn tries again. Ask Boltty chats are not named, and what the
-  person typed is still found by search, off the transcript. A row's title is regular; unread rows have a blue dot and a semibold title. **A row is
+  person typed is still found by search, off the transcript. A row's title is regular and rests in a quieter ink (`historyRowRestingInk`, label at 62%), as the tabs' names do; the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. **A row is
   one line, the title**: a second line of preview or step was there and was
   removed (the preview and step are still searched and read out to VoiceOver).
   A working row's title has a band of the agent's light sweeping across it, as
@@ -1677,9 +1716,8 @@ so in the orb ("No sound is reaching the microphone…",
   says why, with the reset time for a limit. Spent agents are tried last, not
   never, since the usage read may be stale. No model is
   hunted for by name: an "Automatic" that meant Claude Code on Haiku was tried and
-  removed; today's Automatic names no agent and no model. Chosen in Settings › Ask Boltty as a strip of bare faces, no circle or
-  ring, the chosen one told by its name in the accent's ink
-  (`AskBolttyAgentPicker`, on `RingedChoice` with `isRinged` off); "Can make
+  removed; today's Automatic names no agent and no model. Chosen in Settings › Ask Boltty on the strip New Chats
+  has (`AskBolttyAgentPicker`, `AgentChoiceStrip`); "Can make
   changes" is the one switch for access. Always at the model's lowest
   effort, never the effort the agent's chats use and never stored
   (`boltty.talk.effort` is retired, inert), `low` before `minimal`
@@ -1812,7 +1850,8 @@ processes, so it is Boltty's to give.
   page. Every segmented choice is `GlassSegments` (one glass thumb on a grey
   track); a yellow one was drawn beside it on Usage and was retired. The sidebar
   takes the focus as it appears, so the arrows walk the pages and no control opens
-  wearing a ring. The selected page is
+  wearing a ring. Bare faces with the chosen one on a soft grey
+  tile were tried and removed: every choice of a thing seen is a tile. The selected page is
   `boltty.settings.page` (`-boltty.settings.page agents` opens a page). The window
   opens at 760 × 560 (`BolttySettings` keeps its frame; the older
   `BolttySettingsWindow` and `BolttySettingsSidebarWindow` frames are inert) and
@@ -1899,8 +1938,11 @@ processes, so it is Boltty's to give.
   window was open) were tried and removed. `boltty.appIcon` is that last one's retired
   key, inert on disk.
 - **Settings › Agents** opens on **New Chats** (two agents or more): a strip of
-  bare faces, Automatic first (the enabled agents' faces gathered round one,
-  `FaceCluster`) then each enabled agent (`NewChatsPicker`), and under it a line
+  tiles as Appearance's are (`AgentChoiceStrip`, `RingedChoice` with a `tile`): each
+  face on a plain grey 60 × 60 tile (on the stage's wallpaper it outshone the faces), the chosen one ringed in the accent
+  over its name's accent capsule. Automatic first (the last face in front and the
+  others behind its shoulders, `FaceCluster`, All's frames scaled into the tile) then
+  each enabled agent (`NewChatsPicker`); under it a line
   saying who takes the next chat. A picture of the first screen and of each
   agent's plan under the strip was tried and removed: the strip says it. A
   "Preferred" tag with a Make Preferred button on each agent's page was there

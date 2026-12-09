@@ -267,6 +267,40 @@ final class AgentFailureReportTests: XCTestCase {
     XCTAssertNotNil(alone.retryReturns, "Retry comes back at the reset")
   }
 
+  func testASpentLimitOffersToGoOnAtTheReset() throws {
+    let reset = Date().addingTimeInterval(3600)
+    var spent = preview(state: .failed, retryPrompt: "Fix it")
+    spent.messages = [ConversationMessage(
+      id: "m1", role: .agent, createdAt: Date(timeIntervalSince1970: 0), parts: [],
+      failure: MessageFailure(name: "limit", message: "used up", rateLimit: RateLimitHit(resetsAt: reset)))]
+    spent.canResume = true
+    let offered = try XCTUnwrap(AgentFailureReport.make(from: spent))
+    XCTAssertEqual(offered.resumesAt, reset)
+    XCTAssertFalse(offered.resumes)
+
+    spent.resumesAt = reset
+    let armed = try XCTUnwrap(AgentFailureReport.make(from: spent))
+    XCTAssertTrue(armed.resumes)
+    XCTAssertTrue(armed.sentence.contains("goes on by itself"))
+
+    spent.resumesAt = nil
+    spent.canResume = false
+    XCTAssertNil(try XCTUnwrap(AgentFailureReport.make(from: spent)).resumesAt, "Ask Boltty does not wait")
+  }
+
+  func testAnyFailureOffersTheNextAgentBesideRetry() throws {
+    var broke = preview(state: .failed, retryPrompt: "Fix it")
+    broke.messages = [failed(name: "boom", message: "bang")]
+    broke.nextAgent = .codex
+    let report = try XCTUnwrap(AgentFailureReport.make(from: broke))
+    XCTAssertEqual(report.handOver, .codex)
+    XCTAssertTrue(report.canRetry, "another agent is a way out, not the only one")
+    XCTAssertEqual(report.otherAgents, [])
+
+    broke.forkAgents = [.codex, .grok]
+    XCTAssertEqual(try XCTUnwrap(AgentFailureReport.make(from: broke)).otherAgents, [.grok])
+  }
+
   func testASignedOutAgentOffersItsSignInCommandAndNoRetry() throws {
     var signedOut = preview(state: .failed, retryPrompt: "Fix it", agent: .claude)
     signedOut.messages = [failed(name: "auth", message: "Invalid API key · Please run /login")]

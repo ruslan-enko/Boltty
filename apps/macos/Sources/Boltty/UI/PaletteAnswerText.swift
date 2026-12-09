@@ -35,15 +35,6 @@ enum PaletteAnswerText {
   private static let setCacheLimit = 512
   nonisolated(unsafe) private static var setCache: [SetKey: NSAttributedString] = [:]
 
-  static func growing(_ markdown: String, color: NSColor) -> NSAttributedString {
-    if let last = lastGrowing, last.text == markdown, last.color == color { return last.set }
-    let set = NSMutableAttributedString(attributedString: setUncached(blocks: [.prose(markdown)], color: color))
-    lastGrowing = (markdown, color, set)
-    return set
-  }
-
-  nonisolated(unsafe) private static var lastGrowing: (text: String, color: NSColor, set: NSAttributedString)?
-
   private static func setUncached(
     blocks: [PaletteMessageBlock], color: NSColor
   ) -> NSAttributedString {
@@ -96,10 +87,6 @@ enum PaletteAnswerText {
       with: NSSize(width: max(width, 1), height: .greatestFiniteMagnitude),
       options: [.usesLineFragmentOrigin, .usesFontLeading]
     ).height)
-  }
-
-  static func streaming(_ text: String, color: NSColor) -> NSAttributedString {
-    NSAttributedString(string: text, attributes: bodyAttributes(color: color, style: paragraphStyle()))
   }
 
   private static func append(markdown: String, color: NSColor, to out: NSMutableAttributedString) {

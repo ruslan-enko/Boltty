@@ -175,15 +175,17 @@ final class GrokHistoryTests: XCTestCase {
     }
   }
 
-  private func fixtureAgent() throws -> String {
+  private func fixtureAgent(_ source: String = fixture) throws -> String {
     let script = root.appendingPathComponent("grok-fixture")
-    try Self.fixture.write(to: script, atomically: true, encoding: .utf8)
+    try source.write(to: script, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
     return script.path
   }
 
   private func requests() throws -> [String] {
-    try String(contentsOf: root.appendingPathComponent("requests"), encoding: .utf8)
+    let log = root.appendingPathComponent("requests")
+    guard FileManager.default.fileExists(atPath: log.path) else { return [] }
+    return try String(contentsOf: log, encoding: .utf8)
       .split(separator: "\n")
       .compactMap { JSONObject(line: String($0))?.string("method") }
   }
@@ -234,9 +236,64 @@ final class GrokHistoryTests: XCTestCase {
     XCTAssertEqual(try requests().filter { $0 == "initialize" }.count, 1)
   }
 
+  func testUsageLimitsReadsGrok2CLIWithoutStartingACP() async throws {
+    let script = #"""
+      #!/usr/bin/env python3
+      import json, sys
+      if sys.argv[1:] == ['usage', '--json']:
+          print(json.dumps({'status': 'ok', 'plan': 'SuperGrok', 'usedPercent': 17,
+                            'resetsAt': '2026-10-01T15:27:03Z',
+                            'period': {'start': '2026-09-24T15:27:03Z', 'end': '2026-10-01T15:27:03Z'}}))
+          sys.exit(0)
+      sys.exit(1)
+      """#
+    let client = ACPClient(agent: .grok, executable: try fixtureAgent(script))
+    addTeardownBlock { await client.shutdown() }
+
+    let read = await client.usageLimits()
+    let usage = try XCTUnwrap(read)
+
+    XCTAssertEqual(usage.windows.map(\.kind), [.weekly])
+    XCTAssertEqual(usage.pressing?.usedPercent, 17)
+    XCTAssertTrue(try requests().isEmpty)
+  }
+
+  func testUsageLimitsDoesNotStartACPWhenGrok2ReportsError() async throws {
+    let script = #"""
+      #!/usr/bin/env python3
+      import json, sys
+      if sys.argv[1:] == ['usage', '--json']:
+          print(json.dumps({'status': 'error', 'usedPercent': 5, 'plan': 'Free'}))
+          sys.exit(0)
+      sys.exit(1)
+      """#
+    let client = ACPClient(agent: .grok, executable: try fixtureAgent(script))
+    addTeardownBlock { await client.shutdown() }
+
+    let usage = await client.usageLimits()
+
+    XCTAssertNil(usage)
+    XCTAssertTrue(try requests().isEmpty)
+  }
+
+  func testUsageLimitsFallsBackToBillingWhenUsageCommandIsUnsupported() async throws {
+    let client = ACPClient(agent: .grok, executable: try fixtureAgent())
+    addTeardownBlock { await client.shutdown() }
+
+    let read = await client.usageLimits()
+    let usage = try XCTUnwrap(read)
+
+    XCTAssertEqual(usage.windows.map(\.kind), [.weekly])
+    XCTAssertEqual(usage.pressing?.usedPercent, 30)
+    XCTAssertEqual(try requests(), ["initialize", "_x.ai/billing"])
+  }
+
   private static let fixture = #"""
     #!/usr/bin/env python3
     import json, os, sys
+    if sys.argv[1:] == ['usage', '--json']:
+        sys.stderr.write("Error: `grok usage` can't show your plan's usage here yet.\n")
+        sys.exit(1)
     root = os.path.dirname(os.path.abspath(__file__))
     known = set()
     def say(obj):
@@ -269,6 +326,11 @@ final class GrokHistoryTests: XCTestCase {
                 continue
             update(sid, 'pong')
             say({'id': request['id'], 'result': {'stopReason': 'end_turn'}})
+        elif method == '_x.ai/billing':
+            say({'id': request['id'], 'result': {
+                'config': {'creditUsagePercent': 30.0, 'currentPeriod': {
+                    'start': '2026-12-03T15:27:03.926825+00:00',
+                    'end': '2026-12-10T15:27:03.926825+00:00'}}}})
         else:
             say({'id': request['id'], 'result': {'protocolVersion': 1,
                  'agentCapabilities': {'loadSession': True}}})
@@ -536,6 +598,11 @@ final class GrokPlanTests: XCTestCase {
             update(sid, {'sessionUpdate': 'tool_call_update', 'toolCallId': 'call-1', 'status': 'completed'})
             chunk(sid, 'Done.')
             say({'jsonrpc': '2.0', 'id': request['id'], 'result': {'stopReason': 'end_turn'}})
+        elif method == '_x.ai/billing':
+            say({'id': request['id'], 'result': {
+                'config': {'creditUsagePercent': 30.0, 'currentPeriod': {
+                    'start': '2026-12-03T15:27:03.926825+00:00',
+                    'end': '2026-12-10T15:27:03.926825+00:00'}}}})
         else:
             say({'jsonrpc': '2.0', 'id': request['id'], 'result': {'protocolVersion': 1,
                  'agentCapabilities': {'loadSession': True}}})

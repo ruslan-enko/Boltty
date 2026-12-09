@@ -21,6 +21,7 @@ final class PaletteChatMessageView: NSView {
   private var groupViews: [PaletteActivityGroupView] = []
   private var shownKeys: [String] = []
   var revealsNewContent = false
+  var arrivalLight: [NSColor]?
   private var userMaxWidth: NSLayoutConstraint?
   private var copyConstraints: [NSLayoutConstraint] = []
   private(set) var isFolded = false
@@ -71,10 +72,8 @@ final class PaletteChatMessageView: NSView {
   private static func attributed(
     blocks: [PaletteMessageBlock], of message: ConversationMessage
   ) -> NSAttributedString {
-    guard message.role == .agent, message.completedAt != nil || message.proseIsClosed else {
-      return message.role == .user
-        ? BolttyAIPreviewCard.bodyText(Self.flat(blocks), color: AgentPaletteMetrics.previewUserBubbleInk)
-        : PaletteAnswerText.streaming(Self.flat(blocks), color: PaletteInk.primary)
+    guard message.role == .agent else {
+      return BolttyAIPreviewCard.bodyText(Self.flat(blocks), color: AgentPaletteMetrics.previewUserBubbleInk)
     }
     return PaletteAnswerText.attributed(blocks: blocks, color: PaletteInk.primary)
   }
@@ -524,6 +523,7 @@ final class PaletteChatMessageView: NSView {
     } else {
       syncAnswerActions()
     }
+    if bounds.width > 0 { fit(width: bounds.width) }
     needsLayout = true
   }
 
@@ -605,17 +605,18 @@ final class PaletteChatMessageView: NSView {
     let units = Self.units(of: value, folded: isFolded)
     let keys = units.map(\.key)
     if keys != shownKeys {
-      let kept = zip(keys, shownKeys).prefix { $0 == $1 }.count
-      for view in bodyStack.arrangedSubviews {
+      let kept = min(zip(keys, shownKeys).prefix { $0 == $1 }.count, bodyStack.arrangedSubviews.count)
+      for view in bodyStack.arrangedSubviews.dropFirst(kept) {
         bodyStack.removeArrangedSubview(view)
         view.removeFromSuperview()
       }
-      textViews = []
-      answerViews = []
-      codeViews = []
-      activityRows = []
-      groupViews = []
-      for unit in units {
+      let staying = Set(bodyStack.arrangedSubviews.map(ObjectIdentifier.init))
+      textViews.removeAll { !staying.contains(ObjectIdentifier($0)) }
+      answerViews.removeAll { !staying.contains(ObjectIdentifier($0)) }
+      codeViews.removeAll { !staying.contains(ObjectIdentifier($0)) }
+      activityRows.removeAll { !staying.contains(ObjectIdentifier($0)) }
+      groupViews.removeAll { !staying.contains(ObjectIdentifier($0)) }
+      for unit in units.dropFirst(kept) {
         switch unit {
         case .field:
           let field = PaletteBubbleField(wrappingLabelWithString: "")
@@ -666,7 +667,8 @@ final class PaletteChatMessageView: NSView {
       }
       applyBodySpacing(units)
       pinCopyButton()
-      if revealsNewContent { Self.reveal(Array(bodyStack.arrangedSubviews.dropFirst(kept))) }
+      let added = Array(bodyStack.arrangedSubviews.dropFirst(kept))
+      Self.reveal(revealsNewContent ? added : added.filter { $0 is PaletteCodeBlockView })
       shownKeys = keys
     }
 
@@ -675,7 +677,10 @@ final class PaletteChatMessageView: NSView {
       case let .field(blocks):
         (view as? NSTextField)?.attributedStringValue = Self.attributed(blocks: blocks, of: value)
       case let .answer(blocks):
-        (view as? PaletteAnswerTextView)?.attributedStringValue = Self.attributed(blocks: blocks, of: value)
+        guard let text = view as? PaletteAnswerTextView else { break }
+        let before = text.string
+        text.attributedStringValue = Self.attributed(blocks: blocks, of: value)
+        if let arrivalLight { Self.arrive(in: text, after: before, light: arrivalLight) }
       case let .code(code):
         (view as? PaletteCodeBlockView)?.apply(code)
       case let .activity(activity):
@@ -710,19 +715,18 @@ final class PaletteChatMessageView: NSView {
     }
   }
 
-  func continueArrival(_ handOff: PaletteStreamingTailView.HandOff) {
-    guard let view = answerViews.last, !handOff.words.isEmpty else { return }
-    let shown = view.string as NSString
-    let all = PaletteStreamingTailView.words(in: view.string)
-    for extra in 0...min(12, max(0, all.count - handOff.words.count)) {
-      let ranges = Array(all.suffix(handOff.words.count + extra))
-      guard zip(ranges, handOff.words).allSatisfy({ shown.substring(with: $0) == $1 }) else { continue }
-      let births = handOff.births + PaletteStreamingTailView.births(
-        for: extra, after: handOff.births.last, now: Motion.now, interval: handOff.interval)
-      view.arrival.light = handOff.light
-      view.arrival.add(zip(ranges, births).map { WordArrival.Word(range: $0, born: $1) })
-      return
-    }
+  private static func arrive(in text: PaletteAnswerTextView, after before: String, light: [NSColor]) {
+    let now = text.string as NSString
+    let old = before as NSString
+    var same = 0
+    let limit = min(now.length, old.length)
+    while same < limit, now.character(at: same) == old.character(at: same) { same += 1 }
+    let fresh = ArrivingWords.words(in: text.string).filter { NSMaxRange($0) > same }
+    guard !fresh.isEmpty else { return }
+    let start = Motion.now
+    let step = min(AgentPaletteMetrics.previewArrivalStep, AgentPaletteMetrics.previewArrivalSpread / Double(fresh.count))
+    text.arrival.light = light
+    text.arrival.add(fresh.enumerated().map { WordArrival.Word(range: $1, born: start + step * Double($0)) })
   }
 
   func revealArrival() {
@@ -850,7 +854,11 @@ final class PaletteChatMessageView: NSView {
   var isBubbleShownForTesting: Bool { !bubble.isHidden }
   override func layout() {
     super.layout()
-    let width = bounds.width > 0 ? bounds.width : 464
+    fit(width: bounds.width > 0 ? bounds.width : 464)
+  }
+
+  // Sized only in layout, the pass that hid the tail set the chat short and the clip view pulled it back.
+  func fit(width: CGFloat) {
     let inner = Self.textWidth(for: message, in: width)
     for field in textViews { field.preferredMaxLayoutWidth = inner }
     for view in answerViews { view.fit(width: inner) }

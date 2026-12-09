@@ -1,5 +1,6 @@
 import AppKit
 
+@MainActor
 enum ModelMenu {
   private static let flatLimit = 14
 
@@ -7,7 +8,9 @@ enum ModelMenu {
     _ content: BolttyAIModelMenu,
     chooseModel: @escaping (AgentModelOption) -> Void,
     chooseEffort: @escaping (String?) -> Void,
-    setPermissionMode: @escaping (String) -> Void
+    setPermissionMode: @escaping (String) -> Void,
+    continueIn agents: [AgentId] = [],
+    choose continueWith: @escaping (AgentId) -> Void = { _ in }
   ) -> NSMenu {
     let menu = NSMenu(title: "Model")
     menu.autoenablesItems = false
@@ -42,8 +45,29 @@ enum ModelMenu {
         menu.addItem(row)
       }
     }
+
+    addContinueIn(agents, to: menu, choose: continueWith)
     return menu
   }
+
+  static func continueIn(_ agents: [AgentId], choose: @escaping (AgentId) -> Void) -> NSMenu {
+    let menu = NSMenu(title: continueInTitle)
+    menu.autoenablesItems = false
+    addContinueIn(agents, to: menu, choose: choose)
+    return menu
+  }
+
+  private static func addContinueIn(_ agents: [AgentId], to menu: NSMenu, choose: @escaping (AgentId) -> Void) {
+    guard !agents.isEmpty else { return }
+    menu.addItem(.sectionHeader(title: continueInTitle))
+    for agent in agents {
+      let row = WorkingDirectoryMenuItem(title: agent.shortDisplayName) { choose(agent) }
+      row.image = ForkInMenu.face(of: agent)
+      menu.addItem(row)
+    }
+  }
+
+  static let continueInTitle = String(localized: "Continue In")
 
   private static func addModels(
     _ content: BolttyAIModelMenu,

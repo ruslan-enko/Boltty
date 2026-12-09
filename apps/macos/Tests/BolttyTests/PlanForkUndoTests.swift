@@ -148,6 +148,11 @@ final class ForkInAnotherAgentTests: XCTestCase {
       parts: [.text(TextPart(id: "\(id)-text", kind: .text, text: words))])
   }
 
+  private func waitUntil(_ condition: @escaping () -> Bool) async throws {
+    for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+    XCTAssertTrue(condition())
+  }
+
   private func claudeChat(_ messages: [ConversationMessage]) -> UUID {
     let id = store.createConversation(
       title: "Parser", workingDirectory: "/tmp/work", providerID: AgentId.claude.rawValue
@@ -222,6 +227,161 @@ final class ForkInAnotherAgentTests: XCTestCase {
     XCTAssertFalse(store.transcript(id: forked).messages.contains { $0.failure != nil })
   }
 
+  func testATurnCutOffMidwayIsAskedAgainWhereItStopped() async throws {
+    var partial = said("a2", .agent, "Started on the lexer", at: 4)
+    partial.failure = MessageFailure(name: "RateLimit", message: "Limit reached")
+    let source = claudeChat([
+      said("q1", .user, "Fix the parser", at: 1), said("a1", .agent, "Fixed", at: 2),
+      said("q2", .user, "Now the lexer", at: 3), partial,
+    ])
+
+    let forked = try XCTUnwrap(chat.fork(source, after: nil, into: AgentId.codex.rawValue))
+
+    XCTAssertEqual(
+      store.transcript(id: forked).messages.map(\.plainText),
+      ["Fix the parser", "Fixed", "Now the lexer", "Started on the lexer"],
+      "what was done of it goes with it")
+    XCTAssertEqual(store.conversation(id: forked)?.panelDraft?.typedText, "Now the lexer")
+    await engine.send(text: "Now the lexer", in: forked)
+    let first = try XCTUnwrap(codex.sentMessages.first?.text)
+    XCTAssertTrue(first.contains("go on from there rather than start over"))
+  }
+
+  func testAChatSwitchesAgentInPlaceAndCarriesWhatWasSaid() async throws {
+    var partial = said("a2", .agent, "Started on the lexer", at: 4)
+    partial.failure = MessageFailure(name: "RateLimit", message: "Limit reached")
+    let source = claudeChat([
+      said("q1", .user, "Fix the parser", at: 1), said("a1", .agent, "Fixed", at: 2),
+      said("q2", .user, "Now the lexer", at: 3), partial,
+    ])
+    store.setExecutionState(.rateLimited, for: source)
+
+    let draft = try XCTUnwrap(chat.switchAgent(source, to: AgentId.codex.rawValue))
+
+    XCTAssertEqual(draft.typedText, "Now the lexer", "the cut-off request is asked again")
+    XCTAssertEqual(store.conversation(id: source)?.providerID, AgentId.codex.rawValue)
+    XCTAssertNil(store.conversation(id: source)?.remoteSessionID)
+    XCTAssertEqual(store.conversations.count, 1, "no second chat")
+    XCTAssertEqual(
+      store.transcript(id: source).messages.map(\.carriedFrom),
+      Array(repeating: AgentId.claude.rawValue, count: 4))
+    await engine.send(text: "Now the lexer", in: source)
+    let first = try XCTUnwrap(codex.sentMessages.first?.text)
+    XCTAssertTrue(first.hasPrefix("<earlier-conversation>"))
+    XCTAssertTrue(first.contains("go on from there rather than start over"))
+  }
+
+  func testAChatGoesOnByItselfOnceItsLimitResets() async throws {
+    let source = claudeChat([
+      said("q1", .user, "Fix the parser", at: 1), said("a1", .agent, "Fixed", at: 2),
+      said("q2", .user, "Now the lexer", at: 3),
+    ])
+    store.setExecutionState(.rateLimited, for: source)
+    chat.resume(source, at: Date().addingTimeInterval(3600))
+    XCTAssertTrue(claude.sentMessages.isEmpty, "nothing goes before the reset")
+
+    store.setResumesAt(Date().addingTimeInterval(-1), for: source)
+    chat.watchResumes()
+    try await waitUntil { !self.claude.sentMessages.isEmpty }
+
+    XCTAssertEqual(claude.sentMessages.first?.text, "Now the lexer", "a chat with no session asks again")
+    XCTAssertNil(store.conversation(id: source)?.resumesAt)
+  }
+
+  func testASessionGoesOnWhereItStopped() async throws {
+    let source = claudeChat([said("q1", .user, "Fix the parser", at: 1)])
+    store.attachRemoteSession("live", to: source, model: nil)
+    store.setExecutionState(.rateLimited, for: source)
+    store.setResumesAt(Date().addingTimeInterval(-1), for: source)
+    chat.watchResumes()
+    try await waitUntil { !self.claude.sentMessages.isEmpty }
+    XCTAssertEqual(claude.sentMessages.first?.text, ChatWorkspaceCoordinator.resumeWords)
+  }
+
+  func testCodexTakesCarriedHistoryAsMessagesOfItsOwn() async throws {
+    codex.takesCarriedHistory = true
+    let source = claudeChat([
+      said("q1", .user, "Fix the parser", at: 1), said("a1", .agent, "Fixed it in Parser.swift", at: 2),
+    ])
+    _ = try XCTUnwrap(chat.switchAgent(source, to: AgentId.codex.rawValue))
+
+    await engine.send(text: "Now the lexer", in: source)
+
+    XCTAssertEqual(codex.sentMessages.map(\.text), ["Now the lexer"], "no block in the words")
+    let turns = try XCTUnwrap(codex.carried.first?.turns)
+    XCTAssertEqual(turns.dropFirst().map(\.role), [.user, .agent])
+    XCTAssertEqual(turns.dropFirst().map(\.text), ["Fix the parser", "Fixed it in Parser.swift"])
+    XCTAssertTrue(turns[0].text.contains("Claude Code"))
+    XCTAssertEqual(store.conversation(id: source)?.carriesHistory, false)
+    await engine.send(text: "Thanks", in: source)
+    XCTAssertEqual(codex.carried.count, 1, "carried once")
+  }
+
+  func testCodexHistoryItemsAreResponsesMessages() throws {
+    let items = CodexClient.historyItems([
+      CarriedHistory.Turn(role: .user, text: "Fix it"), CarriedHistory.Turn(role: .agent, text: "Done"),
+    ])
+    XCTAssertEqual(items.map { $0["role"] as? String }, ["user", "assistant"])
+    let kinds = items.map { (($0["content"] as? [[String: Any]])?.first?["type"] as? String) }
+    XCTAssertEqual(kinds, ["input_text", "output_text"])
+  }
+
+  func testAnUnansweredRequestMovesWithTheSwitch() throws {
+    let source = claudeChat([
+      said("q1", .user, "Fix the parser", at: 1), said("a1", .agent, "Fixed", at: 2),
+      said("q2", .user, "Now the lexer", at: 3),
+    ])
+
+    let draft = try XCTUnwrap(chat.switchAgent(source, to: AgentId.codex.rawValue))
+
+    XCTAssertEqual(draft.typedText, "Now the lexer")
+    XCTAssertEqual(store.transcript(id: source).messages.map(\.plainText), ["Fix the parser", "Fixed"])
+  }
+
+  func testTheTranscriptSaysWhereTheAgentChanged() {
+    var old = said("q1", .user, "One", at: 1)
+    old.carriedFrom = AgentId.claude.rawValue
+    var answer = said("a1", .agent, "First", at: 2)
+    answer.carriedFrom = AgentId.claude.rawValue
+    let items = PaletteTranscript.items(
+      for: [old, answer, said("q2", .user, "Two", at: 3)], isBusy: false, expandedTurns: [],
+      agent: AgentId.codex.rawValue)
+    let changes = items.compactMap { item -> AgentId? in
+      if case let .agentChange(change) = item { return change.agent }
+      return nil
+    }
+    XCTAssertEqual(changes, [.codex])
+  }
+
+  func testCarriedHistoryKeepsTheFirstRequestAndWhatCommandsEndedWith() {
+    var run = AgentActivity(id: "c1", name: "Bash", state: .failed, files: [])
+    run.kind = .command
+    run.input = "swift test"
+    run.exitCode = 1
+    run.detail = "Compiling\nerror: Lexer.swift:4: expected ')'"
+    var work = ConversationMessage(
+      id: "a1", role: .agent, createdAt: Date(timeIntervalSince1970: 2), parts: [.activity(run)])
+    work.carriedFrom = AgentId.claude.rawValue
+    var first = said("q1", .user, "Make the tests pass", at: 1)
+    first.carriedFrom = AgentId.claude.rawValue
+    let block = CarriedHistory.block(of: [first, work])
+    XCTAssertTrue(block.contains("Ran `swift test` · exit 1"))
+    XCTAssertTrue(block.contains("expected ')'"))
+  }
+
+  func testTheToDoListGoesWithTheChat() {
+    var working = ConversationMessage(
+      id: "a1", role: .agent, createdAt: Date(timeIntervalSince1970: 1),
+      parts: [.activity(AgentPlan.activity(id: "p1", steps: [
+        PlanStep(text: "Read the parser", status: .completed),
+        PlanStep(text: "Fix the lexer", status: .inProgress),
+        PlanStep(text: "Add a test", status: .pending),
+      ]))])
+    working.carriedFrom = AgentId.claude.rawValue
+    let block = CarriedHistory.block(of: [working])
+    XCTAssertTrue(block.contains("[x] Read the parser\n[~] Fix the lexer\n[ ] Add a test"))
+  }
+
   func testForkFromHereCarriesTheTurnsThroughThatAnswer() throws {
     let source = claudeChat([
       said("q1", .user, "One", at: 1), said("a1", .agent, "First", at: 2),
@@ -278,8 +438,9 @@ final class ForkInAnotherAgentTests: XCTestCase {
     let block = CarriedHistory.block(of: messages)
     XCTAssertLessThan(block.count, CarriedHistory.limit + 2_000)
     XCTAssertTrue(block.contains("19 word"))
-    XCTAssertFalse(block.contains("\n0 word"))
-    XCTAssertTrue(block.contains("messages are left out."))
+    XCTAssertTrue(block.contains("[The person]\n0 word"), "the first request is always kept")
+    XCTAssertFalse(block.contains("\n1 word"))
+    XCTAssertTrue(block.contains("are left out."))
   }
 }
 

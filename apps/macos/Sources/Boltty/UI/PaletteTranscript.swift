@@ -205,15 +205,25 @@ struct PaletteTurnHeader: Equatable {
 enum PaletteTranscriptItem: Equatable {
   case message(ConversationMessage, folded: Bool)
   case turnHeader(PaletteTurnHeader)
+  case agentChange(PaletteAgentChange)
+}
+
+struct PaletteAgentChange: Equatable {
+  let id: String
+  let agent: AgentId
+
+  var text: String { String(localized: "Continued in \(agent.displayName)") }
 }
 
 enum PaletteTranscript {
   static func items(
     for messages: [ConversationMessage],
     isBusy: Bool,
-    expandedTurns: Set<String>
+    expandedTurns: Set<String>,
+    agent: String? = nil
   ) -> [PaletteTranscriptItem] {
     var items: [PaletteTranscriptItem] = []
+    var lastSpeaker: String?
     var request: ConversationMessage?
     var work: [ConversationMessage] = []
 
@@ -253,8 +263,13 @@ enum PaletteTranscript {
     }
 
     for message in messages {
+      let speaker = message.carriedFrom ?? agent
+      defer { lastSpeaker = speaker }
       if message.role == .user {
         flush(isLast: false)
+        if let lastSpeaker, let speaker, lastSpeaker != speaker, let next = AgentId(rawValue: speaker) {
+          items.append(.agentChange(PaletteAgentChange(id: "agent-\(message.id)", agent: next)))
+        }
         items.append(.message(message, folded: false))
         request = message
       } else {

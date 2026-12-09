@@ -349,28 +349,37 @@ struct AgentChoiceStrip: View {
   let chosen: AgentId?
   let choose: (AgentId?) -> Void
 
+  static let tile = (size: CGSize(width: 60, height: 60), corner: CGFloat(14))
+  private static var face: CGFloat { 40 }
+
   var body: some View {
-    ChoiceStrip(title: nil, identifier: identifier) {
+    ChoiceStrip(title: nil, identifier: identifier, spacing: 8) {
       if offersAutomatic {
-        RingedChoice(title: String(localized: "Automatic"), isChosen: isAutomatic, isRinged: false) {
+        RingedChoice(title: String(localized: "Automatic"), isChosen: isAutomatic, tile: Self.tile) {
           guard !isAutomatic else { return }
           withAnimation(SettingsMotion.quick) { choose(nil) }
         } picture: { _ in
-          FaceCluster(looks: agents.map { model.mascotLook(for: $0) }, diameter: 52)
+          stage { FaceCluster(looks: agents.map { model.mascotLook(for: $0) }, diameter: Self.face + 4) }
         }
         .accessibilityIdentifier("\(identifier).automatic")
       }
       ForEach(agents, id: \.rawValue) { agent in
         let isChosen = !isAutomatic && chosen == agent
-        RingedChoice(title: agent.shortDisplayName, isChosen: isChosen, isRinged: false) {
+        RingedChoice(title: agent.shortDisplayName, isChosen: isChosen, tile: Self.tile) {
           guard !isChosen else { return }
           withAnimation(SettingsMotion.quick) { choose(agent) }
         } picture: { _ in
-          MascotStill(look: model.mascotLook(for: agent), size: 52)
+          stage { MascotStill(look: model.mascotLook(for: agent), size: Self.face) }
         }
         .accessibilityIdentifier("\(identifier).\(agent.rawValue)")
       }
     }
+  }
+
+  private func stage<Face: View>(@ViewBuilder _ face: () -> Face) -> some View {
+    face()
+      .frame(width: Self.tile.size.width, height: Self.tile.size.height)
+      .background(RoundedRectangle(cornerRadius: Self.tile.corner, style: .continuous).fill(Color.primary.opacity(0.08)))
   }
 }
 
@@ -378,19 +387,19 @@ struct FaceCluster: View {
   let looks: [MascotLook]
   let diameter: CGFloat
 
-  private static let overreach: CGFloat = 1.15
-
   var body: some View {
     let shown = Array(looks.prefix(AgentHistoryTabView.clusterCapacity))
-    let reach = shown.count > 1 ? (diameter * Self.overreach).rounded() : diameter
-    let frames = AgentHistoryTabView.faceFrames(count: shown.count, in: reach)
+    let natural = AgentHistoryTabView.faceFrames(count: shown.count, front: diameter)
+    let box = natural.reduce(CGRect.null) { $0.union($1) }
+    let longest = max(box.width, box.height)
+    let scale = shown.count > 1 && longest > 0 ? diameter / longest : 1
     ZStack(alignment: .topLeading) {
-      ForEach(Array(zip(shown, frames).enumerated()), id: \.offset) { _, placed in
-        MascotStill(look: placed.0, size: placed.1.width)
-          .offset(x: placed.1.minX, y: placed.1.minY)
+      ForEach(Array(zip(shown, natural).enumerated()), id: \.offset) { _, placed in
+        MascotStill(look: placed.0, size: placed.1.width * scale)
+          .offset(x: placed.1.minX * scale, y: placed.1.minY * scale)
       }
     }
-    .frame(width: reach, height: reach, alignment: .topLeading)
+    .frame(width: box.width * scale, height: box.height * scale, alignment: .topLeading)
     .frame(width: diameter, height: diameter)
   }
 }
@@ -1338,7 +1347,6 @@ struct RingedChoice<Picture: View>: View {
   var help: String?
   var diameter: CGFloat = 52
   var tile: (size: CGSize, corner: CGFloat)?
-  var isRinged = true
   let action: () -> Void
   @ViewBuilder let picture: (_ presses: Int) -> Picture
   @State private var isHovered = false
@@ -1360,7 +1368,7 @@ struct RingedChoice<Picture: View>: View {
           .padding(Self.ringGap + Self.ringWidth)
           .overlay(
             ring
-              .opacity(isRinged && isChosen ? 1 : 0)
+              .opacity(isChosen ? 1 : 0)
               .scaleEffect(isChosen ? 1 : 0.9)
           )
           .scaleEffect(scale)
@@ -1368,7 +1376,7 @@ struct RingedChoice<Picture: View>: View {
           .animation(.spring(duration: 0.3, bounce: 0.4), value: isHovered)
         Text(title)
           .font(BolttyInterfaceTypography.callout.weight(isChosen ? .semibold : .regular))
-          .foregroundStyle(isChosen ? Color.bolttyOnAccent : Color.secondary)
+          .foregroundStyle(labelInk)
           .fixedSize()
           .padding(.horizontal, 7)
           .padding(.vertical, 1.5)
@@ -1382,6 +1390,8 @@ struct RingedChoice<Picture: View>: View {
     .accessibilityLabel(title)
     .accessibilityValue(isChosen ? String(localized: "Selected") : "")
   }
+
+  private var labelInk: Color { isChosen ? Color.bolttyOnAccent : .secondary }
 
   @ViewBuilder
   private var ring: some View {

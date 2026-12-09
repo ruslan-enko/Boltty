@@ -1235,7 +1235,10 @@ final class ConversationEngineTests: XCTestCase {
     let live = try XCTUnwrap(store.conversation(id: id)?.remoteSessionID)
     XCTAssertNotEqual(live, dead, "the dead session id must not survive the retry")
     XCTAssertEqual(client.createdSessions.count, 2)
-    XCTAssertEqual(client.sentMessages.last?.text, "Second")
+    let request = try XCTUnwrap(client.sentMessages.last?.text)
+    XCTAssertTrue(request.hasPrefix("<earlier-conversation>"), "the new session is given the chat so far")
+    XCTAssertTrue(request.contains("[The person]\nFirst"))
+    XCTAssertTrue(request.hasSuffix("\n\nSecond"))
     XCTAssertEqual(client.sentMessages.last?.sessionID, live)
     XCTAssertEqual(
       store.transcript(id: id).messages.filter { $0.role == .user }.map(\.plainText),
@@ -1248,6 +1251,24 @@ final class ConversationEngineTests: XCTestCase {
       try XCTUnwrap(notice(id)?.text).contains("started a new session"),
       "losing the agent's memory of the chat is quiet, but it is not silent"
     )
+
+    store.setExecutionState(.idle, for: id)
+    await engine.send(text: "Third", in: id)
+    XCTAssertEqual(client.sentMessages.last?.text, "Third", "the history goes once")
+
+    let now = Date()
+    client.snapshots[live] = RemoteSessionSnapshot(
+      info: RemoteSessionInfo(id: live, title: "", directory: NSTemporaryDirectory()),
+      messages: [
+        ConversationMessage(
+          id: "n1", role: .user, createdAt: now, completedAt: now,
+          parts: [.text(TextPart(id: "n1-text", kind: .text, text: request))]),
+      ],
+      state: .idle, openInteractions: [])
+    await engine.refresh(conversationID: id)
+    XCTAssertEqual(
+      store.transcript(id: id).messages.first?.plainText, "First",
+      "a re-read of the new session keeps what the old one held")
   }
 
   func testAProviderThatForgetsEverySessionIsToldOnceAndThenBelieved() async throws {

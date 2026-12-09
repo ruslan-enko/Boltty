@@ -5,6 +5,8 @@ final class BolttyAIFailureCard: NSView {
   var onChooseModel: (() -> Void)?
   var onChooseFolder: (() -> Void)?
   var onHandOver: ((AgentId) -> Void)?
+  var onChooseAgent: ((NSView) -> Void)?
+  var onResume: ((Date?) -> Void)?
 
   private let symbol = NSImageView()
   private let sentence = NSTextField(wrappingLabelWithString: "")
@@ -12,6 +14,8 @@ final class BolttyAIFailureCard: NSView {
   private let chooseModelButton = GlassPillButton.titled(String(localized: "Choose Model"))
   private let chooseFolderButton = GlassPillButton.titled(String(localized: "Choose Folder…"))
   private let handOverButton = GlassPillButton.titled("")
+  private let chooseAgentButton = GlassPillButton.titled(String(localized: "Choose Agent…"))
+  private let resumeButton = GlassPillButton.titled("")
   private let signInButton = GlassPillButton.titled(String(localized: "Copy Command"))
   private lazy var signInCopying = CopyConfirmation { [weak self] copied in
     guard let self else { return }
@@ -32,6 +36,9 @@ final class BolttyAIFailureCard: NSView {
   var detailsTextForTesting: String { detailsText.stringValue }
   var isRetryVisibleForTesting: Bool { !retryButton.isHidden }
   var handOverTitleForTesting: String? { handOverButton.isHidden ? nil : handOverButton.title }
+  var isAgentChoiceVisibleForTesting: Bool { !chooseAgentButton.isHidden }
+  var resumeTitleForTesting: String? { resumeButton.isHidden ? nil : resumeButton.title }
+  func pressResumeForTesting() { resume(resumeButton.button) }
   var isSignInVisibleForTesting: Bool { !signInButton.isHidden }
   var shownReport: AgentFailureReport? { report }
   func toggleDetailsForTesting() { toggleDetails(disclosure) }
@@ -56,7 +63,7 @@ final class BolttyAIFailureCard: NSView {
     sentence.textColor = PaletteInk.primary
     sentence.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-    for button in [retryButton, chooseModelButton, chooseFolderButton, handOverButton, signInButton, disclosure, copyButton] as [NSView] {
+    for button in [retryButton, chooseModelButton, chooseFolderButton, resumeButton, handOverButton, chooseAgentButton, signInButton, disclosure, copyButton] as [NSView] {
       button.translatesAutoresizingMaskIntoConstraints = false
     }
     retryButton.button.target = self
@@ -74,6 +81,14 @@ final class BolttyAIFailureCard: NSView {
     handOverButton.button.action = #selector(handOver(_:))
     handOverButton.setAccessibilityIdentifier("boltty.ask.failure.handOver")
     handOverButton.isHidden = true
+    chooseAgentButton.button.target = self
+    chooseAgentButton.button.action = #selector(chooseAgent(_:))
+    chooseAgentButton.setAccessibilityIdentifier("boltty.ask.failure.chooseAgent")
+    chooseAgentButton.isHidden = true
+    resumeButton.button.target = self
+    resumeButton.button.action = #selector(resume(_:))
+    resumeButton.setAccessibilityIdentifier("boltty.ask.failure.resume")
+    resumeButton.isHidden = true
     signInButton.button.target = self
     signInButton.button.action = #selector(copySignIn(_:))
     signInButton.setAccessibilityIdentifier("boltty.ask.failure.signIn")
@@ -128,7 +143,8 @@ final class BolttyAIFailureCard: NSView {
     controls.spacing = 8
     controls.translatesAutoresizingMaskIntoConstraints = false
     controls.setViews(
-      [chooseFolderButton, chooseModelButton, handOverButton, signInButton, retryButton, disclosure], in: .leading)
+      [chooseFolderButton, chooseModelButton, resumeButton, handOverButton, chooseAgentButton, signInButton, retryButton, disclosure],
+      in: .leading)
 
     column.orientation = .vertical
     column.alignment = .leading
@@ -218,6 +234,13 @@ final class BolttyAIFailureCard: NSView {
     chooseModelButton.isHidden = !report.offersModelChoice
     chooseFolderButton.isHidden = !report.offersFolderChoice
     handOverButton.isHidden = report.handOver == nil
+    chooseAgentButton.isHidden = report.otherAgents.isEmpty
+    resumeButton.isHidden = report.resumesAt == nil
+    if let at = report.resumesAt {
+      resumeButton.title = report.resumes
+        ? String(localized: "Don't Continue")
+        : String(localized: "Continue at \(AgentUsageWindow.resetPhrase(at))")
+    }
     signInButton.isHidden = report.signInCommand == nil
     if let agent = report.handOver { handOverButton.title = String(localized: "Ask \(agent.shortDisplayName)") }
     if isNewFailure { collapseDetails() }
@@ -272,6 +295,13 @@ final class BolttyAIFailureCard: NSView {
   @objc private func copySignIn(_ sender: NSButton) {
     guard let command = report?.signInCommand else { return }
     signInCopying.copy(command)
+  }
+
+  @objc private func chooseAgent(_ sender: NSButton) { onChooseAgent?(chooseAgentButton) }
+
+  @objc private func resume(_ sender: NSButton) {
+    guard let report, let at = report.resumesAt else { return }
+    onResume?(report.resumes ? nil : at)
   }
 
   @objc private func handOver(_ sender: NSButton) {

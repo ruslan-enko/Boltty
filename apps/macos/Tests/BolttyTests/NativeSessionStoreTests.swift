@@ -293,6 +293,17 @@ final class NativeSessionStoreTests: XCTestCase {
                    ["the copy button belongs under the text"])
   }
 
+  func testCodexRolloutLeavesOutHistoryInjectedBeforeItsTurns() {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("Fixtures/codex-injected-history.jsonl")
+
+    let messages = CodexRolloutTranscript.read(at: url)
+
+    XCTAssertEqual(
+      messages.map(\.plainText),
+      ["What is my cat's name? Answer with the name only.", "Zorrovax"])
+  }
+
   func testCodexShowsTheRequestRatherThanTheBlockAroundIt() throws {
     let url = try writeRollout(id: idA, userTexts: [])
     let wrapped = """

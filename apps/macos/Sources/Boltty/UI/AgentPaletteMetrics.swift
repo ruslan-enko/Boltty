@@ -482,7 +482,6 @@ enum AgentPaletteMetrics {
   static var historyTabPadding: CGFloat { 10 }
   static let historyTabMascotSize: CGFloat = fromHistoryMock(40)
   static let historyTabMascotTextSpacing: CGFloat = fromHistoryMock(4)
-  static var historyTabClusterSide: CGFloat { historyTabMascotSize }
   static var historyTabSegmentInset: CGFloat { 6 }
   static var historyTabFontSize: CGFloat { typeSecondary }
   static var historyTabLabelHeight: CGFloat {
@@ -508,6 +507,9 @@ enum AgentPaletteMetrics {
   static var historyTabHoverFill: NSColor { PaletteInk.tertiaryFill }
   static var historyRowSelectedFill: NSColor { NSColor.white.withAlphaComponent(0.14) }
   static var historyRowHoverFill: NSColor { PaletteInk.secondaryFill }
+  static var historyRowRestingInk: NSColor {
+    NSColor.labelColor.withAlphaComponent(MotionPreferences.increaseContrast ? 0.85 : 0.62)
+  }
   static let historyTabActiveTextColor = PaletteInk.primary
   static let historyTabTextColor = PaletteInk.secondary
 
@@ -694,12 +696,10 @@ enum AgentPaletteMetrics {
   static let scrollEdgeBlurRadius: CGFloat = 8
   static var historyTabOverlap: CGFloat { onPixelGrid(historyTabHeight * 0.45) }
 
-  static var previewStreamingWordFade: TimeInterval { 0.35 }
-  static var previewStreamingWordSettle: TimeInterval { 0.6 }
-  static let previewStreamingLag: TimeInterval = 0.35
-  static let previewStreamingRateEase: TimeInterval = 0.12
-  static let previewStreamingCharactersFloor: Double = 40
-  static let previewStreamingLastDrain: TimeInterval = 0.4
+  static var previewStreamingWordFade: TimeInterval { 0.16 }
+  static var previewStreamingWordSettle: TimeInterval { 0.28 }
+  static let previewArrivalStep: TimeInterval = 0.03
+  static let previewArrivalSpread: TimeInterval = 0.1
   static let transcriptFollowResponse: TimeInterval = 0.32
   static let transcriptGlideResponse: TimeInterval = 0.4
 

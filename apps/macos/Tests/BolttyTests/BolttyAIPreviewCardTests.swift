@@ -38,8 +38,8 @@ final class BolttyAIRevealGateTests: XCTestCase {
     ])
 
     XCTAssertTrue(value.withholdsAnswer)
-    XCTAssertEqual(value.visibleMessages.map(\.id), ["u"], "the unfinished reply is not a row yet")
-    XCTAssertEqual(value.streamingTail, "Пів від", "it streams in the live bubble instead")
+    XCTAssertEqual(value.visibleMessages.map(\.id), ["u", "a"], "the unfinished reply grows in its own row")
+    XCTAssertEqual(value.visibleMessages.last?.plainText, "Пів від")
   }
 
   func testAFinishedTurnWithholdsNothing() {
@@ -61,7 +61,7 @@ final class BolttyAIRevealGateTests: XCTestCase {
     ])
 
     XCTAssertTrue(value.withholdsAnswer)
-    XCTAssertEqual(value.visibleMessages.map(\.id), ["u1", "a1", "u2"])
+    XCTAssertEqual(value.visibleMessages.map(\.id), ["u1", "a1", "u2", "a2"])
   }
 
   func testAQuestionOpensTheCardEvenMidTurn() {
@@ -119,80 +119,57 @@ final class BolttyAIRevealGateTests: XCTestCase {
                    "a blank line inside an open fence is code, not the end of it")
     XCTAssertEqual(split("```\ncode\n```\n\nNext"), ["```\ncode\n```", "Next"])
     XCTAssertEqual(split("~~~\na\n\nb\n~~~\n\n- item"), ["~~~\na\n\nb\n~~~", "- item"])
+    XCTAssertEqual(split("Intro:\n```swift\nlet a = 1\n```\nAfter"), ["Intro:\n```swift\nlet a = 1\n```", "After"],
+                   "a closed fence goes up whole, with no blank line after it")
+    XCTAssertEqual(split("```\ncode\n```"), ["", "```\ncode\n```"], "the closing line may still be growing")
+    XCTAssertEqual(split("```\ncode\n```swift\nmore"), ["", "```\ncode\n```swift\nmore"],
+                   "a fence with an info string closes nothing")
   }
 
-  func testAFinishedParagraphIsShownWhileTheNextIsWritten() {
-    let value = preview(state: .running, messages: [
-      msg("u", .user, "Питання"),
-      msg("a", .agent, "Перший абзац.\n\nДругий пи", done: false),
-    ])
-
-    XCTAssertTrue(value.withholdsAnswer)
-    XCTAssertEqual(value.visibleMessages.map(\.id), ["u", "a"])
-    XCTAssertEqual(value.visibleMessages.last?.plainText.trimmingCharacters(in: .whitespacesAndNewlines),
-                   "Перший абзац.")
-    XCTAssertTrue(value.visibleMessages.last?.proseIsClosed == true, "so the card sets it as an answer")
+  func testTheGrowingParagraphHoldsBackWhatWouldChangeShape() {
+    let steady = StreamingProse.steady
+    XCTAssertEqual(steady("A [binary search tree](https://en.wiki"), "A ", "a link is shown once it is whole")
+    XCTAssertEqual(steady("A [tree](https://x.org) is"), "A [tree](https://x.org) is")
+    XCTAssertEqual(steady("![pic](http://a"), "")
+    XCTAssertEqual(steady("See `a[i` here"), "See `a[i` here", "a bracket in code opens no link")
+    XCTAssertEqual(steady("- [ ] task and f(a[0])"), "- [ ] task and f(a[0])")
+    XCTAssertEqual(steady("Costs:\n| Op | Time |\n|---"), "Costs:", "a table waits for its rule")
+    XCTAssertEqual(steady("| Op | Time |\n|---|---|\n| get | O(1) |\n| put | O("),
+                   "| Op | Time |\n|---|---|\n| get | O(1) |", "then comes a row at a time")
+    XCTAssertEqual(steady("Here:\n```swift\nlet a"), "Here:", "code is drawn only as its block")
+    XCTAssertEqual(steady("Steps:\n1"), "Steps:")
+    XCTAssertEqual(steady("Steps:\n1. Go"), "Steps:\n1. Go")
+    XCTAssertEqual(steady("Key properties:\n-"), "Key properties:", "a lone dash would make the line above a heading")
+    XCTAssertEqual(steady("##"), "")
+    XCTAssertEqual(steady("## Title"), "## Title")
   }
 
-  func testProseAToolCallFollowedIsSetAsAnAnswer() throws {
-    var reply = msg("a", .agent, "- **lint** → `ruff.toml`\nПочну з повного списку помилок.", done: false)
-    reply.parts.append(.activity(AgentActivity(id: "t", name: "shell", summary: nil, state: .completed)))
-    XCTAssertTrue(reply.proseIsClosed)
-
-    let growing = msg("b", .agent, "Почну з повного", done: false)
-    XCTAssertFalse(growing.proseIsClosed, "a paragraph nothing came after is still being written")
+  func testAGrowingReplyHoldsBackWhatIsNotWhole() {
+    let shown = StreamingProse.shown
+    XCTAssertEqual(shown("Перший абзац.\n\nДругий **пи"), "Перший абзац.\n\nДругий **пи**",
+                   "an open bold is closed for the moment")
+    XCTAssertEqual(shown("Кроки:\n\n1"), "Кроки:", "a lone marker waits for its words")
+    XCTAssertEqual(shown("Код:\n\n```swift\nlet a"), "Код:", "code waits for its fence to close")
+    XCTAssertEqual(shown("```\nlet a\n```\n\nДалі"), "```\nlet a\n```\n\nДалі")
   }
 
-  func testTheStreamingTailIsTheParagraphStillGrowing() {
+  func testOnlyTheTextAfterTheLastToolCallIsStillGrowing() {
     let reply = ConversationMessage(
       id: "a", role: .agent, createdAt: Date(), completedAt: nil,
       parts: [
-        .text(TextPart(id: "t1", kind: .text, text: "Подивлюсь.")),
+        .text(TextPart(id: "t1", kind: .text, text: "Подивлюсь **так")),
         .activity(AgentActivity(id: "e", name: "Edit", state: .completed)),
-        .text(TextPart(id: "t2", kind: .text, text: "Готово з першим.\n\nЗараз дру")),
+        .text(TextPart(id: "t2", kind: .text, text: "Готово.\n\nЗараз **дру")),
       ])
-    XCTAssertEqual(preview(state: .running, messages: [msg("u", .user, "?"), reply]).streamingTail,
-                   "Зараз дру")
-    XCTAssertNil(preview(state: .running, messages: [
-      msg("u", .user, "?"), msg("a", .agent, "Один.\n\n", done: false),
-    ]).streamingTail, "a blank line just closed it: nothing is growing")
-    XCTAssertNil(preview(state: .finished, messages: [msg("a", .agent, "Все.")]).streamingTail)
-  }
-
-  func testOnlyTheGrowingParagraphAfterTheLastToolCallIsWithheld() {
-    let reply = ConversationMessage(
-      id: "a", role: .agent, createdAt: Date(), completedAt: nil,
-      parts: [
-        .text(TextPart(id: "t1", kind: .text, text: "Подивлюсь.")),
-        .activity(AgentActivity(id: "e", name: "Edit", state: .completed)),
-        .text(TextPart(id: "t2", kind: .text, text: "Готово з першим.\n\nЗараз дру")),
-      ])
-    let value = preview(state: .running, messages: [msg("u", .user, "Питання"), reply])
-
-    let shown = value.visibleMessages.last
+    let shown = preview(state: .running, messages: [msg("u", .user, "?"), reply]).visibleMessages.last
     XCTAssertEqual(shown?.parts.map(\.id), ["t1", "e", "t2"])
-    guard case let .text(tail)? = shown?.parts.last else { return XCTFail("no text part") }
-    XCTAssertEqual(tail.text.trimmingCharacters(in: .whitespacesAndNewlines), "Готово з першим.")
+    guard case let .text(first)? = shown?.parts.first, case let .text(last)? = shown?.parts.last
+    else { return XCTFail("no text parts") }
+    XCTAssertEqual(first.text, "Подивлюсь **так", "what came before the tool is left as it came")
+    XCTAssertEqual(last.text, "Готово.\n\nЗараз **дру**")
   }
 
-  func testAFinishedParagraphInFlightIsSetAsAnAnswer() throws {
-    let card = BolttyAIPreviewCard()
-    card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 520)
-    card.apply(preview(state: .running, messages: [
-      msg("u", .user, "Питання"),
-      msg("a", .agent, "Це **готовий** абзац.\n\nА цей ще пи", done: false),
-    ]))
-    card.layoutSubtreeIfNeeded()
-
-    let fields = try XCTUnwrap(card.messageRowForTesting("a")?.answerViewsForTesting)
-    let text = fields.map(\.attributedStringValue.string).joined(separator: "|")
-    XCTAssertTrue(text.contains("Це готовий абзац."), text)
-    XCTAssertFalse(text.contains("**"), "set as markdown, not shown raw: \(text)")
-    XCTAssertFalse(text.contains("ще пи"), "the growing paragraph is not a row")
-    XCTAssertEqual(card.streamingTailTextForTesting, "А цей ще пи", "it streams in the live bubble")
-  }
-
-  func testTheLiveBubbleFollowsTheParagraphAndLeavesWithTheTurn() {
+  func testTheGrowingReplyIsOneRowSetAsMarkdownThroughTheTurn() throws {
     let card = BolttyAIPreviewCard()
     card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 520)
     func show(_ text: String, done: Bool = false) {
@@ -202,14 +179,16 @@ final class BolttyAIRevealGateTests: XCTestCase {
       card.layoutSubtreeIfNeeded()
     }
 
-    show("Перш")
-    XCTAssertEqual(card.streamingTailTextForTesting, "Перш")
-    show("Перший абзац")
-    XCTAssertEqual(card.streamingTailTextForTesting, "Перший абзац")
-    show("Перший абзац.\n\nДру")
-    XCTAssertEqual(card.streamingTailTextForTesting, "Дру", "the closed paragraph moved up into a row")
-    show("Перший абзац.\n\nДругий.", done: true)
-    XCTAssertNil(card.streamingTailTextForTesting, "the turn is over: the whole answer is rows")
+    show("Це **готовий")
+    let identity = card.messageIdentityForTesting("a")
+    show("Це **готовий** абзац.\n\nА цей ще пи")
+    let fields = try XCTUnwrap(card.messageRowForTesting("a")?.answerViewsForTesting)
+    let text = fields.map(\.attributedStringValue.string).joined(separator: "|")
+    XCTAssertTrue(text.contains("Це готовий абзац."), text)
+    XCTAssertTrue(text.contains("А цей ще пи"), text)
+    XCTAssertFalse(text.contains("**"), "set as markdown, not shown raw: \(text)")
+    show("Це **готовий** абзац.\n\nА цей теж.", done: true)
+    XCTAssertEqual(card.messageIdentityForTesting("a"), identity, "the row it grew in stays")
   }
 }
 
@@ -579,7 +558,7 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     value.messages.append(answer)
     card.apply(value)
     XCTAssertTrue(value.withholdsAnswer)
-    XCTAssertEqual(card.messageCountForTesting, 1, "a half-written reply is not a row")
+    XCTAssertEqual(card.messageCountForTesting, 2, "a half-written reply grows in its row")
 
     answer.parts = [.text(TextPart(id: "at", kind: .text, text: "Hello back and more"))]
     answer.completedAt = Date()
@@ -826,6 +805,9 @@ final class BolttyAIPreviewCardTests: XCTestCase {
       follow: true, changedConversation: false, sent: false, isBusy: false, wasBusy: true, hasContent: true), .ease)
     XCTAssertEqual(follow.contentChanged(
       follow: true, changedConversation: false, sent: false, isBusy: false, wasBusy: false, hasContent: true), .jump)
+    XCTAssertEqual(follow.contentChanged(
+      follow: true, changedConversation: false, sent: false, isBusy: true, wasBusy: true, hasContent: true), .jump,
+      "words still coming stand at the end at once")
     XCTAssertEqual(follow.contentChanged(
       follow: true, changedConversation: true, sent: false, isBusy: false, wasBusy: true, hasContent: true), .jump)
   }
@@ -1477,6 +1459,24 @@ final class PaletteThinkingVocabularyTests: XCTestCase {
     let line = card.workingLineForTesting
     XCTAssertFalse(line.isHidden, "the working line stands under the running turn")
     XCTAssertTrue(line.showsFaceForTesting, "the face belongs to the whole turn")
+  }
+
+  func testTheWorkingLineStandsAsideWhileWordsAreWritten() {
+    let question = ConversationMessage(
+      id: "u", role: .user, createdAt: Date(), completedAt: Date(),
+      parts: [.text(TextPart(id: "ut", kind: .text, text: "Питання"))])
+    func running(_ parts: [ConversationPart]) -> BolttyAISessionPreview {
+      BolttyAISessionPreview(
+        id: UUID(), title: "Chat", agent: .codex, state: .running, body: "",
+        messages: [question, ConversationMessage(id: "a", role: .agent, createdAt: Date(), parts: parts)])
+    }
+    let words = ConversationPart.text(TextPart(id: "t", kind: .text, text: "First lines"))
+    let tool = ConversationPart.activity(AgentActivity(id: "c", name: "shell", state: .running))
+    XCTAssertTrue(running([words]).isWriting)
+    XCTAssertFalse(running([words, tool]).isWriting, "work after the words brings the line back")
+    XCTAssertFalse(running([words, .reasoning(TextPart(id: "r", kind: .reasoning, text: "Hmm"))]).isWriting)
+    XCTAssertFalse(running([]).isWriting, "a reply with nothing yet is still thinking")
+    XCTAssertTrue(card(running([words])).workingLineForTesting.isHidden)
   }
 }
 

@@ -1280,54 +1280,54 @@
         }
       }
     },
-    "%@ had no record of this conversation, so Boltty started a new session. The history above is kept, but the agent has not seen it." : {
+    "%@ had no record of this conversation, so Boltty started a new session and gave it the history above." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ kannte diese Unterhaltung nicht, also hat Boltty eine neue Sitzung begonnen. Der Verlauf oben bleibt, aber der Agent hat ihn nicht gesehen."
+            "value" : "%@ kannte diese Unterhaltung nicht, also hat Boltty eine neue Sitzung begonnen und ihr den Verlauf oben mitgegeben."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ no tenía registro de esta conversación, así que Boltty empezó una sesión nueva. El historial de arriba se conserva, pero el agente no lo ha visto."
+            "value" : "%@ no tenía registro de esta conversación, así que Boltty empezó una sesión nueva y le pasó el historial de arriba."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ n’avait aucune trace de cette conversation, Boltty a donc ouvert une nouvelle session. L’historique ci-dessus est conservé, mais l’agent ne l’a pas vu."
+            "value" : "%@ n’avait aucune trace de cette conversation, Boltty a donc ouvert une nouvelle session et lui a transmis l’historique ci-dessus."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@にこの会話の記録がなかったため、Bolttyは新しいセッションを始めました。上の履歴は残っていますが、エージェントはそれを見ていません。"
+            "value" : "%@にこの会話の記録がなかったため、Bolttyは新しいセッションを始め、上の履歴を渡しました。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@에 이 대화의 기록이 없어 Boltty가 새 세션을 시작했습니다. 위의 기록은 남아 있지만 에이전트는 보지 못했습니다."
+            "value" : "%@에 이 대화의 기록이 없어 Boltty가 새 세션을 시작하고 위의 기록을 전달했습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ não tinha registro desta conversa, então o Boltty começou uma nova sessão. O histórico acima foi mantido, mas o agente não o viu."
+            "value" : "%@ não tinha registro desta conversa, então o Boltty começou uma nova sessão e passou a ela o histórico acima."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ не мав запису цієї розмови, тож Boltty почав новий сеанс. Історію вище збережено, але агент її не бачив."
+            "value" : "%@ не мав запису цієї розмови, тож Boltty почав новий сеанс і передав йому історію вище."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 没有这个对话的记录，所以 Boltty 开始了新的会话。上面的历史仍然保留，但智能体没有看到它。"
+            "value" : "%@ 没有这个对话的记录，所以 Boltty 开始了新的会话，并把上面的历史交给了它。"
           }
         }
       }
@@ -2885,6 +2885,12 @@
             "value" : "Das Limit von %1$@ ist bis %2$@ aufgebraucht."
           }
         },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@'s limit is used up until %2$@."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2925,12 +2931,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ 的限额已用完，%2$@ 前无法使用。"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@'s limit is used up until %2$@."
           }
         }
       }
@@ -12289,6 +12289,58 @@
         }
       }
     },
+    "Choose Agent…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent wählen…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir agente…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir un agent…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントを選択…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 선택…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolher Agente…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибрати агента…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择智能体…"
+          }
+        }
+      }
+    },
     "Choose Folder…" : {
       "localizations" : {
         "de" : {
@@ -14318,6 +14370,162 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "继续"
+          }
+        }
+      }
+    },
+    "Continue In" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiter in"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar en"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer dans"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のエージェントで続ける"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 에이전트에서 계속"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar em"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продовжити в"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在其他智能体中继续"
+          }
+        }
+      }
+    },
+    "Continue at %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um %@ fortsetzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar a las %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer à %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ に続行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 계속"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar às %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продовжити о %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %@ 继续"
+          }
+        }
+      }
+    },
+    "Continued in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiter mit %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continúa con %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suite avec %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ で続行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에서 계속"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua com %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Далі — %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由 %@ 继续"
           }
         }
       }
@@ -16617,6 +16825,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未完成 · %@"
+          }
+        }
+      }
+    },
+    "Don't Continue" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht fortsetzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No continuar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne pas continuer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "続行しない"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "계속하지 않기"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não continuar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не продовжувати"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不要继续"
           }
         }
       }
@@ -47561,6 +47821,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的套餐限额已用完 — 重置后再试。"
+          }
+        }
+      }
+    },
+    "Your plan's limit is used up. This chat goes on by itself at %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Limit deines Tarifs ist aufgebraucht. Dieser Chat geht um %@ von selbst weiter."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se agotó el límite de tu plan. Este chat seguirá solo a las %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La limite de ton forfait est atteinte. Cette discussion reprendra d'elle-même à %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プランの上限に達しました。このチャットは %@ に自動で続行します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "요금제 한도를 모두 사용했습니다. 이 채팅은 %@에 자동으로 계속됩니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O limite do seu plano acabou. Este chat continua sozinho às %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ліміт плану вичерпано. Чат продовжиться сам о %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的套餐额度已用完。此聊天将在 %@ 自动继续。"
           }
         }
       }

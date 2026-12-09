@@ -27,7 +27,7 @@ enum ForkInMenu {
     return item
   }
 
-  private static func face(of agent: AgentId) -> NSImage? {
+  static func face(of agent: AgentId) -> NSImage? {
     guard let face = MascotSnapshotCache.image(MascotLook.face(for: agent), size: faceSide, scale: 2)
     else { return nil }
     return NSImage(cgImage: face, size: NSSize(width: faceSide, height: faceSide))

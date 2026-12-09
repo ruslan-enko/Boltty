@@ -51,7 +51,7 @@ final class BolttyAISessionRowView: NSView {
     titleLabel.font = roundedAppFont(
       size: AgentPaletteMetrics.resultsTitleFontSize, weight: .regular
     )
-    titleLabel.textColor = PaletteInk.primary
+    titleLabel.textColor = AgentPaletteMetrics.historyRowRestingInk
     titleLabel.lineBreakMode = .byTruncatingTail
 
 
@@ -195,6 +195,7 @@ final class BolttyAISessionRowView: NSView {
       weight: item.hasUnread ? .semibold : .regular
     )
     unreadDot.isHidden = !item.hasUnread
+    syncTitleInk(animated: false)
     setAccessibilityLabel(accessibilityText(for: item))
     needsLayout = true
   }
@@ -430,7 +431,22 @@ final class BolttyAISessionRowView: NSView {
     return [NSColor.clear.cgColor, NSColor.clear.cgColor]
   }
 
+  private func syncTitleInk(animated: Bool) {
+    let lit = isHighlightedRow || (isHovered && !hoverIsQuiet) || item.hasUnread
+    let ink = lit ? PaletteInk.primary : AgentPaletteMetrics.historyRowRestingInk
+    guard titleLabel.textColor != ink else { return }
+    if animated, window != nil, !MotionPreferences.reduceMotion {
+      let fade = CATransition()
+      fade.type = .fade
+      fade.duration = AgentPaletteMetrics.hoverFadeDuration
+      fade.timingFunction = Motion.standardCurve
+      titleLabel.layer?.add(fade, forKey: "ink")
+    }
+    titleLabel.textColor = ink
+  }
+
   private func renderHighlight(animated: Bool) {
+    syncTitleInk(animated: animated)
     guard let layer = background.gradientLayer else { return }
     let colors = highlightColors()
     let previous = layer.colors as? [CGColor] ?? []

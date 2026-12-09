@@ -76,6 +76,33 @@ final class AgentUsageTests: XCTestCase {
       "a percentage of no stated period or plan is not a window")
   }
 
+  func testGrokBillingReportsItsCreditPeriodAsOneWindow() throws {
+    let usage = try XCTUnwrap(AgentUsage.grok(object("""
+      {"config":{"creditUsagePercent":13.0,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY",
+        "start":"2026-09-24T15:27:03.926825+00:00","end":"2026-10-01T15:27:03.926825+00:00"},
+        "onDemandCap":{"val":0},"onDemandUsed":{"val":0},"prepaidBalance":{"val":0},
+        "isUnifiedBillingUser":true},"subscription_tier":"X Premium"}
+      """)))
+    XCTAssertEqual(usage.windows.map(\.kind), [.weekly])
+    XCTAssertEqual(usage.pressing?.usedPercent, 13)
+    XCTAssertEqual(
+      usage.windows[0].resetsAt?.timeIntervalSince1970 ?? 0, 1_790_868_424, accuracy: 1)
+  }
+
+  func testGrokBillingOmitsAZeroPercentAndThatReadsAsNothingSpent() throws {
+    let usage = try XCTUnwrap(AgentUsage.grok(object("""
+      {"config":{"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY",
+        "start":"2026-10-01T15:27:03.926825+00:00","end":"2026-10-08T15:27:03.926825+00:00"}},
+        "subscription_tier":"X Premium"}
+      """)))
+    XCTAssertEqual(usage.windows.map(\.kind), [.weekly])
+    XCTAssertEqual(usage.pressing?.usedPercent, 0)
+  }
+
+  func testGrokBillingWithoutAPeriodSaysNothing() {
+    XCTAssertNil(AgentUsage.grok(object(#"{"config":{"creditUsagePercent":5,"prepaidBalance":{"val":0}}}"#)))
+  }
+
   func testAFullWindowOutranksAFullerLookingOne() {
     let usage = AgentUsage(windows: [
       AgentUsageWindow(kind: .session, usedPercent: 100, resetsAt: nil),

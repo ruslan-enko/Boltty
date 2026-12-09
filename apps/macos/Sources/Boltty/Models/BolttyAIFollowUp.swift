@@ -96,6 +96,8 @@ struct BolttyAISessionPreview: Equatable, Sendable {
   var canFork = false
   var forkAgents: [AgentId] = []
   var nextAgent: AgentId? = nil
+  var canResume = false
+  var resumesAt: Date? = nil
   var canUndo = false
   var canBranch = false
   var note: AgentNote? = nil
@@ -110,28 +112,15 @@ struct BolttyAISessionPreview: Equatable, Sendable {
   }
 
   var visibleMessages: [ConversationMessage] {
-    guard withholdsAnswer else { return messages }
-    return messages.compactMap { message in
-      message.role == .user || message.completedAt != nil ? message : message.settledPart
-    }
+    guard isBusy else { return messages }
+    return messages.map { $0.role == .user || $0.completedAt != nil ? $0 : $0.growingForm }
   }
 
-  var streamingTail: String? {
-    guard withholdsAnswer,
-          let reply = messages.last(where: { $0.role == .agent && $0.completedAt == nil })
-    else { return nil }
-    let lastActivity = reply.parts.lastIndex {
-      if case .activity = $0 { return true }
-      return false
-    }
-    let afterWork = lastActivity.map { $0 + 1 } ?? 0
-    guard let growing = reply.parts[afterWork...].last(where: {
-      if case .text = $0 { return true }
-      return false
-    }), case let .text(part) = growing else { return nil }
-    let tail = StreamingProse.split(part.text).open
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    return tail.isEmpty ? nil : tail
+  var isWriting: Bool {
+    guard isBusy, question == nil, let reply = messages.last, reply.role == .agent, reply.completedAt == nil,
+          let latest = reply.parts.last(where: { !$0.isEmpty }), case .text = latest
+    else { return false }
+    return true
   }
 
   var displayBody: String {
@@ -141,54 +130,118 @@ struct BolttyAISessionPreview: Equatable, Sendable {
 }
 
 extension ConversationMessage {
-  var settledPart: ConversationMessage? {
-    let lastActivity = parts.lastIndex(where: {
-      if case .activity = $0 { return true }
-      return false
-    })
-    let afterWork = lastActivity.map { $0 + 1 } ?? 0
-    let growing = parts[afterWork...].lastIndex(where: {
-      if case .text = $0 { return true }
-      return false
-    })
-    guard let growing else {
-      guard let lastActivity else { return nil }
-      var settled = self
-      settled.parts = Array(parts[...lastActivity])
-      return settled
-    }
-    var kept = Array(parts[..<growing])
-    if case var .text(part) = parts[growing] {
-      let closed = StreamingProse.split(part.text).closed
-      if !closed.isEmpty {
-        part.text = closed + "\n\n"
-        kept.append(.text(part))
-      }
-    }
-    guard kept.contains(where: {
-      switch $0 {
-      case .activity: return true
-      case let .text(part): return !part.text.isEmpty
-      default: return false
-      }
-    }) else { return nil }
-    var settled = self
-    settled.parts = kept
-    return settled
-  }
-
-  var proseIsClosed: Bool {
+  var growingForm: ConversationMessage {
     guard let index = parts.lastIndex(where: { if case .text = $0 { return true }; return false }),
-          case let .text(part) = parts[index]
-    else { return true }
-    if parts[(index + 1)...].contains(where: { if case .activity = $0 { return true }; return false }) {
-      return true
-    }
-    return StreamingProse.split(part.text).open.isEmpty
+          !parts[(index + 1)...].contains(where: { if case .activity = $0 { return true }; return false }),
+          case var .text(part) = parts[index]
+    else { return self }
+    part.text = StreamingProse.shown(part.text)
+    var growing = self
+    growing.parts[index] = .text(part)
+    return growing
   }
 }
 
 enum StreamingProse {
+  static func shown(_ text: String) -> String {
+    let cut = split(text)
+    let open = closingOpenMarks(steady(cut.open))
+    if cut.closed.isEmpty { return open }
+    return open.isEmpty ? cut.closed : cut.closed + "\n\n" + open
+  }
+
+  /// A cut can fall inside `**bold` or `` `code``: closed for the moment, the words do not flip from marks to style.
+  static func closingOpenMarks(_ shown: String) -> String {
+    guard shown.components(separatedBy: "```").count % 2 == 1 else { return shown }
+    var text = shown
+    if text.hasSuffix("*"), !text.hasSuffix("**") { text.removeLast() }
+    if text.filter({ $0 == "`" }).count % 2 == 1 {
+      return text.hasSuffix("`") ? String(text.dropLast()) : text + "`"
+    }
+    if (text.components(separatedBy: "**").count - 1) % 2 == 1 {
+      return text.hasSuffix("**") ? String(text.dropLast(2)) : text + "**"
+    }
+    return text
+  }
+
+  static func steady(_ shown: String) -> String {
+    let lines = shown.components(separatedBy: "\n")
+    func trimmed(_ line: String) -> Substring { line.drop { $0 == " " || $0 == "\t" } }
+    var kept = lines.count
+    for (index, line) in lines.enumerated() {
+      let start = trimmed(line)
+      let isLast = index == lines.count - 1
+      if start.hasPrefix("```") || start.hasPrefix("~~~") {
+        kept = index
+        break
+      }
+      if start.hasPrefix("|") {
+        let opensTable = index == 0 || !trimmed(lines[index - 1]).hasPrefix("|")
+        if opensTable ? !(index + 2 < lines.count && isTableRule(lines[index + 1])) : isLast {
+          kept = index
+          break
+        }
+      }
+      if isLast, opensBlock(start) {
+        kept = index
+        break
+      }
+    }
+    return withoutOpenLink(lines[..<kept].joined(separator: "\n"))
+  }
+
+  private static func isTableRule(_ line: String) -> Bool {
+    line.contains("-") && line.allSatisfy { "|-: \t".contains($0) }
+  }
+
+  private static func opensBlock(_ line: Substring) -> Bool {
+    guard !line.isEmpty else { return false }
+    if line.allSatisfy({ "#".contains($0) }) || line.allSatisfy({ "-*+=_> ".contains($0) }) { return true }
+    let digits = line.prefix { $0.isASCII && $0.isNumber }
+    guard !digits.isEmpty, digits.count <= 9 else { return false }
+    let rest = line.dropFirst(digits.count)
+    return rest.isEmpty || rest == "." || rest == ")" || rest == ". " || rest == ") "
+  }
+
+  private static func withoutOpenLink(_ text: String) -> String {
+    enum Link { case none, label(Int), labelled, target(Int) }
+    var link = Link.none
+    var start = text.startIndex
+    var code: Int?
+    var index = text.startIndex
+    while index < text.endIndex {
+      let character = text[index]
+      if case .labelled = link, character != "(" { link = .none }
+      if character == "`" {
+        var end = index
+        while end < text.endIndex, text[end] == "`" { end = text.index(after: end) }
+        let run = text.distance(from: index, to: end)
+        if code == nil { code = run } else if code == run { code = nil }
+        index = end
+        continue
+      }
+      if code == nil {
+        switch (link, character) {
+        case (_, "\n"): link = .none
+        case (.none, "["):
+          let before = index > text.startIndex ? text.index(before: index) : index
+          start = text[before] == "!" ? before : index
+          link = .label(1)
+        case let (.label(depth), "["): link = .label(depth + 1)
+        case let (.label(depth), "]"): link = depth == 1 ? .labelled : .label(depth - 1)
+        case (.labelled, "("): link = .target(1)
+        case let (.target(depth), "("): link = .target(depth + 1)
+        case let (.target(depth), ")"): link = depth == 1 ? .none : .target(depth - 1)
+        default: break
+        }
+      }
+      index = text.index(after: index)
+    }
+    if case .none = link { return text }
+    guard text.distance(from: start, to: text.endIndex) < 600 else { return text }
+    return String(text[..<start])
+  }
+
   static func split(_ text: String) -> (closed: String, open: String) {
     let lines = text.replacingOccurrences(of: "\r\n", with: "\n")
       .split(separator: "\n", omittingEmptySubsequences: false)
@@ -198,7 +251,11 @@ enum StreamingProse {
     for (index, line) in lines.enumerated() {
       let trimmed = line.drop { $0 == " " || $0 == "\t" }
       if let open = fence {
-        if trimmed.hasPrefix(String(repeating: open, count: 3)) { fence = nil }
+        if trimmed.hasPrefix(String(repeating: open, count: 3)),
+           trimmed.drop(while: { $0 == open }).allSatisfy(\.isWhitespace) {
+          fence = nil
+          if index + 1 < lines.count { boundary = index + 1 }
+        }
         continue
       }
       if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {

@@ -27,6 +27,12 @@ final class FakeAgentClient: AgentClient, @unchecked Sendable {
     lock.withLock { compacted.append(sessionID) }
   }
   func activityHistory() async -> AgentActivityHistory? { history }
+  func carry(_ turns: [CarriedHistory.Turn], into sessionID: String) async throws -> Bool {
+    guard takesCarriedHistory else { return false }
+    lock.withLock { carried.append((turns, sessionID)) }
+    return true
+  }
+
   func steer(messageID: String, text: String, to sessionID: String) async throws {
     if let steerError { throw steerError }
     lock.withLock { steered.append((messageID, text, sessionID)) }
@@ -61,6 +67,8 @@ final class FakeAgentClient: AgentClient, @unchecked Sendable {
   @Locked private(set) var compacted: [String] = []
   var history: AgentActivityHistory?
   @Locked private(set) var steered: [(id: String, text: String, sessionID: String)] = []
+  var takesCarriedHistory = false
+  @Locked private(set) var carried: [(turns: [CarriedHistory.Turn], sessionID: String)] = []
   var steerError: AgentClientError?
   var createSessionError: AgentClientError?
   var sendError: AgentClientError?

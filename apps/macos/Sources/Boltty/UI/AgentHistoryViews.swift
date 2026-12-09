@@ -263,32 +263,48 @@ final class AgentHistoryTabView: NSView {
     }
   }
 
-  private static let crowdTurn: [CGFloat] = [0, 9, -7, 11]
-  private static let crowdReach: [CGFloat] = [0.66, 0.62, 0.7, 0.64]
-  private static let crowdScale: [CGFloat] = [0.86, 0.8, 0.9, 0.82]
-  private static let crowdStart: CGFloat = -135
-
-  static func faceFrames(count: Int, in side: CGFloat) -> [CGRect] {
-    guard count > 0 else { return [] }
-    let count = min(count, crowdTurn.count + 1)
-    guard count > 1 else { return [CGRect(x: 0, y: 0, width: side, height: side)] }
-    let around = count - 1
-    var circles: [CGRect] = (0..<around).map { index in
-      let angle = (crowdStart + CGFloat(index) * 360 / CGFloat(around) + crowdTurn[index]) * .pi / 180
-      let distance = crowdReach[index]
-      let diameter = crowdScale[index]
-      return CGRect(
-        x: cos(angle) * distance - diameter / 2, y: sin(angle) * distance - diameter / 2,
-        width: diameter, height: diameter)
-    }
-    circles.append(CGRect(x: -0.5, y: -0.5, width: 1, height: 1))
-    let reach = circles.map { max(-$0.minX, $0.maxX, -$0.minY, $0.maxY) }.max() ?? 0.5
-    let scale = side / (2 * reach)
+  static func faceFrames(count: Int, front: CGFloat) -> [CGRect] {
+    guard count > 0, front > 0 else { return [] }
+    let count = min(count, clusterCapacity)
+    let behind = shoulders(count: count)
+    let minX = behind.map(\.x).min() ?? 0
+    let minY = behind.map(\.y).min() ?? 0
     func grid(_ value: CGFloat) -> CGFloat { (value * 2).rounded() / 2 }
-    return circles.map { circle in
+    let frames = behind.map { place in
       CGRect(
-        x: grid(circle.minX * scale + side / 2), y: grid(circle.minY * scale + side / 2),
-        width: grid(circle.width * scale), height: grid(circle.height * scale))
+        x: grid((place.x - minX) * front), y: grid((place.y - minY) * front),
+        width: grid(place.side * front), height: grid(place.side * front))
+    }
+    let hero = CGRect(
+      x: grid(-minX * front), y: grid(-minY * front),
+      width: front, height: front)
+    return frames + [hero]
+  }
+
+  private static func shoulders(count: Int) -> [(x: CGFloat, y: CGFloat, side: CGFloat)] {
+    switch count {
+    case 2:
+      return [(x: -0.40, y: -0.04, side: 0.72)]
+    case 3:
+      return [
+        (x: -0.28, y: -0.14, side: 0.60),
+        (x: 0.68, y: -0.14, side: 0.60),
+      ]
+    case 4:
+      return [
+        (x: -0.26, y: 0.08, side: 0.56),
+        (x: 0.70, y: 0.08, side: 0.56),
+        (x: 0.22, y: -0.16, side: 0.50),
+      ]
+    case 5...:
+      return [
+        (x: -0.20, y: -0.16, side: 0.50),
+        (x: 0.70, y: -0.16, side: 0.50),
+        (x: -0.24, y: 0.36, side: 0.54),
+        (x: 0.70, y: 0.36, side: 0.54),
+      ]
+    default:
+      return []
     }
   }
 
@@ -302,7 +318,12 @@ final class AgentHistoryTabView: NSView {
   }
 
   private static func clusterFrames(count: Int) -> [CGRect] {
-    faceFrames(count: count, in: AgentPaletteMetrics.historyTabClusterSide)
+    faceFrames(count: count, front: AgentPaletteMetrics.historyTabMascotSize)
+  }
+
+  private static func clusterWidth(count: Int) -> CGFloat {
+    let box = clusterFrames(count: count).reduce(CGRect.null) { $0.union($1) }
+    return box.isNull ? AgentPaletteMetrics.historyTabMascotSize : box.width
   }
 
   static var clusterFaceSides: [CGFloat] {
@@ -313,7 +334,7 @@ final class AgentHistoryTabView: NSView {
   var preferredWidth: CGFloat {
     let name = ceil(label.attributedStringValue.size().width)
     let faces = agent == nil
-      ? AgentPaletteMetrics.historyTabClusterSide
+      ? Self.clusterWidth(count: faceAgents.count)
       : AgentPaletteMetrics.historyTabMascotSize
     return max(name, faces) + 2 * AgentPaletteMetrics.historyTabSegmentInset
   }
@@ -334,18 +355,18 @@ final class AgentHistoryTabView: NSView {
   }
 
   private func layoutContent() {
-    let isLatest = agent == nil
-    let block = isLatest
-      ? AgentPaletteMetrics.historyTabClusterSide
-      : AgentPaletteMetrics.historyTabMascotSize
+    let mascot = AgentPaletteMetrics.historyTabMascotSize
     let spacing = AgentPaletteMetrics.historyTabMascotTextSpacing
     let labelHeight = AgentPaletteMetrics.historyTabLabelHeight
     let labelTop = bounds.height - AgentPaletteMetrics.historyTabPadding - labelHeight
-    let top = ((labelTop - spacing - block + AgentPaletteMetrics.historyTabPadding) / 2).rounded()
-    let left = ((bounds.width - block) / 2).rounded()
-    let frames = Self.faceFrames(count: faces.count, isCluster: isLatest)
+    let slotTop = ((labelTop - spacing - mascot + AgentPaletteMetrics.historyTabPadding) / 2).rounded()
+    let frames = Self.faceFrames(count: faces.count, isCluster: agent == nil)
+    let box = frames.reduce(CGRect.null) { $0.union($1) }
+    let blockWidth = box.isNull ? mascot : box.width
+    let left = ((bounds.width - blockWidth) / 2).rounded()
+    let originY = slotTop - (frames.last?.minY ?? 0)
     for (view, placed) in zip(faces, frames) {
-      let frame = placed.offsetBy(dx: left, dy: top)
+      let frame = placed.offsetBy(dx: left, dy: originY)
       if view.frame != frame { view.frame = frame }
     }
     for (live, still) in zip(liveFaces, faces) where live.frame != still.frame {
@@ -356,7 +377,9 @@ final class AgentHistoryTabView: NSView {
     )
     if label.frame != labelFrame { label.frame = labelFrame }
     let size = badge.fittingSize
-    let faceBox = NSRect(x: left, y: top, width: block, height: block)
+    let faceBox = box.isNull
+      ? NSRect(x: left, y: slotTop, width: mascot, height: mascot)
+      : box.offsetBy(dx: left, dy: originY)
     let reach = AgentPaletteMetrics.historyTabBadgeReach
     let badgeFrame = NSRect(
       x: min(faceBox.maxX - size.width + reach, bounds.width - size.width),

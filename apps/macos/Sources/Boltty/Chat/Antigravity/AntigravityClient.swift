@@ -202,7 +202,7 @@ extension ACPAgent {
     agent.reads = ACPAgent.Reads(
       availability: AntigravityClient.availability,
       models: AntigravityClient.models,
-      limits: AntigravityClient.limits,
+      limits: { .answered(await AntigravityClient.limits($0)) },
       commands: { await skills.commands($0, folder: $1) },
       title: AntigravityClient.chatTitle)
     agent.effortConfigID = "thought_level"

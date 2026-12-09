@@ -340,6 +340,36 @@ final class ConversationStore: ObservableObject {
     saveTranscriptNow(id)
   }
 
+  func switchProvider(
+    _ providerID: String, model: ModelSelection?, effort: String?, permissionMode: String?,
+    dropping dropped: Set<String>, for id: UUID
+  ) {
+    guard let conversation = conversation(id: id) else { return }
+    var transcript = transcript(id: id)
+    transcript.messages.removeAll { dropped.contains($0.id) }
+    Self.carry(&transcript, from: conversation.providerID)
+    update(id) {
+      $0.providerID = providerID
+      $0.remoteSessionID = nil
+      $0.forkedFrom = nil
+      $0.model = model
+      $0.reasoningEffort = effort
+      $0.permissionMode = permissionMode
+      $0.planMode = false
+      $0.lastKnownState = .idle
+      $0.resumesAt = nil
+      $0.carriesHistory = !transcript.messages.isEmpty
+    }
+    setTranscript(transcript, for: id)
+    saveTranscriptNow(id)
+  }
+
+  private static func carry(_ transcript: inout ConversationTranscript, from providerID: String) {
+    for index in transcript.messages.indices where transcript.messages[index].carriedFrom == nil {
+      transcript.messages[index].carriedFrom = providerID
+    }
+  }
+
   func setPanelDraft(_ draft: PromptDraft, for id: UUID) {
     guard conversation(id: id)?.panelDraft != draft else { return }
     let oldAttachments = conversation(id: id)?.panelDraft?.attachments ?? []
@@ -411,6 +441,11 @@ final class ConversationStore: ObservableObject {
     }
   }
 
+  func setResumesAt(_ date: Date?, for id: UUID) {
+    guard conversation(id: id) != nil, conversation(id: id)?.resumesAt != date else { return }
+    update(id) { $0.resumesAt = date }
+  }
+
   func setExecutionState(_ state: ConversationExecutionState, for id: UUID) {
     guard conversation(id: id)?.lastKnownState != state else { return }
     update(id) { $0.lastKnownState = state }
@@ -437,6 +472,7 @@ final class ConversationStore: ObservableObject {
     update(conversationID) {
       $0.draft = ""
       $0.draftAttachments.removeAll { sent.contains($0.id) }
+      $0.resumesAt = nil
     }
     saveTranscriptNow(conversationID)
   }
@@ -733,6 +769,8 @@ final class ConversationStore: ObservableObject {
 
     case .sessionDeleted:
       var transcript = transcript(id: id)
+      Self.carry(&transcript, from: conversation.providerID)
+      if !transcript.messages.isEmpty { update(id) { $0.carriesHistory = true } }
       for index in transcript.interactions.indices
       where transcript.interactions[index].isOpen || transcript.interactions[index].isLate {
         transcript.interactions[index].resolution = .expired
