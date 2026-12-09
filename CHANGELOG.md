@@ -2,6 +2,24 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.22.0
+
+**Changing agent**
+- Continue In, and Ask <agent> or Choose Agent… on a failure, switch the chat
+  itself to another agent instead of making a second chat. "Continued in
+  <agent>" marks where the answers change hands, and an unanswered or cut-off
+  request goes to the new agent at once.
+- The new agent gets the chat so far: the first request always, each command
+  with its exit code and the end of its output, and the latest to-do list.
+  Codex takes it as messages of its own.
+- A spent plan with a known reset offers Continue at <time>: the chat goes on
+  by itself then, across a relaunch too.
+
+**Chats**
+- A reply grows in one piece as it is written.
+- Edit keeps a question's attachments.
+- Plan limits are read again only for the agent whose turn ended.
+
 ## 0.21.0
 
 **Grok**

@@ -172,10 +172,11 @@ final class BolttyAIRevealGateTests: XCTestCase {
   func testTheGrowingReplyIsOneRowSetAsMarkdownThroughTheTurn() throws {
     let card = BolttyAIPreviewCard()
     card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 520)
+    let chat = UUID()
     func show(_ text: String, done: Bool = false) {
-      card.apply(preview(state: done ? .finished : .running, messages: [
-        msg("u", .user, "Питання"), msg("a", .agent, text, done: done),
-      ]))
+      card.apply(BolttyAISessionPreview(
+        id: chat, title: "Chat", agent: .codex, state: done ? .finished : .running, body: "",
+        messages: [msg("u", .user, "Питання"), msg("a", .agent, text, done: done)]))
       card.layoutSubtreeIfNeeded()
     }
 
@@ -1476,7 +1477,7 @@ final class PaletteThinkingVocabularyTests: XCTestCase {
     XCTAssertFalse(running([words, tool]).isWriting, "work after the words brings the line back")
     XCTAssertFalse(running([words, .reasoning(TextPart(id: "r", kind: .reasoning, text: "Hmm"))]).isWriting)
     XCTAssertFalse(running([]).isWriting, "a reply with nothing yet is still thinking")
-    XCTAssertTrue(card(running([words])).workingLineForTesting.isHidden)
+    XCTAssertEqual(card(running([words])).workingLineForTesting.alphaValue, 0, "it keeps its room")
   }
 }
 
@@ -1885,14 +1886,14 @@ final class PaletteTranscriptTests: XCTestCase {
     XCTAssertEqual(ChatTimeline.liveWords([]), "Thinking")
   }
 
-  func testARunningReplyShowsItsWorkAndWithholdsOnlyItsLastSentence() {
+  func testARunningReplyShowsItsWorkAndItsGrowingWords() {
     let preview = BolttyAISessionPreview(
       id: UUID(), title: "Chat", agent: .codex, state: .running, body: "",
       messages: [user("u"), work("a", done: nil)])
 
     let shown = preview.visibleMessages.last
     XCTAssertEqual(shown?.id, "a")
-    XCTAssertEqual(shown?.parts.map(\.id), ["a1", "ae", "ar"], "the growing sentence is not a row yet")
+    XCTAssertEqual(shown?.parts.map(\.id), ["a1", "ae", "ar", "a2"], "the growing words stand from the first")
   }
 
   func testPressingTheHeaderOfAFinishedTurnOpensIt() throws {
