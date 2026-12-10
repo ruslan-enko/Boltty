@@ -32,6 +32,7 @@ What changed from release to release. The newest is at the top.
 - An agent's to-do list leads the working line: "2 of 5 · Running npm test".
 
 **Also**
+- Icons are drawn anew: a lighter stroke, and round and square ones of one weight.
 - Word buttons are Boltty's own, white for the one that answers.
 - A turn cut off because Boltty quit says so, and Retry goes on from there.
 - A scroll of your own during a reply is no longer pulled back to the end.

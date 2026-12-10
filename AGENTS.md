@@ -2313,7 +2313,7 @@ processes, so it is Boltty's to give.
 ## Design contract (AppKit)
 
 - **Icons are Boltty's own** (`BolttyIcon`, `Resources/Icons`;
-  `BolttyIconView` in SwiftUI). Never an SF Symbol. A 16 × 16 grid, a 1.3 stroke with round ends, drawn only of lines and
+  `BolttyIconView` in SwiftUI). Never an SF Symbol. A 16 × 16 grid, a 1.25 stroke with round ends, drawn only of lines and
   true circular arcs, every turn a tangent arc (1.25 at a joint, 2 for a medium corner,
   3.25 for a box's; 0.75 only on a pointer's tips; a few shapes keep a
   size of their own, such as the Return arrow's 2.75). The one turn with no arc is a
@@ -2335,6 +2335,9 @@ processes, so it is Boltty's to give.
   SVG mask**: a solid with marks cut out is one plain path. Refresh shows the system's spinner while a press is at work: an arrow turned by
   hand could stop at any angle. The ink fills the box to about 1 from each edge,
   and a stroke breaks to let a small solid detail stand in the gap (a dot, a check).
+  Every round body is one circle, r 6.25, and a framed square sits inside it (11.5 a
+  side), a solid one smaller still, so they weigh alike; no ink comes nearer the edge
+  than 1, and a slant is 0°, 45° or 90°.
   Icons stand still: a movement as the pointer came to a button was tried and removed.
 - **Glass is the system's**, in four kinds: the shell (`PaletteGlassHost`, bare
   clear glass under a black ramp), controls (regular
