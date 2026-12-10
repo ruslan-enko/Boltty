@@ -188,7 +188,11 @@ extension ConversationMessage {
     }
   }
 
-  var resultFiles: [String] {
+  var resultFiles: [String] { files(keepingChanges: true) }
+
+  var fileCards: [String] { files(keepingChanges: role == .user) }
+
+  private func files(keepingChanges: Bool) -> [String] {
     var seen = Set<String>()
     var paths: [String] = []
     func add(_ path: String) {
@@ -201,7 +205,8 @@ extension ConversationMessage {
       case let .activity(activity):
         switch AgentActivityGroup.kind(of: activity) {
         case .read, .search, .browse: continue
-        case .edit, .command, .agent, .other: activity.files.forEach(add)
+        case .edit, .command, .agent, .other:
+          for file in activity.files where keepingChanges || !TurnChanges.isChange(file, by: activity) { add(file) }
         }
       case let .attachment(attachment):
         if let url = attachment.url { add(url.path) }

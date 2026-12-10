@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var sounds: InterfaceSounds?
   private var askBoltty: AskBolttyController?
   private var computerUse: ComputerUseController?
+  private var automationScheduler: AutomationScheduler?
   private lazy var speech = SpeechOutput { [weak self] in
     let settings = self?.model?.settings ?? AppSettings()
     var local: SpeechOutput.Local?
@@ -187,6 +188,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       .store(in: &cancellables)
 
     engine.start()
+    let scheduler = AutomationScheduler(automations: coordinator.automations, coordinator: coordinator)
+    scheduler.start()
+    automationScheduler = scheduler
+    coordinator.onRunAutomationNow = { [weak scheduler] in scheduler?.runNow($0) }
     statusBar?.attach(coordinator)
     limits.rows = { [weak coordinator] in coordinator?.usageGlanceRows() ?? [] }
     limits.refresh = { [weak coordinator] in await coordinator?.refreshUsageForGlance() }
@@ -333,6 +338,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     settingsWindowController = controller
     controller.onReviewAccess = { [weak self] in self?.showAccess() }
+    if let chat {
+      controller.attach(automations: chat.automations) { [weak self, weak chat] id in
+        guard let latest = chat?.store.orderedConversations.first(where: { $0.automationID == id }) else { return }
+        self?.requirePalette()?.addressConversation(latest.id)
+      }
+    }
     controller.usageRow = { [weak self] in self?.chat?.usageGlanceRow(for: $0) }
     if let window = controller.window {
       NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: window)
@@ -898,6 +909,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     didPrepareForTermination = true
     notchMascot?.shutdown()
     palette?.hide()
+    automationScheduler?.stop()
     backgroundActivity.setNeeded(false)
   }
 }

@@ -56,6 +56,8 @@ final class PromptAttachmentCard: NSView {
       Look(picture: .data(data), words: .path(attachment.label), tag: String(localized: "Image"))
     case let .screen(selection):
       Look(picture: .data(selection.region), words: .path(attachment.label), tag: String(localized: "Image"))
+    case .text where attachment.kind == .chat:
+      Look(picture: nil, words: .excerpt(attachment.label), tag: chatTag)
     case let .text(text) where attachment.isQuote:
       Look(picture: nil, words: .quote(excerpt(of: text)), tag: quoteTag)
     case let .text(text):
@@ -77,6 +79,10 @@ final class PromptAttachmentCard: NSView {
     if PromptAttachment.isQuoteFile(path), let text = beginning(of: url) {
       return Look(picture: nil, words: .quote(excerpt(of: text)), tag: quoteTag)
     }
+    if isBolttysOwn(path), url.pathExtension == "txt", let text = beginning(of: url),
+       CarriedHistory.isReference(text) {
+      return Look(picture: nil, words: .excerpt((named as NSString).deletingPathExtension), tag: chatTag)
+    }
     if isBolttysOwn(path), url.pathExtension == "txt", let text = beginning(of: url) {
       return Look(picture: nil, words: .excerpt(excerpt(of: text)), tag: String(localized: "Text"))
     }
@@ -86,6 +92,8 @@ final class PromptAttachmentCard: NSView {
       words: .path(shownPath(of: url, named: named)),
       tag: tag(forPath: path))
   }
+
+  static var chatTag: String { String(localized: "chat.tag", defaultValue: "Chat", comment: "The tag on a card that brings another chat: a noun") }
 
   static var quoteTag: String { String(localized: "quote.tag", defaultValue: "Quote", comment: "The tag on a quoted passage's card: a noun") }
 

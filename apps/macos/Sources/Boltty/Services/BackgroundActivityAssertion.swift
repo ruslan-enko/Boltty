@@ -10,11 +10,15 @@ final class BackgroundActivityAssertion {
 
   private let begin: Begin
   private let end: End
+  private let options: ProcessInfo.ActivityOptions
+  private let reason: String
   private var token: (any NSObjectProtocol)?
 
   var isHeld: Bool { token != nil }
 
   init(
+    options: ProcessInfo.ActivityOptions = BackgroundActivityAssertion.options,
+    reason: String = BackgroundActivityAssertion.reason,
     begin: @escaping Begin = { options, reason in
       ProcessInfo.processInfo.beginActivity(options: options, reason: reason)
     },
@@ -22,6 +26,8 @@ final class BackgroundActivityAssertion {
       ProcessInfo.processInfo.endActivity(token)
     }
   ) {
+    self.options = options
+    self.reason = reason
     self.begin = begin
     self.end = end
   }
@@ -29,7 +35,7 @@ final class BackgroundActivityAssertion {
   func setNeeded(_ needed: Bool) {
     if needed {
       guard token == nil else { return }
-      token = begin(Self.options, Self.reason)
+      token = begin(options, reason)
     } else {
       guard let held = token else { return }
       end(held)

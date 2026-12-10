@@ -7,6 +7,7 @@ enum PromptAttachmentKind: String, Sendable, CaseIterable, Equatable, Codable {
   case text
   case link
   case quote
+  case chat
 
   static func resolve(for url: URL) -> PromptAttachmentKind {
     let type =
@@ -114,6 +115,10 @@ struct PromptAttachment: Sendable, Equatable, Identifiable, Codable {
   }
 
   var isQuote: Bool { kind == .quote }
+
+  static func chat(_ history: String, title: String, id: UUID = UUID()) -> PromptAttachment {
+    PromptAttachment(id: id, kind: .chat, payload: .text(history), label: title)
+  }
 
   static func isQuoteFile(_ path: String) -> Bool {
     let url = URL(fileURLWithPath: path)

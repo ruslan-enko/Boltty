@@ -42,6 +42,7 @@ struct Conversation: Identifiable, Codable, Equatable, Sendable {
   var forkedFrom: ForkPoint?
   var carriesHistory = false
   var resumesAt: Date?
+  var automationID: UUID?
   var isAskBoltty: Bool = false
   var createdAt: Date
   var updatedAt: Date
@@ -88,7 +89,7 @@ struct Conversation: Identifiable, Codable, Equatable, Sendable {
     case id, providerID, remoteSessionID, title, workingDirectory, model
     case reasoningEffort, permissionMode, readOnly, createdAt, updatedAt, draft, draftAttachments
     case hasUnread, lastKnownState, panelDraft, sentFiles, hasOwnName, planMode, forkedFrom, computerUse
-    case carriesHistory, resumesAt
+    case carriesHistory, resumesAt, automationID
     case isAskBoltty = "isTalk"
   }
 
@@ -118,6 +119,7 @@ struct Conversation: Identifiable, Codable, Equatable, Sendable {
     forkedFrom = try container.decodeIfPresent(ForkPoint.self, forKey: .forkedFrom)
     carriesHistory = try container.decodeIfPresent(Bool.self, forKey: .carriesHistory) ?? false
     resumesAt = try container.decodeIfPresent(Date.self, forKey: .resumesAt)
+    automationID = try container.decodeIfPresent(UUID.self, forKey: .automationID)
     isAskBoltty = try container.decodeIfPresent(Bool.self, forKey: .isAskBoltty) ?? false
     createdAt = try container.decode(Date.self, forKey: .createdAt)
     updatedAt = try container.decode(Date.self, forKey: .updatedAt)

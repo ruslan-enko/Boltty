@@ -258,7 +258,7 @@ final class CodexSessionRecoveryTests: XCTestCase {
     // timer fired before the log was read whenever the bundle ran loaded.
     client.idleUnloadDelay = 60
     try await send(to: "finishes")
-    let methods = try requests().compactMap { $0.string("method") }.filter { $0 != "initialized" }
+    let methods = try requests().compactMap { $0.string("method") }.filter { $0 != "initialized" && $0 != "thread/backgroundTerminals/list" }
     XCTAssertEqual(methods, ["initialize", "thread/resume", "turn/start", "thread/unsubscribe",
                              "thread/resume", "turn/start"])
   }

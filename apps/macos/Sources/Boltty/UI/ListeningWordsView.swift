@@ -303,35 +303,17 @@ final class ListeningWordsView: NSView {
       let rise = AgentPaletteMetrics.listeningWordRise * (1 - eased)
       let origin = CGPoint(x: at.x, y: at.y - rise)
 
-      let sharp = max(0, min(1, (eased - 0.45) / 0.55))
-      let radius = AgentPaletteMetrics.listeningWordBlur * (1 - eased)
-      let haze = min(1, progress * 2.5) * (1 - sharp * sharp)
-      if haze > 0.01, radius > 0.25 {
-        let tinted = NSMutableAttributedString(attributedString: word.string)
-        tinted.addAttribute(.foregroundColor, value: hazeColor(at: at.x + word.width / 2),
-                            range: NSRange(location: 0, length: tinted.length))
-        context.saveGState()
-        context.setAlpha(haze * 0.11 * leaving)
-        let rings: [(CGFloat, Int)] = [(radius, 16), (radius * 0.66, 12), (radius * 0.33, 8)]
-        for (ring, samples) in rings {
-          for index in 0..<samples {
-            let angle = (CGFloat(index) + ring / max(radius, 1)) / CGFloat(samples) * 2 * .pi
-            tinted.draw(at: CGPoint(x: origin.x + cos(angle) * ring, y: origin.y + sin(angle) * ring * 0.7))
-          }
-        }
-        context.restoreGState()
+      let tint = colors.count > 1 ? (1 - eased) : 0
+      let shown = NSMutableAttributedString(attributedString: word.string)
+      if tint > 0.01, shown.length > 0 {
+        let ink = word.string.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor ?? PaletteInk.primary
+        shown.addAttribute(.foregroundColor, value: OklabGradient.mix(ink, hazeColor(at: at.x + word.width / 2), tint),
+                           range: NSRange(location: 0, length: shown.length))
       }
-      if sharp > 0 {
-        context.saveGState()
-        context.setAlpha(sharp * leaving)
-        context.setShadow(
-          offset: CGSize(width: 0, height: -1),
-          blur: 6,
-          color: NSColor.black.withAlphaComponent(0.5).cgColor
-        )
-        word.string.draw(at: origin)
-        context.restoreGState()
-      }
+      context.saveGState()
+      context.setAlpha(min(1, progress * 2.5) * leaving)
+      shown.draw(at: origin)
+      context.restoreGState()
     }
   }
 

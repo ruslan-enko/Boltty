@@ -1105,6 +1105,11 @@ final class ACPClient: AgentClient, @unchecked Sendable {
         input: ACPToolCall.input(update.object("rawInput")),
         exitCode: state == .running ? nil : ACPToolCall.exitCode(of: update)
       )
+      activity.fileDiffs = FileDiff.perFile(edits.compactMap { edit in
+        edit.string("path").map { path in
+          (path, edit.string("newText").flatMap { FileDiff.between(edit.string("oldText"), $0) })
+        }
+      })
       if known == nil { activity.startedAt = Date() }
       if state != .running { activity.endedAt = Date() }
       upsert(.activity(activity), in: sessionID, replyID: replyID)

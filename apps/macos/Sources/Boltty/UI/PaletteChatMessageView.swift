@@ -45,7 +45,14 @@ final class PaletteChatMessageView: NSView {
       for row in fileRows { row.onUse = onUseFile }
       for card in sentCards { card.onUse = onUseFile }
       askedView?.onUse = onUseFile
+      changeSummary?.onUseFile = onUseFile
     }
+  }
+  private(set) var changes: TurnChanges?
+  private var changeSummary: PaletteChangeSummaryView?
+  var changeSummaryForTesting: PaletteChangeSummaryView? { changeSummary }
+  var folder: String? {
+    didSet { changeSummary?.folder = folder }
   }
   private var fileRows: [PaletteFileRowView] = []
   private var sentCards: [PromptAttachmentCard] = []
@@ -98,10 +105,14 @@ final class PaletteChatMessageView: NSView {
   private let speakButton = PaletteIconButton()
   private let regenerateButton = PaletteIconButton()
   private let editButton = PaletteIconButton()
+  private let restoreButton = PaletteIconButton()
   private var regenerateAfterSpeak: NSLayoutConstraint?
   private var regenerateAfterCopy: NSLayoutConstraint?
   var offersEdit = false {
     didSet { if offersEdit != oldValue { setCopyRevealed(isHovered) } }
+  }
+  var offersRestore = false {
+    didSet { if offersRestore != oldValue { setCopyRevealed(isHovered) } }
   }
   var offersRegenerate = false {
     didSet { if offersRegenerate != oldValue { syncAnswerActions() } }
@@ -109,6 +120,7 @@ final class PaletteChatMessageView: NSView {
   var forks: (() -> Bool)?
   var forkAgents: (() -> [AgentId])?
   var undoes: (() -> Bool)?
+  var repeats: ((String) -> NSMenuItem?)?
 
   static let undoTitle = String(localized: "Undo Changes from Here…")
 
@@ -118,6 +130,11 @@ final class PaletteChatMessageView: NSView {
       guard let self else { return }
       self.onAction?(.undo(from: self.message))
     }]
+  }
+
+  private func repeatMenuItems() -> [NSMenuItem] {
+    guard message.role == .user, message.carriedFrom == nil, let item = repeats?(message.id) else { return [] }
+    return [item]
   }
 
   static let forkTitle = String(localized: "Fork from Here")
@@ -322,8 +339,13 @@ final class PaletteChatMessageView: NSView {
     editButton.target = self
     editButton.action = #selector(edit(_:))
     editButton.isHidden = true
-    questionMeta.setViews([questionStatus, questionTime, editButton, copyButton], in: .leading)
+    Self.styleAction(restoreButton, icon: .undoCircle, label: Self.undoTitle)
+    restoreButton.target = self
+    restoreButton.action = #selector(restore(_:))
+    restoreButton.isHidden = true
+    questionMeta.setViews([questionStatus, questionTime, restoreButton, editButton, copyButton], in: .leading)
     questionMeta.setCustomSpacing(0, after: questionTime)
+    questionMeta.setCustomSpacing(0, after: restoreButton)
     questionMeta.setCustomSpacing(0, after: editButton)
     questionMeta.isHidden = true
     addSubview(questionMeta)
@@ -334,6 +356,8 @@ final class PaletteChatMessageView: NSView {
       copyButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewQuestionMetaRowHeight),
       editButton.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewCopyButtonSize),
       editButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewQuestionMetaRowHeight),
+      restoreButton.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewCopyButtonSize),
+      restoreButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewQuestionMetaRowHeight),
       questionMeta.topAnchor.constraint(
         equalTo: bubble.bottomAnchor, constant: AgentPaletteMetrics.previewQuestionMetaTopGap),
       questionMeta.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewQuestionMetaRowHeight),
@@ -437,7 +461,9 @@ final class PaletteChatMessageView: NSView {
     guard message.role == .user else { return }
     let shows = Self.questionMetaHeight(for: message) != 0 && (revealed || copying.isShowing)
     let views: [NSView] = [questionMeta, copyButton] + (offersEdit ? [editButton] : [])
+      + (offersRestore ? [restoreButton] : [])
     if !offersEdit { editButton.isHidden = true }
+    if !offersRestore { restoreButton.isHidden = true }
     let wasShown = !questionMeta.isHidden && questionMeta.alphaValue > 0.99
     guard shows != wasShown else { return }
     for view in views {
@@ -488,6 +514,21 @@ final class PaletteChatMessageView: NSView {
 
   @objc private func edit(_ sender: NSButton) { onAction?(.edit(message)) }
 
+  @objc private func restore(_ sender: NSButton) { onAction?(.undo(from: message)) }
+
+  var isQuestion: Bool { message.role == .user }
+
+  var findTargets: [ChatFindHighlights.Target] {
+    bodyStack.arrangedSubviews.compactMap { view in
+      switch view {
+      case let field as PaletteBubbleField: .field(field)
+      case let answer as PaletteAnswerTextView: .text(answer)
+      case let code as PaletteCodeBlockView: .text(code.text)
+      default: nil
+      }
+    }
+  }
+
   private static func styleAction(_ button: PaletteIconButton, icon: BolttyIcon, label: String) {
     button.translatesAutoresizingMaskIntoConstraints = false
     button.isBordered = false
@@ -507,12 +548,16 @@ final class PaletteChatMessageView: NSView {
     copying.copy(message.copyableText)
   }
 
-  func apply(_ value: ConversationMessage, folded: Bool = false, offersCopy: Bool = false) {
-    guard value != message || folded != isFolded || offersCopy != self.offersCopy else { return }
+  func apply(
+    _ value: ConversationMessage, folded: Bool = false, offersCopy: Bool = false, changes: TurnChanges? = nil
+  ) {
+    guard value != message || folded != isFolded || offersCopy != self.offersCopy || changes != self.changes
+    else { return }
     if value.id != message.id { setAccessibilityIdentifier("boltty.ask.chat.message.\(value.id)") }
     message = value
     isFolded = folded
     self.offersCopy = offersCopy
+    self.changes = value.role == .agent ? changes : nil
     syncSegments(value)
     syncFileRows(value)
     if value.role == .user {
@@ -534,6 +579,7 @@ final class PaletteChatMessageView: NSView {
       row.apply(row.activity, isExpanded: ids.contains(row.activity.id))
     }
     for group in groupViews { group.apply(group.activities, expanded: ids) }
+    if let changes { changeSummary?.apply(changes, expanded: ids) }
     needsLayout = true
   }
 
@@ -620,7 +666,7 @@ final class PaletteChatMessageView: NSView {
         switch unit {
         case .field:
           let field = PaletteBubbleField(wrappingLabelWithString: "")
-          field.extraMenuItems = { [weak self] in self?.undoMenuItems() ?? [] }
+          field.extraMenuItems = { [weak self] in (self?.undoMenuItems() ?? []) + (self?.repeatMenuItems() ?? []) }
           field.translatesAutoresizingMaskIntoConstraints = false
           field.isSelectable = true
           field.allowsEditingTextAttributes = true
@@ -730,7 +776,7 @@ final class PaletteChatMessageView: NSView {
   }
 
   func revealArrival() {
-    Self.reveal(bodyStack.arrangedSubviews + fileRows)
+    Self.reveal(bodyStack.arrangedSubviews + fileRows + [changeSummary].compactMap { $0 })
   }
 
   private func applyBodySpacing(_ units: [Unit]) {
@@ -788,7 +834,8 @@ final class PaletteChatMessageView: NSView {
 
   private func syncFileRows(_ message: ConversationMessage) {
     if syncAskedRegion(message) { return }
-    let paths = message.resultFiles
+    let paths = message.fileCards
+    defer { syncChangeSummary() }
     guard paths != shownFiles else { return }
     shownFiles = paths
     let names = message.fileCardNames
@@ -808,10 +855,10 @@ final class PaletteChatMessageView: NSView {
       fileStack.removeArrangedSubview(row)
       row.removeFromSuperview()
     }
-    fileRows = paths.map { path in
+    fileRows = paths.enumerated().map { index, path in
       let row = PaletteFileRowView(path: path, name: names[path])
       row.onUse = onUseFile
-      fileStack.addArrangedSubview(row)
+      fileStack.insertArrangedSubview(row, at: index)
       let preferred = row.widthAnchor.constraint(
         equalToConstant: AgentPaletteMetrics.previewFileCardWidth)
       preferred.priority = .defaultHigh
@@ -821,7 +868,35 @@ final class PaletteChatMessageView: NSView {
       ])
       return row
     }
-    fileRowsTop.constant = paths.isEmpty ? 0 : AgentPaletteMetrics.previewFileRowsTopMargin
+  }
+
+  private func syncChangeSummary() {
+    guard message.role == .agent else { return }
+    if let changes {
+      if let changeSummary {
+        changeSummary.apply(changes, expanded: expandedActivities)
+      } else {
+        let summary = PaletteChangeSummaryView(changes: changes, expanded: expandedActivities)
+        summary.folder = folder
+        summary.onUseFile = onUseFile
+        summary.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
+        summary.onUndo = { [weak self] request in self?.onAction?(.undo(from: request)) }
+        fileStack.addArrangedSubview(summary)
+        summary.widthAnchor.constraint(equalTo: fileStack.widthAnchor).isActive = true
+        changeSummary = summary
+      }
+    } else if let changeSummary {
+      fileStack.removeArrangedSubview(changeSummary)
+      changeSummary.removeFromSuperview()
+      self.changeSummary = nil
+    }
+    if let last = fileRows.last { fileStack.setCustomSpacing(AgentPaletteMetrics.previewChangesTopMargin, after: last) }
+    fileRowsTop.constant = Self.fileRowsTopMargin(cards: fileRows.count, changes: changes)
+  }
+
+  private static func fileRowsTopMargin(cards: Int, changes: TurnChanges?) -> CGFloat {
+    if cards > 0 { return AgentPaletteMetrics.previewFileRowsTopMargin }
+    return changes == nil ? 0 : AgentPaletteMetrics.previewChangesTopMargin
   }
 
   private func placeSentCards() {
@@ -874,9 +949,10 @@ final class PaletteChatMessageView: NSView {
         for: group.activities, width: inner, expanded: expandedActivities
       ), expanded: expandedActivities)
     }
+    changeSummary?.setWidth(inner)
     let height = Self.height(
       for: message, width: width, expanded: expandedActivities, folded: isFolded,
-      offersCopy: offersCopy)
+      offersCopy: offersCopy, changes: changes)
     if abs(rowHeight.constant - height) > 0.5 { rowHeight.constant = height }
     if let userBubbleTop {
       let offset = Self.userBubbleOffset(for: message, width: width)
@@ -936,7 +1012,7 @@ final class PaletteChatMessageView: NSView {
   }
   static func height(
     for message: ConversationMessage, width: CGFloat, expanded: Set<String> = [],
-    folded: Bool = false, offersCopy: Bool = false
+    folded: Bool = false, offersCopy: Bool = false, changes: TurnChanges? = nil
   ) -> CGFloat {
     let user = message.role == .user
     let body = max(AgentPaletteMetrics.previewBodyLineHeight,
@@ -945,7 +1021,7 @@ final class PaletteChatMessageView: NSView {
                               expanded: expanded, folded: folded))
     guard user else {
       let copy = offersCopy && !message.copyableText.isEmpty ? AgentPaletteMetrics.previewCopyRowHeight : 0
-      return body + fileRowsHeight(for: message) + copy
+      return body + fileRowsHeight(for: message, changes: changes, width: width, expanded: expanded) + copy
     }
     let bubble = units(of: message, folded: folded).isEmpty && !message.resultFiles.isEmpty
       ? 0 : body + AgentPaletteMetrics.previewUserBubbleVerticalPadding * 2
@@ -985,11 +1061,18 @@ final class PaletteChatMessageView: NSView {
     return max(0, gap - AgentPaletteMetrics.previewCopyRowHeight)
   }
 
-  static func fileRowsHeight(for message: ConversationMessage) -> CGFloat {
-    let count = message.resultFiles.count
-    guard count > 0, message.role != .user else { return 0 }
-    return AgentPaletteMetrics.previewFileRowsTopMargin
-      + CGFloat(count) * AgentPaletteMetrics.previewFileRowHeight
-      + CGFloat(count - 1) * AgentPaletteMetrics.previewFileRowSpacing
+  static func fileRowsHeight(
+    for message: ConversationMessage, changes: TurnChanges? = nil, width: CGFloat = 464, expanded: Set<String> = []
+  ) -> CGFloat {
+    guard message.role != .user else { return 0 }
+    let count = message.fileCards.count
+    let summary = changes.map { PaletteChangeSummaryView.height(for: $0, width: width, expanded: expanded) }
+    var total = fileRowsTopMargin(cards: count, changes: changes)
+    if count > 0 {
+      total += CGFloat(count) * AgentPaletteMetrics.previewFileRowHeight
+        + CGFloat(count - 1) * AgentPaletteMetrics.previewFileRowSpacing
+    }
+    if let summary { total += summary + (count > 0 ? AgentPaletteMetrics.previewChangesTopMargin : 0) }
+    return total
   }
 }

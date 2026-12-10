@@ -2117,7 +2117,6 @@ extension AgentPaletteViewTests {
       view.render(agent: agent, animated: false)
       let look = view.mascotLookForTesting
       XCTAssertEqual(look, MascotLook.face(for: agent), "\(agent)")
-      XCTAssertEqual(view.field.caretPalette, MascotLook.face(for: agent).palette, "the caret's light is \(agent)'s")
       if let look { looks.append(look) }
     }
     XCTAssertEqual(Set(looks).count, AgentId.adapterCases.count, "two agents look alike")

@@ -19,6 +19,8 @@ final class BolttyAISettingsModel: ObservableObject {
 
   var probeHotkey: ((HotkeyBinding) -> HotkeyAvailability)?
   var onReviewAccess: (() -> Void)?
+  var automations: AutomationStore?
+  var openAutomation: ((UUID) -> Void)?
   let speech: SpeechOutput?
   let localModels: LocalModelStore?
 

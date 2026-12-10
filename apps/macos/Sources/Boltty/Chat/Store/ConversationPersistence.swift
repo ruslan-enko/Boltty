@@ -67,6 +67,8 @@ final class ConversationPersistence {
 
   private var sentRequestsURL: URL { root.appendingPathComponent("sent-requests.json") }
 
+  private var automationsURL: URL { root.appendingPathComponent("automations.json") }
+
   private func conversationDirectory(_ id: UUID) -> URL {
     root.appendingPathComponent(id.uuidString, isDirectory: true)
   }
@@ -93,6 +95,11 @@ final class ConversationPersistence {
   private struct SentRequestsFile: Codable {
     var version: Int
     var requests: [String]
+  }
+
+  private struct AutomationsFile: Codable {
+    var version: Int
+    var automations: [Automation]
   }
 
   private struct TranscriptFile: Codable {
@@ -219,6 +226,19 @@ final class ConversationPersistence {
   func saveSentRequests(_ requests: [String]) {
     guard isPrimary else { return }
     write(SentRequestsFile(version: Self.formatVersion, requests: requests), to: sentRequestsURL)
+  }
+
+  func loadAutomations() -> [Automation] {
+    guard let data = try? Data(contentsOf: automationsURL),
+          let file = try? decoder.decode(AutomationsFile.self, from: data),
+          file.version <= Self.formatVersion
+    else { return [] }
+    return file.automations
+  }
+
+  func saveAutomations(_ automations: [Automation]) {
+    guard isPrimary else { return }
+    write(AutomationsFile(version: Self.formatVersion, automations: automations), to: automationsURL)
   }
 
   func saveTranscript(_ transcript: ConversationTranscript, for id: UUID) {

@@ -205,6 +205,15 @@ final class ConversationStore: ObservableObject {
     persistence.saveSentRequests(sentRequests)
   }
 
+  func storedAutomations() -> [Automation] { persistence.loadAutomations() }
+
+  func saveAutomations(_ automations: [Automation]) { persistence.saveAutomations(automations) }
+
+  func setAutomation(_ automationID: UUID?, for id: UUID) {
+    updateWithoutTouching(id) { $0.automationID = automationID }
+    saveIndexNow()
+  }
+
   func forgetSentRequests() {
     guard !sentRequests.isEmpty else { return }
     sentRequests = []
@@ -767,7 +776,7 @@ final class ConversationStore: ObservableObject {
     case let .interactionResolved(_, requestID, resolution):
       resolveInteraction(id: requestID, in: id, with: resolution)
 
-    case .fileChanged, .note:
+    case .fileChanged, .note, .backgroundWork:
       touch(id)
 
     case .sessionDeleted:

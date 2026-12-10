@@ -47,6 +47,8 @@ struct AgentCapabilities: OptionSet, Sendable, Hashable {
 
   static let computerUse = AgentCapabilities(rawValue: 1 << 27)
 
+  static let backgroundStop = AgentCapabilities(rawValue: 1 << 28)
+
   var canEndTurn: Bool { contains(.interrupt) || contains(.terminableTurn) }
 
   var endingTurnIsAbrupt: Bool { !contains(.interrupt) && contains(.terminableTurn) }

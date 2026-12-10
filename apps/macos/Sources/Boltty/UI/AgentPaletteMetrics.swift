@@ -136,10 +136,6 @@ enum AgentPaletteMetrics {
 
   static let caretWidthPerPoint: CGFloat = 0.09
   static let caretReachPerPoint: CGFloat = 0.227
-  static let caretGlowMarginPerPoint: CGFloat = 0.7
-  static let caretGlowSpreadPerPoint: CGFloat = 0.075
-  static let caretGlowBlurPerPoint: CGFloat = 0.175
-  static let caretGlowAlpha: CGFloat = 0.68
   static let caretBlinkDelay: TimeInterval = 0.5
   static let caretBlinkPeriod: TimeInterval = 1.0
   static let softSelectionHeightPerPoint: CGFloat = 1.2
@@ -508,7 +504,20 @@ enum AgentPaletteMetrics {
   static var historyRowSelectedFill: NSColor { NSColor.white.withAlphaComponent(0.14) }
   static var historyRowHoverFill: NSColor { PaletteInk.secondaryFill }
   static var historyRowRestingInk: NSColor {
-    NSColor.labelColor.withAlphaComponent(MotionPreferences.increaseContrast ? 0.85 : 0.62)
+    MotionPreferences.increaseContrast ? historyRowRestingInkContrasted : historyRowRestingInkPlain
+  }
+  private static let historyRowRestingInkPlain = labelInk(alpha: 0.62)
+  private static let historyRowRestingInkContrasted = labelInk(alpha: 0.85)
+
+  // A system colour given an alpha is resolved there and then, in the app's appearance, not the panel's.
+  static func labelInk(alpha: CGFloat) -> NSColor {
+    NSColor(name: nil) { appearance in
+      var ink = NSColor.labelColor
+      appearance.performAsCurrentDrawingAppearance {
+        ink = NSColor.labelColor.usingColorSpace(.sRGB) ?? NSColor.labelColor
+      }
+      return ink.withAlphaComponent(alpha)
+    }
   }
   static let historyTabActiveTextColor = PaletteInk.primary
   static let historyTabTextColor = PaletteInk.secondary
@@ -628,6 +637,16 @@ enum AgentPaletteMetrics {
   static let previewWorkPillSpacingAbove: CGFloat = 14
   static let previewWorkPillSpacingBelow: CGFloat = 10
 
+  static let previewChangesTopMargin: CGFloat = 12
+  static var previewChangesHeaderHeight: CGFloat { 32 }
+  static var previewChangesRowHeight: CGFloat { 26 }
+  static let previewChangesBottomInset: CGFloat = 6
+  static let previewChangesInset: CGFloat = 12
+  static let previewChangesDiffInset: CGFloat = 8
+  static var previewChangesCornerRadius: CGFloat { answerCodeBlockCornerRadius }
+  static var previewChangesFill: NSColor { answerCodeBlockFill }
+  static var previewChangesRowHoverFill: NSColor { PaletteInk.tertiaryFill }
+  static var previewChangesDiffFill: NSColor { failureDetailsFill }
   static var previewFileRowHeight: CGFloat { 56 }
   static let previewFileRowSpacing: CGFloat = 6
   static let previewFileRowsTopMargin: CGFloat = 8
@@ -681,10 +700,12 @@ enum AgentPaletteMetrics {
   static let workingLineLeadingInset: CGFloat = 2
   static var workingLineFaceSize: CGFloat { 24 }
   static var workingLineFaceGap: CGFloat { 10 }
-  static let workingLineBreathDuration: CFTimeInterval = 1.3
-  static let workingLineBreathLitLow: CGFloat = 0.15
-  static let workingLineHaloBlur: CGFloat = 6
-  static let workingLineHaloOpacity: CGFloat = 0.55
+  static var workingLinePlanHeight: CGFloat { 4 }
+  static var findRevealMargin: CGFloat { 48 }
+  static var questionJumpLead: CGFloat { 12 }
+  static var backgroundStopGrace: TimeInterval { 3 }
+  static var workingLinePlanGap: CGFloat { 8 }
+  static func workingLinePlanWidth(steps: Int) -> CGFloat { min(CGFloat(steps) * 10, 80) }
 
   static let previewCopyButtonSize: CGFloat = 30
   static let previewCopyRowHeight: CGFloat = previewCopyButtonSize + 6
@@ -773,7 +794,9 @@ enum AgentPaletteMetrics {
   static func labelHeight(_ font: NSFont) -> CGFloat {
     ceil(font.ascender - font.descender + font.leading)
   }
-  static let helpSurface = NSColor.black
+  static var helpSurface: NSColor { NSColor(oklch: 0.145, 0, 0) }
+  static var helpEdge: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.16)) }
+  static let helpEdgeWidth: CGFloat = 1
   static var helpCornerRadius: CGFloat { helpKeycapSize / 2 + helpVerticalPadding }
 
   static let selectionBarInset: CGFloat = 4
@@ -841,7 +864,6 @@ enum AgentPaletteMetrics {
   static func folderChipCornerRadius(chat: Bool) -> CGFloat { chat ? 6.5 : 7 }
   static func folderChipFontSize(chat: Bool) -> CGFloat { chat ? 14.5 : typeSecondary }
   static var modelChipPadding: CGFloat { 9 }
-  static let modelChipMaxWidth: CGFloat = 260
   static let modelChipLeadingGap: CGFloat = 4
   static var folderChipMaxNameWidth: CGFloat { 120 }
   static let folderChipSlotMargin: CGFloat = 2

@@ -29,20 +29,28 @@ final class ClaudeCodeWakeTests: XCTestCase {
     _ = try await client.createSession(id: id, options: AgentSessionOptions(directory: root.path))
     try await client.send(messageID: "m1", text: "start it in the background", attachments: [], to: id)
 
-    let collect = Task { () -> [ConversationExecutionState] in
+    let collect = Task { () -> (states: [ConversationExecutionState], work: [[BackgroundTask]]) in
       var states: [ConversationExecutionState] = []
+      var work: [[BackgroundTask]] = []
       for await envelope in events {
         if case let .executionStateChanged(sessionID, state) = envelope.event, sessionID == id {
           states.append(state)
-          if states.count >= 4 { break }
         }
+        if case let .backgroundWork(sessionID, tasks) = envelope.event, sessionID == id {
+          work.append(tasks)
+        }
+        if states.count >= 4, work.last?.isEmpty == true { break }
       }
-      return states
+      return (states, work)
     }
     let deadline = Task { try? await Task.sleep(for: .seconds(15)); collect.cancel() }
-    let states = await collect.value
+    let (states, work) = await collect.value
     deadline.cancel()
     await client.shutdown()
     XCTAssertEqual(states, [.working, .idle, .working, .idle])
+    XCTAssertEqual(work, [
+      [BackgroundTask(id: "b0a1c9xwp", kind: .command, summary: "Run sleep 8 then echo finished in background")],
+      [],
+    ])
   }
 }

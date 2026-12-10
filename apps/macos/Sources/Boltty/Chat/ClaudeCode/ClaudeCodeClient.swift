@@ -8,7 +8,8 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     .modelSelection, .modelSwitching, .effortReset, .permissions, .questions, .attachments, .images, .interrupt,
     .resumeSession, .workingDirectory, .reasoningEffort,
     .usageReporting, .rereadableTranscript, .usageLimits, .contextUsage, .compaction,
-    .permissionMessage, .steering, .folderMoving, .commands, .planMode, .forking, .fileUndo, .computerUse
+    .permissionMessage, .steering, .folderMoving, .commands, .planMode, .forking, .fileUndo, .computerUse,
+    .backgroundStop,
   ]
 
   private let log = Logger(subsystem: "com.boltty", category: "claude-code-client")
@@ -612,6 +613,10 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
         ))
       }
       session.executionState = .idle
+      if session.backgroundTaskCount > 0 {
+        session.backgroundTaskCount = 0
+        emit(.backgroundWork(sessionID: id, tasks: []))
+      }
       self.forget(session)
     }
 
@@ -757,6 +762,23 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     try await rewind(sessionID: sessionID, question: question, directory: directory, dryRun: false)
   }
 
+  func stopBackgroundWork(_ taskIDs: [String], sessionID: String) async throws {
+    guard let live = lock.withLock({ sessions[sessionID] }), live.process.isRunning else { return }
+    for task in taskIDs {
+      _ = try await live.sendControl(["subtype": "stop_task", "task_id": task], timeout: 10)
+    }
+  }
+
+  static func backgroundTask(_ task: JSONObject) -> BackgroundTask? {
+    guard let id = task.string("task_id") else { return nil }
+    let kind: BackgroundTask.Kind = switch task.string("task_type") {
+    case "local_bash": .command
+    case "local_agent", "remote_agent": .agent
+    default: .other
+    }
+    return BackgroundTask(id: id, kind: kind, summary: task.string("description") ?? "")
+  }
+
   private func rewind(sessionID: String, question: Int, directory: String, dryRun: Bool) async throws -> FileUndo {
     guard let record = ClaudeCodeTranscript.questionRecord(sessionID: sessionID, index: question) else {
       throw AgentClientError.transport(String(localized: "Claude Code has no record of that request."))
@@ -824,7 +846,9 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
         guard let detail = frame.string("detail"), !detail.isEmpty, session.executionState.blocksSending else { return }
         emit(.note(sessionID: session.id, note: AgentNote(kind: .status, text: detail)))
       case "background_tasks_changed":
+        let tasks = frame.array("tasks").compactMap(Self.backgroundTask)
         session.backgroundTaskCount = frame.array("tasks").count
+        emit(.backgroundWork(sessionID: session.id, tasks: tasks))
         releaseWhenIdle(session)
       default:
         break

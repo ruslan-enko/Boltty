@@ -6,6 +6,8 @@ import Foundation
 final class ChatWorkspaceCoordinator {
   let store: ConversationStore
   let engine: ConversationEngine
+  let automations: AutomationStore
+  var onRunAutomationNow: ((UUID) -> Void)?
   private(set) lazy var outbox = makeOutbox()
   private(set) lazy var cards = PendingCards(store: store, engine: engine, outbox: outbox)
 
@@ -33,6 +35,7 @@ final class ChatWorkspaceCoordinator {
   ) {
     self.store = store
     self.engine = engine
+    automations = AutomationStore(conversations: store)
     attention = Attention(store.conversations)
     knownIDs = Set(store.conversations.map(\.id))
     engine.onStopRequested = { [unowned self] id in attention.stopRequested(id) }
@@ -222,7 +225,7 @@ final class ChatWorkspaceCoordinator {
       preferred: preferredProviderID())
   }
 
-  private func newChatSettings(for provider: String) -> ChatOutbox.ChatStart {
+  func newChatSettings(for provider: String) -> ChatOutbox.ChatStart {
     var model = resolvedDefaultModel(for: provider)
     let effort = resolvedDefaultEffort(for: provider, model: model)
     if model == nil, effort != nil { model = modelOption(for: provider, model: nil)?.selection }

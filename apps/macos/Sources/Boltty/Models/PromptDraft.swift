@@ -230,7 +230,7 @@ enum PromptExpansion {
       path = try store.fileURL(for: attachment).path
     case let .text(text):
       guard text.utf8.count > inlineTextByteLimit else {
-        return (textOpenTag + text + textCloseTag, nil)
+        return (attachment.kind == .chat ? text : textOpenTag + text + textCloseTag, nil)
       }
       path = try store.fileURL(for: attachment).path
     }

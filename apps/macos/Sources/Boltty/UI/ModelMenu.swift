@@ -149,8 +149,7 @@ final class ModelChipButton: PaletteIconButton {
   }
 
   static func width(of chip: BolttyAIModelChip) -> CGFloat {
-    min(width(chip.name) + width(effortWords(chip)) + AgentPaletteMetrics.modelChipPadding * 2,
-        AgentPaletteMetrics.modelChipMaxWidth)
+    width(chip.name) + width(effortWords(chip)) + AgentPaletteMetrics.modelChipPadding * 2
   }
 
   private static func effortWords(_ chip: BolttyAIModelChip) -> String {

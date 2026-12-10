@@ -13,6 +13,7 @@ struct PaletteSurface: Equatable {
     case endDictation
     case letGoOfRegion
     case letRecallGo
+    case endFind
     case leaveChat
     case closeList
     case hide
@@ -29,6 +30,7 @@ struct PaletteSurface: Equatable {
   var asksByVoice = false
   var hasRegion = false
   var isRecalling = false
+  var isFinding = false
   var showsNoAgents = false
   var takesRegions = false
 
@@ -63,6 +65,7 @@ struct PaletteSurface: Equatable {
     if dictatesInChat { return .endDictation }
     if hasRegion { return .letGoOfRegion }
     if isRecalling { return .letRecallGo }
+    if isFinding { return .endFind }
     if hasChat { return .leaveChat }
     if listIsOpen { return .closeList }
     return .hide

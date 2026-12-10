@@ -379,7 +379,7 @@ final class PaletteActivityRowView: NSView {
     return text
   }
 
-  private static func diffText(_ diff: FileDiff) -> NSAttributedString {
+  static func diffText(_ diff: FileDiff) -> NSAttributedString {
     let paragraph = NSMutableParagraphStyle()
     paragraph.lineBreakMode = .byCharWrapping
     paragraph.minimumLineHeight = AgentPaletteMetrics.previewActivityDetailLineHeight

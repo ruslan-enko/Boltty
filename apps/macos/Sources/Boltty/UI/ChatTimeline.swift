@@ -31,6 +31,31 @@ struct ChatTimeline {
     }
   }
 
+  func turns(mentioning query: String) -> Set<String> {
+    guard !query.isEmpty else { return [] }
+    var turns = Set<String>()
+    var request: String?
+    for message in drawn {
+      if message.role == .user {
+        request = message.id
+      } else if let request, !turns.contains(request), ChatFind.mentions(query, in: message.copyableText) {
+        turns.insert(request)
+      }
+    }
+    return turns
+  }
+
+  var planProgress: PlanProgress? {
+    let turn = drawn.reversed().prefix { $0.role != .user }
+    for message in turn {
+      for part in message.parts.reversed() {
+        guard case let .activity(row) = part, let steps = row.plan else { continue }
+        return PlanProgress(steps)
+      }
+    }
+    return nil
+  }
+
   var workingOutput: String? {
     guard let running = liveWork.last(where: { $0.state == .running && !$0.isThought }),
           let detail = running.detail
@@ -51,6 +76,17 @@ struct ChatTimeline {
     if let body { return [.message(body, folded: false)] }
     return PaletteTranscript.items(
       for: liveMessages, isBusy: preview.isBusy, expandedTurns: expandedTurns, agent: preview.agent.rawValue)
+  }
+
+  func changes(in items: [PaletteTranscriptItem], undoes: Bool) -> [String: TurnChanges] {
+    var changes = TurnChanges.byRow(items: items, messages: liveMessages, isBusy: preview.isBusy)
+    guard undoes, !preview.isBusy, preview.question == nil,
+          let last = liveMessages.last(where: { $0.role == .user }),
+          last.carriedFrom == nil, !last.id.hasPrefix("pending-"),
+          let row = changes.first(where: { $0.value.id == last.id })?.key
+    else { return changes }
+    changes[row]?.undoFrom = last
+    return changes
   }
 
   var saidNothing: Bool {
@@ -161,5 +197,25 @@ struct ChatTimeline {
       id: "body-\(preview.id)", role: isRequest ? .user : .agent,
       createdAt: .distantPast, completedAt: .distantPast,
       parts: [.text(TextPart(id: "body", kind: .text, text: body))])
+  }
+}
+
+struct PlanProgress: Equatable {
+  let done: Int
+  let total: Int
+  let current: String?
+
+  init?(_ steps: [PlanStep]) {
+    let done = steps.filter { $0.status == .completed }.count
+    guard steps.count > 1, done < steps.count else { return nil }
+    self.done = done
+    total = steps.count
+    current = (steps.first { $0.status == .inProgress } ?? steps.first { $0.status != .completed })?.text
+  }
+
+  var fraction: Double { Double(done) / Double(total) }
+
+  func saying(_ words: String) -> String {
+    String(localized: "\(done) of \(total) · \(words)")
   }
 }

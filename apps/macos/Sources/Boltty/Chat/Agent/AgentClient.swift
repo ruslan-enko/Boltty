@@ -72,6 +72,7 @@ protocol AgentClient: AnyObject, Sendable {
 
   func previewUndo(sessionID: String, question: Int, directory: String) async throws -> FileUndo
   func fullOutput(ofTool toolID: String, sessionID: String) async -> String?
+  func stopBackgroundWork(_ taskIDs: [String], sessionID: String) async throws
   func undo(sessionID: String, question: Int, directory: String) async throws -> FileUndo
 
   func steer(messageID: String, text: String, to sessionID: String) async throws
@@ -97,6 +98,9 @@ extension AgentClient {
   func usageLimits() async -> AgentUsage? { nil }
   func commands(folder: String) async -> [AgentCommand] { [] }
   func fullOutput(ofTool toolID: String, sessionID: String) async -> String? { nil }
+  func stopBackgroundWork(_ taskIDs: [String], sessionID: String) async throws {
+    throw AgentClientError.transport(String(localized: "This agent can't stop its background work."))
+  }
   func previewUndo(sessionID: String, question: Int, directory: String) async throws -> FileUndo {
     throw AgentClientError.transport(String(localized: "This agent can't undo its changes."))
   }
@@ -359,6 +363,18 @@ struct AgentEventEnvelope: Equatable, Sendable {
   }
 }
 
+struct BackgroundTask: Equatable, Sendable {
+  enum Kind: Equatable, Sendable {
+    case command
+    case agent
+    case other
+  }
+
+  let id: String
+  let kind: Kind
+  let summary: String
+}
+
 struct AgentNote: Equatable, Sendable {
   enum Kind: Equatable, Sendable {
     case status
@@ -393,6 +409,7 @@ enum AgentEvent: Equatable, Sendable {
   )
   case fileChanged(sessionID: String, path: String)
   case note(sessionID: String, note: AgentNote)
+  case backgroundWork(sessionID: String, tasks: [BackgroundTask])
   case sessionDeleted(sessionID: String)
   case modelsChanged
 
@@ -402,7 +419,7 @@ enum AgentEvent: Equatable, Sendable {
     case let .messageUpdated(id, _), let .messageRemoved(id, _),
          let .partUpdated(id, _, _), let .partDelta(id, _, _, _, _),
          let .partRemoved(id, _, _), let .executionStateChanged(id, _),
-         let .sessionFailed(id, _), let .fileChanged(id, _), let .note(id, _),
+         let .sessionFailed(id, _), let .fileChanged(id, _), let .note(id, _), let .backgroundWork(id, _),
          let .sessionDeleted(id):
       return id
     case let .interactionAsked(interaction):

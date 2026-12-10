@@ -8,7 +8,7 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     .modelSelection, .modelSwitching, .effortReset, .permissions, .questions, .attachments, .images,
     .interrupt, .resumeSession, .workingDirectory, .rereadableTranscript,
     .activityHistory, .permissionMessage, .steering, .reasoningEffort, .usageLimits,
-    .folderMoving, .commands, .planMode, .forking, .fileUndo, .computerUse
+    .folderMoving, .commands, .planMode, .forking, .fileUndo, .computerUse, .backgroundStop,
   ]
 
   private let server: OpenCodeServer
@@ -40,6 +40,7 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
   private var usesComputer: Set<String> = []
   private var shells: [String: (shellID: String, sessionID: String)] = [:]
   private var shellFollowers: [String: Task<Void, Never>] = [:]
+  private var jobs: [String: [BackgroundTask]] = [:]
 
   private let urlSession: URLSession
   private let log = Logger(subsystem: "com.boltty", category: "opencode-client")
@@ -745,6 +746,7 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
         }
         emit(AgentEventEnvelope(event: .connection(.connected)))
         backoff = 250_000_000
+        Task { [weak self] in await self?.reconcileJobs() }
 
         var parser = ServerSentEventParser()
         var line: [UInt8] = []
@@ -793,6 +795,65 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
       )
     }
     followShell(event)
+    followJob(event)
+  }
+
+  private func followJob(_ event: OpenCodeDTO.EventFrame) {
+    guard event.type == "experimental.job.updated", let info = event.data?["info"],
+          let sessionID = info["sessionID"]?.stringValue, let task = Self.backgroundTask(info)
+    else { return }
+    let running = info["status"]?.stringValue == "running"
+    let current = lock.withLock { (jobs[sessionID] ?? []).filter { $0.id != task.id } }
+    setJobs(running ? current + [task] : current, of: sessionID)
+  }
+
+  private func setJobs(_ tasks: [BackgroundTask], of sessionID: String) {
+    let changed = lock.withLock { () -> Bool in
+      let before = jobs[sessionID] ?? []
+      jobs[sessionID] = tasks.isEmpty ? nil : tasks
+      return before != tasks
+    }
+    if changed { emit(AgentEventEnvelope(event: .backgroundWork(sessionID: sessionID, tasks: tasks))) }
+  }
+
+  static func backgroundTask(_ job: JSONValue) -> BackgroundTask? {
+    guard let id = job["id"]?.stringValue else { return nil }
+    let title = job["title"]?.stringValue ?? ""
+    return switch job["kind"]?.stringValue {
+    case "shell": BackgroundTask(id: id, kind: .command, summary: job["command"]?.stringValue ?? title)
+    case "subagent": BackgroundTask(id: id, kind: .agent, summary: job["description"]?.stringValue ?? title)
+    default: BackgroundTask(id: id, kind: .other, summary: title)
+    }
+  }
+
+  private func reconcileJobs() async {
+    for sessionID in lock.withLock({ Array(jobs.keys) }) {
+      guard let listed: OpenCodeDTO.DataEnvelope<[JSONValue]> = try? await perform(
+        path: "/api/experimental/job\(await placeQuery(of: sessionID, opening: "?"))", method: "GET",
+        body: Optional<EmptyBody>.none, on: await server(forSession: sessionID))
+      else { continue }
+      setJobs(
+        listed.data
+          .filter { $0["sessionID"]?.stringValue == sessionID && $0["status"]?.stringValue == "running" }
+          .compactMap(Self.backgroundTask),
+        of: sessionID)
+    }
+  }
+
+  func stopBackgroundWork(_ taskIDs: [String], sessionID: String) async throws {
+    let place = await placeQuery(of: sessionID, opening: "?")
+    let server = await server(forSession: sessionID)
+    for id in taskIDs {
+      let _: JSONValue = try await perform(
+        path: "/api/experimental/job/\(id)/cancel\(place)", method: "POST", body: EmptyBody(), on: server)
+    }
+  }
+
+  private func placeQuery(of sessionID: String, opening: String) async -> String {
+    var allowed = CharacterSet.urlQueryAllowed
+    allowed.remove(charactersIn: "&+=?")
+    let folder = await folder(of: sessionID)
+    return folder?.addingPercentEncoding(withAllowedCharacters: allowed).map { "\(opening)location%5Bdirectory%5D=\($0)" } ?? ""
   }
 
   static func domainEvents(
@@ -1388,10 +1449,7 @@ extension OpenCodeClient {
   }
 
   private func shellOutput(_ shellID: String, session sessionID: String, from cursor: Int, limit: Int) async throws -> ShellOutput {
-    var allowed = CharacterSet.urlQueryAllowed
-    allowed.remove(charactersIn: "&+=?")
-    let folder = await folder(of: sessionID)
-    let place = folder?.addingPercentEncoding(withAllowedCharacters: allowed).map { "&location%5Bdirectory%5D=\($0)" } ?? ""
+    let place = await placeQuery(of: sessionID, opening: "&")
     let envelope: OpenCodeDTO.DataEnvelope<ShellOutput> = try await perform(
       path: "/api/shell/\(shellID)/output?cursor=\(cursor)&limit=\(limit)\(place)", method: "GET",
       body: Optional<EmptyBody>.none, on: await server(forSession: sessionID))

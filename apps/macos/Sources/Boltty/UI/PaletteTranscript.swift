@@ -206,6 +206,49 @@ enum PaletteTranscriptItem: Equatable {
   case message(ConversationMessage, folded: Bool)
   case turnHeader(PaletteTurnHeader)
   case agentChange(PaletteAgentChange)
+  case time(PaletteTimeCaption)
+}
+
+struct PaletteTimeCaption: Equatable {
+  let id: String
+  let date: Date
+
+  static let pause: TimeInterval = 60 * 60
+
+  static func shows(_ date: Date, after earlier: Date?, calendar: Calendar = .current) -> Bool {
+    guard let earlier else { return false }
+    return date.timeIntervalSince(earlier) >= pause || !calendar.isDate(date, inSameDayAs: earlier)
+  }
+
+  @MainActor
+  func text(now: Date = Date(), calendar: Calendar = .current) -> String {
+    if calendar.isDate(date, inSameDayAs: now)
+      || calendar.isDate(date, inSameDayAs: calendar.date(byAdding: .day, value: -1, to: now) ?? now) {
+      return Self.relative.string(from: date)
+    }
+    let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+    if days < 7 { return Self.formatter("EEEEjmm").string(from: date) }
+    if calendar.isDate(date, equalTo: now, toGranularity: .year) { return Self.formatter("MMMdjmm").string(from: date) }
+    return Self.formatter("yMMMdjmm").string(from: date)
+  }
+
+  @MainActor private static let relative: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateStyle = .medium
+    formatter.timeStyle = .short
+    formatter.doesRelativeDateFormatting = true
+    return formatter
+  }()
+
+  @MainActor private static var formatters: [String: DateFormatter] = [:]
+
+  @MainActor private static func formatter(_ template: String) -> DateFormatter {
+    if let made = formatters[template] { return made }
+    let formatter = DateFormatter()
+    formatter.setLocalizedDateFormatFromTemplate(template)
+    formatters[template] = formatter
+    return formatter
+  }
 }
 
 struct PaletteAgentChange: Equatable {
@@ -224,6 +267,7 @@ enum PaletteTranscript {
   ) -> [PaletteTranscriptItem] {
     var items: [PaletteTranscriptItem] = []
     var lastSpeaker: String?
+    var lastAt: Date?
     var request: ConversationMessage?
     var work: [ConversationMessage] = []
 
@@ -264,9 +308,15 @@ enum PaletteTranscript {
 
     for message in messages {
       let speaker = message.carriedFrom ?? agent
-      defer { lastSpeaker = speaker }
+      defer {
+        lastSpeaker = speaker
+        lastAt = message.completedAt ?? message.createdAt
+      }
       if message.role == .user {
         flush(isLast: false)
+        if PaletteTimeCaption.shows(message.createdAt, after: lastAt) {
+          items.append(.time(PaletteTimeCaption(id: "time-\(message.id)", date: message.createdAt)))
+        }
         if let lastSpeaker, let speaker, lastSpeaker != speaker, let next = AgentId(rawValue: speaker) {
           items.append(.agentChange(PaletteAgentChange(id: "agent-\(message.id)", agent: next)))
         }

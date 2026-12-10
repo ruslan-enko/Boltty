@@ -123,6 +123,7 @@ enum CodexRolloutTranscript {
         if name == "apply_patch", let patch = payload["input"] as? String {
           activity.diff = FileDiff.unified(patch)
           activity.files = FileDiff.patchedFiles(in: patch)
+          activity.fileDiffs = FileDiff.perFile(FileDiff.patchSections(in: patch))
         }
         if let index = messages.indices.last, messages[index].role == .agent {
           messages[index].parts.append(.activity(activity))

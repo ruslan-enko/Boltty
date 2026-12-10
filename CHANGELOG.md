@@ -2,6 +2,40 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.23.0
+
+**Automations**
+- A chat can repeat: Repeat ▸ on a chat, on a question or under the open chat's
+  name runs its request again every day, every weekday, every week or every
+  hour, at the time you choose. Each run is a new chat with the same agent,
+  model, mode and folder.
+- Settings › Automations lists every repeating chat. A run missed while the Mac
+  slept goes once on waking, and a gone folder or three failures in a row pause
+  it.
+
+**What a turn changed**
+- A turn that changed files ends in one summary: how many files, the lines
+  added and removed, and each file opening to its lines. ⌘-click opens a file in
+  its editor at the change.
+- Undo Changes from Here… stands on each question whose turn changed files.
+
+**Finding and moving**
+- ⌘F finds in the open chat, and ⌥↑ ⌥↓ go from question to question.
+- A chat is renamed with a double-click on its name, or Rename on its row.
+- A question asked after a pause shows its time above it.
+- `@` lists Boltty's own chats too: chosen, the chat goes to the agent as
+  context.
+
+**Background work**
+- Commands and agents left running after a turn (Claude Code, Codex, OpenCode)
+  show at the chat's end and can be stopped.
+- An agent's to-do list leads the working line: "2 of 5 · Running npm test".
+
+**Also**
+- Word buttons are Boltty's own, white for the one that answers.
+- A turn cut off because Boltty quit says so, and Retry goes on from there.
+- A scroll of your own during a reply is no longer pulled back to the end.
+
 ## 0.22.0
 
 **Changing agent**

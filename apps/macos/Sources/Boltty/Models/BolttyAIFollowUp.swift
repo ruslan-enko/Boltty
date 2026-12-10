@@ -99,9 +99,13 @@ struct BolttyAISessionPreview: Equatable, Sendable {
   var nextAgent: AgentId? = nil
   var canResume = false
   var resumesAt: Date? = nil
+  var repetition: AutomationRepetition? = nil
   var canUndo = false
   var canBranch = false
+  var folder: String? = nil
   var note: AgentNote? = nil
+  var backgroundWork: [BackgroundTask] = []
+  var canStopBackgroundWork = false
   var statusLabel: String { BolttyAIFollowUp.statusLabel(reported: state) }
   var isBusy: Bool { BolttyAIFollowUp.isBusy(reported: state) }
 

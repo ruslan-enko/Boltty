@@ -43,6 +43,7 @@ final class PromptTextView: NSTextView {
   var onCommandPeriod: (() -> Bool)?
   var onCommandReturn: (() -> Bool)?
   var onCommandN: (() -> Bool)?
+  var onCommandF: (() -> Bool)?
   var onComposerChord: ((ComposerChord) -> Bool)?
   var onMouseDown: (() -> Void)?
 
@@ -250,13 +251,7 @@ final class PromptTextView: NSTextView {
 
   private var caretLook: PromptCaretView.Look? {
     guard let bar = caretBarRect else { return nil }
-    let size = caretFont.pointSize
-    return PromptCaretView.Look(
-      barSize: bar.size,
-      glowMargin: (size * AgentPaletteMetrics.caretGlowMarginPerPoint).rounded(.up),
-      glowSpread: size * AgentPaletteMetrics.caretGlowSpreadPerPoint,
-      glowBlur: size * AgentPaletteMetrics.caretGlowBlurPerPoint,
-      glowAlpha: AgentPaletteMetrics.caretGlowAlpha)
+    return PromptCaretView.Look(barSize: bar.size)
   }
 
   private var ownsCaret: Bool {
@@ -270,15 +265,10 @@ final class PromptTextView: NSTextView {
           visibleRect.minY <= bar.midY, bar.midY <= visibleRect.maxY
     else { return setCaretShown(false) }
     placeOverlay(over: scroll, in: host)
-    if caretView.superview !== overlay {
-      caretView.glowColors = Self.caretGlowColors(of: caretPalette)
-      overlay.addSubview(caretView)
-    }
+    if caretView.superview !== overlay { overlay.addSubview(caretView) }
     caretView.apply(look)
     caretView.frame = NSRect(
-      origin: frameInOverlay(
-        bar.insetBy(dx: -look.glowMargin, dy: -look.glowMargin), of: scroll).origin,
-      size: PromptCaretView.size(for: look))
+      origin: frameInOverlay(bar, of: scroll).origin, size: look.barSize)
     let arriving = !isCaretShown
     setCaretShown(true)
     if arriving || restartBlink {
@@ -315,14 +305,6 @@ final class PromptTextView: NSTextView {
     caretView.isHidden = !shown
   }
 
-  var caretPalette: MascotPalette? {
-    didSet { if caretPalette != oldValue { caretView.glowColors = Self.caretGlowColors(of: caretPalette) } }
-  }
-
-  private static func caretGlowColors(of palette: MascotPalette?) -> [NSColor] {
-    let glow = (palette ?? MascotPalette.face(for: nil)).glowColors
-    return [glow[0], glow[2], glow[1]]
-  }
 
   override func setSelectedRanges(
     _ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool
@@ -791,6 +773,9 @@ final class PromptTextView: NSTextView {
       return true
     }
     if key == "n", modifiers == [.command], onCommandN?() == true {
+      return true
+    }
+    if key == "f", modifiers == [.command], onCommandF?() == true {
       return true
     }
     if let key, let chord = ComposerChord(key: key, modifiers: modifiers),

@@ -25,6 +25,7 @@ final class BolttyAISessionRowView: NSView {
   private(set) var showsFace = false
   private let region = NSView()
   private var shownRegionPath: String?
+  private let clock = NSImageView()
   private let unreadDot = NSView()
   private var isHovered = false
   var hoverIsQuiet = false {
@@ -67,6 +68,12 @@ final class BolttyAISessionRowView: NSView {
     region.isHidden = true
     region.setAccessibilityElement(false)
     background.addSubview(region)
+    clock.image = BolttyIcon.clock.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.typeMeta + 2))
+    clock.contentTintColor = AgentPaletteMetrics.historyRowRestingInk
+    clock.isHidden = true
+    clock.imageScaling = .scaleNone
+    clock.setAccessibilityElement(false)
+    background.addSubview(clock)
     unreadDot.wantsLayer = true
     unreadDot.layer?.backgroundColor = AgentPaletteMetrics.resultsUnreadDotFill.cgColor
     unreadDot.isHidden = true
@@ -107,13 +114,15 @@ final class BolttyAISessionRowView: NSView {
     let showsUnread = item.hasUnread
     let regionSide = AgentPaletteMetrics.resultsMascotSize
     let faceInset = AgentPaletteMetrics.resultsRowFaceInset
-    let regionRoom = item.askedRegionPath == nil ? 0
+    let marked = item.askedRegionPath != nil || item.repeats
+    let regionRoom = !marked ? 0
       : faceInset - AgentPaletteMetrics.resultsRowTextTrailing + regionSide + AgentPaletteMetrics.resultsUnreadDotGap
-    if item.askedRegionPath != nil {
+    if marked {
       let regionFrame = NSRect(
         x: pill.width - faceInset - regionSide,
         y: ((pill.height - regionSide) / 2).rounded(), width: regionSide, height: regionSide)
       if region.frame != regionFrame { region.frame = regionFrame }
+      if clock.frame != regionFrame { clock.frame = regionFrame }
       region.layer?.applyPaletteCorner(radius: max(
         4, AgentPaletteMetrics.resultsRowCornerRadius - faceInset))
     }
@@ -170,6 +179,7 @@ final class BolttyAISessionRowView: NSView {
   }
 
   private func syncRegion() {
+    clock.isHidden = !item.repeats || item.askedRegionPath != nil
     guard item.askedRegionPath != shownRegionPath else { return }
     shownRegionPath = item.askedRegionPath
     region.isHidden = shownRegionPath == nil
@@ -186,7 +196,9 @@ final class BolttyAISessionRowView: NSView {
 
 
   private func accessibilityText(for item: BolttyAISessionItem) -> String {
-    "\(item.title), \(item.subtitle)" + (item.hasUnread ? String(localized: ", unread") : "")
+    "\(item.title), \(item.subtitle)"
+      + (item.repeats ? String(localized: ", repeats") : "")
+      + (item.hasUnread ? String(localized: ", unread") : "")
   }
 
   private func syncUnread() {

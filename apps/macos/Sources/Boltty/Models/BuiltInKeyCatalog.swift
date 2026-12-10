@@ -57,6 +57,10 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "At the start of a word: type its name, ↑ ↓ to choose, ↩ or ⇥ to add it, Esc to let go")
         ),
         BuiltInKey(
+          id: "mentionChat", title: String(localized: "Bring another chat"), keys: "@",
+          detail: String(localized: "Type two letters of its name; the agent reads that chat as context")
+        ),
+        BuiltInKey(
           id: "computerUse", title: String(localized: "Let the agent use apps"), keys: "@computer",
           detail: String(localized: "The first row of the @ list; from that request on, for the whole chat")
         ),
@@ -105,6 +109,22 @@ enum BuiltInKeyCatalog {
         BuiltInKey(
           id: "computerStop", title: String(localized: "Stop an agent using apps"), keys: "Esc",
           detail: String(localized: "While the foot of the screen says it is using one, and the panel is closed")
+        ),
+        BuiltInKey(
+          id: "find", title: String(localized: "Find in the chat"), keys: "⌘F",
+          detail: String(localized: "↩ or ↓ for the next, ⇧↩ or ↑ for the one before, Esc to go back to your words")
+        ),
+        BuiltInKey(
+          id: "questionJump", title: String(localized: "The question before or after"), keys: "⌥↑ ⌥↓",
+          detail: String(localized: "With the field empty; past the last question, the end of the chat")
+        ),
+        BuiltInKey(
+          id: "renameChat", title: String(localized: "Rename the chat"), keys: String(localized: "Double-Click"),
+          detail: String(localized: "On its name at the top; ↩ keeps it, Esc puts it back")
+        ),
+        BuiltInKey(
+          id: "openChange", title: String(localized: "Open a changed file at the change"), keys: String(localized: "⌘-Click"),
+          detail: String(localized: "On a file in the list of what a turn changed, where its editor opens at a line")
         ),
         BuiltInKey(id: "chatNewline", title: String(localized: "New line"), keys: String(localized: "⇧↩ or ⌥↩"), detail: nil),
         BuiltInKey(

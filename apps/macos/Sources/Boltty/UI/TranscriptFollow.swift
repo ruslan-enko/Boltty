@@ -109,17 +109,25 @@ struct TranscriptFollow: Equatable {
       stopped = true
     }
     let rose = origin < lastOrigin - 0.5
+    let fell = origin > lastOrigin + 0.5
     lastOrigin = origin
-    // Any move up lets go of the end: within the slack, the next streamed word
-    // pulled a slow scroll back down every time.
     if rose, distanceFromEnd > 1 {
-      followsEnd = false
-      owesJump = false
-    } else if distanceFromEnd <= AgentPaletteMetrics.transcriptFollowSlack {
+      letGo()
+    } else if distanceFromEnd <= 1 || (fell && distanceFromEnd <= AgentPaletteMetrics.transcriptFollowSlack) {
       followsEnd = true
     }
     offersLatest = hasTranscript && distanceFromEnd > AgentPaletteMetrics.transcriptLatestPillSlack
     return .person(stoppedEasing: stopped)
+  }
+
+  // A slow trackpad moves under a point an event, and each streamed word jumped back to the end before the next.
+  mutating func personScrolledUp() {
+    letGo()
+  }
+
+  private mutating func letGo() {
+    followsEnd = false
+    owesJump = false
   }
 
   struct Spring: Equatable {

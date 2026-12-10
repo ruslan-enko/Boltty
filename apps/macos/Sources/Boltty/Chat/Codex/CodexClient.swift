@@ -9,7 +9,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     .interrupt, .resumeSession, .workingDirectory, .reasoningEffort,
     .usageReporting, .rereadableTranscript, .usageLimits,
     .contextUsage, .compaction, .steering, .activityHistory, .folderMoving, .commands, .planMode,
-    .forking, .computerUse,
+    .forking, .computerUse, .backgroundStop,
   ]
 
   private let log = Logger(subsystem: "com.boltty", category: "codex-client")
@@ -26,6 +26,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private var replySegment: [String: String] = [:]
   private var partHome: [String: String] = [:]
   private var subagents: [String: Subagent] = [:]
+  private var backgroundTerminals: [String: [BackgroundTask]] = [:]
 
   private struct Subagent {
     let parentThreadID: String
@@ -315,6 +316,52 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     return home
   }
 
+  private func listBackgroundTerminals(_ threadID: String) {
+    guard let server = lock.withLock({ threads[threadID]?.loadedOn }) else { return }
+    Task { [weak self] in
+      guard let self,
+            let answer = try? await self.request(
+              "thread/backgroundTerminals/list", params: ["threadId": threadID], on: server)
+      else { return }
+      let tasks = answer.array("data").compactMap(Self.backgroundTerminal)
+      let changed = self.lock.withLock { () -> Bool in
+        guard self.threads[threadID]?.currentTurnID == nil else { return false }
+        let before = self.backgroundTerminals[threadID] ?? []
+        self.backgroundTerminals[threadID] = tasks.isEmpty ? nil : tasks
+        return before != tasks
+      }
+      if changed { self.emit(.backgroundWork(sessionID: threadID, tasks: tasks)) }
+    }
+  }
+
+  static func backgroundTerminal(_ terminal: JSONObject) -> BackgroundTask? {
+    guard let id = terminal.string("processId") else { return nil }
+    return BackgroundTask(id: id, kind: .command, summary: terminal.string("command") ?? "")
+  }
+
+  private func dropBackgroundTerminal(_ processID: String, of threadID: String) {
+    let left = lock.withLock { () -> [BackgroundTask]? in
+      guard let tasks = backgroundTerminals[threadID], tasks.contains(where: { $0.id == processID }) else {
+        return nil
+      }
+      let left = tasks.filter { $0.id != processID }
+      backgroundTerminals[threadID] = left.isEmpty ? nil : left
+      return left
+    }
+    guard let left else { return }
+    emit(.backgroundWork(sessionID: threadID, tasks: left))
+    if left.isEmpty { scheduleUnload(threadID) }
+  }
+
+  func stopBackgroundWork(_ taskIDs: [String], sessionID: String) async throws {
+    guard let server = lock.withLock({ threads[sessionID]?.loadedOn }) else { return }
+    for id in taskIDs {
+      _ = try await request(
+        "thread/backgroundTerminals/terminate", params: ["threadId": sessionID, "processId": id], on: server)
+      dropBackgroundTerminal(id, of: sessionID)
+    }
+  }
+
   private func scheduleUnload(_ threadID: String) {
     let token = UUID()
     lock.withLock { unloadTokens[threadID] = token }
@@ -328,7 +375,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private func unloadIfIdle(_ threadID: String, token: UUID) async {
     let server: JSONRPCPeer? = lock.withLock {
       guard unloadTokens[threadID] == token,
-            let thread = threads[threadID], thread.currentTurnID == nil,
+            let thread = threads[threadID], thread.currentTurnID == nil, backgroundTerminals[threadID] == nil,
             !approvals.values.contains(where: { $0.threadID == threadID })
       else { return nil }
       return thread.loadedOn
@@ -789,7 +836,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   private func serverExited(_ server: JSONRPCPeer, status: Int32, stderr: String) {
-    let (cutOff, unanswered) = lock.withLock { () -> ([String], [(String, String)]) in
+    let (cutOff, unanswered, stopped) = lock.withLock { () -> ([String], [(String, String)], [String]) in
       if process === server {
         process = nil
         startTask = nil
@@ -797,17 +844,20 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       let asked = approvals.filter { $0.value.server === server }
       for id in asked.keys { approvals.removeValue(forKey: id) }
       var cutOff: [String] = []
+      var stopped: [String] = []
       for thread in threads.values where thread.loadedOn === server || thread.loadedOn == nil {
         thread.loadedOn = nil
+        if backgroundTerminals.removeValue(forKey: thread.id) != nil { stopped.append(thread.id) }
         guard thread.currentTurnID != nil || thread.executionState.blocksSending else { continue }
         thread.currentTurnID = nil
         thread.executionState = .failed
         cutOff.append(thread.id)
       }
-      return (cutOff, asked.map { ($0.value.threadID, $0.key) })
+      return (cutOff, asked.map { ($0.value.threadID, $0.key) }, stopped)
     }
     let detail = stderr.isEmpty ? String(localized: "Codex exited (status \(status)).") : stderr
     server.failCalls(with: AgentClientError.serverStartFailed(detail))
+    for threadID in stopped { emit(.backgroundWork(sessionID: threadID, tasks: [])) }
     for (threadID, requestID) in unanswered {
       emit(.interactionResolved(sessionID: threadID, requestID: requestID, resolution: .expired))
     }
@@ -1045,6 +1095,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       }
       emit(.executionStateChanged(sessionID: threadID, state: ended))
       scheduleUnload(threadID)
+      listBackgroundTerminals(threadID)
 
     case "turn/plan/updated":
       guard let threadID = params.string("threadId"), let turnID = params.string("turnId")
@@ -1107,6 +1158,10 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     case "item/started", "item/completed":
       if method == "item/completed", let id = params.object("item")?.string("id") {
         lock.withLock { liveOutput[id] = nil }
+      }
+      if method == "item/completed", let threadID = params.string("threadId"),
+         let process = params.object("item")?.string("processId") {
+        dropBackgroundTerminal(process, of: threadID)
       }
       guard let threadID = params.string("threadId"),
             let turnID = params.string("turnId"),

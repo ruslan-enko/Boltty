@@ -526,6 +526,8 @@ final class PaletteHelpBackdrop: NSView {
     super.init(frame: .zero)
     surface.wantsLayer = true
     surface.layer?.backgroundColor = AgentPaletteMetrics.helpSurface.cgColor
+    surface.layer?.borderColor = AgentPaletteMetrics.helpEdge.cgColor
+    surface.layer?.borderWidth = AgentPaletteMetrics.helpEdgeWidth
     addSubview(surface)
   }
 

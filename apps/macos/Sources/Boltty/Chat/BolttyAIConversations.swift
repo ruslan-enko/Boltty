@@ -92,6 +92,8 @@ protocol BolttyAIConversations: AnyObject {
   func finderLocation(forRow id: UUID) -> URL?
 
   func canDeleteChat(_ id: UUID) -> Bool
+  func rename(_ id: UUID, to title: String)
+  func stopBackgroundWork(_ id: UUID) async -> Bool
 
   func deleteChat(id: UUID) async
 
@@ -121,6 +123,10 @@ protocol BolttyAIConversations: AnyObject {
   func refreshContext(for id: UUID)
   func compact(_ id: UUID)
   var usageChanged: AnyPublisher<Void, Never> { get }
+
+  func repetition(of id: UUID) -> AutomationRepetition?
+  func setRepeat(_ id: UUID, question messageID: String?, to schedule: AutomationSchedule?)
+  func runAutomationNow(chat id: UUID)
 }
 
 extension BolttyAIConversations {
@@ -133,6 +139,7 @@ extension BolttyAIConversations {
 extension ChatWorkspaceCoordinator: BolttyAIConversations {
   var conversationsChanged: AnyPublisher<Void, Never> {
     store.objectWillChange
+      .merge(with: automations.objectWillChange)
       .map { _ in () }
       .eraseToAnyPublisher()
   }
@@ -149,7 +156,8 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       conversations: store.orderedConversations,
       transcripts: store.transcripts,
       damagedIDs: store.damagedConversationIDs,
-      selectedID: store.selectedConversationID
+      selectedID: store.selectedConversationID,
+      repeating: automations.ids
     )
   }
 
@@ -158,6 +166,16 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   }
 
   func canDeleteChat(_ id: UUID) -> Bool { store.conversation(id: id) != nil }
+
+  func stopBackgroundWork(_ id: UUID) async -> Bool {
+    await engine.stopBackgroundWork(id)
+  }
+
+  func rename(_ id: UUID, to title: String) {
+    let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !name.isEmpty, !store.isReadOnly, store.conversation(id: id) != nil else { return }
+    store.giveName(name, to: id)
+  }
 
   func deleteChat(id: UUID) async {
     await engine.deleteConversation(id: id)
@@ -471,9 +489,13 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
         : nil,
       canResume: !conversation.isAskBoltty,
       resumesAt: conversation.resumesAt,
+      repetition: repetition(of: id),
       canUndo: engine.canUndoChanges(id),
       canBranch: engine.canBranch(id),
-      note: engine.notes[id]
+      folder: conversation.workingDirectory,
+      note: engine.notes[id],
+      backgroundWork: engine.backgroundWork[id] ?? [],
+      canStopBackgroundWork: engine.canStopBackgroundWork(id)
     )
   }
 

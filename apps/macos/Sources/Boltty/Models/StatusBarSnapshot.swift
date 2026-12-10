@@ -38,6 +38,8 @@ struct BolttyAISessionItem: Equatable, Identifiable, Sendable {
   var hasUnread: Bool = false
   var isAskBoltty = false
   var askedRegionPath: String? = nil
+  var automationID: UUID? = nil
+  var repeats = false
 }
 
 enum BolttyAISessionList {
@@ -46,7 +48,8 @@ enum BolttyAISessionList {
     transcripts: [UUID: ConversationTranscript] = [:],
     damagedIDs: Set<UUID> = [],
     selectedID: UUID?,
-    query: String = ""
+    query: String = "",
+    repeating: Set<UUID> = []
   ) -> [BolttyAISessionItem] {
     let rows = conversations.filter {
       !$0.isAskBoltty || transcripts[$0.id]?.messages.isEmpty == false
@@ -70,10 +73,24 @@ enum BolttyAISessionList {
         hasUnread: conversation.hasUnread,
         isAskBoltty: conversation.isAskBoltty,
         askedRegionPath: conversation.isAskBoltty
-          ? conversation.sentFiles.last { $0.asked != nil }?.path : nil
+          ? conversation.sentFiles.last { $0.asked != nil }?.path : nil,
+        automationID: conversation.automationID,
+        repeats: conversation.automationID.map(repeating.contains) ?? false
       )
     }
-    return filter(rows, transcripts: transcripts, query: query)
+    let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    return filter(searching ? rows : latestRunOnly(rows), transcripts: transcripts, query: query)
+  }
+
+  static func latestRunOnly(_ rows: [BolttyAISessionItem]) -> [BolttyAISessionItem] {
+    let newest = Dictionary(
+      rows.compactMap { row in row.automationID.map { ($0, row) } },
+      uniquingKeysWith: { $0.updatedAt >= $1.updatedAt ? $0 : $1 })
+    return rows.filter { row in
+      guard let automation = row.automationID else { return true }
+      return newest[automation]?.id == row.id || row.isCurrent
+        || row.state == .running || row.state == .blocked || row.hasUnread
+    }
   }
 
   static func subtitle(

@@ -6,6 +6,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   case agents
   case voice
   case askBoltty = "talk"
+  case automations
   case shortcuts
 
   var id: String { rawValue }
@@ -16,6 +17,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .agents: String(localized: "Agents")
     case .voice: String(localized: "Voice")
     case .askBoltty: String(localized: "Ask Boltty")
+    case .automations: String(localized: "Automations")
     case .shortcuts: String(localized: "Shortcuts")
     }
   }
@@ -26,6 +28,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .agents: .terminal
     case .voice: .mic
     case .askBoltty: .speakingPerson
+    case .automations: .clock
     case .shortcuts: .keyboard
     }
   }

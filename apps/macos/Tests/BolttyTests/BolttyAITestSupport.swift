@@ -22,6 +22,8 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   private(set) var queued: [UUID: String] = [:]
   private(set) var queuedPictures: [UUID: [ConversationAttachment]] = [:]
   private(set) var sentRequests: [String] = []
+  private(set) var renamed: [(id: UUID, title: String)] = []
+  private(set) var stoppedBackgroundWork: [UUID] = []
 
   func rememberSentRequest(_ words: String) { sentRequests.insert(words, at: 0) }
   func earlierRequests() -> [String] { sentRequests }
@@ -57,6 +59,8 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   var deletableChats: Set<UUID> = []
   func finderLocation(forRow id: UUID) -> URL? { finderLocations[id] }
   func canDeleteChat(_ id: UUID) -> Bool { deletableChats.contains(id) }
+  func rename(_ id: UUID, to title: String) { renamed.append((id, title)) }
+  func stopBackgroundWork(_ id: UUID) async -> Bool { stoppedBackgroundWork.append(id); return true }
 
   var launchable: [String] = []
   func launchableProviderIDs() -> [String] { launchable }
@@ -301,5 +305,75 @@ extension CardAnswer {
     case let .permission(decision, words): words.isEmpty ? [decision.rawValue] : [decision.rawValue, words]
     case let .plan(answer, words): [answer.rawValue] + (words.map { [$0] } ?? [])
     }
+  }
+}
+
+@objc(BolttyTestHost)
+final class BolttyTestHost: NSObject {
+  override init() {
+    super.init()
+    MainActor.assumeIsolated { HiddenSpace.takeTestWindows() }
+  }
+}
+
+// A Space nobody sees: AppKit keeps the windows' frames, order and visibility. Runs that
+// film or shoot the screen set a BOLTTY_ variable and keep them in sight.
+@MainActor
+enum HiddenSpace {
+  private typealias Connection = @convention(c) () -> Int32
+  private typealias Create = @convention(c) (Int32, Int32, CFDictionary?) -> UInt64
+  private typealias Move = @convention(c) (Int32, CFArray, CFArray) -> Void
+  private typealias SpacesOf = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+
+  private static var hide: ((NSWindow) -> Void)?
+
+  static func takeTestWindows() {
+    guard hide == nil,
+          !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("BOLTTY_") }),
+          let handle = dlopen(nil, RTLD_NOW),
+          let connection = dlsym(handle, "CGSMainConnectionID"),
+          let create = dlsym(handle, "CGSSpaceCreate"),
+          let add = dlsym(handle, "CGSAddWindowsToSpaces"),
+          let remove = dlsym(handle, "CGSRemoveWindowsFromSpaces"),
+          let spacesOf = dlsym(handle, "CGSCopySpacesForWindows")
+    else { return }
+    let cid = unsafeBitCast(connection, to: Connection.self)()
+    let space = unsafeBitCast(create, to: Create.self)(cid, 1, nil)
+    guard space != 0 else { return }
+    let addTo = unsafeBitCast(add, to: Move.self)
+    let removeFrom = unsafeBitCast(remove, to: Move.self)
+    let spaces = unsafeBitCast(spacesOf, to: SpacesOf.self)
+    let hidden = NSNumber(value: space)
+    hide = { window in
+      guard window.windowNumber > 0 else { return }
+      let windows = [NSNumber(value: window.windowNumber)] as CFArray
+      let shown = (spaces(cid, 7, windows)?.takeRetainedValue() as? [NSNumber] ?? [])
+        .filter { $0 != hidden }
+      addTo(cid, windows, [hidden] as CFArray)
+      if !shown.isEmpty { removeFrom(cid, windows, shown as CFArray) }
+    }
+    swap(#selector(NSWindow.order(_:relativeTo:)), #selector(NSWindow.boltty_order(_:relativeTo:)))
+    swap(#selector(NSWindow.orderFrontRegardless), #selector(NSWindow.boltty_orderFrontRegardless))
+  }
+
+  fileprivate static func hidden(_ window: NSWindow) { hide?(window) }
+
+  private static func swap(_ original: Selector, _ replacement: Selector) {
+    guard let a = class_getInstanceMethod(NSWindow.self, original),
+          let b = class_getInstanceMethod(NSWindow.self, replacement)
+    else { return }
+    method_exchangeImplementations(a, b)
+  }
+}
+
+extension NSWindow {
+  @objc fileprivate func boltty_order(_ place: NSWindow.OrderingMode, relativeTo other: Int) {
+    boltty_order(place, relativeTo: other)
+    if place != .out { HiddenSpace.hidden(self) }
+  }
+
+  @objc fileprivate func boltty_orderFrontRegardless() {
+    boltty_orderFrontRegardless()
+    HiddenSpace.hidden(self)
   }
 }

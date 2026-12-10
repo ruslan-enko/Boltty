@@ -11,6 +11,7 @@ final class ConversationEngine: ObservableObject {
 
   @Published private(set) var notices: [UUID: EngineNotice] = [:]
   @Published private(set) var notes: [UUID: AgentNote] = [:]
+  @Published private(set) var backgroundWork: [UUID: [BackgroundTask]] = [:]
   @Published private(set) var modelsByProvider: [String: [AgentModelOption]] = [:]
   @Published private(set) var usageByProvider: [String: AgentUsage] = [:]
   @Published private(set) var contextByConversation: [UUID: AgentContextUsage] = [:]
@@ -460,6 +461,13 @@ final class ConversationEngine: ObservableObject {
         }
         // Off the event loop: a re-read per chat held every event behind it.
         Task { [weak self] in await self?.resyncAll() }
+      }
+      return
+    }
+    if case let .backgroundWork(sessionID, tasks) = envelope.event {
+      if let id = store.conversation(remoteSessionID: sessionID, providerID: envelope.providerID)?.id,
+         backgroundWork[id] ?? [] != tasks {
+        backgroundWork[id] = tasks.isEmpty ? nil : tasks
       }
       return
     }
@@ -1034,6 +1042,28 @@ final class ConversationEngine: ObservableObject {
       }
     }
     ask.answer.resume(returning: answer)
+  }
+
+  func canStopBackgroundWork(_ conversationID: UUID) -> Bool {
+    guard let conversation = store.conversation(id: conversationID), !store.isReadOnly,
+          conversation.remoteSessionID != nil, backgroundWork[conversationID]?.isEmpty == false
+    else { return false }
+    return registry.capabilities(forProviderID: conversation.providerID).contains(.backgroundStop)
+  }
+
+  func stopBackgroundWork(_ conversationID: UUID) async -> Bool {
+    guard canStopBackgroundWork(conversationID),
+          let conversation = store.conversation(id: conversationID),
+          let session = conversation.remoteSessionID,
+          let client = registry.client(forProviderID: conversation.providerID),
+          let tasks = backgroundWork[conversationID]
+    else { return false }
+    do {
+      try await client.stopBackgroundWork(tasks.map(\.id), sessionID: session)
+      return true
+    } catch {
+      return false
+    }
   }
 
   func canUndoChanges(_ conversationID: UUID) -> Bool {

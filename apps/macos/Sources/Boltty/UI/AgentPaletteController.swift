@@ -215,6 +215,23 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       return commands.isEmpty ? nil : (agent, commands)
     }
     panelView.onMessageAction = { [weak self] in self?.perform($0) }
+    panelView.onRename = { [weak self] id, title in self?.conversations?.rename(id, to: title) }
+    panelView.onStopBackgroundWork = { [weak self] id in
+      guard let conversations = self?.conversations else { return }
+      Task { @MainActor in
+        if await !conversations.stopBackgroundWork(id) { NSSound.beep() }
+      }
+    }
+    panelView.chatHistory = { [weak self] id in
+      guard let preview = self?.conversations?.preview(for: id),
+            let history = CarriedHistory.reference(to: preview.messages, titled: preview.title)
+      else { return nil }
+      return (preview.title, history)
+    }
+    panelView.repeatMenu = { [weak self] question in
+      guard let self, let id = self.panelView.addressedSessionID else { return nil }
+      return self.repeatItem(for: id, question: question)
+    }
     panelView.offersSideChat = { [weak self] in
       guard let self, let id = self.panelView.addressedSessionID else { return false }
       return self.conversations?.canSideChat(id) == true
@@ -1080,6 +1097,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
   static let openChatTitle = String(localized: "Open Chat")
   static let forkChatTitle = String(localized: "Fork Chat")
+  static let renameChatTitle = String(localized: "rename.chat", defaultValue: "Rename", comment: "A chat row's menu item: edit the chat's name in place")
   static let deleteChatTitle = String(localized: "Delete Chat")
 
   private func showSessionMenu(for id: UUID, with event: NSEvent, from row: NSView) {
@@ -1098,6 +1116,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     menu.addItem(WorkingDirectoryMenuItem(title: Self.openChatTitle) { [weak self] in
       self?.panelView.openResult(withID: id)
     })
+    if conversations.canDeleteChat(id) {
+      menu.addItem(WorkingDirectoryMenuItem(title: Self.renameChatTitle) { [weak self] in
+        self?.panelView.renameResult(withID: id)
+      })
+    }
     if conversations.canFork(id) {
       menu.addItem(WorkingDirectoryMenuItem(title: Self.forkChatTitle) { [weak self] in
         self?.fork(id, after: nil)
@@ -1115,6 +1138,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       finder.toolTip = location.path
       menu.addItem(finder)
     }
+    if let repeatItem = repeatItem(for: id, question: nil) {
+      menu.addItem(repeatItem)
+    }
     if conversations.canDeleteChat(id) {
       menu.addItem(.separator())
       menu.addItem(WorkingDirectoryMenuItem(title: Self.deleteChatTitle) { [weak self] in
@@ -1122,6 +1148,15 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       })
     }
     return menu
+  }
+
+  func repeatItem(for id: UUID, question messageID: String?) -> NSMenuItem? {
+    guard let conversations, let repetition = conversations.repetition(of: id) else { return nil }
+    return RepeatMenu.item(repetition) { [weak conversations] schedule in
+      conversations?.setRepeat(id, question: messageID, to: schedule)
+    } runNow: { [weak conversations] in
+      conversations?.runAutomationNow(chat: id)
+    }
   }
 
   private func fork(_ id: UUID, after messageID: String?, into agent: AgentId? = nil) {

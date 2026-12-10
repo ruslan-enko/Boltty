@@ -52,8 +52,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.boltty.app
         PRODUCT_NAME: Boltty
-        MARKETING_VERSION: "0.22.0"
-        CURRENT_PROJECT_VERSION: "53"
+        MARKETING_VERSION: "0.23.0"
+        CURRENT_PROJECT_VERSION: "54"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Boltty
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
@@ -96,6 +96,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.boltty.app.tests
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSPrincipalClass: BolttyTestHost
         DEAD_CODE_STRIPPING: YES
   BolttyUITests:
     type: bundle.ui-testing

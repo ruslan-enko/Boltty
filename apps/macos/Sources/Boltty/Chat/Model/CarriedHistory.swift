@@ -2,12 +2,35 @@ import Foundation
 
 enum CarriedHistory {
   static let tag = "earlier-conversation"
+  static let referenceTag = "referenced-conversation"
   static let limit = 60_000
   static let messageLimit = 8_000
 
   static func isIn(_ text: String) -> Bool { text.contains("<\(tag)>") }
 
   static func without(_ text: String) -> String { InjectedText.without(text, tag: tag) }
+
+  static func reference(to messages: [ConversationMessage], titled title: String) -> String? {
+    let chosen = selection(of: messages)
+    guard !chosen.kept.isEmpty else { return nil }
+    let kept = chosen.kept.map { message, body in
+      "[\(message.role == .user ? "The person" : agentName(message.carriedFrom))]\n" + body
+    }
+    var opening = "The person points you to another conversation of theirs, “\(title)”, which they had "
+      + "with \(chosen.agents). It is below, as context for their message: read it, but what was done in "
+      + "it is done (files it changed are already changed), so do not do it again unless they ask."
+    if chosen.omitted > 0 {
+      opening += " Its first request is kept; the \(chosen.omitted) messages after it, up to the latest "
+        + "ones, are left out."
+    }
+    let body = ([opening] + kept).joined(separator: "\n\n")
+      .replacingOccurrences(of: "</\(referenceTag)>", with: "</\(referenceTag) >")
+    return "<\(referenceTag)>\n\(body)\n</\(referenceTag)>"
+  }
+
+  static func isReference(_ text: String) -> Bool {
+    text.hasPrefix("<\(referenceTag)>")
+  }
 
   static func request(_ words: String, carrying messages: [ConversationMessage]) -> String {
     let opensWithCommand = !words.isEmpty && AgentCommand.leading(in: words) != nil

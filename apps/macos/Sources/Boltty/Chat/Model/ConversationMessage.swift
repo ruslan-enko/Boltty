@@ -216,6 +216,7 @@ struct AgentActivity: Identifiable, Codable, Equatable, Sendable {
   var plan: [PlanStep]?
   var hiddenLines: Int?
   var diff: FileDiff?
+  var fileDiffs: [String: FileDiff]?
 
   init(
     id: String,

@@ -1916,3 +1916,238 @@ final class PaletteTranscriptTests: XCTestCase {
     XCTAssertEqual(card.messageRowForTesting("a")?.activityGroupsForTesting.count, 1)
   }
 }
+
+@MainActor
+final class TurnChangesTests: XCTestCase {
+  private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+  private func user(_ id: String) -> ConversationMessage {
+    ConversationMessage(
+      id: id, role: .user, createdAt: start, completedAt: start,
+      parts: [.text(TextPart(id: id + "t", kind: .text, text: "Fix the card."))])
+  }
+
+  private func edit(_ id: String, _ path: String, old: String? = "a\n", new: String = "b\nc\n") -> ConversationPart {
+    .activity(AgentActivity(
+      id: id, name: "Edit", state: .completed, files: [path], diff: FileDiff.between(old, new), kind: .edit))
+  }
+
+  private func agent(_ id: String, _ parts: [ConversationPart], words: String? = "Done.") -> ConversationMessage {
+    ConversationMessage(
+      id: id, role: .agent, createdAt: start.addingTimeInterval(1), completedAt: start.addingTimeInterval(9),
+      parts: parts + (words.map { [.text(TextPart(id: id + "w", kind: .text, text: $0))] } ?? []))
+  }
+
+  func testATurnSumsEachFileItChangedAndLeavesOutReads() throws {
+    let read = ConversationPart.activity(AgentActivity(
+      id: "r", name: "Read", state: .completed, files: ["/p/notes.md"], kind: .read))
+    let failed = ConversationPart.activity(AgentActivity(
+      id: "f", name: "Edit", state: .failed, files: ["/p/broken.js"], diff: FileDiff.between("x\n", "y\n"), kind: .edit))
+    let changes = try XCTUnwrap(TurnChanges(id: "u", messages: [
+      agent("a", [read, edit("e1", "/p/card.js"), failed], words: nil),
+      agent("b", [edit("e2", "/p/card.js", old: "q\n", new: "r\n"), edit("e3", "/p/index.html", old: nil, new: "<p>\n")]),
+    ]))
+
+    XCTAssertEqual(changes.files.map(\.path), ["/p/card.js", "/p/index.html"])
+    XCTAssertEqual(changes.files.map(\.added), [3, 1])
+    XCTAssertEqual(changes.files.map(\.removed), [2, 0])
+    XCTAssertEqual(changes.added, 4)
+    XCTAssertEqual(changes.removed, 2)
+    XCTAssertNotNil(changes.files[0].diff, "every edit of the file, joined")
+  }
+
+  func testAPictureOrAVideoStaysACardAndTextGoesInTheSummary() {
+    let made = agent("a", [
+      .activity(AgentActivity(id: "i", name: "image_gen", state: .completed, files: ["/p/poster.png"], kind: .other)),
+      .activity(AgentActivity(id: "v", name: "bash", state: .completed, files: ["/p/out.mp4"], kind: .command)),
+      edit("e", "/p/app.swift"),
+      .activity(AgentActivity(id: "w", name: "write", state: .completed, files: ["/p/notes.md"])),
+    ])
+
+    XCTAssertEqual(made.fileCards, ["/p/poster.png", "/p/out.mp4"])
+    XCTAssertEqual(TurnChanges(id: "u", messages: [made])?.files.map(\.path), ["/p/app.swift", "/p/notes.md"])
+  }
+
+  func testACallOverSeveralFilesCountsEachOnItsOwn() throws {
+    let patch = """
+    *** Begin Patch
+    *** Update File: /p/a.js
+    @@
+    -one
+    +two
+    +three
+    *** Add File: /p/b.js
+    +new
+    *** End Patch
+    """
+    var call = AgentActivity(
+      id: "p", name: "apply_patch", state: .completed, files: FileDiff.patchedFiles(in: patch),
+      diff: FileDiff.unified(patch), kind: .edit)
+    call.fileDiffs = FileDiff.perFile(FileDiff.patchSections(in: patch))
+    let changes = try XCTUnwrap(TurnChanges(id: "u", messages: [agent("a", [.activity(call)])]))
+
+    XCTAssertEqual(changes.files.map(\.path), ["/p/a.js", "/p/b.js"])
+    XCTAssertEqual(changes.files.map(\.added), [2, 1])
+    XCTAssertEqual(changes.files.map(\.removed), [1, 0])
+    XCTAssertEqual(changes.added, 3)
+  }
+
+  func testTheSummaryStandsUnderTheTurnsLastRowFoldedOrNot() {
+    let messages = [user("u1"), agent("a", [edit("e1", "/p/a.js")], words: nil), agent("b", []),
+                    user("u2"), agent("c", [])]
+    let folded = PaletteTranscript.items(for: messages, isBusy: false, expandedTurns: [])
+    let open = PaletteTranscript.items(for: messages, isBusy: false, expandedTurns: ["u1"])
+
+    XCTAssertEqual(TurnChanges.byRow(items: folded, messages: messages, isBusy: false).keys.sorted(), ["a"])
+    XCTAssertEqual(TurnChanges.byRow(items: open, messages: messages, isBusy: false).keys.sorted(), ["a"])
+    XCTAssertEqual(TurnChanges.byRow(items: open, messages: messages, isBusy: false)["a"]?.id, "u1")
+  }
+
+  func testARunningTurnHasNoSummaryYet() {
+    let messages = [user("u"), agent("a", [edit("e", "/p/a.js")])]
+    let items = PaletteTranscript.items(for: messages, isBusy: true, expandedTurns: [])
+
+    XCTAssertTrue(TurnChanges.byRow(items: items, messages: messages, isBusy: true).isEmpty)
+  }
+
+  func testUndoIsOfferedOnlyOnTheLatestTurnFromItsQuestion() {
+    let messages = [user("u1"), agent("a", [edit("e1", "/p/a.js")]), user("u2"), agent("b", [edit("e2", "/p/b.js")])]
+    let timeline = ChatTimeline(BolttyAISessionPreview(
+      id: UUID(), title: "Chat", agent: .claude, state: .finished, body: "", messages: messages))
+    let items = timeline.items(expandedTurns: [])
+    let changes = timeline.changes(in: items, undoes: true)
+
+    XCTAssertNil(changes["a"]?.undoFrom)
+    XCTAssertEqual(changes["b"]?.undoFrom?.id, "u2")
+    XCTAssertNil(timeline.changes(in: items, undoes: false)["b"]?.undoFrom)
+  }
+
+  func testAFilesPlaceIsReadFromTheChatsFolder() {
+    XCTAssertEqual(TurnChanges.place(of: "/p/site/card.js", in: "/p").folder, "site/")
+    XCTAssertEqual(TurnChanges.place(of: "/p/card.js", in: "/p/").folder, "")
+    XCTAssertEqual(TurnChanges.place(of: "/elsewhere/x.js", in: "/p").folder, "/elsewhere/")
+  }
+
+  func testPastFiveFilesFourShowUntilAllAreAskedFor() throws {
+    let changes = try XCTUnwrap(TurnChanges(id: "u", messages: [
+      agent("a", (1...7).map { edit("e\($0)", "/p/f\($0).js") }),
+    ]))
+
+    XCTAssertEqual(changes.shown(expanded: []).count, 4)
+    XCTAssertEqual(changes.shown(expanded: [changes.allKey]).count, 7)
+  }
+}
+
+@MainActor
+final class OpenChatAdditionsTests: XCTestCase {
+  private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+  private func message(_ id: String, _ role: ConversationMessage.Role, at offset: TimeInterval) -> ConversationMessage {
+    ConversationMessage(
+      id: id, role: role, createdAt: start.addingTimeInterval(offset), completedAt: start.addingTimeInterval(offset),
+      parts: [.text(TextPart(id: "\(id)-t", kind: .text, text: "words \(id)"))])
+  }
+
+  func testTimeCaptionStandsOnlyAfterAnHourOrAnotherDay() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let noon = Date(timeIntervalSince1970: 1_800_000_000 - 1_800_000_000.truncatingRemainder(dividingBy: 86_400) + 43_200)
+    XCTAssertFalse(PaletteTimeCaption.shows(noon, after: nil, calendar: calendar))
+    XCTAssertFalse(PaletteTimeCaption.shows(noon, after: noon.addingTimeInterval(-59 * 60), calendar: calendar))
+    XCTAssertTrue(PaletteTimeCaption.shows(noon, after: noon.addingTimeInterval(-60 * 60), calendar: calendar))
+    let afterMidnight = noon.addingTimeInterval(12 * 3600 + 600)
+    XCTAssertTrue(PaletteTimeCaption.shows(afterMidnight, after: afterMidnight.addingTimeInterval(-1200), calendar: calendar))
+  }
+
+  func testTimeCaptionGoesOverTheQuestionAfterAPause() {
+    let messages = [
+      message("q1", .user, at: 0), message("a1", .agent, at: 5),
+      message("q2", .user, at: 60), message("a2", .agent, at: 65),
+      message("q3", .user, at: 2 * 3600), message("a3", .agent, at: 2 * 3600 + 5),
+    ]
+    let times = PaletteTranscript.items(for: messages, isBusy: false, expandedTurns: []).compactMap { item in
+      if case let .time(caption) = item { return caption.id }
+      return nil
+    }
+    XCTAssertEqual(times, ["time-q3"])
+  }
+
+  func testPlanProgressCountsStepsAndNamesTheOneAtWork() {
+    XCTAssertNil(PlanProgress([PlanStep(text: "One", status: .inProgress)]))
+    XCTAssertNil(PlanProgress([PlanStep(text: "One", status: .completed), PlanStep(text: "Two", status: .completed)]))
+    let progress = PlanProgress([
+      PlanStep(text: "Read", status: .completed),
+      PlanStep(text: "Edit", status: .inProgress),
+      PlanStep(text: "Test", status: .pending),
+    ])
+    XCTAssertEqual(progress?.done, 1)
+    XCTAssertEqual(progress?.total, 3)
+    XCTAssertEqual(progress?.current, "Edit")
+  }
+
+  func testFindWrapsAndStartsAgainOnANewQuery() {
+    var find = ChatFind()
+    find.search("run", found: 3)
+    XCTAssertEqual(find.current, 0)
+    find.step(by: -1)
+    XCTAssertEqual(find.current, 2)
+    find.step(by: 1)
+    XCTAssertEqual(find.current, 0)
+    find.step(by: 1)
+    find.search("run", found: 2)
+    XCTAssertEqual(find.current, 1)
+    find.search("runs", found: 2)
+    XCTAssertEqual(find.current, 0)
+    XCTAssertEqual(ChatFind.ranges(of: "cafe", in: "Café and CAFE").count, 2)
+  }
+
+  func testChatMentionNeedsTwoLettersAndLeavesTheOpenChatOut() {
+    let open = UUID()
+    func chat(_ title: String, _ age: TimeInterval, id: UUID = UUID()) -> BolttyAISessionItem {
+      BolttyAISessionItem(
+        id: id, title: title, subtitle: "", agent: .claude, isCurrent: false, updatedAt: start.addingTimeInterval(-age))
+    }
+    let chats = [chat("Release notes", 30), chat("Release script", 10), chat("Notes app", 20), chat("Release", 0, id: open)]
+    XCTAssertTrue(ChatMention.matching("r", in: chats, leaving: nil).isEmpty)
+    XCTAssertEqual(ChatMention.matching("rel", in: chats, leaving: open).map(\.title), ["Release script", "Release notes"])
+  }
+
+  func testAChatCardGoesAsAReferenceTheTranscriptKeeps() {
+    let reference = CarriedHistory.reference(
+      to: [message("q", .user, at: 0), message("a", .agent, at: 1)], titled: "Release notes")
+    XCTAssertNotNil(reference)
+    XCTAssertTrue(CarriedHistory.isReference(reference ?? ""))
+    XCTAssertFalse(CarriedHistory.isIn(reference ?? ""))
+    XCTAssertNil(CarriedHistory.reference(to: [], titled: "Empty"))
+  }
+
+  func testEditorLinkOpensAtTheFirstAddedLine() {
+    let diff = FileDiff(lines: " let a = 1\n-let b = 2\n+let b = 3\n", added: 1, removed: 1)
+    XCTAssertEqual(EditorLink.firstChangedLine(of: diff, in: "import X\nlet a = 1\nlet b = 3\n"), 3)
+    XCTAssertEqual(
+      EditorLink.url(scheme: "cursor", path: "/tmp/a b.swift", line: 3)?.absoluteString, "cursor://file/tmp/a%20b.swift:3")
+  }
+
+  func testClaudeCodeBackgroundTasksAreReadByKind() {
+    let command = JSONObject(["task_id": "b1", "task_type": "local_bash", "description": "Run the server"])
+    let agent = JSONObject(["task_id": "a1", "task_type": "local_agent"])
+    XCTAssertEqual(ClaudeCodeClient.backgroundTask(command), BackgroundTask(id: "b1", kind: .command, summary: "Run the server"))
+    XCTAssertEqual(ClaudeCodeClient.backgroundTask(agent)?.kind, .agent)
+    XCTAssertNil(ClaudeCodeClient.backgroundTask(JSONObject(["task_type": "local_bash"])))
+  }
+
+  func testCodexAndOpenCodeBackgroundWorkIsReadAsMeasured() throws {
+    let terminal = JSONObject(["itemId": "exec-1", "processId": "5383", "command": "sleep 45; echo two", "cwd": "/tmp"])
+    XCTAssertEqual(
+      CodexClient.backgroundTerminal(terminal), BackgroundTask(id: "5383", kind: .command, summary: "sleep 45; echo two"))
+    XCTAssertNil(CodexClient.backgroundTerminal(JSONObject(["command": "sleep 1"])))
+    func job(_ json: String) throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)) }
+    let shell = try job(
+      #"{"kind":"shell","id":"sh_1","sessionID":"ses_1","status":"running","title":"sleep 77; echo finished","shellID":"sh_1","command":"sleep 77; echo finished","time":{"started":1}}"#)
+    XCTAssertEqual(
+      OpenCodeClient.backgroundTask(shell), BackgroundTask(id: "sh_1", kind: .command, summary: "sleep 77; echo finished"))
+    let agent = try job(
+      #"{"kind":"subagent","id":"job_2","sessionID":"ses_1","status":"running","title":"Review","childSessionID":"ses_2","agent":"general","description":"Review the diff","time":{"started":1}}"#)
+    XCTAssertEqual(OpenCodeClient.backgroundTask(agent), BackgroundTask(id: "job_2", kind: .agent, summary: "Review the diff"))
+  }
+}
