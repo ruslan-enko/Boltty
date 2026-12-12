@@ -312,7 +312,59 @@ extension CardAnswer {
 final class BolttyTestHost: NSObject {
   override init() {
     super.init()
-    MainActor.assumeIsolated { HiddenSpace.takeTestWindows() }
+    MainActor.assumeIsolated {
+      HiddenSpace.takeTestWindows()
+      PersonInput.keepOut()
+    }
+  }
+}
+
+// The panel takes the key without activating the app, so a test showing it took the
+// keys and clicks of whoever was working on the Mac, and hid when they clicked elsewhere.
+@MainActor
+enum PersonInput {
+  private static var isKeptOut = false
+  fileprivate static var isOrderingOut = false
+
+  static func keepOut() {
+    guard !isKeptOut,
+          let a = class_getInstanceMethod(NSApplication.self, #selector(NSApplication.sendEvent(_:))),
+          let b = class_getInstanceMethod(NSApplication.self, #selector(NSApplication.boltty_sendEvent(_:)))
+    else { return }
+    isKeptOut = true
+    method_exchangeImplementations(a, b)
+    if let c = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.resignKey)),
+       let d = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.boltty_resignKey)) {
+      method_exchangeImplementations(c, d)
+    }
+  }
+
+  fileprivate static let kinds: Set<NSEvent.EventType> = [
+    .keyDown, .keyUp, .flagsChanged,
+    .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp,
+    .otherMouseDown, .otherMouseUp, .leftMouseDragged, .rightMouseDragged,
+    .otherMouseDragged, .mouseMoved, .scrollWheel, .magnify, .swipe, .rotate,
+    .gesture, .pressure,
+  ]
+
+  fileprivate static func isThePersons(_ event: NSEvent) -> Bool {
+    guard kinds.contains(event.type), let cgEvent = event.cgEvent else { return false }
+    return cgEvent.getIntegerValueField(.eventSourceStateID)
+      == Int64(CGEventSourceStateID.hidSystemState.rawValue)
+  }
+}
+
+extension NSWindow {
+  @objc fileprivate func boltty_resignKey() {
+    if NSApp.keyWindow == nil, isVisible, !PersonInput.isOrderingOut { return }
+    boltty_resignKey()
+  }
+}
+
+extension NSApplication {
+  @objc fileprivate func boltty_sendEvent(_ event: NSEvent) {
+    if PersonInput.isThePersons(event) { return }
+    boltty_sendEvent(event)
   }
 }
 
@@ -368,6 +420,8 @@ enum HiddenSpace {
 
 extension NSWindow {
   @objc fileprivate func boltty_order(_ place: NSWindow.OrderingMode, relativeTo other: Int) {
+    PersonInput.isOrderingOut = place == .out
+    defer { PersonInput.isOrderingOut = false }
     boltty_order(place, relativeTo: other)
     if place != .out { HiddenSpace.hidden(self) }
   }

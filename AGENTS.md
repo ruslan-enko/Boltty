@@ -2661,7 +2661,10 @@ processes, so it is Boltty's to give.
     down any CLI they start. Its windows go to a Space nobody sees (`HiddenSpace`,
     the test bundle's `BolttyTestHost`): AppKit keeps their frames, order and
     visibility, and the person's screen stays theirs. A run with any `BOLTTY_`
-    variable (sheets, shots, films, live agents) keeps them in sight.
+    variable (sheets, shots, films, live agents) keeps them in sight. The panel
+    takes the key without activating, so the host drops the keyboard's and the
+    mouse's own events and ignores a key lost to another app (`PersonInput`):
+    tests make their own, and the person's typing ran into a test's field.
 11. **Write no comments.** 99% of comments in code are not needed, so the default
     is none. Forbidden: a comment on what the code already says, a doc comment by
     habit, a section heading, history of what was tried, the story of the bug a
