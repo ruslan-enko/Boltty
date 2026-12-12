@@ -2,6 +2,17 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.23.1
+
+- A failure card reads as a Mac's alert: its mark, the sentence, the agent's own
+  words under it and the buttons, with nothing to open. Red and orange are as vivid
+  as the accent.
+- Code in an answer is coloured by its keywords and calls, and a command's output by
+  its errors, warnings and passes.
+- Work left running after a turn is a row per task, each with its own Stop.
+- The panel's glass has a soft light rim at the top and the foot, fading down the
+  sides.
+
 ## 0.23.0
 
 **Automations**
