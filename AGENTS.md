@@ -1079,7 +1079,7 @@ The loop that must keep working:
   denser over the rim, at the foot and fading up the corners (`rimShade`). Shaded
   all the way round, with the glass half a point inside the ramp, the edge was a
   black line: the glass runs to the shell's very edge. Over the shade lies a light
-  rim of Boltty's own, as Siri's panel has (`rimLight`: white at 0.26 and 0.09, half a
+  rim of Boltty's own, as Siri's panel has (`rimLight`: white at 0.18 and 0.065, half a
   point and a point): full at the top and the foot, fading over about a corner's
   radius to nothing down the sides, the same whether the panel is key or not. Only
   where the rim is shaded. It is worn by the shell
