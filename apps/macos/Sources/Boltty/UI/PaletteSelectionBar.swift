@@ -65,6 +65,10 @@ final class PaletteSelectionBar: NSView {
 
   override func mouseDown(with event: NSEvent) {}
 
+  override func resetCursorRects() {
+    addCursorRect(bounds, cursor: .arrow)
+  }
+
   private static func wordButton(_ title: String) -> GlassPillLabelButton {
     let button = GlassPillLabelButton(frame: .zero)
     button.translatesAutoresizingMaskIntoConstraints = false

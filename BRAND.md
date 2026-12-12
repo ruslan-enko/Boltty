@@ -75,8 +75,8 @@ Two colours of their own, for marks only, never fills or words, on the panel's g
 
 | Token | Dark | Swift | For |
 |---|---|---|---|
-| **Failure** | `oklch(0.78 0.17 24)` | `BolttyBrand.failureOnGlass` | something broke: a turn, a capture, a tool; a diff's removed lines |
-| **Waiting** | `oklch(0.86 0.15 62)` | `BolttyBrand.waitingOnGlass` | something waits on the person or on time: a limit, a sign-in, a permission |
+| **Failure** | `oklch(0.68 0.24 29)` | `BolttyBrand.failureOnGlass` | something broke: a turn, a capture, a tool; a diff's removed lines |
+| **Waiting** | `oklch(0.76 0.19 55)` | `BolttyBrand.waitingOnGlass` | something waits on the person or on time: a limit, a sign-in, a permission |
 
 A hint that is neither keeps the secondary label colour.
 

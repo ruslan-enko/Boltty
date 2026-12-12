@@ -1079,7 +1079,7 @@ The loop that must keep working:
   denser over the rim, at the foot and fading up the corners (`rimShade`). Shaded
   all the way round, with the glass half a point inside the ramp, the edge was a
   black line: the glass runs to the shell's very edge. Over the shade lies a light
-  rim of Boltty's own, as Siri's panel has (`rimLight`: white at 0.42 and 0.15, half a
+  rim of Boltty's own, as Siri's panel has (`rimLight`: white at 0.26 and 0.09, half a
   point and a point): full at the top and the foot, fading over about a corner's
   radius to nothing down the sides, the same whether the panel is key or not. Only
   where the rim is shaded. It is worn by the shell
@@ -1175,11 +1175,12 @@ The loop that must keep working:
   stored in the transcript.
 - Work the agent left running after its turn (Claude Code's background commands and
   agents, Codex's background terminals, OpenCode's background jobs; `AgentEvent.backgroundWork`,
-  `ConversationEngine.backgroundWork`) is a caption
-  at the chat's end while no turn runs ("1 command running in the background",
-  `PaletteBackgroundWorkView`), what each is on its help tag, and a stop square where
-  the agent declares `.backgroundStop`: Stop, Stop All for several. Not stored: it
-  goes with the process.
+  `ConversationEngine.backgroundWork`) is a strip
+  at the chat's end while no turn runs (`PaletteBackgroundWorkView`), as a Live Activity
+  stands: on the card's fill, a row each, a small green dot, what it is (its command line,
+  its agent's task) and, where the agent declares `.backgroundStop`, its own Stop, a square in a circle (`stopCircle`),
+  which stops that one alone. One caption with Stop All was there and was removed: it said
+  how many, not which, and could stop only all of them. Not stored: it goes with the process.
 - A finished turn with work gets "Worked for …" and folds to its last prose. That
   line is a caption (11, tabular figures, `previewTurnHeaderFontSize`): at a work
   row's size and ink it read as one more run of work. A
@@ -1233,8 +1234,11 @@ The loop that must keep working:
   5 apart, so a wrapped item ends where it is seen to. A code block names its fence's
   language over the code beside its Copy (`CodeBlock`, `answerCodeBlockHeaderHeight`),
   wraps at words, and is coloured quietly by a small scanner of Boltty's own
-  (`CodeHighlighting`: comments, strings, numbers, capitalised names, a diff's lines)
-  only for languages it knows; no package.
+  (`CodeHighlighting`: comments, strings, numbers, keywords, calls, capitalised names, a
+  diff's lines) only for languages it knows; no package. Output (a fence with no language,
+  a command's well, the working line's last lines) colours what a person scans for
+  (`outputSpans`): a line of errors or failures in the removed red, warnings in Waiting's
+  orange, PASS or ok in the added green; "0 errors" is not an error.
 - **An edit shows what it changed** (`AgentActivity.diff`, `FileDiff`): its row says
   "+3 −1" after its words, in green and red written in OKLCH, and opens to the lines
   with two of context and ⋯ between hunks (`previewActivityDiffLineCap` 80; 200 kept).
@@ -1314,6 +1318,14 @@ The loop that must keep working:
 - A tool cut off with its turn (OpenCode's `error.type` `aborted`) is
   `AgentActivity.State.interrupted`: no warning and none of "Tool execution
   interrupted", since the turn's "Stopped" says it.
+- A failure card stands as a Mac's alert now does, every part on one leading edge: its mark
+  on top (24, 12 above the title), the sentence under it as the title, at 16 medium, an answer's H3 (`failureSentenceFontSize`;
+  at the answer's 15 it read as one more line of prose, at 18 it shouted), the CLI's own words under it
+  (`AgentFailureReport.details`, mono in secondary ink, three lines at most, the whole on the
+  help tag, Copy on the card's right click), then the buttons. A Details disclosure was there,
+  first in the buttons' row and then under them, and was removed: a click to read one line.
+  The mark beside the sentence read as four cards built differently. The queued message stands the same way: its eyebrow, the
+  words in primary ink, "Sends after this turn finishes." under them, Edit message under all.
 - A failure belongs to the turn that produced it; once the agent speaks again
   it draws no card. A failure is never a bubble. One sentence serves every failure,
   but for a used-up plan, a free model's spent allowance (`saysFreeLimitIsUsed`) and a
@@ -1321,12 +1333,12 @@ The loop that must keep working:
   offers Choose Model, its Retry sends the request again, and the chip wears the
   failure's accent. A turn that failed before any reply keeps its words on an empty
   agent message. A turn cut off by Boltty quitting says so (`quitSentence`, a hint,
-  no Details), and its Retry sends "Continue where you left off.". A re-read keeps a
-  failure the CLI's record does not hold; Details are the latest turn's alone. A
+  no CLI words), and its Retry sends "Continue where you left off.". A re-read keeps a
+  failure the CLI's record does not hold; the CLI's words are the latest turn's alone. A
   cause the evidence names plainly (signed out, servers busy, no
   network, the CLI stopped) is said in the sentence (`AgentFailureReport.reason`, by
   whole words and whole status codes); anything else is the one sentence, and the CLI's
-  own words stay under Details. A used-up plan offers no Retry until its reset (it would
+  own words stay under the sentence. A used-up plan offers no Retry until its reset (it would
   fail again, `retryReturns`). Any failure offers **Ask <agent>** where another is ready
   with plan left (`nextAgent`), beside Retry but for a used-up plan: the chat switches to
   that agent as Continue In does, its unanswered request sent at once. **Choose Agent…** beside it lists every other
@@ -1346,7 +1358,8 @@ The loop that must keep working:
   is the red warning (a turn, a capture, a tool); something waits on the person or on time is
   Waiting's colour with what it waits for (a lock to sign in or to allow, a clock for a limit, the folder,
   power for an agent not ready, a warning for a gone model); a hint is in secondary ink (an
-  arrow up to the question above). One orange for all of them read as one alarm.
+  arrow up to the question above). One orange for all of them read as one alarm. Both are as vivid as the accent (chroma near
+  0.2): paler, the red and the orange read as dull beside the yellow.
 - **Errors are said on Boltty's glass, never in an `NSAlert`**: an alert activates Boltty,
   which the panel never does, and the panel hides under it. A failure of a turn is its
   card; anything else is the notice over the composer (`PaletteNoticeView`), one sentence
@@ -2352,7 +2365,7 @@ processes, so it is Boltty's to give.
 - **A word button is drawn here** (`GlassPillLabelButton` in the panel,
   `BolttyWordButtonStyle` in Settings, setup and the permissions window):
   32 high, corner 10, 14 of inset, rounded 13 medium. Quiet is a faint fill
-  and a 1 pt hairline. The primary is white with black words
+  and a half-point hairline (`wordButtonHairline`): at 1 pt it read as a frame. The primary is white with black words
   (`.bolttyProminentButton()`): Let's Go, Allow All, the lit permission
   answer, and Install once an update is ready. On a light page the white one
   keeps a dark hairline. Icon discs, Send, chips and rows stay glass or flat.

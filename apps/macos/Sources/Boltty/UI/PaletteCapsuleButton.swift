@@ -50,7 +50,7 @@ final class GlassPillLabelButton: PaletteIconButton {
   }
 
   private func applyEdge() {
-    layer?.borderWidth = isPrimary ? 0 : 1
+    layer?.borderWidth = isPrimary ? 0 : AgentPaletteMetrics.wordButtonHairline
     layer?.borderColor = NSColor.white.withAlphaComponent(
       PaletteInk.contrasted(isEnabled ? 0.16 : 0.08)
     ).cgColor

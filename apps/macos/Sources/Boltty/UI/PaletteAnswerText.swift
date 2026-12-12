@@ -622,6 +622,23 @@ final class PaletteAnswerTextView: NSTextView {
     (view as? AnswerSelectionHost)?.answerSelectionEnded(in: self)
   }
 
+  // NSTextView sets the I-beam on every move inside its frame, even under a view that covers it.
+  override func mouseMoved(with event: NSEvent) {
+    if isCovered(at: event) { return NSCursor.arrow.set() }
+    super.mouseMoved(with: event)
+  }
+
+  override func cursorUpdate(with event: NSEvent) {
+    if isCovered(at: event) { return NSCursor.arrow.set() }
+    super.cursorUpdate(with: event)
+  }
+
+  private func isCovered(at event: NSEvent) -> Bool {
+    guard let content = window?.contentView, event.window === window else { return false }
+    let hit = content.hitTest(content.convert(event.locationInWindow, from: nil))
+    return hit.map { !$0.isDescendant(of: self) } ?? false
+  }
+
   init() {
     let storage = NSTextStorage()
     let layout = PaletteAnswerLayoutManager()
@@ -949,11 +966,14 @@ final class PaletteCodeBlockView: NSView {
 
 enum CodeHighlighting {
   enum Ink {
-    case comment, string, number, type, added, removed
+    case comment, string, number, type, keyword, function, added, removed, warning
 
     var color: NSColor {
       switch self {
       case .comment: PaletteInk.secondary
+      case .keyword: AgentPaletteMetrics.answerCodeKeywordInk
+      case .function: AgentPaletteMetrics.answerCodeFunctionInk
+      case .warning: AgentPaletteMetrics.waitingAccent
       case .string: AgentPaletteMetrics.answerCodeStringInk
       case .number: AgentPaletteMetrics.answerCodeNumberInk
       case .type: AgentPaletteMetrics.answerCodeTypeInk
@@ -968,7 +988,36 @@ enum CodeHighlighting {
     var blockComments = false
     var quotes: Set<unichar> = [34, 39]
     var types = false
+    var keywords: Set<String> = []
   }
+
+  private static let slashKeywords: Set<String> = [
+    "func", "function", "fn", "def", "let", "var", "const", "val", "if", "else", "guard", "switch", "case",
+    "default", "for", "while", "repeat", "do", "in", "of", "return", "break", "continue", "throw", "throws",
+    "try", "catch", "finally", "await", "async", "import", "export", "from", "package", "class", "struct",
+    "enum", "protocol", "interface", "extension", "impl", "trait", "type", "typealias", "public", "private",
+    "fileprivate", "internal", "protected", "static", "final", "override", "mut", "pub", "use", "mod",
+    "new", "this", "self", "Self", "super", "true", "false", "nil", "null", "undefined", "void", "where",
+    "match", "go", "defer", "chan", "select", "yield", "extends", "implements", "init", "deinit", "some",
+    "any", "is", "as", "instanceof", "typeof", "delete", "with", "inout", "lazy", "weak", "unowned",
+  ]
+  private static let scriptKeywords: Set<String> = [
+    "def", "class", "if", "elif", "else", "for", "while", "in", "not", "and", "or", "is", "return", "import",
+    "from", "as", "with", "try", "except", "finally", "raise", "lambda", "yield", "pass", "break", "continue",
+    "True", "False", "None", "async", "await", "global", "end", "do", "then", "unless", "module", "require",
+    "self", "nil", "true", "false",
+  ]
+  private static let shellKeywords: Set<String> = [
+    "if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "in",
+    "function", "return", "export", "local", "readonly", "set", "unset", "source", "echo", "cd", "exit",
+    "sudo", "true", "false",
+  ]
+  private static let queryKeywords: Set<String> = [
+    "select", "from", "where", "join", "left", "right", "inner", "outer", "on", "group", "by", "order",
+    "having", "insert", "into", "values", "update", "delete", "create", "table", "drop", "alter", "and",
+    "or", "not", "null", "as", "limit", "distinct", "union", "local", "function", "end", "then", "if",
+    "else", "return", "let", "in", "where", "do",
+  ]
 
   private static let hashLanguages: Set<String> = [
     "sh", "bash", "zsh", "shell", "console", "fish", "python", "py", "ruby", "rb", "yaml", "yml",
@@ -986,7 +1035,7 @@ enum CodeHighlighting {
 
   private static func grammar(for language: String) -> Grammar? {
     if slashLanguages.contains(language) {
-      var grammar = Grammar(lineComment: ["//"], blockComments: true, types: true)
+      var grammar = Grammar(lineComment: ["//"], blockComments: true, types: true, keywords: slashKeywords)
       if ["js", "javascript", "jsx", "mjs", "ts", "typescript", "tsx", "go"].contains(language) {
         grammar.quotes.insert(96)
       }
@@ -996,10 +1045,12 @@ enum CodeHighlighting {
     if hashLanguages.contains(language) {
       var grammar = Grammar(lineComment: ["#"])
       grammar.types = ["python", "py", "ruby", "rb"].contains(language)
-      if ["sh", "bash", "zsh", "shell", "console", "fish"].contains(language) { grammar.quotes.insert(96) }
+      let isShell = ["sh", "bash", "zsh", "shell", "console", "fish"].contains(language)
+      if isShell { grammar.quotes.insert(96) }
+      grammar.keywords = isShell ? shellKeywords : ["yaml", "yml", "toml", "ini", "conf", "gitignore"].contains(language) ? [] : scriptKeywords
       return grammar
     }
-    if dashLanguages.contains(language) { return Grammar(lineComment: ["--"]) }
+    if dashLanguages.contains(language) { return Grammar(lineComment: ["--"], keywords: queryKeywords) }
     if plainLanguages.contains(language) { return Grammar() }
     return nil
   }
@@ -1007,6 +1058,7 @@ enum CodeHighlighting {
   static func spans(in block: CodeBlock) -> [(NSRange, Ink)] {
     let text = block.text as NSString
     if ["diff", "patch"].contains(block.language) { return diffSpans(in: text) }
+    if ["", "text", "txt", "log", "output", "plaintext"].contains(block.language) { return outputSpans(in: text) }
     guard let grammar = grammar(for: block.language) else { return [] }
     let length = text.length
     var spans: [(NSRange, Ink)] = []
@@ -1064,13 +1116,52 @@ enum CodeHighlighting {
       if !follows, isWord(character) {
         var end = index + 1
         while end < length, isWord(text.character(at: end)) { end += 1 }
-        if grammar.types, let scalar = Unicode.Scalar(character), CharacterSet.uppercaseLetters.contains(scalar) {
+        let word = text.substring(with: NSRange(location: index, length: end - index))
+        let keyword = grammar.keywords.contains(word)
+          || grammar.keywords.contains(word.lowercased()) && dashLanguages.contains(block.language)
+        if keyword {
+          spans.append((NSRange(location: index, length: end - index), .keyword))
+        } else if grammar.types, let scalar = Unicode.Scalar(character), CharacterSet.uppercaseLetters.contains(scalar) {
           spans.append((NSRange(location: index, length: end - index), .type))
+        } else if !grammar.keywords.isEmpty, end < length, text.character(at: end) == 40 {
+          spans.append((NSRange(location: index, length: end - index), .function))
         }
         index = end
         continue
       }
       index += 1
+    }
+    return spans
+  }
+
+  private static let failureWords: Set<String> = [
+    "error", "errors", "fail", "failed", "failure", "fatal", "panic", "exception", "traceback", "✗", "✘",
+  ]
+  private static let warningWords: Set<String> = ["warning", "warn", "warnings", "deprecated"]
+  private static let passWords: Set<String> = [
+    "pass", "passed", "ok", "success", "succeeded", "done", "✓", "✔",
+  ]
+
+  static func outputSpans(in text: NSString) -> [(NSRange, Ink)] {
+    var spans: [(NSRange, Ink)] = []
+    text.enumerateSubstrings(
+      in: NSRange(location: 0, length: text.length), options: [.byLines, .substringNotRequired]
+    ) { _, range, _, _ in
+      guard range.length > 0 else { return }
+      let line = text.substring(with: range)
+      let counted = line.lowercased().replacingOccurrences(
+        of: #"\b(0|no) (errors?|failures?|failed|warnings?)\b"#, with: "", options: .regularExpression)
+      let words = counted.split { !$0.isLetter && $0 != "✗" && $0 != "✘" && $0 != "✓" && $0 != "✔" }.map(String.init)
+      if words.contains(where: failureWords.contains) {
+        spans.append((range, .removed))
+      } else if words.contains(where: warningWords.contains) {
+        spans.append((range, .warning))
+      } else if let first = words.first, passWords.contains(first) || words.contains("passed") || words.contains("succeeded") {
+        let start = (line as NSString).range(of: first, options: .caseInsensitive)
+        let mark = words.contains("passed") || words.contains("succeeded") ? range
+          : NSRange(location: range.location + start.location, length: start.length)
+        spans.append((mark, .added))
+      }
     }
     return spans
   }

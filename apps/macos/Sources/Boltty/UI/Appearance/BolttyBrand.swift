@@ -12,9 +12,9 @@ enum BolttyBrand {
 
   static var accentOnGlassHover: NSColor { NSColor(oklch: 0.9, 0.17, 87.2) }
 
-  static var failureOnGlass: NSColor { NSColor(oklch: 0.78, 0.17, 24) }
+  static var failureOnGlass: NSColor { NSColor(oklch: 0.68, 0.24, 29) }
 
-  static var waitingOnGlass: NSColor { NSColor(oklch: 0.86, 0.15, 62) }
+  static var waitingOnGlass: NSColor { NSColor(oklch: 0.76, 0.19, 55) }
 
   private static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
     NSColor(name: nil) { appearance in

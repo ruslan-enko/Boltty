@@ -1051,12 +1051,13 @@ final class ConversationEngine: ObservableObject {
     return registry.capabilities(forProviderID: conversation.providerID).contains(.backgroundStop)
   }
 
-  func stopBackgroundWork(_ conversationID: UUID) async -> Bool {
+  func stopBackgroundWork(_ conversationID: UUID, tasks chosen: [String]) async -> Bool {
     guard canStopBackgroundWork(conversationID),
           let conversation = store.conversation(id: conversationID),
           let session = conversation.remoteSessionID,
           let client = registry.client(forProviderID: conversation.providerID),
-          let tasks = backgroundWork[conversationID]
+          case let tasks = (backgroundWork[conversationID] ?? []).filter({ chosen.contains($0.id) }),
+          !tasks.isEmpty
     else { return false }
     do {
       try await client.stopBackgroundWork(tasks.map(\.id), sessionID: session)

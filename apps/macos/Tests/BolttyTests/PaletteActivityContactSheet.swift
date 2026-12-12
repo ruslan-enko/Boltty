@@ -784,7 +784,6 @@ final class PaletteActivityContactSheet: XCTestCase {
         failure: MessageFailure(name: "ProviderError", message: "HTTP 529: overloaded")),
     ]
     view.enterAddressing(preview)
-    view.previewCardForTesting.failureCardForTesting.toggleDetailsForTesting()
     view.cancelAllAnimationsAndSettle()
     view.layoutSubtreeIfNeeded()
     let ground = NSView(frame: view.frame)

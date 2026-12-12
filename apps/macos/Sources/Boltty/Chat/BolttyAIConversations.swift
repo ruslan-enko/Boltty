@@ -93,7 +93,7 @@ protocol BolttyAIConversations: AnyObject {
 
   func canDeleteChat(_ id: UUID) -> Bool
   func rename(_ id: UUID, to title: String)
-  func stopBackgroundWork(_ id: UUID) async -> Bool
+  func stopBackgroundWork(_ id: UUID, tasks: [String]) async -> Bool
 
   func deleteChat(id: UUID) async
 
@@ -167,8 +167,8 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
 
   func canDeleteChat(_ id: UUID) -> Bool { store.conversation(id: id) != nil }
 
-  func stopBackgroundWork(_ id: UUID) async -> Bool {
-    await engine.stopBackgroundWork(id)
+  func stopBackgroundWork(_ id: UUID, tasks: [String]) async -> Bool {
+    await engine.stopBackgroundWork(id, tasks: tasks)
   }
 
   func rename(_ id: UUID, to title: String) {

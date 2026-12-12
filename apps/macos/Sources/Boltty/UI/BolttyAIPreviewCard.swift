@@ -197,7 +197,7 @@ final class BolttyAIPreviewCard: NSView {
   }
   private let workingLine = PaletteWorkingLineView()
   private let backgroundLine = PaletteBackgroundWorkView()
-  var onStopBackgroundWork: (() -> Void)?
+  var onStopBackgroundWork: (([String]) -> Void)?
   private let workingOutput = NSTextField(wrappingLabelWithString: "")
   private let workingOutputBox = NSView()
   var workingLineForTesting: PaletteWorkingLineView { workingLine }
@@ -285,7 +285,7 @@ final class BolttyAIPreviewCard: NSView {
 
     queuedLabel.translatesAutoresizingMaskIntoConstraints = false
     queuedLabel.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize)
-    queuedLabel.textColor = PaletteInk.secondary
+    queuedLabel.textColor = PaletteInk.primary
     queuedLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     cancelQueuedButton.translatesAutoresizingMaskIntoConstraints = false
     cancelQueuedButton.button.target = self
@@ -295,17 +295,13 @@ final class BolttyAIPreviewCard: NSView {
     let queuedNote = NSTextField(labelWithString: String(localized: "Sends after this turn finishes."))
     queuedNote.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
     queuedNote.textColor = PaletteInk.secondary
-    let queuedActions = NSStackView(views: [queuedNote, cancelQueuedButton])
-    queuedActions.orientation = .horizontal
-    queuedActions.alignment = .centerY
-    queuedActions.spacing = 12
     queuedRow.orientation = .vertical
     queuedRow.alignment = .leading
-    queuedRow.spacing = 12
+    queuedRow.spacing = AgentPaletteMetrics.serviceActionsGap
     queuedRow.translatesAutoresizingMaskIntoConstraints = false
-    queuedRow.setViews([queuedTitle, queuedLabel, queuedActions], in: .leading)
+    queuedRow.setViews([queuedTitle, queuedLabel, queuedNote, cancelQueuedButton], in: .leading)
     queuedRow.setCustomSpacing(AgentPaletteMetrics.serviceEyebrowGap, after: queuedTitle)
-    queuedRow.setCustomSpacing(AgentPaletteMetrics.serviceActionsGap, after: queuedLabel)
+    queuedRow.setCustomSpacing(AgentPaletteMetrics.serviceEyebrowGap, after: queuedLabel)
     queuedLabel.widthAnchor.constraint(equalTo: queuedRow.widthAnchor,
       constant: -AgentPaletteMetrics.failureCardPadding * 2).isActive = true
     queuedRow.isHidden = true
@@ -333,7 +329,7 @@ final class BolttyAIPreviewCard: NSView {
     workingOutputBox.translatesAutoresizingMaskIntoConstraints = false
     workingOutputBox.isHidden = true
     backgroundLine.isHidden = true
-    backgroundLine.onStop = { [weak self] in self?.onStopBackgroundWork?() }
+    backgroundLine.onStop = { [weak self] in self?.onStopBackgroundWork?($0) }
     workingOutput.translatesAutoresizingMaskIntoConstraints = false
     workingOutput.font = NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular)
     workingOutput.textColor = PaletteInk.secondary
@@ -1171,13 +1167,27 @@ final class BolttyAIPreviewCard: NSView {
     }
   }
 
+  private static func coloured(_ output: String) -> NSAttributedString {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakMode = .byTruncatingTail
+    let text = NSMutableAttributedString(string: output, attributes: [
+      .font: NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular),
+      .foregroundColor: PaletteInk.secondary,
+      .paragraphStyle: paragraph,
+    ])
+    for (range, ink) in CodeHighlighting.outputSpans(in: output as NSString) {
+      text.addAttribute(.foregroundColor, value: ink.color, range: range)
+    }
+    return text
+  }
+
   private func applyWorkingLine(_ timeline: ChatTimeline) {
     let preview = timeline.preview
     let wasShown = !workingLine.isHidden
     workingLine.isHidden = !preview.isBusy || preview.question != nil
     standAside(preview.isWriting && !workingLine.isHidden, animated: wasShown)
     let output = workingLine.isHidden ? nil : timeline.workingOutput
-    if workingOutput.stringValue != (output ?? "") { workingOutput.stringValue = output ?? "" }
+    if workingOutput.stringValue != (output ?? "") { workingOutput.attributedStringValue = Self.coloured(output ?? "") }
     workingOutputBox.isHidden = output == nil
     let background = preview.isBusy || preview.question != nil ? [] : preview.backgroundWork
     backgroundLine.isHidden = background.isEmpty
@@ -1911,65 +1921,52 @@ extension BolttyAIPreviewCard: NSTextFieldDelegate {
 }
 
 final class PaletteBackgroundWorkView: NSView {
-  var onStop: (() -> Void)?
-  private let label = NSTextField(labelWithString: "")
-  private let stopButton = PaletteIconButton()
+  var onStop: (([String]) -> Void)?
+  private let rows = NSStackView()
+  private var shown: [BackgroundTask] = []
+  private var stoppable = false
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
-    label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = roundedAppFont(size: AgentPaletteMetrics.previewTurnHeaderFontSize).withMonospacedDigits
-    label.textColor = PaletteInk.secondary
-    label.lineBreakMode = .byTruncatingTail
-    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    addSubview(label)
-    stopButton.translatesAutoresizingMaskIntoConstraints = false
-    stopButton.isBordered = false
-    stopButton.title = ""
-    stopButton.imagePosition = .imageOnly
-    stopButton.contentTintColor = .white
-    stopButton.restingTint = ComposerControlGroup.restingInk
-    stopButton.hoverTint = .white
-    stopButton.hoverBackground = .clear
-    stopButton.target = self
-    stopButton.action = #selector(stop)
-    addSubview(stopButton)
+    wantsLayer = true
+    layer?.cornerCurve = .continuous
+    rows.translatesAutoresizingMaskIntoConstraints = false
+    rows.orientation = .vertical
+    rows.alignment = .leading
+    rows.spacing = 0
+    addSubview(rows)
+    let inset = AgentPaletteMetrics.backgroundWorkInset
     NSLayoutConstraint.activate([
-      heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewQuestionMetaRowHeight),
-      label.leadingAnchor.constraint(equalTo: leadingAnchor),
-      label.centerYAnchor.constraint(equalTo: centerYAnchor),
-      stopButton.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 2),
-      stopButton.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-      stopButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-      stopButton.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewCopyButtonSize),
-      stopButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewQuestionMetaRowHeight),
+      rows.topAnchor.constraint(equalTo: topAnchor, constant: inset),
+      rows.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -inset),
+      rows.leadingAnchor.constraint(equalTo: leadingAnchor, constant: AgentPaletteMetrics.backgroundWorkLeadingInset),
+      rows.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
     ])
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  private var shown: [BackgroundTask] = []
+  override var wantsUpdateLayer: Bool { true }
+
+  override func updateLayer() {
+    layer?.backgroundColor = AgentPaletteMetrics.backgroundWorkFill.cgColor
+    layer?.cornerRadius = AgentPaletteMetrics.backgroundWorkCornerRadius
+  }
 
   func apply(_ tasks: [BackgroundTask], canStop: Bool) {
-    if tasks != shown {
-      shown = tasks
-      stopButton.isEnabled = true
+    guard tasks != shown || canStop != stoppable else { return }
+    shown = tasks
+    stoppable = canStop
+    rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    for task in tasks {
+      let row = PaletteBackgroundTaskRow(task, canStop: canStop)
+      row.onStop = { [weak self] in self?.onStop?([task.id]) }
+      rows.addArrangedSubview(row)
+      row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
     }
-    let words = Self.words(for: tasks)
-    if label.stringValue != words { label.stringValue = words }
-    let summaries = tasks.map(\.summary).filter { !$0.isEmpty }
-    label.toolTip = summaries.isEmpty ? nil : summaries.joined(separator: "\n")
-    setAccessibilityLabel(([words] + summaries).joined(separator: ", "))
-    stopButton.isHidden = !canStop
-    let title = tasks.count > 1 ? String(localized: "Stop All") : String(localized: "Stop")
-    if stopButton.toolTip != title {
-      stopButton.toolTip = title
-      stopButton.setAccessibilityLabel(title)
-      stopButton.image = BolttyIcon.stop.image(
-        size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: title)
-    }
+    setAccessibilityLabel(Self.words(for: tasks))
   }
 
   static func words(for tasks: [BackgroundTask]) -> String {
@@ -1982,6 +1979,68 @@ final class PaletteBackgroundWorkView: NSView {
     }
     return String(localized: "\(count) tasks running in the background")
   }
+}
+
+private final class PaletteBackgroundTaskRow: NSView {
+  var onStop: (() -> Void)?
+  private let dot = MessageBubbleView()
+  private let label = NSTextField(labelWithString: "")
+  private let stopButton = PaletteIconButton()
+
+  init(_ task: BackgroundTask, canStop: Bool) {
+    super.init(frame: .zero)
+    translatesAutoresizingMaskIntoConstraints = false
+    let side = AgentPaletteMetrics.backgroundWorkDotSize
+    dot.translatesAutoresizingMaskIntoConstraints = false
+    dot.fill = AgentPaletteMetrics.backgroundWorkDotInk
+    dot.radius = side / 2
+    label.translatesAutoresizingMaskIntoConstraints = false
+    label.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    label.textColor = PaletteInk.secondary
+    label.lineBreakMode = .byTruncatingTail
+    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    let words = task.summary.isEmpty ? PaletteBackgroundWorkView.words(for: [task]) : task.summary
+    label.stringValue = words
+    label.toolTip = words
+    let title = String(localized: "Stop")
+    stopButton.translatesAutoresizingMaskIntoConstraints = false
+    stopButton.isBordered = false
+    stopButton.title = ""
+    stopButton.imagePosition = .imageOnly
+    stopButton.contentTintColor = .white
+    stopButton.restingTint = ComposerControlGroup.restingInk
+    stopButton.hoverTint = .white
+    stopButton.hoverBackground = .clear
+    stopButton.toolTip = title
+    stopButton.setAccessibilityLabel(title)
+    stopButton.image = BolttyIcon.stopCircle.image(
+      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: title)
+    stopButton.target = self
+    stopButton.action = #selector(stop)
+    stopButton.isHidden = !canStop
+    [dot, label, stopButton].forEach(addSubview)
+    let height = AgentPaletteMetrics.backgroundWorkRowHeight
+    NSLayoutConstraint.activate([
+      heightAnchor.constraint(equalToConstant: height),
+      dot.leadingAnchor.constraint(equalTo: leadingAnchor),
+      dot.centerYAnchor.constraint(equalTo: centerYAnchor),
+      dot.widthAnchor.constraint(equalToConstant: side),
+      dot.heightAnchor.constraint(equalToConstant: side),
+      label.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: AgentPaletteMetrics.backgroundWorkDotGap),
+      label.centerYAnchor.constraint(equalTo: centerYAnchor),
+      label.trailingAnchor.constraint(lessThanOrEqualTo: stopButton.leadingAnchor, constant: -4),
+      stopButton.trailingAnchor.constraint(equalTo: trailingAnchor),
+      stopButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+      stopButton.widthAnchor.constraint(equalToConstant: height),
+      stopButton.heightAnchor.constraint(equalToConstant: height),
+    ])
+    setAccessibilityElement(true)
+    setAccessibilityRole(.group)
+    setAccessibilityLabel(words)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   @objc private func stop() {
     stopButton.isEnabled = false

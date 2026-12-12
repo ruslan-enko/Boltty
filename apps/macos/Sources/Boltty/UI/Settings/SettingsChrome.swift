@@ -83,7 +83,7 @@ private struct BolttyWordButtonFace<Content: View>: View {
       .overlay {
         if showsEdge {
           RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .strokeBorder(edge, lineWidth: 1)
+            .strokeBorder(edge, lineWidth: AgentPaletteMetrics.wordButtonHairline)
         }
       }
       .opacity(isEnabled ? 1 : 0.4)

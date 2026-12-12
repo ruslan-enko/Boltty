@@ -846,32 +846,15 @@ final class BolttyAIFailureCardTests: XCTestCase {
     )
   }
 
-  func testNoProviderTextIsVisibleUntilDetailsAreOpened() {
-    let card = card(failedPreview())
-    let failure = card.failureCardForTesting
+  func testTheCLIsOwnWordsStandUnderTheSentence() {
+    let failure = card(failedPreview()).failureCardForTesting
 
-    XCTAssertFalse(failure.isShowingDetailsForTesting)
     XCTAssertFalse(
       failure.visibleSentenceForTesting.contains("undefined is not an object"),
       "the CLI's own line must not be the sentence"
     )
-
-    failure.toggleDetailsForTesting()
     XCTAssertTrue(failure.isShowingDetailsForTesting)
     XCTAssertTrue(failure.detailsTextForTesting.contains("undefined is not an object"))
-  }
-
-  func testANewFailureCollapsesTheDetailsAgain() {
-    let card = card(failedPreview())
-    let failure = card.failureCardForTesting
-    failure.toggleDetailsForTesting()
-    XCTAssertTrue(failure.isShowingDetailsForTesting)
-
-    card.apply(failedPreview(notice: "claude: Invalid session ID. Must be a valid UUID."))
-    XCTAssertFalse(
-      failure.isShowingDetailsForTesting,
-      "raw text would otherwise be on screen by default again"
-    )
   }
 
   func testCopyPutsTheEvidenceOnThePasteboardVerbatim() {

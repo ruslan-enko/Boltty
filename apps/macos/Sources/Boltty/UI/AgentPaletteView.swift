@@ -29,7 +29,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onStop: (() -> Void)?
   var onMessageAction: ((ChatMessageAction) -> Void)?
   var onRename: ((UUID, String) -> Void)?
-  var onStopBackgroundWork: ((UUID) -> Void)?
+  var onStopBackgroundWork: ((UUID, [String]) -> Void)?
   var repeatMenu: ((String?) -> NSMenuItem?)?
   var offersSideChat: (() -> Bool)?
 
@@ -1841,9 +1841,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       previewCard.onClose = { [weak self] in self?.goBack() }
       previewCard.onMessageAction = { [weak self] in self?.onMessageAction?($0) }
       previewCard.onRename = { [weak self] id, title in self?.onRename?(id, title) }
-      previewCard.onStopBackgroundWork = { [weak self] in
+      previewCard.onStopBackgroundWork = { [weak self] tasks in
         guard let self, let id = self.addressedSessionID else { return }
-        self.onStopBackgroundWork?(id)
+        self.onStopBackgroundWork?(id, tasks)
       }
       previewCard.onRenameEnded = { [weak self] in _ = self?.focusField() }
       previewCard.repeatMenu = { [weak self] in self?.repeatMenu?($0) }

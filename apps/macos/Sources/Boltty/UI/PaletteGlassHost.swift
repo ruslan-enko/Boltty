@@ -390,7 +390,7 @@ final class PaletteGlassHost: NSView {
   private let rimLight = CALayer()
   private let rimLightFade = CAGradientLayer()
   private let rimLightLayers = PaletteGlassHost.rimLight.map { _ in CALayer() }
-  static let rimLight: [(width: CGFloat, alpha: CGFloat)] = [(0.5, 0.42), (1, 0.15)]
+  static let rimLight: [(width: CGFloat, alpha: CGFloat)] = [(0.5, 0.26), (1, 0.09)]
   private var showsGlass = true
   var shadesRim = true {
     didSet { if shadesRim != oldValue { applyVerticalOverlayColors() } }

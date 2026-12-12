@@ -216,10 +216,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     panelView.onMessageAction = { [weak self] in self?.perform($0) }
     panelView.onRename = { [weak self] id, title in self?.conversations?.rename(id, to: title) }
-    panelView.onStopBackgroundWork = { [weak self] id in
+    panelView.onStopBackgroundWork = { [weak self] id, tasks in
       guard let conversations = self?.conversations else { return }
       Task { @MainActor in
-        if await !conversations.stopBackgroundWork(id) { NSSound.beep() }
+        if await !conversations.stopBackgroundWork(id, tasks: tasks) { NSSound.beep() }
       }
     }
     panelView.chatHistory = { [weak self] id in

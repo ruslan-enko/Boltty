@@ -567,6 +567,8 @@ enum AgentPaletteMetrics {
   static var answerCodeStringInk: NSColor { OKLCH(0.83, 0.09, 150).color }
   static var answerCodeNumberInk: NSColor { OKLCH(0.82, 0.1, 55).color }
   static var answerCodeTypeInk: NSColor { OKLCH(0.83, 0.08, 240).color }
+  static var answerCodeKeywordInk: NSColor { OKLCH(0.78, 0.12, 305).color }
+  static var answerCodeFunctionInk: NSColor { OKLCH(0.86, 0.09, 195).color }
   static let answerQuoteBarWidth: CGFloat = 3.5
   static var answerQuoteBar: NSColor { PaletteInk.selectedFill }
   static let answerQuoteIndent: CGFloat = 21
@@ -704,6 +706,14 @@ enum AgentPaletteMetrics {
   static var findRevealMargin: CGFloat { 48 }
   static var questionJumpLead: CGFloat { 12 }
   static var backgroundStopGrace: TimeInterval { 3 }
+  static var backgroundWorkFill: NSColor { failureCardFill }
+  static var backgroundWorkCornerRadius: CGFloat { failureDetailsCornerRadius }
+  static let backgroundWorkInset: CGFloat = 4
+  static let backgroundWorkLeadingInset: CGFloat = 12
+  static let backgroundWorkRowHeight: CGFloat = 28
+  static let backgroundWorkDotSize: CGFloat = 6
+  static let backgroundWorkDotGap: CGFloat = 8
+  static var backgroundWorkDotInk: NSColor { previewDiffAddedInk }
   static var workingLinePlanGap: CGFloat { 8 }
   static func workingLinePlanWidth(steps: Int) -> CGFloat { min(CGFloat(steps) * 10, 80) }
 
@@ -758,10 +768,12 @@ enum AgentPaletteMetrics {
 
   static var failureCardCornerRadius: CGFloat { failureDetailsCornerRadius + failureCardPadding }
   static var failureCardPadding: CGFloat { 16 }
+  static var failureSentenceFontSize: CGFloat { answerHeading3FontSize }
+  static let failureSymbolSize: CGFloat = 24
+  static let failureSymbolGap: CGFloat = 12
+  static let failureDetailsGap: CGFloat = 4
+  static let failureDetailsLines = 3
   static var failureDetailsCornerRadius: CGFloat { 12 }
-  static let failureDetailsPadding: CGFloat = 12
-  static let failureDetailsCopyInset: CGFloat = 6
-  static let failureDetailsCopyGap: CGFloat = 8
   static var failureCardFill: NSColor { PaletteInk.secondaryFill }
   static var askingCardFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.14)) }
   static var failureDetailsFill: NSColor { NSColor.black.withAlphaComponent(0.22) }
@@ -854,6 +866,7 @@ enum AgentPaletteMetrics {
   static let glassButtonHeight: CGFloat = 32
   static let wordButtonCorner: CGFloat = 10
   static let wordButtonInset: CGFloat = 14
+  static let wordButtonHairline: CGFloat = 0.5
   static let latestComposerSpacing: CGFloat = fromMock(6)
   static var glassButtonFontSize: CGFloat { typeMeta }
   static let directoryChipTextColor = PaletteInk.primary

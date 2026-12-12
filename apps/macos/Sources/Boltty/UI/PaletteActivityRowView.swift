@@ -421,7 +421,7 @@ final class PaletteActivityRowView: NSView {
       ? AgentPaletteMetrics.previewActivityThoughtLineHeight : AgentPaletteMetrics.previewActivityDetailLineHeight
     paragraph.minimumLineHeight = lineHeight
     paragraph.maximumLineHeight = lineHeight
-    return NSAttributedString(
+    let text = NSMutableAttributedString(
       string: shown(raw, hiddenLines: hiddenLines),
       attributes: [
         .font: isProse
@@ -431,6 +431,11 @@ final class PaletteActivityRowView: NSView {
         .paragraphStyle: paragraph,
       ]
     )
+    guard !isProse else { return text }
+    for (range, ink) in CodeHighlighting.outputSpans(in: text.string as NSString) {
+      text.addAttribute(.foregroundColor, value: ink.color, range: range)
+    }
+    return text
   }
 
   private static func icon(for state: AgentActivity.State) -> BolttyIcon {

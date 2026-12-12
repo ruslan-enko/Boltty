@@ -60,7 +60,7 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   func finderLocation(forRow id: UUID) -> URL? { finderLocations[id] }
   func canDeleteChat(_ id: UUID) -> Bool { deletableChats.contains(id) }
   func rename(_ id: UUID, to title: String) { renamed.append((id, title)) }
-  func stopBackgroundWork(_ id: UUID) async -> Bool { stoppedBackgroundWork.append(id); return true }
+  func stopBackgroundWork(_ id: UUID, tasks: [String]) async -> Bool { stoppedBackgroundWork.append(id); return true }
 
   var launchable: [String] = []
   func launchableProviderIDs() -> [String] { launchable }
