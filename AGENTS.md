@@ -1078,7 +1078,11 @@ The loop that must keep working:
   crescent read as a second, tighter corner inside the shell's, so the ramp is
   denser over the rim, at the foot and fading up the corners (`rimShade`). Shaded
   all the way round, with the glass half a point inside the ramp, the edge was a
-  black line: the glass runs to the shell's very edge. It is worn by the shell
+  black line: the glass runs to the shell's very edge. Over the shade lies a light
+  rim of Boltty's own, as Siri's panel has (`rimLight`: white at 0.42 and 0.15, half a
+  point and a point): full at the top and the foot, fading over about a corner's
+  radius to nothing down the sides, the same whether the panel is key or not. Only
+  where the rim is shaded. It is worn by the shell
   in every state
   — first screen, listening, list and chat — never by the composer, and only
   once the state has settled (`applySurfaceStyle` defers changes *to* a wash to
@@ -2411,7 +2415,8 @@ processes, so it is Boltty's to give.
   glass's own edge is the system's. Left on purpose: table rules, a quote's bar, the
   rule between Boltty's icon and the agents' in Settings,
   the work thread, the screen selection's edge, the Ask pointer's white edge
-  (it stands on any screen), `RingedChoice`'s ring, a quiet word button's hairline, and a help tag's.
+  (it stands on any screen), `RingedChoice`'s ring, a quiet word button's hairline, a help tag's,
+  and the shell's light rim (`rimLight`), which is the glass's edge lit, not a frame.
 - **Spacing**: numbers read off a mock go through `fromMock` / `fromHistoryMock`,
   snapped to the half-point grid. The shell's inset is 12, and nested corners are
   concentric (`outer = inner + inset`), in Settings too: a stage that fills its

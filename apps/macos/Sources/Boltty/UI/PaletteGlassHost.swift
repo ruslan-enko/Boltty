@@ -387,6 +387,10 @@ final class PaletteGlassHost: NSView {
   private let rimShadeLayers = PaletteGlassHost.rimShade.map { _ in CALayer() }
   static let rimShade: [(width: CGFloat, alpha: CGFloat)] = [(0.5, 0.25), (1, 0.23), (1.5, 0.07)]
   static let regularRimShade: Float = 0.7
+  private let rimLight = CALayer()
+  private let rimLightFade = CAGradientLayer()
+  private let rimLightLayers = PaletteGlassHost.rimLight.map { _ in CALayer() }
+  static let rimLight: [(width: CGFloat, alpha: CGFloat)] = [(0.5, 0.42), (1, 0.15)]
   private var showsGlass = true
   var shadesRim = true {
     didSet { if shadesRim != oldValue { applyVerticalOverlayColors() } }
@@ -435,12 +439,17 @@ final class PaletteGlassHost: NSView {
   private func layoutVerticalOverlayGradient() {
     let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
     let bounds = verticalOverlayView.bounds
-    for layer in [verticalOverlayGradientLayer, rimShade] + rimShadeLayers {
+    for layer in [verticalOverlayGradientLayer, rimShade, rimLight] + rimShadeLayers + rimLightLayers {
       layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
       layer.frame = bounds
       layer.contentsScale = scale
     }
     rimShadeFade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: effectiveCornerRadius)
+    rimLightFade.frame = bounds
+    if bounds.height > 0 {
+      let fade = Double(min(effectiveCornerRadius * 1.1, bounds.height / 2) / bounds.height)
+      rimLightFade.locations = [0, NSNumber(value: fade * 0.25), NSNumber(value: fade), NSNumber(value: 1 - fade), NSNumber(value: 1 - fade * 0.25), 1]
+    }
     applyVerticalOverlayColors()
   }
 
@@ -544,6 +553,15 @@ final class PaletteGlassHost: NSView {
     rimShadeFade.locations = [0, 0.72, 1]
     rimShade.mask = rimShadeFade
     verticalOverlayView.layer?.addSublayer(rimShade)
+    for (layer, light) in zip(rimLightLayers, Self.rimLight) {
+      layer.borderWidth = light.width
+      layer.borderColor = NSColor.white.withAlphaComponent(light.alpha).cgColor
+      rimLight.addSublayer(layer)
+    }
+    configureGradientAxis(rimLightFade)
+    rimLightFade.colors = [1, 0.8, 0, 0, 0.8, 1].map { NSColor.black.withAlphaComponent($0).cgColor }
+    rimLight.mask = rimLightFade
+    verticalOverlayView.layer?.addSublayer(rimLight)
     addSubview(verticalOverlayView)
     pinEdges(of: verticalOverlayView, to: self)
 
@@ -612,7 +630,7 @@ final class PaletteGlassHost: NSView {
     }
     applyContinuousCorner(to: colorLayerView.layer, radius: radius, masksToBounds: true)
     applyContinuousCorner(to: verticalOverlayView.layer, radius: radius, masksToBounds: true)
-    for rim in rimShadeLayers { applyContinuousCorner(to: rim, radius: radius) }
+    for rim in rimShadeLayers + rimLightLayers { applyContinuousCorner(to: rim, radius: radius) }
     applyContinuousCorner(to: layer, radius: radius, masksToBounds: false)
   }
 
@@ -711,6 +729,8 @@ final class PaletteGlassHost: NSView {
 
     rimShade.isHidden = !shadesRim || verticalOverlay != .bolttyAIPromptRamp
     rimShade.opacity = glassStyle == .clear ? 1 : Self.regularRimShade
+    rimLight.isHidden = rimShade.isHidden
+    rimLight.opacity = glassStyle == .clear ? 1 : Self.regularRimShade
 
     if let base = verticalOverlay.baseFillColor {
       verticalOverlayView.layer?.backgroundColor =
