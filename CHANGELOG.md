@@ -2,6 +2,20 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.24.0
+
+- A chat can be pinned from its right click: pinned chats stand in a group of their
+  own over the days, in the order pinned, and Keep chats never moves one to the Trash.
+  Show in Finder leaves the chat's menu; the folder chip still has it.
+- The usage ring is one unbroken stroke, so it no longer reads as a spinner, and the
+  composer's controls rest brighter.
+- Send stays quiet while a card waits on an empty composer, and "Always Allow" says
+  what it applies to in one sentence.
+- A tab's badge is its blue count alone, and the limits capsule on All leads with the
+  face of the agent the next chat goes to.
+- Ask Boltty's "⏎ Ask" fills as a pill of its own, and VoiceOver says it is about to ask.
+- The open chat's name is larger.
+
 ## 0.23.1
 
 - A failure card reads as a Mac's alert: its mark, the sentence, the agent's own
