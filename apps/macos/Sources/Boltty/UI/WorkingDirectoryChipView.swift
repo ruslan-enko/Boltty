@@ -356,7 +356,6 @@ final class PlanUsageRingView: PaletteIconButton {
     let nearlySpent = percent >= AgentPaletteMetrics.planRingWarningPercent
     SegmentedUsageMeter.drawRing(
       center: center, radius: diameter / 2, stroke: stroke, flipped: isFlipped,
-      segments: showsContext ? 1 : (usage?.pressing).map { UsageSegments.count(for: $0.kind) } ?? 1,
       used: motion.shown,
       fill: nearlySpent ? BolttyBrand.accentOnGlass : contentTintColor ?? tintForTesting,
       track: AgentPaletteMetrics.planRingTrack,

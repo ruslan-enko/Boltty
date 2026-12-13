@@ -228,7 +228,7 @@ no adapter; never offer a toggle for them.
 | Agent choice | ⇧Tab on the first screen walks ready, enabled agents (`AgentHistory.tabOrder`); `nil` is automatic routing: the agent with the most of its plan left (*Who takes a new chat*), or always one agent when Settings › Agents says so. Fixed once the conversation has a session. An agent the person chose that stops being ready is refused out loud, never swapped |
 | Tab on the first screen | Walks folder → microphone → text; Space presses the focused icon, which stands on a flat fill (`keyboardTargetFill`): a brighter ink alone was not seen |
 | Working folder | New chats start in `$HOME`, or, opened over Finder, in its front window's folder (`FinderSelectionService.frontFolder`, with Settings › General's Finder switch). Boltty is a Siri replacement first, not a tool for one repository. Chosen with the folder chip; once the session exists, changed only where the agent declares `.folderMoving` (all but Grok), applied before the next send |
-| Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › General › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting or open in the panel stays. Only chats touched in the last 3 days,
+| Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › General › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting, pinned or open in the panel stays. Only chats touched in the last 3 days,
 or working, waiting or chosen, are read at launch (`ConversationStore.warmAge`); the
 rest are read from disk when asked for and let go when the panel hides
 (`letColdTranscriptsGo`). A transcript keeps only what is shown: 4 000 characters of
@@ -956,9 +956,13 @@ The loop that must keep working:
   + (attach), the folder, the model.
   Right, what is read and pressed: the usage ring, the microphone, Send. Send
   is a white disc with Return in black (the composer's one pure-white fill;
-  the glass's fill while there is nothing to send, a stop square while
-  it stops). The ring is thin, from twelve o'clock
-  clockwise, in the group's inks; from 80% used its arc is the accent on glass
+  the glass's fill while there is nothing to send, and while a card waits on an
+  empty composer, where Return presses the card's lit answer: two white fills
+  were two defaults; a stop square while
+  it stops). The foot's controls rest in `footInk` (white at 72%): at the 50% the
+  transcript's Copy keeps, what is pressed was the dimmest thing in the panel. The ring is thin, from twelve o'clock
+  clockwise, in the group's inks, track and fill each one unbroken
+  stroke (cut into arcs, a track of dashes, or a nearly full fill of them, read as a spinner); from 80% used its arc is the accent on glass
   (`planRingWarningPercent`): in the ink, nearly full read as empty. An agent
   that reports no plan (OpenCode's free models) has the chat's context drawn
   there instead (`shownPercent`): an empty ring read as broken. The first screen keeps ring, folder and microphone together on the
@@ -1118,7 +1122,7 @@ The loop that must keep working:
   that holds a match is open while the find stands (`ChatTimeline.turns(mentioning:)`).
   Work rows and outputs are not searched.
   The open chat's header names it, centred between the back disc and its mirror
-  (`headerTitle`, 13 semibold); a double-click edits the name there, Return keeps it,
+  (`headerTitle`, 15 semibold: at 13 it read as a caption over the answer's 15); a double-click edits the name there, Return keeps it,
   Escape puts it back, and a click elsewhere keeps it (`beginRenaming`). A name the
   person gave is the chat's own (`Conversation.hasOwnName`), so no naming replaces it.
   ⌥↑ and ⌥↓ on an empty composer go to the question before or after, the chat gliding
@@ -1392,7 +1396,8 @@ The loop that must keep working:
   it is about verbatim in a well (tool name as a label, command in mono, long
   commands cut at six lines with "Show N More Lines"), the answers as dialog
   buttons, right to left from the default. The reach of "Always Allow" is a
-  caption over the buttons.
+  caption over the buttons, one sentence ("Always Allow applies to ls in this chat.",
+  each adapter's reach written to follow "applies"); "Always Allow: …" read as a label.
 - **Return confirms the first answer**, as the CLIs do. Do not change this
   without a new reason. On an empty composer ← and → walk the lit answer
   across the buttons in the order they stand (`moveApprovalFocus`), and Return
@@ -1474,7 +1479,7 @@ The loop that must keep working:
   disk). `agy` cannot keep no record: each name leaves one conversation, which is
   left alone. No name is no failure: the request stays, and
   the next turn tries again. Ask Boltty chats are not named, and what the
-  person typed is still found by search, off the transcript. A row's title is regular and rests in a quieter ink (`historyRowRestingInk`, label at 62%, made by `labelInk` to resolve in the panel's dark appearance: a system colour given an alpha is resolved where it is made, and on a light Mac the titles were black), as the tabs' names do; the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. **A row is
+  person typed is still found by search, off the transcript. A row's title is regular and rests in a quieter ink (`historyRowRestingInk`, label at 62%, made by `labelInk` to resolve in the panel's dark appearance: a system colour given an alpha is resolved where it is made, and on a light Mac the titles were black), as the tabs' names do; the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. A tab's badge is that blue, counting its chats unread or waiting (`setBadge`); a white dot there for work was removed: a white dot, a blue number and a blue row dot were three marks to learn, and work shows on its row. **A row is
   one line, the title**: a second line of preview or step was there and was
   removed (the preview and step are still searched and read out to VoiceOver).
   A working row's title has a band of the agent's light sweeping across it, as
@@ -1501,7 +1506,7 @@ The loop that must keep working:
   left, 18 from the foot and side (`historyFootDiscInset`). Between them, alone in the middle,
   a glass capsule of the discs' height holds the plan's thin bars
   (`HistoryLimitsCapsule`): the chosen tab's agent, on All the one a new chat
-  goes to; one bar, its most pressing window, or one per group where windows
+  goes to, its face leading the bars there, since on All nothing else says whose; one bar, its most pressing window, or one per group where windows
   come in groups (Antigravity's two). Used, not left, in the accent, each bar
   followed by what is used and the time until it resets ("33% · 22d 2h"), the
   capsule as wide as its words; on its help tag every window with its reset
@@ -1510,12 +1515,17 @@ The loop that must keep working:
   them, gone by the discs' middle (faded only to the foot, a day's heading read
   beside a disc, cut by it).
 - Right click: Open Chat, Rename (the chat opens with its name being edited), Fork Chat,
-  Fork Chat In, Show in Finder, Delete Chat
+  Fork Chat In, Pin Chat or Unpin Chat, Delete Chat
   (Boltty's own, to the Trash). It asks nothing: the row goes at once and an Undo
   Delete pill stands in the limits capsule's place for 6 s (`undoDeleteDelay`),
   the two crossfading as it comes and as it times out (pressed, it goes at once); the
   chat is trashed when it goes, or when the panel hides. An alert for a thing the
-  Trash keeps anyway trained the hand to click through. No pin.
+  Trash keeps anyway trained the hand to click through. Show in Finder was there and was
+  removed: most chats are in home, and the folder chip has it.
+- **A pinned chat stands in Pinned**, over the days, on All and its agent's tab, in the
+  order pinned (`Conversation.pinnedAt`, `AgentHistory.pinnedID`); a new message does not
+  move it. At most five (`pinLimit`): past that it is a second list. No mark on the row,
+  the group says it. Keep chats never moves one to the Trash (`ConversationStore.chats(untouchedSince:)`).
 - Typing after ↓ searches. `/` and `@` are plain text there, with no list of their own.
 
 ### Selecting the screen
@@ -1715,8 +1725,10 @@ so in the orb ("No sound is reaching the microphone…",
 - **What the keys do is said where they act** (`PaletteKeyHints`, a capsule of
   the shell's glass and ramp, always frosted, its keycaps round and concentric): under the region's orb "esc Cancel" while the
   microphone starts, "Speak your question · esc Cancel" while it listens ("Speak or
-  type your question" where it can be typed), "⏎ Ask · esc Cancel" once something was said, filling from the left in the face's light under black words, its first fifth shown as nothing and what is
-  drawn easing after it (`PaletteKeyHints.follow`: levels come in steps and fall at every word), as a pause runs
+  type your question" where it can be typed), "⏎ Ask · esc Cancel" once something was said, Ask alone filling from the left in the face's light as a pill of its own with a round
+  front (`PaletteKeyHints.pill`; run across Cancel too, the fill said "ask" and "cancel" at once), each keycap and word turning
+  black whole once the fill passes its middle (faded, the words went grey), its first fifth shown as nothing and what is
+  drawn easing after it, VoiceOver told "Asking in a moment" as it starts (`PaletteKeyHints.follow`: levels come in steps and fall at every word), as a pause runs
   toward sending by itself (`setRegionSilence`, the silence watcher's progress;
   speech empties it), and "Asking…" from Return or that pause until the face
   takes over (`regionHints`, `layoutRegionKeyHints`, riding the shell's spring,
@@ -2092,11 +2104,9 @@ processes, so it is Boltty's to give.
   (2026-11). It runs on the person's own PATH, since the installers add their folder
   to the shell's profile only when PATH lacks it. `opencode.ai/install` is
   OpenCode 1; Boltty takes `/v2/install`. Signing in stays the person's, in a terminal.
-- **A plan window's meter is segmented** wherever it stands (the tray menu, an agent's
-  page in Settings, the list's capsule, the composer's ring, cut into arcs by its most pressing window
-  and whole for the chat's context): one segment per hour of a window shorter than a day, per day
-  otherwise (5-hour 5, weekly 7, 30-day 30), each a capsule (a ring's arcs with round
-  ends), the fill running across them as one solid run with a round end, no fade (a fade
+- **A plan window's meter is segmented** wherever it stands as a bar (the tray menu, an agent's
+  page in Settings, the list's capsule; the composer's ring is whole, *The panel*): one segment per hour of a window shorter than a day, per day
+  otherwise (5-hour 5, weekly 7, 30-day 30), each a capsule, the fill running across them as one solid run with a round end, no fade (a fade
   over the last 30% made 40% read as a tenth), across segment edges. Each meter moves
   (`MeterMotion`, Core Graphics on a 60 Hz timer only while something moves): seen, it grows
   from nothing to the reading on a spring (0.7 s) and a band of white light runs along the

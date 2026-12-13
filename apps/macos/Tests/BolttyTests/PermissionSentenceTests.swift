@@ -93,7 +93,7 @@ final class PermissionDisclosureTests: XCTestCase {
     card.layoutSubtreeIfNeeded()
     let bar = try XCTUnwrap(card.approvalBarForTesting)
     XCTAssertEqual(bar.buttonTitlesForTesting, ["Deny", "Always Allow", "Allow Once"])
-    XCTAssertEqual(bar.noteForTesting, "Always Allow: this chat, for /private/var/folders/98/tmp/*")
+    XCTAssertEqual(bar.noteForTesting, "Always Allow applies to /private/var/folders/98/tmp/* in this chat.")
     XCTAssertEqual(card.bodyForTesting, "Work outside the project folder?")
   }
 
@@ -167,7 +167,7 @@ final class PermissionCardContactSheet: XCTestCase {
         prompt: PermissionSentence.sentence(action: "bash", resources: ["git push --force origin main"]),
         detail: PermissionSentence.detail(action: "bash", resources: ["git push --force origin main"]),
         options: [.init(label: "Allow Once", detail: nil, value: "accept"),
-                  .init(label: "Always Allow", detail: "this session", value: "acceptForSession"),
+                  .init(label: "Always Allow", detail: "to this session", value: "acceptForSession"),
                   .init(label: "Deny", detail: nil, value: "decline")],
         allowsMultiple: false, allowsCustom: false)),
       ("heredoc", AgentQuestion(

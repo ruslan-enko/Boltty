@@ -40,6 +40,7 @@ struct BolttyAISessionItem: Equatable, Identifiable, Sendable {
   var askedRegionPath: String? = nil
   var automationID: UUID? = nil
   var repeats = false
+  var pinnedAt: Date? = nil
 }
 
 enum BolttyAISessionList {
@@ -75,7 +76,8 @@ enum BolttyAISessionList {
         askedRegionPath: conversation.isAskBoltty
           ? conversation.sentFiles.last { $0.asked != nil }?.path : nil,
         automationID: conversation.automationID,
-        repeats: conversation.automationID.map(repeating.contains) ?? false
+        repeats: conversation.automationID.map(repeating.contains) ?? false,
+        pinnedAt: conversation.pinnedAt
       )
     }
     let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

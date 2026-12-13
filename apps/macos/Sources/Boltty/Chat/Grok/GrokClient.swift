@@ -847,9 +847,9 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   static func alwaysReach(of tool: JSONObject?) -> String {
     guard let command = tool?.object("rawInput")?.string("command"), !command.isEmpty else {
-      return String(localized: "every Grok chat")
+      return String(localized: "in every Grok chat")
     }
-    return String(localized: "every Grok chat, for \(command)")
+    return String(localized: "to \(command) in every Grok chat")
   }
 
   static func makesPicture(_ tool: JSONObject?) -> Bool {

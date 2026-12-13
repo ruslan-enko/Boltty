@@ -245,13 +245,10 @@ final class SegmentedUsageMeter: NSView {
 
   static func drawRing(
     center: NSPoint, radius: CGFloat, stroke: CGFloat, flipped: Bool,
-    segments: Int, used: Double, fill: NSColor, track: NSColor, light: MeterLight = .none
+    used: Double, fill: NSColor, track: NSColor, light: MeterLight = .none
   ) {
     guard let context = NSGraphicsContext.current?.cgContext else { return }
     let circumference = 2 * .pi * radius
-    let pieces = UsageSegments.rects(
-      in: CGRect(x: 0, y: 0, width: circumference, height: stroke), count: segments, closed: true)
-    let whole = pieces.count == 1
     let visualTop: CGFloat = flipped ? -.pi / 2 : .pi / 2
     let turn: CGFloat = flipped ? 1 : -1
     func angle(_ along: CGFloat) -> CGFloat { visualTop + turn * along / radius }
@@ -259,26 +256,12 @@ final class SegmentedUsageMeter: NSView {
       CGPoint(x: center.x + radius * cos(angle(along)), y: center.y + radius * sin(angle(along)))
     }
 
-    let shapes: [CGPath] = pieces.map { piece in
-      if whole {
-        return CGPath(
-          ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius),
-          transform: nil
-        ).copy(strokingWithWidth: stroke, lineCap: .butt, lineJoin: .round, miterLimit: 1)
-      }
-      let inset = min(stroke / 2, piece.width / 2 - 0.01)
-      let path = CGMutablePath()
-      path.addArc(
-        center: center, radius: radius,
-        startAngle: angle(piece.minX + inset), endAngle: angle(piece.maxX - inset),
-        clockwise: !flipped)
-      return path.copy(strokingWithWidth: stroke, lineCap: .round, lineJoin: .round, miterLimit: 1)
-    }
     context.setFillColor(track.cgColor)
-    for shape in shapes {
-      context.addPath(shape)
-      context.fillPath()
-    }
+    context.addPath(CGPath(
+      ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius),
+      transform: nil
+    ).copy(strokingWithWidth: stroke, lineCap: .butt, lineJoin: .round, miterLimit: 1))
+    context.fillPath()
     let fraction = CGFloat(min(max(used, 0), 1))
     guard fraction > 0.001 else { return }
     let reach = max(circumference * fraction, stroke)
@@ -288,8 +271,6 @@ final class SegmentedUsageMeter: NSView {
       startAngle: angle(stroke / 2), endAngle: angle(max(reach - stroke / 2, stroke / 2 + 0.01)),
       clockwise: !flipped)
     context.saveGState()
-    for shape in shapes { context.addPath(shape) }
-    context.clip()
     context.addPath(arc.copy(strokingWithWidth: stroke, lineCap: .round, lineJoin: .round, miterLimit: 1))
     context.clip()
     context.setFillColor(fill.cgColor)

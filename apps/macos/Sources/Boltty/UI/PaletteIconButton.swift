@@ -760,7 +760,7 @@ final class PaletteKeyHints: NSView {
     content: NSView(), cornerRadius: 0, style: .bolttyAIPrompt(clearGlass: false))
   private let clip = NSView()
   private let fill = CAGradientLayer()
-  private let front = CAGradientLayer()
+  private let front = CALayer()
   private var leadings: [NSLayoutConstraint] = []
   private var link: CADisplayLink?
   private var shownProgress: CGFloat = 0
@@ -785,16 +785,15 @@ final class PaletteKeyHints: NSView {
     addSubview(row)
     clip.wantsLayer = true
     clip.layer?.masksToBounds = true
-    for layer in [fill, front] {
-      layer.startPoint = CGPoint(x: 0, y: 0.5)
-      layer.endPoint = CGPoint(x: 1, y: 0.5)
-    }
-    front.colors = [NSColor.black, .black, .clear].map(\.cgColor)
+    fill.startPoint = CGPoint(x: 0, y: 0.5)
+    fill.endPoint = CGPoint(x: 1, y: 0.5)
+    front.backgroundColor = NSColor.black.cgColor
+    fill.masksToBounds = true
     clip.layer?.mask = front
     clip.layer?.addSublayer(fill)
-    clip.addSubview(filledRow)
     clip.isHidden = true
     addSubview(clip)
+    addSubview(filledRow)
     paintFill()
     for stack in [row, filledRow] {
       stack.orientation = .horizontal
@@ -804,14 +803,14 @@ final class PaletteKeyHints: NSView {
     }
     leadings = [
       row.leadingAnchor.constraint(equalTo: leadingAnchor),
-      filledRow.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+      filledRow.leadingAnchor.constraint(equalTo: leadingAnchor),
     ]
     NSLayoutConstraint.activate(leadings + [
       row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -AgentPaletteMetrics.keyHintsWordsInset),
       row.topAnchor.constraint(equalTo: topAnchor, constant: AgentPaletteMetrics.keyHintsCapInset),
       row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -AgentPaletteMetrics.keyHintsCapInset),
       row.heightAnchor.constraint(greaterThanOrEqualToConstant: AgentPaletteMetrics.helpKeycapSize),
-      filledRow.centerYAnchor.constraint(equalTo: clip.centerYAnchor),
+      filledRow.centerYAnchor.constraint(equalTo: row.centerYAnchor),
     ])
     setAccessibilityElement(false)
     alphaValue = 0
@@ -830,8 +829,6 @@ final class PaletteKeyHints: NSView {
     glass.frame = bounds
     glass.cornerRadius = bounds.height / 2
     clip.frame = bounds
-    clip.layer?.applyPaletteCorner(radius: bounds.height / 2)
-    fill.frame = clip.bounds
     CATransaction.commit()
     drawProgress()
   }
@@ -880,17 +877,38 @@ final class PaletteKeyHints: NSView {
     drawProgress()
   }
 
+  private var pill: CGRect {
+    let inset = AgentPaletteMetrics.keyHintsFillInset
+    var end = bounds.width - inset
+    if row.arrangedSubviews.count > 1, let first = row.arrangedSubviews.first {
+      end = convert(first.frame, from: row).maxX + AgentPaletteMetrics.helpKeysGap / 2
+    }
+    return CGRect(x: inset, y: inset, width: max(0, end - inset), height: max(0, bounds.height - inset * 2))
+  }
+
   private func drawProgress() {
     let shown = shownProgress
     clip.isHidden = shown <= 0
-    guard shown > 0 else { return }
-    let soft = AgentPaletteMetrics.keyHintsFillSoftness
-    let reach = (bounds.width + soft) * shown
+    let pill = pill
+    let reach = pill.width * max(0, shown)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    front.frame = CGRect(x: 0, y: 0, width: max(1, reach), height: bounds.height)
-    front.locations = [0, NSNumber(value: reach > soft ? Double(1 - soft / reach) : 0), 1]
+    if shown > 0 {
+      let side = max(reach, pill.height)
+      fill.frame = pill
+      fill.applyPaletteCorner(radius: pill.height / 2)
+      front.frame = CGRect(x: pill.minX + reach - side, y: pill.minY, width: side, height: pill.height)
+      front.applyPaletteCorner(radius: pill.height / 2)
+    }
     CATransaction.commit()
+    for (bare, lit) in zip(row.arrangedSubviews, filledRow.arrangedSubviews) {
+      for (bareMark, litMark) in zip(bare.subviews, lit.subviews) {
+        let middle = convert(bareMark.frame, from: bare).midX
+        let isLit = shown > 0 && middle < pill.minX + reach
+        bareMark.alphaValue = isLit ? 0 : 1
+        litMark.alphaValue = isLit ? 1 : 0
+      }
+    }
   }
 
   private func paintFill() {
@@ -910,6 +928,7 @@ final class PaletteKeyHints: NSView {
       ? AgentPaletteMetrics.keyHintsWordsInset : AgentPaletteMetrics.keyHintsCapInset
     leadings.forEach { $0.constant = inset }
     layoutSubtreeIfNeeded()
+    drawProgress()
   }
 
   var size: NSSize {

@@ -236,12 +236,17 @@ final class ConversationStore: ObservableObject {
     return cleared.count
   }
 
+  func chats(untouchedSince cutoff: Date) -> [Conversation] {
+    conversations.filter {
+      $0.updatedAt < cutoff && $0.pinnedAt == nil && !$0.lastKnownState.blocksSending
+        && $0.id != selectedConversationID
+    }
+  }
+
   @discardableResult
   func trashChats(untouchedSince cutoff: Date) -> Int {
     guard persistence.isPrimary else { return 0 }
-    let old = conversations.filter {
-      $0.updatedAt < cutoff && !$0.lastKnownState.blocksSending && $0.id != selectedConversationID
-    }
+    let old = chats(untouchedSince: cutoff)
     guard !old.isEmpty else { return 0 }
     flushPendingSaves()
     let ids = Set(old.map(\.id))
@@ -266,6 +271,14 @@ final class ConversationStore: ObservableObject {
   func rename(id: UUID, to title: String) {
     update(id) { $0.title = title }
   }
+
+  func setPinned(_ pinned: Bool, _ id: UUID, now: Date = Date()) {
+    guard (conversation(id: id)?.pinnedAt != nil) != pinned else { return }
+    updateWithoutTouching(id) { $0.pinnedAt = pinned ? now : nil }
+    scheduleIndexSave()
+  }
+
+  var pinnedCount: Int { conversations.count { $0.pinnedAt != nil } }
 
   func giveName(_ name: String, to id: UUID) {
     updateWithoutTouching(id) {

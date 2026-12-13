@@ -171,10 +171,7 @@ final class BolttyAISettingsModel: ObservableObject {
 
   func chatsPast(days: Int) -> Int {
     guard let cutoff = HistoryRetention.cutoff(days: days) else { return 0 }
-    return engine.store.conversations.filter {
-      $0.updatedAt < cutoff && !$0.lastKnownState.blocksSending
-        && $0.id != engine.store.selectedConversationID
-    }.count
+    return engine.store.chats(untouchedSince: cutoff).count
   }
 
   var playsSounds: Bool {

@@ -24,7 +24,6 @@ enum AgentHistory {
     let agent: AgentId
     let count: Int
     var attention = 0
-    var isWorking = false
     var id: AgentId { agent }
     var title: String { agent.shortDisplayName }
     var isEmpty: Bool { count == 0 }
@@ -39,16 +38,12 @@ enum AgentHistory {
   static func tabs(_ items: [BolttyAISessionItem], agents: [AgentId] = tabOrder) -> [Tab] {
     var counts: [AgentId: Int] = [:]
     var attention: [AgentId: Int] = [:]
-    var working: Set<AgentId> = []
     for item in items {
       counts[item.agent, default: 0] += 1
       if item.hasUnread || item.state == .blocked { attention[item.agent, default: 0] += 1 }
-      if item.state == .running { working.insert(item.agent) }
     }
     return agents.map {
-      Tab(
-        agent: $0, count: counts[$0] ?? 0,
-        attention: attention[$0] ?? 0, isWorking: working.contains($0))
+      Tab(agent: $0, count: counts[$0] ?? 0, attention: attention[$0] ?? 0)
     }
   }
 
@@ -59,10 +54,12 @@ enum AgentHistory {
     calendar: Calendar = .current
   ) -> [Section] {
     let kept = agent.map { wanted in items.filter { $0.agent == wanted } } ?? items
+    let pinned = kept.filter { $0.pinnedAt != nil }.sorted { $0.pinnedAt! < $1.pinnedAt! }
 
-    var sections: [Section] = []
+    var sections: [Section] = pinned.isEmpty
+      ? [] : [Section(id: pinnedID, title: String(localized: "Pinned"), items: pinned)]
     var indexByDay: [String: Int] = [:]
-    for item in kept {
+    for item in kept where item.pinnedAt == nil {
       let day = calendar.startOfDay(for: item.updatedAt)
       let id = dayID(day, calendar: calendar)
       if let index = indexByDay[id] {
@@ -79,6 +76,9 @@ enum AgentHistory {
     }
     return sections
   }
+
+  static let pinnedID = "pinned"
+  static let pinLimit = 5
 
   static func dayID(_ day: Date, calendar: Calendar = .current) -> String {
     let parts = calendar.dateComponents([.year, .month, .day], from: day)

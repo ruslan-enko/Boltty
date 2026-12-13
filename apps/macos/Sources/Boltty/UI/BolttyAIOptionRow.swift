@@ -710,7 +710,7 @@ final class BolttyAIApprovalBar: NSView {
   private static func noteText(_ options: [AgentQuestion.Option]) -> String? {
     let notes = options.compactMap { option -> String? in
       guard let detail = option.detail, !detail.isEmpty else { return nil }
-      return "\(option.label): \(detail)"
+      return String(localized: "\(option.label) applies \(detail).")
     }
     return notes.isEmpty ? nil : notes.joined(separator: " · ")
   }

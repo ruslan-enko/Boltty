@@ -615,7 +615,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         prompt: "May I update the files in this project?",
         detail: "swift build --configuration debug",
         options: [.init(label: "Allow Once", detail: nil, value: "once"),
-                  .init(label: "Always Allow", detail: "For this conversation.", value: "always"),
+                  .init(label: "Always Allow", detail: "to this chat", value: "always"),
                   .init(label: "Reject", detail: nil, value: "reject")],
         allowsMultiple: false, allowsCustom: false)
       let queued = ProcessInfo.processInfo.arguments.contains("--ui-testing-queue")
@@ -1099,6 +1099,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   static let forkChatTitle = String(localized: "Fork Chat")
   static let renameChatTitle = String(localized: "rename.chat", defaultValue: "Rename", comment: "A chat row's menu item: edit the chat's name in place")
   static let deleteChatTitle = String(localized: "Delete Chat")
+  static let pinChatTitle = String(localized: "Pin Chat")
+  static let unpinChatTitle = String(localized: "Unpin Chat")
 
   private func showSessionMenu(for id: UUID, with event: NSEvent, from row: NSView) {
     guard let menu = sessionMenu(for: id) else { return }
@@ -1131,12 +1133,14 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }) {
       menu.addItem(forkIn)
     }
-    if let location = conversations.finderLocation(forRow: id) {
-      let finder = WorkingDirectoryMenuItem(title: WorkingDirectoryMenu.showInFinderTitle) {
-        NSWorkspace.shared.activateFileViewerSelecting([location])
-      }
-      finder.toolTip = location.path
-      menu.addItem(finder)
+    if conversations.isPinned(id) {
+      menu.addItem(WorkingDirectoryMenuItem(title: Self.unpinChatTitle) { [weak conversations] in
+        conversations?.setPinned(false, id)
+      })
+    } else if conversations.canPin(id) {
+      menu.addItem(WorkingDirectoryMenuItem(title: Self.pinChatTitle) { [weak conversations] in
+        conversations?.setPinned(true, id)
+      })
     }
     if let repeatItem = repeatItem(for: id, question: nil) {
       menu.addItem(repeatItem)

@@ -725,7 +725,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
         case "accept": decisions[.once] = name
         case "acceptForSession":
           decisions[.always] = name
-          reach = String(localized: "this command, for this session")
+          reach = String(localized: "to this command in this session")
         case "decline": decisions[.reject] = name
         case "cancel" where decisions[.reject] == nil: decisions[.reject] = name
         default: break
@@ -734,7 +734,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
                 let amendment = object["acceptWithExecpolicyAmendment"] as? [String: Any],
                 let prefix = amendment["execpolicy_amendment"] as? [String] {
         decisions[.always] = object
-        reach = String(localized: "always, for commands that start with \(prefix.joined(separator: " "))")
+        reach = String(localized: "to every command that starts with \(prefix.joined(separator: " ")), from now on")
       }
     }
     return (decisions, reach)

@@ -157,10 +157,10 @@ final class PermissionCardTextTests: XCTestCase {
   }
 
   func testNoSavePatternsMeansTheAnswerDiesWithTheSession() {
-    XCTAssertEqual(AgentQuestion.alwaysAllowScope(savePatterns: []), "this session")
+    XCTAssertEqual(AgentQuestion.alwaysAllowScope(savePatterns: []), "to this session")
     XCTAssertEqual(
       AgentQuestion.alwaysAllowScope(savePatterns: ["  ", ""]),
-      "this session",
+      "to this session",
       "blank patterns are not patterns"
     )
   }
@@ -168,14 +168,14 @@ final class PermissionCardTextTests: XCTestCase {
   func testAReportedPatternIsNamed() {
     XCTAssertEqual(
       AgentQuestion.alwaysAllowScope(savePatterns: ["bash:rm *"]),
-      "this chat, for bash:rm *"
+      "to bash:rm * in this chat"
     )
   }
 
   func testSeveralPatternsAreCountedRatherThanListed() {
     XCTAssertEqual(
       AgentQuestion.alwaysAllowScope(savePatterns: ["bash:rm *", "edit:src/**"]),
-      "this chat, for 2 rules"
+      "to 2 rules in this chat"
     )
   }
 }

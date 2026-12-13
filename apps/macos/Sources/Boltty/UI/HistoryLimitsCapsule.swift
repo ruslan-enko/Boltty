@@ -105,6 +105,7 @@ final class HistoryLimitsCapsule: NSView {
     self.usage = usage
     self.agent = agent
     self.everyone = byAgent
+    bars.face = everyone.isEmpty ? nil : agent.flatMap(Self.face(for:))
     bars.windows = HistoryLimitsReading.bars(usage)
     let wanted = bars.preferredWidth
     if width.constant != wanted { width.constant = wanted }
@@ -115,6 +116,14 @@ final class HistoryLimitsCapsule: NSView {
     button.toolTip = detail
     button.setAccessibilityValue(detail)
     if PaletteHelpPresenter.shared.isPinned(for: button) { showDetail() }
+  }
+
+  private static func face(for agent: AgentId) -> NSImage? {
+    let side = AgentPaletteMetrics.historyLimitsFaceSide
+    guard let image = MascotSnapshotCache.image(
+      MascotLook.face(for: agent), size: side, scale: AgentHistoryFaces.scale
+    ) else { return nil }
+    return NSImage(cgImage: image, size: NSSize(width: side, height: side))
   }
 
   @objc private func showDetail() {
@@ -137,6 +146,12 @@ private final class HistoryLimitsBars: NSView {
     }
   }
   private var motions: [MeterMotion] = []
+  var face: NSImage? {
+    didSet { if face !== oldValue { needsDisplay = true } }
+  }
+  private var faceRoom: CGFloat {
+    face == nil ? 0 : AgentPaletteMetrics.historyLimitsFaceSide + AgentPaletteMetrics.historyLimitsTextGap
+  }
 
   static func used(_ window: AgentUsageWindow) -> Double {
     Double(min(100, max(0, window.usedPercent))) / 100
@@ -168,7 +183,7 @@ private final class HistoryLimitsBars: NSView {
   var preferredWidth: CGFloat {
     guard !windows.isEmpty else { return AgentPaletteMetrics.historyLimitsWidth }
     let text = windows.map { ceil(words($0).size().width) }.max() ?? 0
-    let whole = 2 * AgentPaletteMetrics.historyLimitsPadding + AgentPaletteMetrics.historyLimitsBarWidth
+    let whole = 2 * AgentPaletteMetrics.historyLimitsPadding + faceRoom + AgentPaletteMetrics.historyLimitsBarWidth
       + AgentPaletteMetrics.historyLimitsTextGap + text
     return AgentPaletteMetrics.onPixelGrid(whole)
   }
@@ -180,7 +195,14 @@ private final class HistoryLimitsBars: NSView {
     let line = ceil(font.ascender - font.descender)
     let gap = AgentPaletteMetrics.historyLimitsRowGap
     let whole = CGFloat(windows.count) * line + CGFloat(windows.count - 1) * gap
-    let x = AgentPaletteMetrics.onPixelGrid(bounds.minX + AgentPaletteMetrics.historyLimitsPadding)
+    let start = AgentPaletteMetrics.onPixelGrid(bounds.minX + AgentPaletteMetrics.historyLimitsPadding)
+    if let face {
+      let side = AgentPaletteMetrics.historyLimitsFaceSide
+      face.draw(
+        in: NSRect(x: start, y: AgentPaletteMetrics.onPixelGrid(bounds.midY - side / 2), width: side, height: side),
+        from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+    let x = start + faceRoom
     var y = bounds.midY - whole / 2
     let paired = Array(zip(windows, motions))
     let ordered = isFlipped ? paired : paired.reversed()

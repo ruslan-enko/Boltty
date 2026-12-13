@@ -131,15 +131,9 @@ final class AgentHistoryTabView: NSView {
   override var allowsVibrancy: Bool { false }
 
 
-  func setBadge(attention: Int, isWorking: Bool) {
-    let mark: AgentHistoryTabBadge.Mark? =
-      attention > 0 ? .count(attention) : isWorking ? .working : nil
-    if let mark {
-      if badge.mark != mark { badge.mark = mark; needsLayout = true }
-      badge.isHidden = false
-    } else {
-      badge.isHidden = true
-    }
+  func setBadge(attention: Int) {
+    badge.isHidden = attention == 0
+    if attention > 0, badge.count != attention { badge.count = attention; needsLayout = true }
   }
 
   func apply(title: String, isEmpty: Bool, isActive: Bool, reacts: Bool = false) {
@@ -440,14 +434,9 @@ final class AgentHistoryTabView: NSView {
 
 @MainActor
 final class AgentHistoryTabBadge: NSView {
-  enum Mark: Equatable {
-    case count(Int)
-    case working
-  }
-
   private let label = NSTextField(labelWithString: "")
 
-  var mark: Mark = .working {
+  var count = 0 {
     didSet { applyMark() }
   }
 
@@ -471,28 +460,15 @@ final class AgentHistoryTabBadge: NSView {
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
   override var fittingSize: NSSize {
-    switch mark {
-    case .working:
-      let side = AgentPaletteMetrics.historyTabWorkingDotSide
-      return NSSize(width: side, height: side)
-    case .count:
-      let height = AgentPaletteMetrics.historyTabBadgeHeight
-      let text = ceil(label.attributedStringValue.size().width)
-      let width = max(height, text + 2 * AgentPaletteMetrics.historyTabBadgePadding)
-      return NSSize(width: (width * 2).rounded() / 2, height: height)
-    }
+    let height = AgentPaletteMetrics.historyTabBadgeHeight
+    let text = ceil(label.attributedStringValue.size().width)
+    let width = max(height, text + 2 * AgentPaletteMetrics.historyTabBadgePadding)
+    return NSSize(width: (width * 2).rounded() / 2, height: height)
   }
 
   private func applyMark() {
-    switch mark {
-    case .working:
-      label.isHidden = true
-      layer?.backgroundColor = NSColor.white.cgColor
-    case let .count(count):
-      label.isHidden = false
-      label.stringValue = count > 99 ? "99+" : count.formatted()
-      layer?.backgroundColor = AgentPaletteMetrics.resultsUnreadDotFill.cgColor
-    }
+    label.stringValue = count > 99 ? "99+" : count.formatted()
+    layer?.backgroundColor = AgentPaletteMetrics.resultsUnreadDotFill.cgColor
     needsLayout = true
   }
 
@@ -593,7 +569,7 @@ final class AgentHistoryTabStripView: NSView {
         isActive: entry.agent == activeAgent, reacts: choiceIsAClick
       )
       let tab = tabs.first { $0.agent == entry.agent }
-      view.setBadge(attention: tab?.attention ?? 0, isWorking: tab?.isWorking ?? false)
+      view.setBadge(attention: tab?.attention ?? 0)
     }
     let ordered = wanted.compactMap { agent in tabViews.first { $0.agent == agent } }
     if ordered.map(\.agent) != tabViews.map(\.agent) {

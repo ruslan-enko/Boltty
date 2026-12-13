@@ -293,7 +293,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
     sendButton.button.image = returnGlyph
     sendButton.button.setAccessibilityLabel(String(localized: "Send message"))
-    setSendDiscEnabled(!isVoiceProcessing && (!field.draft.isEffectivelyEmpty || answering))
+    setSendDiscEnabled(
+      !isVoiceProcessing && (!field.draft.isEffectivelyEmpty || answering),
+      prominent: !field.draft.isEffectivelyEmpty)
     let queues = !answering && addressedPreview?.isBusy == true
     sendButton.button.toolTip = refusing
       ? (previewCard.pendingQuestion?.kind == .plan ? Self.planChangesHelp : Self.refusalHelp)
@@ -308,11 +310,14 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
     sendButton.button.helpRows = rows
   }
-  private func setSendDiscEnabled(_ enabled: Bool) {
+  private func setSendDiscEnabled(_ enabled: Bool, prominent: Bool? = nil) {
     let button = sendButton.button
     button.isEnabled = enabled
-    let fill = enabled ? ComposerControlGroup.sendFill : ComposerControlGroup.sendDisabledFill
-    button.hoverBackground = enabled ? ComposerControlGroup.sendHoverFill : fill
+    let lit = enabled && (prominent ?? true)
+    let fill = lit ? ComposerControlGroup.sendFill : ComposerControlGroup.sendDisabledFill
+    button.restingTint = lit ? ComposerControlGroup.sendInk : ComposerControlGroup.footInk
+    button.hoverTint = lit ? ComposerControlGroup.sendInk : ComposerControlGroup.hoverInk
+    button.hoverBackground = lit ? ComposerControlGroup.sendHoverFill : fill
     guard button.restingBackground != fill else { return }
     button.restingBackground = fill
     if button.isHovered {
@@ -919,8 +924,19 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   func setRegionSilence(_ progress: CGFloat) {
     guard asksInRegion, isVoiceListening else { return }
-    regionKeyHints.progress = regionHints.contains(where: { $0.key == "⏎" }) ? progress : 0
+    let shown = regionHints.contains(where: { $0.key == "⏎" }) ? progress : 0
+    regionKeyHints.progress = shown
+    let counting = shown > AgentPaletteMetrics.keyHintsIgnoredPause
+    if counting, !announcedSilence, NSWorkspace.shared.isVoiceOverEnabled {
+      NSAccessibility.post(
+        element: NSApp as Any, notification: .announcementRequested,
+        userInfo: [.announcement: String(localized: "Asking in a moment"),
+                   .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+    announcedSilence = counting
   }
+
+  private var announcedSilence = false
 
   func setRegionAsking(_ asking: Bool) {
     regionQuestion.isAsking = asking
@@ -1295,7 +1311,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       layer.add(fade, forKey: "modelChip")
     }
     button.show(chip)
-    button.restingTint = chip.isGone ? AgentPaletteMetrics.waitingAccent : ComposerControlGroup.restingInk
+    button.restingTint = chip.isGone ? AgentPaletteMetrics.waitingAccent : ComposerControlGroup.footInk
     button.toolTip = chip.help
     button.setAccessibilityLabel(String(localized: "Model"))
     button.setAccessibilityValue(chip.title)

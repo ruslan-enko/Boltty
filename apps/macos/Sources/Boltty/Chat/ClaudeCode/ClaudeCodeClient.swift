@@ -452,11 +452,11 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     let rules = savePatterns(of: rules)
     guard !rules.isEmpty else { return nil }
     let what = rules.joined(separator: ", ")
-    if places.contains("userSettings") { return String(localized: "everywhere, for \(what)") }
+    if places.contains("userSettings") { return String(localized: "to \(what) in every project") }
     if places.contains("projectSettings") || places.contains("localSettings") {
-      return String(localized: "this project, for \(what)")
+      return String(localized: "to \(what) in this project")
     }
-    return String(localized: "this session, for \(what)")
+    return String(localized: "to \(what) in this session")
   }
 
   static func savePatterns(of rules: [[String: Any]]) -> [String] {

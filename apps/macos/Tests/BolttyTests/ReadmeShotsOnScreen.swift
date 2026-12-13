@@ -155,7 +155,7 @@ final class ReadmeShotsOnScreen: XCTestCase {
       prompt: "Run this command?",
       detail: "brew upgrade --cask --greedy",
       options: [.init(label: "Allow Once", detail: nil, value: "once"),
-                .init(label: "Always Allow", detail: "For this conversation.", value: "always"),
+                .init(label: "Always Allow", detail: "to this chat", value: "always"),
                 .init(label: "Reject", detail: nil, value: "reject")],
       allowsMultiple: false, allowsCustom: false)
     let request = "Update every app I installed with Homebrew"

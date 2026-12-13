@@ -100,10 +100,10 @@ struct AgentQuestion: Equatable, Sendable {
     let patterns = savePatterns
       .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
       .filter { !$0.isEmpty }
-    guard !patterns.isEmpty else { return String(localized: "this session") }
+    guard !patterns.isEmpty else { return String(localized: "to this session") }
     return patterns.count == 1
-      ? String(localized: "this chat, for \(patterns[0])")
-      : String(localized: "this chat, for \(patterns.count) rules")
+      ? String(localized: "to \(patterns[0]) in this chat")
+      : String(localized: "to \(patterns.count) rules in this chat")
   }
 }
 

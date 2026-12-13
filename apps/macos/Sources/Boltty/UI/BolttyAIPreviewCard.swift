@@ -375,7 +375,7 @@ final class BolttyAIPreviewCard: NSView {
     repeatButton.button.action = #selector(showRepeatMenu)
     repeatButton.isHidden = true
     addSubview(repeatButton)
-    headerTitle.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .semibold)
+    headerTitle.font = roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .semibold)
     headerTitle.textColor = PaletteInk.primary
     headerTitle.alignment = .center
     headerTitle.lineBreakMode = .byTruncatingTail

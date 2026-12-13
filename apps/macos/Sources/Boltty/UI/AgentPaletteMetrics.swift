@@ -321,6 +321,7 @@ enum AgentPaletteMetrics {
   static var historyLimitsBarHeight: CGFloat { 3 }
   static var historyLimitsPadding: CGFloat { 16 }
   static var historyLimitsTextGap: CGFloat { 10 }
+  static let historyLimitsFaceSide: CGFloat = 18
   static var historyLimitsRowGap: CGFloat { 1 }
   static var historyLimitsFontSize: CGFloat { typeFootnote }
   static var historyLimitsTextColor: NSColor { PaletteInk.secondary }
@@ -499,7 +500,6 @@ enum AgentPaletteMetrics {
   static var historyTabBadgePadding: CGFloat { 5 }
   static var historyTabBadgeFontSize: CGFloat { typeFootnote }
   static var historyTabBadgeReach: CGFloat { 4 }
-  static var historyTabWorkingDotSide: CGFloat { 8 }
   static var historyTabHoverFill: NSColor { PaletteInk.tertiaryFill }
   static var historyRowSelectedFill: NSColor { NSColor.white.withAlphaComponent(0.14) }
   static var historyRowHoverFill: NSColor { PaletteInk.secondaryFill }
@@ -840,7 +840,7 @@ enum AgentPaletteMetrics {
   static let regionKeyHintsGap: CGFloat = 10
   static var keyHintsCapInset: CGFloat { 6 }
   static var keyHintsWordsInset: CGFloat { 14 }
-  static let keyHintsFillSoftness: CGFloat = 16
+  static let keyHintsFillInset: CGFloat = 2.5
   static let keyHintsIgnoredPause: CGFloat = 0.2
   static let keyHintsFillTime: CFTimeInterval = 0.16
   static let keyHintsDrainTime: CFTimeInterval = 0.22
@@ -848,14 +848,14 @@ enum AgentPaletteMetrics {
   static let keyHintsFilledCap = NSColor.black.withAlphaComponent(0.14)
   static let regionSilentMicrophone: TimeInterval = 5
   static let regionSoundFloor: CGFloat = 0.00005
-  static let helpKeycapInset: CGFloat = 5
+  static let helpKeycapInset: CGFloat = 7
   static let helpActionSpacing: CGFloat = 8
   static let helpActionHeight: CGFloat = 26
   static var planRingTrack: NSColor { ComposerControlGroup.disabledInk }
   static let planRingWarningPercent = 80
   static let surfaceResizeGive: CGFloat = 120
   static let surfaceResizePull: CGFloat = 0.55
-  static var planRingInk: NSColor { ComposerControlGroup.restingInk }
+  static var planRingInk: NSColor { ComposerControlGroup.footInk }
   static var planRingDiameter: CGFloat { 20 }
   static var planRingStroke: CGFloat { 2.5 }
   static let planRingStrokeRatio: CGFloat = 1.3 / 13.8
@@ -1020,6 +1020,7 @@ enum ComposerControlGroup {
   static func target(chat: Bool) -> CGFloat { glyph(chat: chat) + gap(chat: chat) }
   static func iconSize(chat: Bool) -> CGFloat { glyph(chat: chat) + 1 }
   static var restingInk: NSColor { NSColor.white.withAlphaComponent(MotionPreferences.increaseContrast ? 0.8 : 0.5) }
+  static var footInk: NSColor { NSColor.white.withAlphaComponent(MotionPreferences.increaseContrast ? 0.9 : 0.72) }
   static var hoverInk: NSColor { NSColor.white }
   static var disabledInk: NSColor { NSColor.white.withAlphaComponent(MotionPreferences.increaseContrast ? 0.35 : 0.2) }
 
@@ -1044,7 +1045,7 @@ enum ComposerControlGroup {
 
   @MainActor
   static func style(_ button: PaletteIconButton) {
-    button.restingTint = restingInk
+    button.restingTint = footInk
     button.hoverTint = hoverInk
     button.disabledTint = disabledInk
     button.hoverBackground = .clear

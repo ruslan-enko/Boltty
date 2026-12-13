@@ -1188,11 +1188,13 @@ final class BolttyAIWorkingDirectoryTests: XCTestCase {
   func testAHistoryRowsMenuOffersWhatTheChatHas() throws {
     let (controller, conversations) = makeController()
     let own = UUID(), bare = UUID()
-    conversations.finderLocations = [own: URL(fileURLWithPath: "/tmp/own")]
     conversations.deletableChats = [own]
 
+    let menu = try XCTUnwrap(controller.sessionMenu(for: own))
+    XCTAssertEqual(menu.items.map(\.title), ["Open Chat", "Rename", "Pin Chat", "", "Delete Chat"])
+    menu.performActionForItem(at: 2)
     XCTAssertEqual(try XCTUnwrap(controller.sessionMenu(for: own)).items.map(\.title),
-                   ["Open Chat", "Rename", "Show in Finder", "", "Delete Chat"])
+                   ["Open Chat", "Rename", "Unpin Chat", "", "Delete Chat"])
     XCTAssertEqual(try XCTUnwrap(controller.sessionMenu(for: bare)).items.map(\.title),
                    ["Open Chat"])
   }

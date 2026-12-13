@@ -1120,14 +1120,14 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(mic.isKeyboardTarget)
     XCTAssertFalse(folder.isKeyboardTarget)
     XCTAssertEqual(mic.contentTintColor, ComposerControlGroup.hoverInk)
-    XCTAssertEqual(folder.contentTintColor, ComposerControlGroup.restingInk)
+    XCTAssertEqual(folder.contentTintColor, ComposerControlGroup.footInk)
     XCTAssertEqual(view.field.string, "hi")
 
     XCTAssertTrue(view.textView(view.field, doCommandBy: tab))
     XCTAssertFalse(folder.isKeyboardTarget)
     XCTAssertFalse(mic.isKeyboardTarget)
     XCTAssertFalse(view.field.suppressesCaret)
-    XCTAssertEqual(mic.contentTintColor, ComposerControlGroup.restingInk)
+    XCTAssertEqual(mic.contentTintColor, ComposerControlGroup.footInk)
     XCTAssertEqual(view.field.string, "hi")
   }
 
@@ -1760,7 +1760,7 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(view.isModelChipVisibleForTesting)
     let button = view.modelChipButtonForTesting
     XCTAssertEqual(button.titleForTesting, "Opus · High")
-    XCTAssertEqual(button.restingTint, ComposerControlGroup.restingInk)
+    XCTAssertEqual(button.restingTint, ComposerControlGroup.footInk)
     XCTAssertEqual(button.helpShortcut, "⇧⌘M")
     let field = view.promptCapsuleFrameForTesting
     let chip = view.convert(button.bounds, from: button)

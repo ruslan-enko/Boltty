@@ -90,7 +90,7 @@ final class CodexSessionRecoveryTests: XCTestCase {
     XCTAssertEqual(offered.decisions[.once] as? String, "accept")
     XCTAssertEqual(offered.decisions[.reject] as? String, "cancel", "no decline was offered")
     XCTAssertNotNil(offered.decisions[.always] as? [String: Any])
-    XCTAssertEqual(offered.reach, "always, for commands that start with curl -sI")
+    XCTAssertEqual(offered.reach, "to every command that starts with curl -sI, from now on")
   }
 
   func testClaudeCodesAlwaysGoesWhereItsSuggestionSays() {
@@ -100,7 +100,7 @@ final class CodexSessionRecoveryTests: XCTestCase {
     ]
     let rules = ClaudeCodeClient.sessionRules(suggestions: [suggestion], tool: "Bash", input: [:])
     XCTAssertEqual(rules.first?["destination"] as? String, "localSettings")
-    XCTAssertEqual(ClaudeCodeClient.reach(of: rules), "this project, for Bash(git status:*)")
+    XCTAssertEqual(ClaudeCodeClient.reach(of: rules), "to Bash(git status:*) in this project")
     XCTAssertTrue(ClaudeCodeClient.sessionRules(suggestions: [], tool: "Bash", input: [:]).isEmpty)
   }
 

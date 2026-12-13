@@ -42,6 +42,20 @@ final class AgentHistoryTests: XCTestCase {
     AgentHistory.sections(items, agent: agent, now: now, calendar: calendar)
   }
 
+  func testPinnedChatsStandFirstInTheOrderTheyWerePinnedAndLeaveTheirDays() {
+    var older = row(.claude, "Older", updated: at(0))
+    older.pinnedAt = at(30)
+    var newer = row(.codex, "Newer", updated: at(60))
+    newer.pinnedAt = at(10)
+    let plain = row(.claude, "Plain", updated: at(20))
+
+    let all = sections([newer, plain, older])
+    XCTAssertEqual(all.first?.id, AgentHistory.pinnedID)
+    XCTAssertEqual(all.first?.items.map(\.title), ["Older", "Newer"])
+    XCTAssertEqual(all.dropFirst().flatMap(\.items).map(\.title), ["Plain"])
+    XCTAssertEqual(sections([newer, plain, older], agent: .claude).first?.items.map(\.title), ["Older"])
+  }
+
   func testEveryAdapterKeepsATabEvenWithNothingBehindIt() {
     let tabs = AgentHistory.tabs([
       row(.claude, "One", updated: at(0))

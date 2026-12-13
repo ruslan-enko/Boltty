@@ -89,7 +89,9 @@ protocol BolttyAIConversations: AnyObject {
   @discardableResult
   func cancelQueuedFollowUp(for id: UUID) -> String?
 
-  func finderLocation(forRow id: UUID) -> URL?
+  func isPinned(_ id: UUID) -> Bool
+  func canPin(_ id: UUID) -> Bool
+  func setPinned(_ pinned: Bool, _ id: UUID)
 
   func canDeleteChat(_ id: UUID) -> Bool
   func rename(_ id: UUID, to title: String)
@@ -161,8 +163,15 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     )
   }
 
-  func finderLocation(forRow id: UUID) -> URL? {
-    store.conversation(id: id) == nil ? nil : store.folder(of: id)
+  func isPinned(_ id: UUID) -> Bool { store.conversation(id: id)?.pinnedAt != nil }
+
+  func canPin(_ id: UUID) -> Bool {
+    store.conversation(id: id) != nil && !store.isReadOnly && store.pinnedCount < AgentHistory.pinLimit
+  }
+
+  func setPinned(_ pinned: Bool, _ id: UUID) {
+    guard !store.isReadOnly else { return }
+    store.setPinned(pinned, id)
   }
 
   func canDeleteChat(_ id: UUID) -> Bool { store.conversation(id: id) != nil }

@@ -55,9 +55,14 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
 
   func conversation(id: UUID) -> Conversation? { conversationsByID[id] }
 
-  var finderLocations: [UUID: URL] = [:]
+  var pinnedChats: [UUID] = []
   var deletableChats: Set<UUID> = []
-  func finderLocation(forRow id: UUID) -> URL? { finderLocations[id] }
+  func isPinned(_ id: UUID) -> Bool { pinnedChats.contains(id) }
+  func canPin(_ id: UUID) -> Bool { deletableChats.contains(id) && pinnedChats.count < AgentHistory.pinLimit }
+  func setPinned(_ pinned: Bool, _ id: UUID) {
+    pinnedChats.removeAll { $0 == id }
+    if pinned { pinnedChats.append(id) }
+  }
   func canDeleteChat(_ id: UUID) -> Bool { deletableChats.contains(id) }
   func rename(_ id: UUID, to title: String) { renamed.append((id, title)) }
   func stopBackgroundWork(_ id: UUID, tasks: [String]) async -> Bool { stoppedBackgroundWork.append(id); return true }
