@@ -24,7 +24,6 @@
 		0821AECDBA23EC8D5E64EF0F /* StatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C0F92311D62750D24F18B5 /* StatusBarController.swift */; };
 		089BC85C71C8EE1C89B1A0FC /* CodexMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 486718AA44760A0C50F3ABBF /* CodexMapper.swift */; };
 		08F3C127503B703555A77A87 /* SettingsStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF1C548A4CC7DCF8EC39E19F /* SettingsStage.swift */; };
-		555B6D29BF11A56506AD443D /* KeyCaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2889607443D8D8D452DC9977 /* KeyCaps.swift */; };
 		0A031B1B5F1441B19F6F2A44 /* EarlierRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168DC44E720448B6C4CFE10C /* EarlierRequests.swift */; };
 		0B224491546142805CB32E0F /* PromptTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDAE366DDCB699868FBD328 /* PromptTextView.swift */; };
 		0B24B816732B3E051B7BAE16 /* AppIcons in Resources */ = {isa = PBXBuildFile; fileRef = C4A92FA5D0FE0A354844534E /* AppIcons */; };
@@ -158,6 +157,7 @@
 		5F48706719A5F9D417F364AC /* SupertonicText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68950834D335C64E328BB07D /* SupertonicText.swift */; };
 		6080D87D1E8BDC54AC4780BA /* PaletteCapsuleButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17D1E4589B3E547086AF5501 /* PaletteCapsuleButton.swift */; };
 		6104975933D61871EA075885 /* ClaudeCodeSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1D010B56E22BA500F07A10 /* ClaudeCodeSessionStore.swift */; };
+		6241E511F974B035CD59A03C /* KeyCaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB3CD6537C56EA47A8E6F3B /* KeyCaps.swift */; };
 		62484C7F386DA5D43F8CDB3F /* BolttyAIFollowUp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A41277421C7FEF2E94156F0 /* BolttyAIFollowUp.swift */; };
 		624A8D77FD21BD284580E04D /* MascotShaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = CE49978A757CDCC3B5A110CA /* MascotShaders.metal */; };
 		6336F9BC3F54DAE31C1B45D2 /* DeadlineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1A6B9BE17BD40BBB6B0F1D /* DeadlineTests.swift */; };
@@ -696,6 +696,7 @@
 		9BD820802C0FC46D21406DB9 /* FileMentionSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileMentionSearch.swift; sourceTree = "<group>"; };
 		9C232B3C8ED031816D6C609E /* CarriedHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarriedHistory.swift; sourceTree = "<group>"; };
 		9D15DAD77C3CE856156B67C6 /* VoiceRecordingControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRecordingControls.swift; sourceTree = "<group>"; };
+		9DB3CD6537C56EA47A8E6F3B /* KeyCaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyCaps.swift; sourceTree = "<group>"; };
 		9E17179297F2494F7A24BA4C /* PaletteCornerScrollIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteCornerScrollIndicator.swift; sourceTree = "<group>"; };
 		9FA1B57D81F1A151BB61A93D /* SettingsScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreenshotTests.swift; sourceTree = "<group>"; };
 		A024D629920A74309A22BE9F /* ComputerUseMention.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComputerUseMention.swift; sourceTree = "<group>"; };
@@ -801,7 +802,6 @@
 		DEA904F626CD55ABFBBB8B94 /* AskBolttySteps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskBolttySteps.swift; sourceTree = "<group>"; };
 		DED3595363C49E2C8494199F /* MascotUniforms.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MascotUniforms.h; sourceTree = "<group>"; };
 		DF1C548A4CC7DCF8EC39E19F /* SettingsStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStage.swift; sourceTree = "<group>"; };
-		2889607443D8D8D452DC9977 /* KeyCaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyCaps.swift; sourceTree = "<group>"; };
 		DF1D3A4543EC7FB0B7926446 /* AgentHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHistory.swift; sourceTree = "<group>"; };
 		E04CA8F768CCA38C365F051F /* RegionQuestionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionQuestionTests.swift; sourceTree = "<group>"; };
 		E07FE2CF8389FBF1EC2BF062 /* GlobalHotkeyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotkeyService.swift; sourceTree = "<group>"; };
@@ -1371,13 +1371,13 @@
 				8E887A001098AB79849B0EF9 /* BolttyIconView.swift */,
 				C5634ED61530B110CEDA470D /* ChatBackdropPicker.swift */,
 				6DC4384CB1C713DF2697CFFE /* HotkeyRecorderField.swift */,
+				9DB3CD6537C56EA47A8E6F3B /* KeyCaps.swift */,
 				3E6CE8FCF46B26A25BFFEEC8 /* MascotPickerView.swift */,
 				1CAB907A495E0F0B078F6AC7 /* SettingsChrome.swift */,
 				46C5FF8F1D96DF8A275D81A4 /* SettingsFormView.swift */,
 				CA5F15940EBC37D16E7D4972 /* SettingsNavigation.swift */,
 				74892E151D851D467D5FFC4D /* SettingsPages.swift */,
 				DF1C548A4CC7DCF8EC39E19F /* SettingsStage.swift */,
-				2889607443D8D8D452DC9977 /* KeyCaps.swift */,
 				ADB8AEF15F2CAAEBE357DD4B /* SetupWindow.swift */,
 				965D01BC946EB6E8746BB16D /* ShortcutRecorderCapsule.swift */,
 			);
@@ -1935,6 +1935,7 @@
 				5B7344279E667A4E8C39B1CA /* JSONLineProcess.swift in Sources */,
 				BD7E16DB072A676A7B5C9350 /* JSONObject.swift in Sources */,
 				82FFE66665A018FB7CEDCA78 /* JSONRPCPeer.swift in Sources */,
+				6241E511F974B035CD59A03C /* KeyCaps.swift in Sources */,
 				2A645AC9EEB84BD087156F13 /* KeyablePanel.swift in Sources */,
 				F521C00188BF7A99EC8CE654 /* KeyboardShortcutCatalog.swift in Sources */,
 				DA2FCD18D879EA9E995405D0 /* LimitsMenu.swift in Sources */,
@@ -2015,7 +2016,6 @@
 				948278AE62DD8CACAF668139 /* SettingsNavigation.swift in Sources */,
 				5CB6CD1183321DB21E54E8E1 /* SettingsPages.swift in Sources */,
 				08F3C127503B703555A77A87 /* SettingsStage.swift in Sources */,
-				555B6D29BF11A56506AD443D /* KeyCaps.swift in Sources */,
 				74D4A429E0052C3D0ED03BB1 /* SetupWindow.swift in Sources */,
 				D188F9847794156201FF6A34 /* ShimmerBand.swift in Sources */,
 				E13AE36996ED5A206D0BF1F3 /* ShortcutBinding.swift in Sources */,
@@ -2249,7 +2249,7 @@
 				CODE_SIGN_IDENTITY = "$(BOLTTY_LOCAL_SIGN_IDENTITY)";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_TESTABILITY = YES;
@@ -2264,7 +2264,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.24.0;
+				MARKETING_VERSION = 0.25.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.boltty.app;
 				PRODUCT_NAME = Boltty;
 				SDKROOT = macosx;
@@ -2298,7 +2298,7 @@
 				CODE_SIGN_ENTITLEMENTS = Boltty.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -2312,7 +2312,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.24.0;
+				MARKETING_VERSION = 0.25.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.boltty.app;
 				PRODUCT_NAME = Boltty;
 				SDKROOT = macosx;

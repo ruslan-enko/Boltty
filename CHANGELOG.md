@@ -2,6 +2,15 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.25.0
+
+- The menu bar's menu is your plan limits, Check for Updates, Settings and Quit.
+  Each limit is a small ring with how much is used and the time left until it resets.
+- In a repository the branch stands beside the folder on a chip of its own; its menu
+  asks the chat's agent to switch branch, or copies the branch's name.
+- Settings › Shortcuts shows one group of keys at a time, each key drawn as a keycap,
+  and Privacy is a page of its own.
+
 ## 0.24.0
 
 - A chat can be pinned from its right click: pinned chats stand in a group of their
