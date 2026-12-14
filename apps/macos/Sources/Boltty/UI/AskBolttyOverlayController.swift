@@ -8,16 +8,9 @@ final class AskBolttyOverlayController {
   static let edgeMargin: CGFloat = 8
   static var bubbleGap: CGFloat { 14 }
   static var bubbleMaxTextWidth: CGFloat { 340 }
-  static var bubblePadding: CGSize {
-    CGSize(width: AgentPaletteMetrics.listeningWordsInset, height: AgentPaletteMetrics.listeningWordsBottomInset)
-  }
-  static var bubbleCornerShare: CGFloat {
-    AgentPaletteMetrics.cornerRadius / AgentPaletteMetrics.listeningWordedHeight(
-      lines: 1, lineHeight: bubbleFirstLineHeight - bubblePadding.height * 2)
-  }
-  static func bubbleCorner(height: CGFloat) -> CGFloat {
-    min(AgentPaletteMetrics.cornerRadius, height * bubbleCornerShare)
-  }
+  static var bubblePadding: CGSize { CGSize(width: 18, height: 12) }
+  static var bubbleCornerRadius: CGFloat { 18 }
+  static func bubbleCorner(height: CGFloat) -> CGFloat { min(bubbleCornerRadius, height / 2) }
 
   static let landingOffset = CGVector(dx: 30, dy: -30)
 
@@ -91,7 +84,7 @@ final class AskBolttyOverlayController {
       bubble?.apply(surfaceStyle: glassStyle)
     }
   }
-  private var glassStyle: PaletteSurfaceStyle { .bolttyAIPrompt(clearGlass: usesClearGlass) }
+  private var glassStyle: PaletteSurfaceStyle { .askBolttyBubble(clearGlass: usesClearGlass) }
   var region: CGRect?
   private var drawnFrames: [CGRect] = []
   static let restHintTime: TimeInterval = 5

@@ -463,20 +463,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func setupStatusBar() {
     let statusBar = StatusBarController()
-    statusBar.onBolttyAI = { [weak self] in self?.requirePalette()?.show() }
-    statusBar.onSelectAgent = { [weak self] id in self?.requirePalette()?.addressConversation(id) }
-    statusBar.onJumpLatestUnread = { [weak self] in
-      if let id = self?.chat?.statusSnapshot.latestUnreadSessionID {
-        self?.requirePalette()?.addressConversation(id)
-      }
-    }
     statusBar.onSettings = { [weak self] in self?.showSettings() }
     statusBar.onQuit = { [weak self] in self?.requestQuit() }
-    limits.onOpenAgents = { [weak self] in self?.showSettings(page: .agents) }
     statusBar.limits = limits
     statusBar.install()
     self.statusBar = statusBar
-    refreshHotkeyHint()
   }
 
   private func setupHotkey() {
@@ -553,7 +544,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     if lastHotkeyAttempt?.binding == binding, lastHotkeyAttempt?.enabled == enabled {
-      refreshHotkeyHint()
       return
     }
     let waitingModifierChoice = inputMonitoringTimer == nil
@@ -567,7 +557,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       hotkey.stop()
       appliedHotkey = nil
       model.hotkeyRegistrationFailed = false
-      refreshHotkeyHint()
       return
     }
 
@@ -575,7 +564,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if availability.isFree {
       appliedHotkey = binding
       model.hotkeyRegistrationFailed = false
-      refreshHotkeyHint()
       return
     }
 
@@ -593,7 +581,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       model.hotkeyStandInFailed = appliedHotkey == nil
       model.hotkeyStandIn = appliedHotkey
       awaitInputMonitoring()
-      refreshHotkeyHint()
       return
     }
 
@@ -612,7 +599,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       if !Self.anotherCopyIsRunning {
         model.updateSettings { $0.bolttyAIHotkey = fallback }
       }
-      refreshHotkeyHint()
       return
     }
 
@@ -626,12 +612,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       lastHotkeyAttempt = (waiting, enabled)
       model.updateSettings { $0.bolttyAIHotkey = waiting }
       awaitInputMonitoring()
-      refreshHotkeyHint()
       return
     }
 
     guard let previous = appliedHotkey, previous != binding else {
-      refreshHotkeyHint()
       return
     }
     if hotkey.updateHotkey(previous).isFree {
@@ -645,7 +629,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     } else {
       appliedHotkey = nil
     }
-    refreshHotkeyHint()
   }
 
   private var inputMonitoringTimer: Timer?
@@ -674,7 +657,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.appliedHotkey = settings.bolttyAIHotkey
         self.model?.hotkeyStandIn = nil
         self.model?.hotkeyStandInFailed = false
-        self.refreshHotkeyHint()
       }
     }
   }
@@ -682,10 +664,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func stopAwaitingInputMonitoring() {
     inputMonitoringTimer?.invalidate()
     inputMonitoringTimer = nil
-  }
-
-  private func refreshHotkeyHint() {
-    statusBar?.hotkeyHint = appliedHotkey?.displayName
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

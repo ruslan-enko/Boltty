@@ -266,12 +266,18 @@ final class SegmentedUsageMeter: NSView {
     guard fraction > 0.001 else { return }
     let reach = max(circumference * fraction, stroke)
     let arc = CGMutablePath()
-    arc.addArc(
-      center: center, radius: radius,
-      startAngle: angle(stroke / 2), endAngle: angle(max(reach - stroke / 2, stroke / 2 + 0.01)),
-      clockwise: !flipped)
+    let whole = fraction >= 0.999
+    if whole {
+      arc.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
+    } else {
+      arc.addArc(
+        center: center, radius: radius,
+        startAngle: angle(stroke / 2), endAngle: angle(max(reach - stroke / 2, stroke / 2 + 0.01)),
+        clockwise: !flipped)
+    }
     context.saveGState()
-    context.addPath(arc.copy(strokingWithWidth: stroke, lineCap: .round, lineJoin: .round, miterLimit: 1))
+    context.addPath(arc.copy(
+      strokingWithWidth: stroke, lineCap: whole ? .butt : .round, lineJoin: .round, miterLimit: 1))
     context.clip()
     context.setFillColor(fill.cgColor)
     context.fill(CGRect(

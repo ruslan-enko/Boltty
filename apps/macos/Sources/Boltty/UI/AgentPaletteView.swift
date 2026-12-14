@@ -92,6 +92,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onLeaveAddressing: ((UUID) -> Void)?
   var onChooseWorkingDirectory: (() -> Void)?
   var onWorkingDirectoryMenu: (() -> Void)?
+  var onBranchMenu: (() -> Void)?
   var topReserve: CGFloat = 0 {
     didSet { if topReserve != oldValue { applyPlacement() } }
   }
@@ -209,6 +210,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private let directoryChip = WorkingDirectoryChipView()
   private let directorySlot = NSView()
   private lazy var directorySlotWidth = directorySlot.widthAnchor.constraint(equalToConstant: 0)
+  private let branchChip = WorkingDirectoryChipView(part: .branch)
+  private let branchSlot = NSView()
+  private lazy var branchSlotWidth = branchSlot.widthAnchor.constraint(equalToConstant: 0)
   private var workingDirectory: WorkingDirectoryChip?
   private let planRing = PlanUsageRingView(frame: .zero)
   var onCompact: (() -> Void)?
@@ -240,6 +244,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     composerGlyphsAreChat = chat
     let size = ComposerControlGroup.iconSize(chat: chat)
     directoryChip.setChatSized(chat)
+    branchChip.setChatSized(chat)
     attachRestDisc.setPointSize(size)
     micButton.restingIconSize = size
     placeDirectorySlot(inChat: chat)
@@ -248,12 +253,15 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let from = chat ? trailingControls : leadingControls
     guard from.views.contains(directorySlot) else { return }
     from.removeView(directorySlot)
+    from.removeView(branchSlot)
     if chat {
       let afterAttach = (leadingControls.views(in: .leading).firstIndex(of: attachRestSlot) ?? -1) + 1
       leadingControls.insertView(directorySlot, at: afterAttach, in: .leading)
+      leadingControls.insertView(branchSlot, at: afterAttach + 1, in: .leading)
     } else {
       let afterRing = (trailingControls.views(in: .leading).firstIndex(of: planRing) ?? -1) + 1
       trailingControls.insertView(directorySlot, at: afterRing, in: .leading)
+      trailingControls.insertView(branchSlot, at: afterRing + 1, in: .leading)
     }
   }
   private func syncSendButton() {
@@ -426,6 +434,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       fade(self.leadingControls).alphaValue = rest
       fade(self.planRing).alphaValue = rest
       fade(self.directorySlot).alphaValue = rest
+      fade(self.branchSlot).alphaValue = rest
       if on || !self.isRecordingControlsRevealed { fade(self.micButton).alphaValue = rest }
     }
     let finish: @Sendable () -> Void = { [weak self] in
@@ -655,6 +664,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private var agentChoices: [AgentId] = []
   private var plannedAgent: AgentId?
+  private var newChatOrder: [AgentId] = []
   private(set) var chosenAgent: AgentId?
   var agentForNewPrompt: AgentId? { chosenAgent ?? plannedAgent }
   var onAgentChoiceChange: (() -> Void)?
@@ -703,6 +713,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var isAddressingForTesting: Bool { addressedPreview != nil }
   var visibleErrorForTesting: String? { notice.isHidden ? nil : notice.message }
   var workingDirectoryChipForTesting: WorkingDirectoryChipView { directoryChip }
+  var branchChipForTesting: WorkingDirectoryChipView { branchChip }
   var isWorkingDirectoryChipVisibleForTesting: Bool { !directoryChip.isHidden }
   var addressedSessionIDForTesting: UUID? { addressedPreview?.id }
   var isPreviewCardVisibleForTesting: Bool {
@@ -1227,7 +1238,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   func setWorkingDirectory(_ chip: WorkingDirectoryChip?) {
     let wasHidden = directoryChip.isHidden
     workingDirectory = chip
-    if let chip { directoryChip.apply(chip) }
+    if let chip {
+      directoryChip.apply(chip)
+      branchChip.apply(chip)
+    }
     syncDirectoryChipVisibility()
     needsLayout = true
     if wasHidden != directoryChip.isHidden { onContentSizeChange?() }
@@ -1242,6 +1256,15 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     menu.popUp(positioning: nil, at: below, in: directoryChip)
   }
 
+  func showBranchMenu(_ menu: NSMenu) {
+    menu.appearance = NSAppearance(named: .darkAqua)
+    let gap: CGFloat = 4
+    let below = NSPoint(
+      x: 0,
+      y: branchChip.isFlipped ? branchChip.bounds.maxY + gap : -gap)
+    menu.popUp(positioning: nil, at: below, in: branchChip)
+  }
+
   private var composerIsUp: Bool { surfaceState.composerIsUp }
 
   private func syncDirectoryChipVisibility() {
@@ -1250,6 +1273,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if directoryChip.isHidden != hidden {
       directoryChip.isHidden = hidden
     }
+    let branchHidden = hidden || workingDirectory?.branchLabel == nil
+    if branchChip.isHidden != branchHidden {
+      branchChip.isHidden = branchHidden
+    }
     let diameter = composerControlDiameter
     directoryChip.diameter = diameter
     planRing.diameter = diameter
@@ -1257,8 +1284,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     trailingControls.setCustomSpacing(planRing.holdsSlot ? trailingControls.spacing : 0, after: planRing)
     let folderWidth: CGFloat = workingDirectory == nil || asksAboutRegion ? 0 : directoryChip.slotWidth
     if directorySlotWidth.constant != folderWidth { directorySlotWidth.constant = folderWidth }
+    let branchWidth: CGFloat = workingDirectory?.branchLabel == nil || asksAboutRegion ? 0 : branchChip.slotWidth
+    if branchSlotWidth.constant != branchWidth { branchSlotWidth.constant = branchWidth }
     let folderStack = composerGlyphsAreChat ? leadingControls : trailingControls
-    folderStack.setCustomSpacing(folderWidth == 0 ? 0 : folderStack.spacing, after: directorySlot)
+    let afterFolder = branchWidth == 0 ? folderStack.spacing : AgentPaletteMetrics.branchChipLeadingGap
+    folderStack.setCustomSpacing(folderWidth == 0 ? 0 : afterFolder, after: directorySlot)
+    folderStack.setCustomSpacing(branchWidth == 0 ? 0 : folderStack.spacing, after: branchSlot)
     syncModelChip()
     let usageHidden = !composerIsUp || !planRing.holdsSlot || asksAboutRegion
     planRing.chatIsOpen = addressedPreview != nil
@@ -1296,7 +1327,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     leadingControls.setCustomSpacing(hidden ? 0 : leadingControls.spacing, after: modelChipSlot)
     if directorySlot.superview === leadingControls {
       let gap = hidden ? leadingControls.spacing : AgentPaletteMetrics.modelChipLeadingGap
-      leadingControls.setCustomSpacing(directorySlotWidth.constant == 0 ? leadingControls.spacing : gap, after: directorySlot)
+      let lastSlot = branchSlotWidth.constant == 0 ? directorySlot : branchSlot
+      let lastWidth = lastSlot === branchSlot ? branchSlotWidth.constant : directorySlotWidth.constant
+      leadingControls.setCustomSpacing(lastWidth == 0 ? leadingControls.spacing : gap, after: lastSlot)
     }
     guard chip != shownModelChip else { return }
     let wasShown = shownModelChip != nil
@@ -2205,7 +2238,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   func syncHistoryLimits() {
-    let agent = activeHistoryAgent ?? plannedAgent
+    let agent = activeHistoryAgent ?? HistoryLimitsReading.shown(
+      among: [plannedAgent].compactMap { $0 } + newChatOrder.filter { listedAgents.contains($0) },
+      usage: { usageForAgent?($0) })
     let everyone: [(agent: AgentId, usage: AgentUsage)] = activeHistoryAgent != nil ? []
       : listedAgents.compactMap { listed in usageForAgent?(listed).map { (listed, $0) } }
     historyLimits.apply(agent.flatMap { usageForAgent?($0) }, agent: agent, everyone: everyone)
@@ -2550,11 +2585,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     syncTrailingHint()
   }
 
-  func setAgentChoices(_ agents: [AgentId], planned: AgentId?) {
-    guard agents != agentChoices || planned != plannedAgent else { return }
+  func setAgentChoices(_ agents: [AgentId], planned: AgentId?, order: [AgentId] = []) {
+    guard agents != agentChoices || planned != plannedAgent || order != newChatOrder else { return }
     let changed = agents != agentChoices
     agentChoices = agents
     plannedAgent = planned
+    newChatOrder = order
     syncHistoryLimits()
     if let chosen = chosenAgent, !agents.contains(chosen) { chosenAgent = nil }
     syncHistoryNewChat()
@@ -2619,6 +2655,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private enum ComposerKeyTarget: Equatable {
     case text
     case folder
+    case branch
     case microphone
   }
 
@@ -2629,6 +2666,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private var composerKeyStops: [ComposerKeyTarget] {
     var stops: [ComposerKeyTarget] = [.text]
     if !directoryChip.isHidden { stops.append(.folder) }
+    if !branchChip.isHidden { stops.append(.branch) }
     if !micButton.isHidden, micButton.isEnabled { stops.append(.microphone) }
     return stops
   }
@@ -2642,17 +2680,21 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private func setComposerKeyTarget(_ target: ComposerKeyTarget) {
     let resolved: ComposerKeyTarget = switch target {
     case .folder where directoryChip.isHidden: .text
+    case .branch where branchChip.isHidden: .text
     case .microphone where micButton.isHidden || !micButton.isEnabled: .text
     default: target
     }
     guard resolved != composerKeyTarget else { return }
     composerKeyTarget = resolved
     directoryChip.isKeyboardTarget = resolved == .folder
+    branchChip.isKeyboardTarget = resolved == .branch
     micButton.isKeyboardTarget = resolved == .microphone
     field.suppressesCaret = resolved != .text
     switch resolved {
     case .folder:
       announce(directoryChip.accessibilityLabel() ?? String(localized: "Working folder"))
+    case .branch:
+      announce(branchChip.accessibilityLabel() ?? String(localized: "Git branch"))
     case .microphone:
       announce(String(localized: "Dictate prompt"))
     case .text:
@@ -2666,6 +2708,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       break
     case .folder:
       directoryChip.performClick(nil)
+    case .branch:
+      branchChip.performClick(nil)
     case .microphone:
       micButton.performClick(nil)
     }
@@ -2894,6 +2938,14 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       directoryChip.centerXAnchor.constraint(equalTo: directorySlot.centerXAnchor),
       directoryChip.centerYAnchor.constraint(equalTo: directorySlot.centerYAnchor),
     ])
+    branchSlot.translatesAutoresizingMaskIntoConstraints = false
+    branchSlot.addSubview(branchChip)
+    NSLayoutConstraint.activate([
+      branchSlotWidth,
+      branchSlot.heightAnchor.constraint(equalTo: branchChip.heightAnchor),
+      branchChip.centerXAnchor.constraint(equalTo: branchSlot.centerXAnchor),
+      branchChip.centerYAnchor.constraint(equalTo: branchSlot.centerYAnchor),
+    ])
     modelChipSlot.translatesAutoresizingMaskIntoConstraints = false
     modelChipSlot.addSubview(modelChipButton)
     modelChipButton.target = self
@@ -2909,9 +2961,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       modelChipButton.topAnchor.constraint(equalTo: modelChipSlot.topAnchor),
       modelChipButton.bottomAnchor.constraint(equalTo: modelChipSlot.bottomAnchor),
     ])
-    trailingControls.setViews([planRing, directorySlot, micButton, sendSlot], in: .leading)
+    trailingControls.setViews([planRing, directorySlot, branchSlot, micButton, sendSlot], in: .leading)
     ComposerControlGroup.style(planRing)
     ComposerControlGroup.style(directoryChip)
+    ComposerControlGroup.style(branchChip)
     ComposerControlGroup.style(attachRestDisc.button)
     ComposerControlGroup.style(modelChipButton)
     modelChipButton.wantsLayer = true
@@ -3163,8 +3216,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
     directoryChip.onChoose = { [weak self] in self?.onWorkingDirectoryMenu?() }
     directoryChip.helpShortcut = ComposerChord.folder.display
+    branchChip.onChoose = { [weak self] in self?.onBranchMenu?() }
     planRing.onCompact = { [weak self] in self?.onCompact?() }
     directoryChip.isHidden = true
+    branchChip.isHidden = true
     latestPill.button.target = self
     latestPill.button.action = #selector(scrollTranscriptToLatest)
     latestPill.setAccessibilityIdentifier("boltty.ask.chat.latest")

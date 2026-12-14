@@ -80,6 +80,20 @@ struct AskBolttySettingsSection: View {
 
     Section {
       Toggle(isOn: Binding(
+        get: { !model.askBolttyReadOnly }, set: { model.askBolttyReadOnly = !$0 }
+      )) {
+        Text("Can make changes")
+        Text("Edits files and runs commands when you ask, asking first as a chat does. Off, it only looks and answers.")
+      }
+      .accessibilityIdentifier("boltty.settings.talkAccess")
+    } header: {
+      SettingsSectionHeader(String(localized: "Access"))
+    } footer: {
+      SettingsNote(String(localized: "Only the windows in the area and the menu bar are sent."))
+    }
+
+    Section {
+      Toggle(isOn: Binding(
         get: { model.askBolttyTakesTyping }, set: { model.askBolttyTakesTyping = $0 }
       )) {
         Text("Questions can be typed")
@@ -98,17 +112,8 @@ struct AskBolttySettingsSection: View {
         .frame(width: AskAnswerSampleView.size.width, height: AskAnswerSampleView.size.height)
       }
       speaking
-      Toggle(isOn: Binding(
-        get: { !model.askBolttyReadOnly }, set: { model.askBolttyReadOnly = !$0 }
-      )) {
-        Text("Can make changes")
-        Text("Edits files and runs commands when you ask, asking first as a chat does. Off, it only looks and answers.")
-      }
-      .accessibilityIdentifier("boltty.settings.talkAccess")
     } header: {
       SettingsSectionHeader(String(localized: "Answers"))
-    } footer: {
-      SettingsNote(String(localized: "Only the windows in the area and the menu bar are sent."))
     }
   }
 

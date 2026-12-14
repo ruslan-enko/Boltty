@@ -275,6 +275,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.onWorkingDirectoryMenu = { [weak self] in
       self?.showWorkingDirectoryMenu()
     }
+    panelView.onBranchMenu = { [weak self] in
+      self?.showBranchMenu()
+    }
     panelView.onChooseAttachments = { [weak self] in
       self?.chooseAttachments()
     }
@@ -431,7 +434,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private func syncAgentChoicesToPanel() {
     let launchable = conversations?.launchableProviderIDs().compactMap(AgentId.init(rawValue:)) ?? []
     let planned = conversations?.plannedProviderID().flatMap(AgentId.init(rawValue:))
-    panelView.setAgentChoices(launchable, planned: planned)
+    panelView.setAgentChoices(
+      launchable, planned: planned,
+      order: conversations?.newChatOrder().compactMap(AgentId.init(rawValue:)) ?? [])
     panelView.setListedAgents(conversations?.listedProviderIDs().compactMap(AgentId.init(rawValue:)) ?? [])
   }
 
@@ -1346,6 +1351,15 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     suppressResignHide = false
   }
 
+  private func showBranchMenu() {
+    guard let menu = branchMenu() else { return }
+    PaletteHelpPresenter.shared.dismiss()
+    suppressResignHideWorkItem?.cancel()
+    suppressResignHide = true
+    panelView.showBranchMenu(menu)
+    suppressResignHide = false
+  }
+
   private func showModelMenu() {
     guard let menu = modelMenu() else { return }
     conversations?.refreshModelsIfStale()
@@ -1416,6 +1430,41 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       choose: { [weak self] path in self?.useWorkingDirectory(path) },
       openFolder: { [weak self] in self?.chooseWorkingDirectory() }
     )
+  }
+
+  func branchMenu() -> NSMenu? {
+    let folder = currentWorkingDirectory()
+    guard let current = GitRepository.read(at: folder)?.branch else { return nil }
+    return BranchMenu.make(
+      current: current,
+      branches: GitRepository.localBranches(at: folder),
+      asks: branchAsks(),
+      switchTo: { [weak self] name in self?.askToSwitchBranch(to: name) },
+      copyName: {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(current, forType: .string)
+      }
+    )
+  }
+
+  private func branchAsks() -> String? {
+    guard let id = panelView.addressedSessionID else { return panelView.agentForNewPrompt?.displayName }
+    guard let conversation = conversations?.conversation(id: id), !conversation.readOnly else { return nil }
+    return AgentId(rawValue: conversation.providerID)?.displayName
+  }
+
+  private func askToSwitchBranch(to name: String) {
+    let request = PromptDraft("Switch to the git branch `\(name)`.")
+    let typed = panelView.currentDraft
+    guard typed.isEffectivelyEmpty else {
+      var draft = typed
+      draft.append(request)
+      panelView.setChatDraft(draft)
+      saveCurrentDraft()
+      _ = panelView.focusField(caretAtEnd: true)
+      return
+    }
+    submit(request)
   }
 
   private func folderActions(for folder: String) -> WorkingDirectoryMenu.FolderActions {

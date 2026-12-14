@@ -65,6 +65,41 @@ enum WorkingDirectoryMenu {
   }
 }
 
+@MainActor
+enum BranchMenu {
+  static let switchTitle = String(localized: "Switch Branch")
+  static let copyNameTitle = String(localized: "Copy Branch Name")
+
+  static func make(
+    current: String,
+    branches: [String],
+    asks agent: String?,
+    switchTo: @escaping (String) -> Void,
+    copyName: @escaping () -> Void
+  ) -> NSMenu {
+    let menu = NSMenu(title: "Branch")
+    menu.autoenablesItems = false
+
+    let switcher = NSMenuItem(title: switchTitle, action: nil, keyEquivalent: "")
+    let others = branches.filter { $0 != current }
+    if let agent, !others.isEmpty {
+      switcher.badge = NSMenuItemBadge(string: String(localized: "Asks \(agent)"))
+      let submenu = NSMenu(title: switchTitle)
+      submenu.autoenablesItems = false
+      submenu.appearance = NSAppearance(named: .darkAqua)
+      for name in others {
+        submenu.addItem(WorkingDirectoryMenuItem(title: name) { switchTo(name) })
+      }
+      switcher.submenu = submenu
+    } else {
+      switcher.isEnabled = false
+    }
+    menu.addItem(switcher)
+    menu.addItem(WorkingDirectoryMenuItem(title: copyNameTitle, handler: copyName))
+    return menu
+  }
+}
+
 final class WorkingDirectoryMenuItem: NSMenuItem {
   private let handler: () -> Void
 

@@ -5,24 +5,12 @@ enum StatusBarIconState: Equatable, Sendable {
   case attention
 }
 
-struct AgentStatusRow: Equatable, Identifiable, Sendable {
-  let id: UUID
-  let agent: AgentId
-  let prompt: String
-}
-
 struct StatusBarSnapshot: Equatable, Sendable {
   let iconState: StatusBarIconState
-  let agentRows: [AgentStatusRow]
-  let latestUnreadSessionID: UUID?
-  let latestUnreadTitle: String?
   let accessibilityLabel: String
 
   static let idle = StatusBarSnapshot(
     iconState: .idle,
-    agentRows: [],
-    latestUnreadSessionID: nil,
-    latestUnreadTitle: nil,
     accessibilityLabel: "Boltty"
   )
 }

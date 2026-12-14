@@ -32,6 +32,7 @@ enum SettingsMotion {
 
 extension EnvironmentValues {
   @Entry var settingsControlIsPressed = false
+  @Entry var settingsWordButtonsInRows = false
 }
 
 extension View {
@@ -65,11 +66,12 @@ private struct BolttyWordButtonFace<Content: View>: View {
   @Environment(\.isEnabled) private var isEnabled
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.controlSize) private var controlSize
+  @Environment(\.settingsWordButtonsInRows) private var inRows
   @State private var hovered = false
   @ViewBuilder var content: Content
 
-  private var compact: Bool { controlSize == .small || controlSize == .mini }
-  private var height: CGFloat { compact ? 22 : AgentPaletteMetrics.glassButtonHeight }
+  private var compact: Bool { inRows || controlSize == .small || controlSize == .mini }
+  private var height: CGFloat { compact ? (inRows ? 24 : 22) : AgentPaletteMetrics.glassButtonHeight }
   private var corner: CGFloat { height * AgentPaletteMetrics.wordButtonCorner / AgentPaletteMetrics.glassButtonHeight }
   private var inset: CGFloat { compact ? 10 : AgentPaletteMetrics.wordButtonInset }
 
@@ -99,17 +101,17 @@ private struct BolttyWordButtonFace<Content: View>: View {
 
   private var dark: Bool { colorScheme == .dark }
 
-  private var showsEdge: Bool { !primary || !dark }
+  private var showsEdge: Bool { !primary }
 
   private var ink: Color {
-    if primary { return .black }
+    if primary { return dark ? .black : .white }
     return dark ? .white : .black
   }
 
   private var fill: Color {
     let hot = hovered || isPressed
     if primary {
-      return Color.white.opacity(hot ? (dark ? 0.85 : 0.92) : 1)
+      return dark ? Color.white.opacity(hot ? 0.85 : 1) : Color(white: hot ? 0.24 : 0.11)
     }
     let alpha = PaletteInk.contrasted(hot ? (dark ? 0.09 : 0.07) : 0.04)
     return (dark ? Color.white : Color.black).opacity(alpha)

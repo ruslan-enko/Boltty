@@ -107,7 +107,7 @@ final class BolttyAIPreviewCard: NSView {
   private let queuedRow = PaletteServiceStack(frame: .zero)
   private let queuedTitle = PaletteServiceStack.makeEyebrow(String(localized: "Queued message"))
   private let queuedLabel = NSTextField(wrappingLabelWithString: "")
-  private let cancelQueuedButton = GlassPillButton.titled(String(localized: "Edit message"))
+  private let cancelQueuedButton = GlassPillButton.titled(String(localized: "Edit Message"))
   private var queuedPrompt: String?
 
   var queuedTextForTesting: String? { queuedRow.isHidden ? nil : queuedLabel.stringValue }
@@ -158,6 +158,8 @@ final class BolttyAIPreviewCard: NSView {
   private var agentChanges: [String: PaletteAgentChangeView] = [:]
   private var timeCaptions: [String: PaletteAgentChangeView] = [:]
   private var expandedTurns: Set<String> = []
+  private var heldTurns: Set<String> = []
+  private var isHeldFoldScheduled = false
   private var findTurns: Set<String> = []
   private var findQuery = ""
   private var findCurrent: Int?
@@ -202,6 +204,7 @@ final class BolttyAIPreviewCard: NSView {
   private let workingOutputBox = NSView()
   var workingLineForTesting: PaletteWorkingLineView { workingLine }
   private var streamedMessageID: String?
+  private var shownReply: ShownReply?
   private let statusLabel = NSTextField(wrappingLabelWithString: "")
   private(set) var offersLatest = false {
     didSet { if offersLatest != oldValue { onOffersLatestChange?(offersLatest) } }
@@ -954,6 +957,24 @@ final class BolttyAIPreviewCard: NSView {
       distanceFromEnd: content.bounds.height - scroll.documentVisibleRect.maxY,
       hasTranscript: displayedPreview?.messages.isEmpty == false)
     if case .person(stoppedEasing: true) = heard { stopEasing() }
+    foldHeldTurnsAtTheEnd()
+  }
+
+  private func foldHeldTurnsAtTheEnd() {
+    guard !heldTurns.isEmpty, !isHeldFoldScheduled else { return }
+    isHeldFoldScheduled = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.isHeldFoldScheduled = false
+      let distance = self.content.bounds.height - self.scroll.documentVisibleRect.maxY
+      guard !self.heldTurns.isEmpty, self.follow.followsEnd, self.follow.move == .still, distance <= 1,
+            let timeline = self.timeline
+      else { return }
+      self.heldTurns.removeAll()
+      self.renderTranscript(timeline, changedConversation: false)
+      self.layoutSubtreeIfNeeded()
+      self.scrollToLatest()
+    }
   }
 
   @objc func scrollToLatest() {
@@ -1008,6 +1029,7 @@ final class BolttyAIPreviewCard: NSView {
     followLink = nil
     followSpring = TranscriptFollow.Spring(offset: 0)
     follow.easingEnded()
+    foldHeldTurnsAtTheEnd()
   }
 
   private func landFlight(_ run: Int) {
@@ -1051,7 +1073,8 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   private func toggleTurn(_ id: String) {
-    if expandedTurns.contains(id) {
+    let wasOpen = heldTurns.remove(id) != nil || expandedTurns.contains(id)
+    if wasOpen {
       expandedTurns.remove(id)
     } else {
       expandedTurns.insert(id)
@@ -1064,6 +1087,12 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   private var workingLineAside = false
+  private var gapUnderTranscript = AgentPaletteMetrics.previewOptionsTopSpacing
+
+  private func spaceWorkingLine() {
+    let gap = workingLine.isHidden ? AgentPaletteMetrics.previewOptionsTopSpacing : gapUnderTranscript
+    if content.customSpacing(after: messages) != gap { content.setCustomSpacing(gap, after: messages) }
+  }
 
   @discardableResult
   func find(_ query: String) -> Int {
@@ -1185,6 +1214,7 @@ final class BolttyAIPreviewCard: NSView {
     let preview = timeline.preview
     let wasShown = !workingLine.isHidden
     workingLine.isHidden = !preview.isBusy || preview.question != nil
+    spaceWorkingLine()
     standAside(preview.isWriting && !workingLine.isHidden, animated: wasShown)
     let output = workingLine.isHidden ? nil : timeline.workingOutput
     if workingOutput.stringValue != (output ?? "") { workingOutput.attributedStringValue = Self.coloured(output ?? "") }
@@ -1304,6 +1334,22 @@ final class BolttyAIPreviewCard: NSView {
     ScrollEdgeBlur.apply(to: scroll.layer, stops: [], height: height, radius: 0)
   }
 
+  private func readingAnchor() -> (view: NSView, offset: CGFloat)? {
+    let top = scroll.documentVisibleRect.minY
+    for view in messages.arrangedSubviews where !view.isHidden {
+      let frame = view.convert(view.bounds, to: content)
+      if frame.maxY > top { return (view, frame.minY - top) }
+    }
+    return nil
+  }
+
+  private func keptOrigin(_ origin: NSPoint, reading: (view: NSView, offset: CGFloat)?) -> NSPoint {
+    guard let reading, !reading.view.isHidden, messages.arrangedSubviews.contains(where: { $0 === reading.view })
+    else { return origin }
+    let top = reading.view.convert(reading.view.bounds, to: content).minY - reading.offset
+    return NSPoint(x: origin.x, y: min(max(top, -scroll.contentInsets.top), latestOrigin.y))
+  }
+
   private var restingScrollOrigin: NSPoint {
     NSPoint(x: 0, y: -scroll.contentInsets.top)
   }
@@ -1325,6 +1371,7 @@ final class BolttyAIPreviewCard: NSView {
     }()
     let follows = follow.follows(changedConversation: changedConversation, sent: sent != nil)
     let scrollPosition = scroll.contentView.bounds.origin
+    let reading = follows ? nil : readingAnchor()
     let wasWorking = !workingLine.isHidden
     let cardsBefore = (question: questionSurface.isHidden, failure: failureCard.isHidden)
     let placeBefore = scrollPlace
@@ -1340,6 +1387,13 @@ final class BolttyAIPreviewCard: NSView {
     let isTranscript = next.isTranscript
     messages.isHidden = !isTranscript
     let streamed = preview.isBusy ? next.streamedRowID : nil
+    if follows {
+      heldTurns.removeAll()
+    } else if previous?.preview.isBusy == true, !preview.isBusy,
+              content.bounds.height - scroll.documentVisibleRect.maxY > 1,
+              let request = previous?.drawn.last(where: { $0.role == .user }) {
+      heldTurns.insert(request.id)
+    }
     if changedConversation {
       expandedActivities.removeAll()
       expandedTurns.removeAll()
@@ -1409,7 +1463,7 @@ final class BolttyAIPreviewCard: NSView {
       hasContent: !next.visibleMessages.isEmpty || preview.question != nil) {
     case .ease: followLatest()
     case .jump: scrollToLatest()
-    case .keep: scroll.contentView.scroll(to: scrollPosition)
+    case .keep: scroll.contentView.scroll(to: keptOrigin(scrollPosition, reading: reading))
     case .rest: scroll.contentView.scroll(to: restingScrollOrigin)
     case .none, .afterLanding: break
     }
@@ -1442,9 +1496,18 @@ final class BolttyAIPreviewCard: NSView {
     switch item {
     case let .message(message, _):
       var following: ConversationMessage?
-      if case let .message(value, _)? = next { following = value }
+      var opensTurn = false
+      switch next {
+      case let .message(value, _)?:
+        following = value
+        opensTurn = value.role == .user
+      case .time?, .agentChange?:
+        opensTurn = true
+      case .turnHeader?, nil:
+        break
+      }
       return PaletteChatMessageView.spacing(
-        after: message, before: following, offersCopy: copies.contains(message.id))
+        after: message, before: following, opensTurn: opensTurn, offersCopy: copies.contains(message.id))
     case .turnHeader, .agentChange, .time:
       return AgentPaletteMetrics.previewTurnHeaderSpacing
     }
@@ -1455,7 +1518,7 @@ final class BolttyAIPreviewCard: NSView {
     revealsArrivals: Bool = false, sentID: String? = nil
   ) {
     let preview = timeline.preview
-    let items = timeline.items(expandedTurns: expandedTurns.union(findTurns))
+    let items = timeline.items(expandedTurns: expandedTurns.union(findTurns).union(heldTurns))
     let copies = ChatTimeline.copyOffers(in: items, isBusy: preview.isBusy)
     let changes = timeline.changes(in: items, undoes: canUndo && onMessageAction != nil)
     let changedTurns = Set(changes.values.map(\.id))
@@ -1469,11 +1532,18 @@ final class BolttyAIPreviewCard: NSView {
     let column = messages.bounds.width > 0 ? messages.bounds.width : contentLayoutWidth
     let arriving = revealsArrivals && preview.isBusy ? timeline.streamedRowID : nil
     let light = MascotLook.face(for: preview.agent).palette.arrivalLight
+    let present = Set(timeline.drawn.map(\.id))
+    let replacing = messageRows.keys.contains { id in
+      !present.contains(id) && !id.hasPrefix("pending-") && !id.hasPrefix("body-")
+    }
+    let reply = ShownReply.last(in: items)
     for item in items {
       switch item {
       case let .message(message, folded):
         liveRows.insert(message.id)
-        let row = changedConversation ? nil : messageRows[message.id] ?? adoptStandIn(for: message, items: items)
+        let row = changedConversation
+          ? nil
+          : messageRows[message.id] ?? adoptStandIn(for: message, present: present, reply: reply)
         let view = row ?? {
           let made = PaletteChatMessageView(
             message: message, folded: folded, offersCopy: copies.contains(message.id))
@@ -1484,7 +1554,7 @@ final class BolttyAIPreviewCard: NSView {
           made.forkAgents = { [weak self] in self?.onMessageAction == nil ? [] : self?.forkAgents ?? [] }
           made.undoes = { [weak self] in self?.canUndo == true && self?.onMessageAction != nil }
           made.repeats = { [weak self] in self?.repeatMenu?($0) }
-          if revealsArrivals, message.id != sentID, message.id != streamedMessageID { arrived.append(made) }
+          if revealsArrivals, !replacing, message.id != sentID, message.id != streamedMessageID { arrived.append(made) }
           made.fit(width: column)
           return made
         }()
@@ -1559,20 +1629,46 @@ final class BolttyAIPreviewCard: NSView {
       let next = index + 1 < items.count ? items[index + 1] : nil
       messages.setCustomSpacing(Self.spacing(after: item, before: next, copies: copies), after: view)
     }
+    shownReply = reply
+    if case let .message(message, _)? = items.last, message.role == .user {
+      gapUnderTranscript = max(
+        0, AgentPaletteMetrics.previewQuestionAnswerSpacing - PaletteChatMessageView.questionMetaHeight(for: message))
+    } else {
+      gapUnderTranscript = AgentPaletteMetrics.previewOptionsTopSpacing
+    }
+    spaceWorkingLine()
     for row in arrived { row.revealArrival() }
     if running || preview.isBusy { startTurnClock() } else { stopTurnClock() }
     if !findQuery.isEmpty { relightFind() }
   }
 
+  private struct ShownReply {
+    let id: String
+    let turn: Int
+
+    static func last(in items: [PaletteTranscriptItem]) -> ShownReply? {
+      var requests = 0
+      var reply: ShownReply?
+      for case let .message(message, _) in items {
+        if message.role == .user { requests += 1 }
+        if message.role == .agent { reply = ShownReply(id: message.id, turn: requests) }
+      }
+      return reply
+    }
+  }
+
   private func adoptStandIn(
-    for message: ConversationMessage, items: [PaletteTranscriptItem]
+    for message: ConversationMessage, present: Set<String>, reply: ShownReply?
   ) -> PaletteChatMessageView? {
-    guard message.role == .user else { return nil }
-    let wanted = Set(items.compactMap { item -> String? in
-      if case let .message(value, _) = item { return value.id }
-      return nil
-    })
-    guard let key = messageRows.keys.first(where: { $0.hasPrefix("pending-") && !wanted.contains($0) }),
+    guard message.role == .user else {
+      // A CLI's record names a reply differently from its stream: the row it was shown in goes on showing it.
+      guard let reply, reply.id == message.id, let shown = shownReply, shown.turn == reply.turn,
+            !present.contains(shown.id), let row = messageRows.removeValue(forKey: shown.id)
+      else { return nil }
+      if streamedMessageID == shown.id { streamedMessageID = message.id }
+      return row
+    }
+    guard let key = messageRows.keys.first(where: { $0.hasPrefix("pending-") && !present.contains($0) }),
           let row = messageRows.removeValue(forKey: key)
     else { return nil }
     return row

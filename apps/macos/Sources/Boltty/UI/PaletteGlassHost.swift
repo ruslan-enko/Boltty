@@ -171,6 +171,18 @@ struct PaletteGlassVerticalOverlay: Equatable {
     glassTintAlpha: 0
   )
 
+  static let askBolttyBubbleRamp = PaletteGlassVerticalOverlay.multiStop(
+    PaletteGlassRamp.resample([
+      .srgb(0, 0, 0, alpha: 0.94, at: 0),
+      .srgb(0, 0, 0, alpha: 0.84, at: 1),
+    ]),
+    reducedTransparencyStops: PaletteGlassRamp.resample([
+      .srgb(0, 0, 0, alpha: 1, at: 0),
+      .srgb(0, 0, 0, alpha: 0.96, at: 1),
+    ]),
+    glassTintAlpha: 0
+  )
+
   static func multiStop(
     _ stops: [PaletteGlassGradientStop],
     reducedTransparencyStops: [PaletteGlassGradientStop] = [],
@@ -302,6 +314,16 @@ struct PaletteSurfaceStyle: Equatable {
       drawsOuterShadow: bolttyAIPrompt.drawsOuterShadow,
       edgeAlpha: bolttyAIPrompt.edgeAlpha,
       glassTintAlpha: bolttyAIPrompt.glassTintAlpha
+    )
+  }
+
+  static func askBolttyBubble(clearGlass: Bool) -> PaletteSurfaceStyle {
+    PaletteSurfaceStyle(
+      material: clearGlass ? .clear : .regular,
+      wash: .askBolttyBubbleRamp,
+      drawsOuterShadow: false,
+      edgeAlpha: 0,
+      glassTintAlpha: 0
     )
   }
 

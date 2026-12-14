@@ -73,6 +73,7 @@ struct BolttyAISettingsView: View {
     case .askBoltty: AskBolttySettingsPage(model: model)
     case .automations: AutomationsSettingsPage(model: model)
     case .shortcuts: ShortcutsSettingsPage(model: model)
+    case .privacy: PrivacySettingsPage(model: model)
     }
   }
 
@@ -114,6 +115,7 @@ extension View {
   func settingsGroupedPage() -> some View {
     formStyle(.grouped)
       .scrollContentBackground(.hidden)
+      .environment(\.settingsWordButtonsInRows, true)
   }
 }
 
@@ -212,13 +214,14 @@ struct SettingsAgentTitle: View {
   var subtitle: String?
   var isDimmed = false
   var subtitleLines: Int?
+  var isShort = false
 
   var body: some View {
     HStack(spacing: 12) {
       MascotStill(look: model.mascotLook(for: agent), size: 30)
         .opacity(isDimmed ? 0.45 : 1)
       VStack(alignment: .leading, spacing: 2) {
-        Text(agent.displayName)
+        Text(isShort ? agent.shortDisplayName : agent.displayName)
         if let subtitle {
           Text((try? AttributedString(markdown: subtitle)) ?? AttributedString(subtitle))
             .font(BolttyInterfaceTypography.callout)

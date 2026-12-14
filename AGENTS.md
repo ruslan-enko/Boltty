@@ -226,9 +226,9 @@ no adapter; never offer a toggle for them.
 | Platform | macOS 26.0+, hardened runtime in Release. Universal DMG on GitHub releases, MIT. Not the App Store (private API, no sandbox) |
 | Return in the panel | Starts a conversation **in the background**: no window raised, no `NSApp.activate`. An empty Return starts nothing and plays the system alert |
 | Agent choice | ⇧Tab on the first screen walks ready, enabled agents (`AgentHistory.tabOrder`); `nil` is automatic routing: the agent with the most of its plan left (*Who takes a new chat*), or always one agent when Settings › Agents says so. Fixed once the conversation has a session. An agent the person chose that stops being ready is refused out loud, never swapped |
-| Tab on the first screen | Walks folder → microphone → text; Space presses the focused icon, which stands on a flat fill (`keyboardTargetFill`): a brighter ink alone was not seen |
+| Tab on the first screen | Walks folder → branch (in a repository) → microphone → text; Space presses the focused icon, which stands on a flat fill (`keyboardTargetFill`): a brighter ink alone was not seen |
 | Working folder | New chats start in `$HOME`, or, opened over Finder, in its front window's folder (`FinderSelectionService.frontFolder`, with Settings › General's Finder switch). Boltty is a Siri replacement first, not a tool for one repository. Chosen with the folder chip; once the session exists, changed only where the agent declares `.folderMoving` (all but Grok), applied before the next send |
-| Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › General › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting, pinned or open in the panel stays. Only chats touched in the last 3 days,
+| Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › Privacy › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting, pinned or open in the panel stays. Only chats touched in the last 3 days,
 or working, waiting or chosen, are read at launch (`ConversationStore.warmAge`); the
 rest are read from disk when asked for and let go when the panel hides
 (`letColdTranscriptsGo`). A transcript keeps only what is shown: 4 000 characters of
@@ -1131,7 +1131,9 @@ The loop that must keep working:
   another day, its time stands centred as a caption, as Messages puts it ("Yesterday
   at 18:40", a weekday within the week; `PaletteTimeCaption`).
   A question stands nearer its answer (`previewQuestionAnswerSpacing`) than
-  the turn before it (`previewTurnSpacing`), so each pair reads as one. An open
+  the turn before it (`previewTurnSpacing`), so each pair reads as one; a question
+  with no answer, and a time or agent caption, stand a turn's gap below what is over
+  them, since each opens the next turn. An open
   chat's empty composer says "Reply…"; the first screen's names who answers
   ("Ask OpenCode"; "Describe a task or ask" only with no agent).
 - **Selecting never takes the keyboard from the composer.** A press in an
@@ -1185,11 +1187,16 @@ The loop that must keep working:
   its agent's task) and, where the agent declares `.backgroundStop`, its own Stop, a square in a circle (`stopCircle`),
   which stops that one alone. One caption with Stop All was there and was removed: it said
   how many, not which, and could stop only all of them. Not stored: it goes with the process.
-- A finished turn with work gets "Worked for …" and folds to its last prose. That
+- A finished turn with work gets "Worked for …" and folds to its last prose, but one
+  that ends while the person reads above the end stays open until they come back to it
+  (`heldTurns`): folded, what they read went from under them. While they read there,
+  what changes above leaves the row they read where it stands (`readingAnchor`). That
   line is a caption (11, tabular figures, `previewTurnHeaderFontSize`): at a work
   row's size and ink it read as one more run of work. A
   running turn, the first one included, shows the transcript and under it a
-  working line with the agent's face. **The work since the agent's last words
+  working line with the agent's face; under a question it stands where the answer
+  will, at their gap (`gapUnderTranscript`): at the gap under the transcript it floated
+  twice as far down, between turns. **The work since the agent's last words
   is said there**, not as a line of its own above it ("Reading config.ts",
   "Running npm test", else "Thinking"; `liveWork`, `liveWords`), and joins the
   transcript as its folded line once the agent speaks again or the turn ends:
@@ -1209,7 +1216,9 @@ The loop that must keep working:
   and no tool has run since, the working line says that title in place of "Thinking".
 - **A reply grows in its own row**, one text view from its first word to its last
   (`ConversationMessage.growingForm`, `StreamingProse.shown`), set as markdown all the
-  way. A paragraph that grew in a view of its own (a tail) and moved into the row as it
+  way, and keeps that row when the CLI's record names it anew: the turn's last reply
+  shown goes on in its row if its id has left the chat (`adoptStandIn`); a row only
+  folded away is not handed on, and renamed rows do not fade in as new. A paragraph that grew in a view of its own (a tail) and moved into the row as it
   closed was there and was removed: at every close the two views' heights met a frame
   apart, the clip view pulled the chat back by the difference, and patches for each
   case left others. What changes shape once whole waits until it is (`steady`: a link, a
@@ -1329,7 +1338,7 @@ The loop that must keep working:
   help tag, Copy on the card's right click), then the buttons. A Details disclosure was there,
   first in the buttons' row and then under them, and was removed: a click to read one line.
   The mark beside the sentence read as four cards built differently. The queued message stands the same way: its eyebrow, the
-  words in primary ink, "Sends after this turn finishes." under them, Edit message under all.
+  words in primary ink, "Sends after this turn finishes." under them, Edit Message under all.
 - A failure belongs to the turn that produced it; once the agent speaks again
   it draws no card. A failure is never a bubble. One sentence serves every failure,
   but for a used-up plan, a free model's spent allowance (`saysFreeLimitIsUsed`) and a
@@ -1505,8 +1514,9 @@ The loop that must keep working:
   agent cannot take a prompt keeps it disabled — and **Settings** (hex nut) lower
   left, 18 from the foot and side (`historyFootDiscInset`). Between them, alone in the middle,
   a glass capsule of the discs' height holds the plan's thin bars
-  (`HistoryLimitsCapsule`): the chosen tab's agent, on All the one a new chat
-  goes to, its face leading the bars there, since on All nothing else says whose; one bar, its most pressing window, or one per group where windows
+  (`HistoryLimitsCapsule`): the chosen tab's agent, on All the first in the order new
+  chats go that has a reading (`newChatOrder`, `HistoryLimitsReading.shown`: OpenCode's
+  free models report none, and the foot stood empty), its face leading the bars there, since on All nothing else says whose; one bar, its most pressing window, or one per group where windows
   come in groups (Antigravity's two). Used, not left, in the accent, each bar
   followed by what is used and the time until it resets ("33% · 22d 2h"), the
   capsule as wide as its words; on its help tag every window with its reset
@@ -1605,14 +1615,27 @@ Recording is asked the first time; refusals are said in the panel.
 
 ### The folder chip
 
-Home is the folder glyph alone; elsewhere the folder's name (and git branch,
-read from the repo's files without running `git`) on a light pill. A click opens
-a menu: Show in Finder, Copy Path, Open on GitHub, No Folder, Recent (up to
-five, from Boltty's chats), Open Folder…. Once a chat has a session the folder
-can still be changed where the agent declares `.folderMoving`
+Home is the folder glyph alone; elsewhere the folder's name on a light pill. A
+click opens a menu: Show in Finder, Copy Path, Open on GitHub, No Folder, Recent
+(up to five, from Boltty's chats), Open Folder…. Once a chat has a session the
+folder can still be changed where the agent declares `.folderMoving`
 (`canChangeWorkingDirectory(of:)`); the session goes on in the new folder from
 the next message (`ConversationEngine.moveToFolder`, carried by
 `prepareSession`). Elsewhere, and in Ask Boltty chats, only the actions remain.
+
+**In a repository the branch stands beside it on a pill of its own** (the same
+view, `WorkingDirectoryChipView(part: .branch)`, with Boltty's `git-branch` icon,
+in a slot after the folder's; read from the repo's files without running `git`, so
+`GitRepository.localBranches` is `refs/heads` and `packed-refs`). It has no key
+of its own but is a Tab stop after the folder. Its menu is two rows
+(`BranchMenu`): **Switch Branch ›**, whose badge says who is asked ("Asks Claude
+Code": the chat's agent, on the first screen the one a new chat would go to) over
+the other local branches, and **Copy Branch Name**. Boltty never switches a branch
+itself: a choice sends "Switch to the git branch `x`." to that agent as any message
+goes (`askToSwitchBranch`), or, with words already typed, adds it after them for the
+person to send. Switch Branch is off in a read-only chat and where there is no other
+branch. The branch used to share the folder's pill as "folder · branch", with the
+folder's menu under it.
 
 ### Listening
 
@@ -1749,8 +1772,10 @@ so in the orb ("No sound is reaching the microphone…",
   are added below, only the face bobs, and the side stays while the widest
   bubble fits, gliding across when it does not. On the left it stands at its
   whole sentence's width (the words hang from its left edge). The bubble is
-  the shell's glass and ramp, with the worded orb's padding and its corner's
-  share of the height (`bubbleCorner`), since a clamped corner made pills of it. Its
+  the shell's glass under a ramp of its own, black at 94% to 84% (`askBolttyBubble`):
+  at the shell's 50% foot it went grey over a white page and the words fell under
+  AA. Its padding is 18 by 12, which reads even round a line's leading, and its corner
+  18 (`bubbleCorner`): the worded orb's padding and corner share made a pill of it. Its
   window is never key, so the glass lights no rim and the rim shade, a black line
   there, is off (`shadesRim`). The bubble changes side rather than
   stand on the region or a drawing, where the other side is free (`bubbleSide`).
@@ -1792,7 +1817,7 @@ so in the orb ("No sound is reaching the microphone…",
 - The overlay is one `PassivePanel`; frames are snapped to pixels so the face's
   drawable never reallocates.
 - Ask Boltty chats raise no banner, unread mark or notch line. They are kept, as
-  any chat is (Settings › General › Keep chats), with the region and the whole
+  any chat is (Settings › Privacy › Keep chats), with the region and the whole
   screen each question was about (`AskedRegion`, on its `SentFile`; both counted
   in `filesInUse`), and are listed with the rest, marked by their region (*The chat list*). Ten minutes after the last answer, unless working, waiting or open in
   the panel, the chat's session is let go (`settleAskBolttyChats`,
@@ -1828,7 +1853,8 @@ so in the orb ("No sound is reaching the microphone…",
   hunted for by name: an "Automatic" that meant Claude Code on Haiku was tried and
   removed; today's Automatic names no agent and no model. Chosen in Settings › Ask Boltty on the strip New Chats
   has (`AskBolttyAgentPicker`, `AgentChoiceStrip`); "Can make
-  changes" is the one switch for access. Always at the model's lowest
+  changes" is the one switch for access, in a group of its own, Access, right under
+  Who answers, with what is sent; last under Answers it stood beside the voice. Always at the model's lowest
   effort, never the effort the agent's chats use and never stored
   (`boltty.talk.effort` is retired, inert), `low` before `minimal`
   (`AskBolttyConfiguration.fastestEffort`):
@@ -1967,23 +1993,12 @@ processes, so it is Boltty's to give.
   stands still. Moves of its own, blinks and glances, were tried and removed; work is
   the notch face's to show. Any click opens one system menu (`StatusBarController`):
   **Limits** first (`LimitsMenu`, rows from `ChatWorkspaceCoordinator.usageGlanceRows`),
-  each listed agent its name, in one weight for all (the agent a new chat would go to on
-  the automatic route has "Next chat" on its help tag; set in semibold it was refused), then per plan window a short meter
-  (40) and the percent used in a column "100%" fits, and under the name each window's
-  title and when it resets ("5-hour · resets in 26m"; the date on its help tag). No
-  faces: they took width and said nothing the name did not. The menu is as wide as
-  its longest name and most meters need, never under 240
-  (`LimitsMenu.width(names:slots:)`). Read again as it opens and redrawn while open;
-  an agent whose first reading has not come stands as an empty meter over "Reading
-  limits…" and fills as it comes (`UsageGlanceRow.showsBeforeReading`), but OpenCode,
-  which has limits only on a Go or Console plan. An agent with no plan window to show
-  (signed out, none reported, OpenCode's free models) is left out, and with none the
-  Limits heading goes too; then Agents in Settings, and below
-  them Boltty AI, working chats, unread, updates, Settings and Quit. A panel of its
+  a row per plan window: the agent's name on its first, in a column as wide as the longest, a ring (14, 2.5 wide, the segmented meter's motion: growing, the white sweep, the glow from 80%; Waiting's orange when spent), the percent used and the time left ("36%  49m"; the window's title and reset date on its help tag). No faces. The menu is as narrow as its names and times need, never under 200. Read again as it opens and redrawn while open; an agent whose first reading has not come stands as an empty ring beside "Reading limits…" (`UsageGlanceRow.showsBeforeReading`), but OpenCode, which has limits only on a Go or Console plan. An agent with no plan window to show (signed out, none reported, OpenCode's free models) is left out, and with none the Limits heading goes too; below them only Check for Updates, Settings and Quit (Boltty AI, the working chats, unread and Agents in Settings were removed: the hotkey and the notch say them). A panel of its
   own on panel glass with the menu behind a More disc was there and was removed:
   two layers to reach Quit.
 - **Settings**: a sidebar of pages (General, Agents, Voice, Ask Boltty,
-  Shortcuts), standard parts but for what is selected: the sidebar's rows and
+  Automations, Shortcuts, Privacy: the chats on disk, Keep chats and Permissions, which
+  stood as a group at General's foot), standard parts but for what is selected: the sidebar's rows and
   the segments are drawn here, since a `List`'s selection and a segmented
   `Picker` take the person's accent. The sidebar wears the page's grey: the
   system's sidebar glass took the wallpaper's tint beside it. A row (`SettingsSidebarRow`) leads with its page's
@@ -1999,11 +2014,21 @@ processes, so it is Boltty's to give.
   opens at 760 × 560 (`BolttySettings` keeps its frame; the older
   `BolttySettingsWindow` and `BolttySettingsSidebarWindow` frames are inert) and
   is sized after its view controller is set; the sidebar width modifier is last on
-  its column. Every key that can be changed is a grey capsule
-  (`ShortcutRecorderCapsule`, 128 × 24, the accent while it listens, the same size
-  either way so its row does not jump), and a built-in key is plain text, so what
-  can be clicked shows; Shortcuts has a filter over its sections
-  (`SettingsFilterField`). A whole agent row opens its page, its padding too.
+  its column. The launch key on General is a grey capsule (`ShortcutRecorderCapsule`,
+  128 × 24, the accent while it listens). **Shortcuts shows one place at a time**, as
+  macOS's own Keyboard Shortcuts does, on `GlassSegments` (`ShortcutPlace`: Boltty AI,
+  where it opens, Chat, Ask Boltty, App & Edit); the filter over them searches every
+  place. Every key is drawn as keycaps (`KeyCaps`, `KeyCapPart`), "or" between two that
+  do the same, each a 20 × 20 rounded square (wider only for a word) outlined in a hairline, its
+  icon or letter at 12 in secondary ink, as Claude's own Settings draws keys: round caps
+  of glass, then white ones, grew and shrank with what they held; one that can be changed stands in a soft well
+  (`showsKeycaps`), turns into the accent capsule while it listens, the held modifiers
+  as caps in it and no focus ring (a 128-wide yellow box with a blue ring read as a
+  system field), orange while it clashes, and has ↺ beside it once changed. App & Edit
+  holds the menu keys, which can all be changed, with Restore Defaults at its foot, lit
+  only when one was. With every key as text, the changeable Edit keys first and in grey
+  capsules, the panel's keys stood a screen down. A whole agent row opens its page, its
+  padding too.
 - **Settings says only what matters**: a row's title, its control, and a note
   only where something is wrong, waits on the person, costs something (a relaunch,
   deleted chats) or leaves the Mac (what Ask Boltty sends, what a permission mode
@@ -2016,7 +2041,9 @@ processes, so it is Boltty's to give.
   does: built of the parts the product draws with (its glass host, faces,
   backdrop renderer, attachment card, listening words), never a picture of them.
   Either it opens its group, the row's whole width an even 8 from the group's
-  edges (`SettingsPreview`): Finder's selection (`FinderSelectionSample`),
+  edges (`SettingsPreview`): Finder's selection (`FinderSelectionSample`, the files
+  faded on the prompt while the switch is off, which says "Ask <the next chat's agent>"
+  as the panel does),
   dictation's words (`DictationSample`) and Ask Boltty's answer beside the face
   (`AskAnswerSample`). Or the choice itself is tiles, each the thing in small
   (`AppearancePicker`, on `RingedChoice` with a `tile`): Panel glass's Clear and
@@ -2089,12 +2116,16 @@ processes, so it is Boltty's to give.
   saying who takes the next chat. A picture of the first screen and of each
   agent's plan under the strip was tried and removed: the strip says it. A
   "Preferred" tag with a Make Preferred button on each agent's page was there
-  before: to change it one had to open an agent. Then the list, one row per agent: face, name,
+  before: to change it one had to open an agent. ⇧⇥ under the line is keycaps, as
+  keys are drawn everywhere. Then the list, one row per agent: face, short name (the
+  strip's and the tabs'; the full one stays on its page),
   one line of what a new chat would use (or why it can't), its switch.
   A row opens the agent's own page (`SettingsLocation`, in the back/forward
   history; only the page is stored): the agent and its switch,
   model, reasoning, permissions (the chosen mode's words when it is not the first), its
-  limits (*Limits in Settings*), and the face's shape, gradient and finish as rows. Never expand every agent on
+  limits (*Limits in Settings*), and the face's shape, gradient and finish, each a strip
+  of named tiles (`MascotChoiceRows`, `RingedChoice`); a grey square round the chosen
+  face, unnamed, was there and was retired. Never expand every agent on
   the list again. `-boltty.settings.agent claude` opens an agent's page.
 - **Installing an agent** (`AgentInstaller`): one not here has Install in place of
   its switch (setup's first step, Settings › Agents). A press downloads the maker's
@@ -2122,7 +2153,8 @@ processes, so it is Boltty's to give.
 - **Limits in Settings** stand on each agent's own page, under its model and
   permissions, while it is switched on and ready (`AgentLimitsSection`, from
   `ChatWorkspaceCoordinator.usageGlanceRow(for:)`): a row per plan window — its name,
-  its meter, how much is used and when it comes back (as the composer's ring counts it
+  its meter, how much is used and when it comes back ("resets in 1h 55m", as the menu
+  bar says it; a bare time read as time used or left; counted as the composer's ring counts it
   — never what is left; never summed across agents' different units), the meters,
   percentages and times each in one column. Every window is shown at once. A spent
   agent's heading says "Limit reached". The foot says when the limits were read
@@ -2374,11 +2406,14 @@ processes, so it is Boltty's to give.
   A glass host's corner must be set again whenever its size changes.
 - **A word button is drawn here** (`GlassPillLabelButton` in the panel,
   `BolttyWordButtonStyle` in Settings, setup and the permissions window):
-  32 high, corner 10, 14 of inset, rounded 13 medium. Quiet is a faint fill
+  32 high, corner 10, 14 of inset, rounded 13 medium; in a row of a Settings page 24
+  high, 10 of inset, 12 (`settingsWordButtonsInRows`): at 32 the rows grew and their
+  titles stood above the buttons. Quiet is a faint fill
   and a half-point hairline (`wordButtonHairline`): at 1 pt it read as a frame. The primary is white with black words
   (`.bolttyProminentButton()`): Let's Go, Allow All, the lit permission
-  answer, and Install once an update is ready. On a light page the white one
-  keeps a dark hairline. Icon discs, Send, chips and rows stay glass or flat.
+  answer, and Install once an update is ready. On a light page it is near-black
+  with white words, no hairline: white with a hairline stood weaker than the grey quiet
+  ones beside it. Icon discs, Send, chips and rows stay glass or flat.
 - The shell casts two shadows: a tight contact one and a pool behind the
   glass with the shell's shape cut out. Close and dense, not spread: at radius 50
   the pool read as a haze.
@@ -2436,7 +2471,7 @@ processes, so it is Boltty's to give.
 - **No borders.** A surface is told by its fill or its glass, a chosen thing by
   a flat fill; nothing is finished with a stroke or a hairline round it. The
   glass's own edge is the system's. Left on purpose: table rules, a quote's bar, the
-  rule between Boltty's icon and the agents' in Settings,
+  rule between Boltty's icon and the agents' in Settings, a keycap's outline in Settings › Shortcuts,
   the work thread, the screen selection's edge, the Ask pointer's white edge
   (it stands on any screen), `RingedChoice`'s ring, a quiet word button's hairline, a help tag's,
   and the shell's light rim (`rimLight`), which is the glass's edge lit, not a frame.
@@ -2484,8 +2519,9 @@ processes, so it is Boltty's to give.
   agent steers) and Stop ⌘.. An attachment card shows the panel's tag, not the
   system's.
 - **A key is drawn one way** (`PaletteKeycapView`, `Keycap` in SwiftUI): a round
-  cap of the system's glass, a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ as tall as a letter's
-  capitals (full-height icons stood larger than the O beside them), at any size —
+  cap of the system's glass, a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ sized by its own ink to
+  weigh as a letter's capitals (by the box, ⇧ stood taller than ⌥ and ↩ beside it;
+  full-height icons stood larger than the O), at any size —
   help tags, the key hints capsule and the first run's keys alike.
 - **Copy shows a check for 1.2 s** wherever it stands (`CopyConfirmation`); a
   pill that says it in words says "Copied" for as long.

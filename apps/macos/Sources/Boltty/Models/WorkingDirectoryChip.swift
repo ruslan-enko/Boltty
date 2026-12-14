@@ -33,10 +33,11 @@ struct WorkingDirectoryChip: Equatable, Sendable {
 
   var folderName: String? { isHome ? nil : displayPath }
 
-  var folderLabel: String? {
-    guard let name = folderName else { return nil }
-    guard let branch, !branch.isEmpty else { return name }
-    return "\(name) · \(branch)"
+  var folderLabel: String? { folderName }
+
+  var branchLabel: String? {
+    guard let branch, !branch.isEmpty else { return nil }
+    return branch
   }
 
   var tooltip: String {

@@ -112,7 +112,9 @@ struct MenuShortcutRecorderField: View {
       accessibilityIdentifier: "boltty.settings.shortcutRecorder.\(id)",
       isConflicting: isConflicting,
       isRowHovered: isRowHovered,
+      restoreAlwaysShown: canRestore,
       canClear: true,
+      showsKeycaps: true,
       onEvent: handleEvent,
       onRestoreDefault: canRestore ? onRestoreDefault : nil,
       status: rejection.map { (text: $0.message, isWarning: true) }

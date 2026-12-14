@@ -1675,9 +1675,17 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(folder.accessibilityPerformPress())
     XCTAssertEqual(menus, 2)
 
+    XCTAssertNil(view.branchChipForTesting.nameForTesting, "no branch, no branch chip")
+
+    var branchMenus = 0
+    view.onBranchMenu = { branchMenus += 1 }
     view.setWorkingDirectory(WorkingDirectoryChip.forNewPrompt(path: path)
       .withBranch("main"))
-    XCTAssertEqual(folder.nameForTesting, "boltty · main")
+    XCTAssertEqual(folder.nameForTesting, "boltty", "the branch has a chip of its own")
+    XCTAssertEqual(view.branchChipForTesting.nameForTesting, "main")
+    XCTAssertTrue(view.branchChipForTesting.accessibilityPerformPress())
+    XCTAssertEqual(branchMenus, 1, "its press opens the branch menu, not the folder's")
+    XCTAssertEqual(menus, 2)
   }
 
   private func unreadRowItem(_ title: String, id: UUID, unread: Bool) -> BolttyAISessionItem {

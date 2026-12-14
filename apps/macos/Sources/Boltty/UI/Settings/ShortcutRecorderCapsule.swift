@@ -16,12 +16,14 @@ struct ShortcutRecorderCapsule: View {
   var isRowHovered = false
   var restoreAlwaysShown = false
   var canClear = false
+  var showsKeycaps = false
   let onEvent: (NSEvent) -> Bool
   var onRestoreDefault: (() -> Void)?
 
   var status: (text: String, isWarning: Bool)? = nil
 
   @State private var isRecording = false
+  @State private var heldModifiers = ""
   @State private var isRestoreHovered = false
   @State private var isHovered = false
 
@@ -36,25 +38,16 @@ struct ShortcutRecorderCapsule: View {
           .transition(.opacity)
       }
       restoreButton
-      RecorderButton(
-        display: display,
-        isRecording: isRecording,
-        isEnabled: isEnabled,
-        isConflicting: isConflicting,
-        accessibilityName: accessibilityName,
-        accessibilityIdentifier: accessibilityIdentifier,
-        help: isRecording
-          ? (canClear
-              ? String(localized: "Type the new shortcut. Esc cancels, Delete removes it.")
-              : String(localized: "Type the new shortcut, or press Esc to cancel."))
-          : String(localized: "Click to change this shortcut"),
-        onArm: { isRecording = true },
-        onEvent: handle(event:),
-        onCancel: { isRecording = false }
-      )
-      .frame(width: ShortcutRecorderMetrics.size.width, height: ShortcutRecorderMetrics.size.height)
+      ZStack {
+        if showsKeycaps {
+          keycapFace
+        } else {
+          Color.clear.frame(width: ShortcutRecorderMetrics.size.width, height: ShortcutRecorderMetrics.size.height)
+        }
+      }
+      .overlay(recorder)
       .background(
-        RoundedRectangle(cornerRadius: ShortcutRecorderMetrics.corner, style: .continuous)
+        RoundedRectangle(cornerRadius: showsKeycaps ? KeyCaps.corner + 3 : ShortcutRecorderMetrics.corner, style: .continuous)
           .fill(fill)
       )
       .onHover { isHovered = $0 }
@@ -74,8 +67,45 @@ struct ShortcutRecorderCapsule: View {
     }
   }
 
+  @ViewBuilder private var keycapFace: some View {
+    let keys = isRecording ? heldModifiers : display
+    if keys.isEmpty {
+      Text(isRecording ? ShortcutRecorderButton.recordingTitle : ShortcutRecorderButton.unboundTitle)
+        .font(BolttyInterfaceTypography.callout)
+        .foregroundStyle(isRecording ? AnyShapeStyle(Color(nsColor: BolttyBrand.onAccent)) : AnyShapeStyle(.secondary))
+        .fixedSize()
+        .padding(.horizontal, 10)
+        .frame(height: KeyCaps.side + 6)
+    } else {
+      KeyCaps(choices: [keys]).padding(3)
+    }
+  }
+
+  private var recorder: some View {
+      RecorderButton(
+        display: display,
+        hidesTitle: showsKeycaps,
+        onModifiers: { heldModifiers = $0 },
+        isRecording: isRecording,
+        isEnabled: isEnabled,
+        isConflicting: isConflicting,
+        accessibilityName: accessibilityName,
+        accessibilityIdentifier: accessibilityIdentifier,
+        help: isRecording
+          ? (canClear
+              ? String(localized: "Type the new shortcut. Esc cancels, Delete removes it.")
+              : String(localized: "Type the new shortcut, or press Esc to cancel."))
+          : String(localized: "Click to change this shortcut"),
+        onArm: { isRecording = true },
+        onEvent: handle(event:),
+        onCancel: { isRecording = false }
+      )
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
   private var fill: Color {
     if isRecording { return .bolttyAccent }
+    if showsKeycaps, isConflicting { return Color.orange.opacity(isHovered ? 0.26 : 0.18) }
     guard isEnabled else { return Color.primary.opacity(0.04) }
     return Color.primary.opacity(isHovered ? 0.11 : 0.07)
   }
@@ -123,6 +153,8 @@ extension NSEvent {
 
 private struct RecorderButton: NSViewRepresentable {
   let display: String
+  var hidesTitle = false
+  var onModifiers: (String) -> Void = { _ in }
   let isRecording: Bool
   let isEnabled: Bool
   let isConflicting: Bool
@@ -159,6 +191,9 @@ private struct RecorderButton: NSViewRepresentable {
     view.onCancel = onCancel
     view.isEnabled = isEnabled
     view.chord = display
+    view.hidesTitle = hidesTitle
+    view.onModifiers = onModifiers
+    view.focusRingType = hidesTitle ? .none : .default
     view.isConflicting = isConflicting
     view.isRecording = isRecording
     view.toolTip = help
@@ -173,6 +208,7 @@ final class ShortcutRecorderButton: NSButton {
   var onArm: (() -> Void)?
   var onEvent: ((NSEvent) -> Void)?
   var onCancel: (() -> Void)?
+  var onModifiers: ((String) -> Void)?
 
   var chord = "" {
     didSet { if chord != oldValue { refreshTitle() } }
@@ -180,10 +216,14 @@ final class ShortcutRecorderButton: NSButton {
   var isConflicting = false {
     didSet { if isConflicting != oldValue { refreshTitle() } }
   }
+  var hidesTitle = false {
+    didSet { if hidesTitle != oldValue { refreshTitle() } }
+  }
   var isRecording = false {
     didSet {
       guard isRecording != oldValue else { return }
       heldModifiers = []
+      onModifiers?("")
       refreshTitle()
     }
   }
@@ -221,7 +261,10 @@ final class ShortcutRecorderButton: NSButton {
   private func refreshTitle() {
     let title: String
     let ink: NSColor
-    if isRecording {
+    if hidesTitle {
+      title = ""
+      ink = .labelColor
+    } else if isRecording {
       title = heldModifiers.isEmpty ? Self.recordingTitle : Self.glyphs(for: heldModifiers)
       ink = BolttyBrand.onAccent
     } else if chord.isEmpty || chord == String(localized: "None") {
@@ -280,6 +323,7 @@ final class ShortcutRecorderButton: NSButton {
     heldModifiers = event.modifierFlags
       .intersection(.deviceIndependentFlagsMask)
       .intersection([.command, .option, .control, .shift])
+    onModifiers?(Self.glyphs(for: heldModifiers))
     refreshTitle()
   }
 

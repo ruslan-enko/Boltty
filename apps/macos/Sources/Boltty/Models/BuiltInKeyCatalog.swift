@@ -5,13 +5,65 @@ struct BuiltInKey: Identifiable, Equatable {
   let title: String
   let keys: String
   var detail: String?
+  var choices: [String]
+
+  init(id: String, title: String, keys: String, detail: String?, choices: [String]? = nil) {
+    self.id = id
+    self.title = title
+    self.keys = keys
+    self.detail = detail
+    self.choices = choices ?? [keys]
+  }
 }
 
 struct BuiltInKeySection: Identifiable, Equatable {
   let title: String
+  var place: ShortcutPlace = .panel
   let keys: [BuiltInKey]
 
   var id: String { title }
+}
+
+enum ShortcutPlace: String, CaseIterable, Identifiable {
+  case panel, chat, askBoltty, app
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .panel: String(localized: "Boltty AI")
+    case .chat: String(localized: "Chat")
+    case .askBoltty: String(localized: "Ask Boltty")
+    case .app: String(localized: "App & Edit")
+    }
+  }
+}
+
+enum KeyCapPart: Equatable {
+  case cap(String)
+  case text(String)
+  case gap
+
+  static let modifiers: Set<Character> = ["⌃", "⌥", "⇧", "⌘"]
+
+  static func parts(of keys: String) -> [KeyCapPart] {
+    var parts: [KeyCapPart] = []
+    for token in keys.split(separator: " ") {
+      if !parts.isEmpty { parts.append(.gap) }
+      if token == "–" || token == "-" {
+        parts.append(.text(String(token)))
+        continue
+      }
+      var rest = Substring(token)
+      while let first = rest.first, modifiers.contains(first), rest.count > 1 {
+        parts.append(.cap(String(first)))
+        rest = rest.dropFirst()
+      }
+      if rest.first == "-", rest.count > 1 { rest = rest.dropFirst() }
+      if !rest.isEmpty { parts.append(.cap(String(rest))) }
+    }
+    return parts
+  }
 }
 
 enum BuiltInKeyCatalog {
@@ -20,6 +72,7 @@ enum BuiltInKeyCatalog {
     return everySection(launchChord: launchChord).map { section in
       BuiltInKeySection(
         title: section.title,
+        place: section.place,
         keys: section.keys.filter { choices || !["agent", "listAgent"].contains($0.id) })
     }
   }
@@ -35,7 +88,7 @@ enum BuiltInKeyCatalog {
             : String(localized: "Works from any app — change it on the General page")
         ),
         BuiltInKey(id: "start", title: String(localized: "Start a chat"), keys: "↩", detail: nil),
-        BuiltInKey(id: "newline", title: String(localized: "New line"), keys: String(localized: "⇧↩ or ⌥↩"), detail: nil),
+        BuiltInKey(id: "newline", title: String(localized: "New line"), keys: String(localized: "⇧↩ or ⌥↩"), detail: nil, choices: ["⇧↩", "⌥↩"]),
         BuiltInKey(id: "agent", title: String(localized: "Choose the agent"), keys: "⇧⇥", detail: nil),
         BuiltInKey(
           id: "controls", title: String(localized: "Folder, then microphone"), keys: "⇥",
@@ -71,7 +124,7 @@ enum BuiltInKeyCatalog {
         BuiltInKey(id: "pastePlain", title: String(localized: "Paste as plain text"), keys: "⇧⌘V", detail: nil),
         BuiltInKey(id: "hide", title: String(localized: "Hide"), keys: "Esc", detail: nil),
       ]),
-      BuiltInKeySection(title: String(localized: "Chat list"), keys: [
+      BuiltInKeySection(title: String(localized: "Chat list"), place: .chat, keys: [
         BuiltInKey(id: "listMove", title: String(localized: "Move between chats"), keys: "↑ ↓", detail: nil),
         BuiltInKey(
           id: "listEnds", title: String(localized: "First or last chat"), keys: "⌘↑ ⌘↓",
@@ -92,7 +145,7 @@ enum BuiltInKeyCatalog {
         ),
         BuiltInKey(id: "listBack", title: String(localized: "Back"), keys: "Esc", detail: nil),
       ]),
-      BuiltInKeySection(title: String(localized: "In a chat"), keys: [
+      BuiltInKeySection(title: String(localized: "In a chat"), place: .chat, keys: [
         BuiltInKey(
           id: "send", title: String(localized: "Send"), keys: "↩",
           detail: String(localized: "While the agent works it waits in the queue")
@@ -126,7 +179,7 @@ enum BuiltInKeyCatalog {
           id: "openChange", title: String(localized: "Open a changed file at the change"), keys: String(localized: "⌘-Click"),
           detail: String(localized: "On a file in the list of what a turn changed, where its editor opens at a line")
         ),
-        BuiltInKey(id: "chatNewline", title: String(localized: "New line"), keys: String(localized: "⇧↩ or ⌥↩"), detail: nil),
+        BuiltInKey(id: "chatNewline", title: String(localized: "New line"), keys: String(localized: "⇧↩ or ⌥↩"), detail: nil, choices: ["⇧↩", "⌥↩"]),
         BuiltInKey(
           id: "attach", title: String(localized: "Attach a file"), keys: "⇧⌘A",
           detail: String(localized: "Where the agent reads files")
@@ -137,7 +190,7 @@ enum BuiltInKeyCatalog {
         ),
         BuiltInKey(id: "chatBack", title: String(localized: "Back to the chat list"), keys: "Esc", detail: nil),
       ]),
-      BuiltInKeySection(title: String(localized: "Questions and approvals"), keys: [
+      BuiltInKeySection(title: String(localized: "Questions and approvals"), place: .chat, keys: [
         BuiltInKey(id: "answerMove", title: String(localized: "Move between answers"), keys: "↑ ↓", detail: nil),
         BuiltInKey(id: "answerChoose", title: String(localized: "Choose the answer"), keys: "↩", detail: nil),
         BuiltInKey(
@@ -149,7 +202,7 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "Where several may be chosen")
         ),
       ]),
-      BuiltInKeySection(title: String(localized: "Ask Boltty"), keys: [
+      BuiltInKeySection(title: String(localized: "Ask Boltty"), place: .askBoltty, keys: [
         BuiltInKey(
           id: "ask", title: String(localized: "Ask about the screen"), keys: String(localized: "Drag"),
           detail: launchChord.map { String(localized: "Open Boltty AI with \($0), drag across an area, and speak") }
@@ -172,7 +225,7 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "Also just after it answers; it takes the drawings too")
         ),
       ]),
-      BuiltInKeySection(title: String(localized: "Settings"), keys: [
+      BuiltInKeySection(title: String(localized: "Settings"), place: .app, keys: [
         BuiltInKey(id: "settingsBack", title: String(localized: "Back"), keys: "⌘[", detail: nil),
         BuiltInKey(id: "settingsForward", title: String(localized: "Forward"), keys: "⌘]", detail: nil),
       ]),

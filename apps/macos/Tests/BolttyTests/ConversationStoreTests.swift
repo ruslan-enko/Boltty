@@ -65,14 +65,7 @@ final class ConversationStoreTests: XCTestCase {
     XCTAssertEqual(store.orderedConversations.map(\.id), [older.id, newer.id])
   }
 
-  func testChatTrayUsesConversationsAndDoesNotRequireTerminalSessions() {
-    let chat = ChatWorkspaceCoordinator(store: store, engine: ConversationEngine(store: store, client: FakeAgentClient()))
-    let first = makeConversation(remote: "ses_tray")
-    store.apply(envelope(.executionStateChanged(sessionID: "ses_tray", state: .working)))
-    XCTAssertEqual(chat.statusSnapshot.agentRows.map(\.id), [first.id])
-  }
-
-  func testChatTrayOmitsIdleUnreadConversations() {
+  func testAnUnreadChatLightsTheTrayIcon() {
     let chat = ChatWorkspaceCoordinator(store: store, engine: ConversationEngine(store: store, client: FakeAgentClient()))
     let selected = makeConversation(remote: "ses_selected")
     store.select(selected.id)
@@ -83,12 +76,7 @@ final class ConversationStoreTests: XCTestCase {
     RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 
     XCTAssertTrue(store.conversation(id: unread.id)?.hasUnread == true)
-    XCTAssertEqual(chat.statusSnapshot.latestUnreadSessionID, unread.id)
-    XCTAssertTrue(chat.statusSnapshot.agentRows.isEmpty)
     XCTAssertEqual(chat.statusSnapshot.iconState, .attention)
-
-    store.apply(envelope(.executionStateChanged(sessionID: "ses_selected", state: .working)))
-    XCTAssertEqual(chat.statusSnapshot.agentRows.map(\.id), [selected.id])
   }
 
   func testAFinishedTurnNotifiesWithAShortStatusAndNotTheReply() {

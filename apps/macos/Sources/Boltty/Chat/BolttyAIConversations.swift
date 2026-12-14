@@ -43,6 +43,8 @@ protocol BolttyAIConversations: AnyObject {
 
   func plannedProviderID() -> String?
 
+  func newChatOrder() -> [String]
+
   func commands(providerID: String, folder: String) async -> [AgentCommand]
 
   func canFork(_ id: UUID) -> Bool
@@ -281,6 +283,11 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   }
 
   func plannedProviderID() -> String? { automaticProviderID() }
+
+  func newChatOrder() -> [String] {
+    let planned = plannedProviderID()
+    return (planned.map { [$0] } ?? []) + routingOrder().filter { $0 != planned }
+  }
 
   func commands(providerID: String, folder: String) async -> [AgentCommand] {
     let capabilities = engine.registry.capabilities(forProviderID: providerID)

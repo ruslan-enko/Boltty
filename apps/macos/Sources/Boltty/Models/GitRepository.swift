@@ -5,6 +5,18 @@ struct GitRepository: Equatable, Sendable {
   let gitHubURL: URL?
 
   static func read(at folder: String) -> GitRepository? {
+    guard let (gitDir, commonDir) = directories(at: folder) else { return nil }
+    let head = try? String(
+      contentsOfFile: (gitDir as NSString).appendingPathComponent("HEAD"), encoding: .utf8)
+    let config = try? String(
+      contentsOfFile: (commonDir as NSString).appendingPathComponent("config"), encoding: .utf8)
+    return GitRepository(
+      branch: head.flatMap(branch(fromHead:)),
+      gitHubURL: config.flatMap(gitHubURL(fromConfig:))
+    )
+  }
+
+  private static func directories(at folder: String) -> (gitDir: String, commonDir: String)? {
     let manager = FileManager.default
     let dotGit = (folder as NSString).appendingPathComponent(".git")
     var isDirectory: ObjCBool = false
@@ -24,15 +36,31 @@ struct GitRepository: Equatable, Sendable {
         ? path
         : ((gitDir as NSString).appendingPathComponent(path) as NSString).standardizingPath
     }
+    return (gitDir, commonDir)
+  }
 
-    let head = try? String(
-      contentsOfFile: (gitDir as NSString).appendingPathComponent("HEAD"), encoding: .utf8)
-    let config = try? String(
-      contentsOfFile: (commonDir as NSString).appendingPathComponent("config"), encoding: .utf8)
-    return GitRepository(
-      branch: head.flatMap(branch(fromHead:)),
-      gitHubURL: config.flatMap(gitHubURL(fromConfig:))
-    )
+  static func localBranches(at folder: String) -> [String] {
+    guard let (_, commonDir) = directories(at: folder) else { return [] }
+    var names = Set<String>()
+    let heads = (commonDir as NSString).appendingPathComponent("refs/heads")
+    if let walker = FileManager.default.enumerator(atPath: heads) {
+      for case let item as String in walker {
+        var isDirectory: ObjCBool = false
+        let full = (heads as NSString).appendingPathComponent(item)
+        if FileManager.default.fileExists(atPath: full, isDirectory: &isDirectory), !isDirectory.boolValue {
+          names.insert(item)
+        }
+      }
+    }
+    if let packed = try? String(
+      contentsOfFile: (commonDir as NSString).appendingPathComponent("packed-refs"), encoding: .utf8) {
+      let prefix = "refs/heads/"
+      for line in packed.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") && !line.hasPrefix("^") {
+        let parts = line.split(separator: " ", maxSplits: 1)
+        if parts.count == 2, parts[1].hasPrefix(prefix) { names.insert(String(parts[1].dropFirst(prefix.count))) }
+      }
+    }
+    return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
   }
 
   static func gitDirectory(fromPointer pointer: String, relativeTo folder: String) -> String? {

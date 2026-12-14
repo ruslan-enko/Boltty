@@ -3,39 +3,11 @@ import XCTest
 
 @MainActor
 final class StatusBarControllerTests: XCTestCase {
-  func testDynamicAgentRowsAndUnreadCommandsFollowSnapshot() {
-    let controller = StatusBarController()
-    controller.install()
-    defer { controller.remove() }
-    let id = UUID()
-    controller.apply(snapshot: StatusBarSnapshot(
-      iconState: .attention,
-      agentRows: [.init(id: id, agent: .codex, prompt: "write tests")],
-      latestUnreadSessionID: id,
-      latestUnreadTitle: "Done",
-      accessibilityLabel: "Boltty — attention required"
-    ))
-
-    XCTAssertTrue(controller.menuTitlesForTesting.contains("write tests"))
-    XCTAssertTrue(controller.menuTitlesForTesting.contains("Jump to Latest Unread"))
-    XCTAssertFalse(controller.menuTitlesForTesting.contains("No Unread Chats"))
-    XCTAssertFalse(controller.menuTitlesForTesting.contains("Background Windows"))
-
-    let unread = controller.menuItemsForTesting.first(where: { $0.title == "write tests" })
-    XCTAssertNotNil(unread)
-  }
-
   func testTheSameSnapshotDoesNotRebuildTheMenu() {
     let controller = StatusBarController()
     controller.install()
     defer { controller.remove() }
-    let running = StatusBarSnapshot(
-      iconState: .idle,
-      agentRows: [.init(id: UUID(), agent: .claude, prompt: "count to thirty")],
-      latestUnreadSessionID: nil,
-      latestUnreadTitle: nil,
-      accessibilityLabel: "Boltty"
-    )
+    let running = StatusBarSnapshot(iconState: .attention, accessibilityLabel: "Boltty — unread conversations")
     controller.apply(snapshot: running)
     let built = controller.menuItemsForTesting.first
 
@@ -44,7 +16,6 @@ final class StatusBarControllerTests: XCTestCase {
 
     controller.apply(snapshot: .idle)
     XCTAssertFalse(controller.menuItemsForTesting.first === built, "a changed one redraws")
-    XCTAssertFalse(controller.menuTitlesForTesting.contains("count to thirty"))
   }
 
   func testQuitCarriesNoKeyEquivalent() {

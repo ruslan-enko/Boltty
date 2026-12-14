@@ -1384,6 +1384,69 @@ final class PaletteAnswerCopyTests: XCTestCase {
     XCTAssertNil(card.messageIdentityForTesting("pending-\(id)"))
   }
 
+  func testARenamedReplyKeepsTheRowItWasShownIn() throws {
+    let card = BolttyAIPreviewCard()
+    card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 420)
+    let id = UUID()
+    let question = message("u0", role: .user, parts: [prose("u0t", "Rename them")])
+    func show(_ state: AgentReportedState, _ messages: [ConversationMessage]) {
+      card.apply(BolttyAISessionPreview(id: id, title: "Chat", agent: .grok, state: state, body: "", messages: messages))
+    }
+    show(.running, [question, ConversationMessage(id: "live", role: .agent, createdAt: Date(), parts: [prose("l", "Done.")])])
+    let row = try XCTUnwrap(card.messageRowForTesting("live"))
+
+    show(.finished, [question, message("stored", role: .agent, parts: [prose("s", "Done.")])])
+
+    XCTAssertTrue(card.messageRowForTesting("stored") === row)
+    XCTAssertNil(card.messageRowForTesting("live"))
+  }
+
+  func testAReplyFoldedAwayIsNotHandedToTheTurnsLastAnswer() throws {
+    let card = BolttyAIPreviewCard()
+    card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 420)
+    let id = UUID()
+    let question = message("u0", role: .user, parts: [prose("u0t", "Check the build")])
+    let looking = ConversationMessage(id: "m1", role: .agent, createdAt: Date(), parts: [
+      prose("m1t", "Looking."),
+      .activity(AgentActivity(id: "a1", name: "bash", summary: "make", state: .completed)),
+    ])
+    func show(_ state: AgentReportedState, _ messages: [ConversationMessage]) {
+      card.apply(BolttyAISessionPreview(id: id, title: "Chat", agent: .claude, state: state, body: "", messages: messages))
+    }
+    show(.running, [question, looking])
+    let row = try XCTUnwrap(card.messageRowForTesting("m1"))
+
+    show(.finished, [question, looking, message("m3", role: .agent, parts: [prose("m3t", "It builds.")])])
+
+    let answer = try XCTUnwrap(card.messageRowForTesting("m3"))
+    XCTAssertFalse(answer === row)
+  }
+
+  func testARenamedReplyTakesItsOwnTurnsRowNotAnOlderStreamedOne() throws {
+    let card = BolttyAIPreviewCard()
+    card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 420)
+    let id = UUID()
+    let first = message("u1", role: .user, parts: [prose("u1t", "One")])
+    let second = message("u2", role: .user, parts: [prose("u2t", "Two")])
+    func show(_ state: AgentReportedState, _ messages: [ConversationMessage]) {
+      card.apply(BolttyAISessionPreview(id: id, title: "Chat", agent: .grok, state: state, body: "", messages: messages))
+    }
+    show(.running, [first, ConversationMessage(id: "x", role: .agent, createdAt: Date(), parts: [prose("x", "First.")])])
+    let x = message("x", role: .agent, parts: [prose("x", "First.")])
+    show(.finished, [first, x])
+    let older = try XCTUnwrap(card.messageRowForTesting("x"))
+    show(.finished, [first, x, second, message("y", role: .agent, parts: [prose("y", "Second.")])])
+    let latest = try XCTUnwrap(card.messageRowForTesting("y"))
+
+    show(.finished, [
+      first, message("r1", role: .agent, parts: [prose("r1", "First.")]),
+      second, message("r2", role: .agent, parts: [prose("r2", "Second.")]),
+    ])
+
+    XCTAssertTrue(card.messageRowForTesting("r2") === latest)
+    XCTAssertFalse(card.messageRowForTesting("r1") === older)
+  }
+
   func testARequestOffersItsCopyOnlyUnderThePointer() throws {
     let card = BolttyAIPreviewCard()
     card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 320)
@@ -1897,6 +1960,38 @@ final class PaletteTranscriptTests: XCTestCase {
 
     XCTAssertFalse(header.isCollapsedForTesting)
     XCTAssertEqual(card.messageRowForTesting("a")?.activityGroupsForTesting.count, 1)
+  }
+
+  func testATurnThatEndsWhileReadAboveItsEndStaysOpenUntilTheEnd() async throws {
+    let card = BolttyAIPreviewCard()
+    card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 320)
+    let id = UUID()
+    func show(_ state: AgentReportedState, done: Bool) {
+      let reply = ConversationMessage(
+        id: "a", role: .agent, createdAt: start.addingTimeInterval(1),
+        completedAt: done ? start.addingTimeInterval(483) : nil,
+        parts: [
+          .text(TextPart(id: "a1", kind: .text, text: String(repeating: "A line of the work so far.\n", count: 60))),
+          .activity(AgentActivity(id: "ae", name: "Edit", state: .completed)),
+          .text(TextPart(id: "a2", kind: .text, text: "Done.")),
+        ])
+      card.apply(BolttyAISessionPreview(
+        id: id, title: "Chat", agent: .codex, state: state, body: "", messages: [user("u"), reply]))
+      card.layoutSubtreeIfNeeded()
+    }
+
+    show(.running, done: false)
+    card.scrollToLatestForTesting()
+    card.scrollForTesting(to: 0)
+    XCTAssertFalse(card.followsBottomForTesting, "precondition: reading above the end")
+
+    show(.finished, done: true)
+    let header = try XCTUnwrap(card.turnHeaderForTesting("u"))
+    XCTAssertFalse(header.isCollapsedForTesting, "the turn being read does not fold under the reader")
+
+    card.scrollToLatestForTesting()
+    for _ in 0..<200 where !header.isCollapsedForTesting { try await Task.sleep(for: .milliseconds(10)) }
+    XCTAssertTrue(header.isCollapsedForTesting, "back at the end, it folds as any finished turn does")
   }
 }
 

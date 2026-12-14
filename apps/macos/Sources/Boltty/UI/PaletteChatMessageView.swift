@@ -1043,7 +1043,7 @@ final class PaletteChatMessageView: NSView {
   }
 
   static func spacing(
-    after message: ConversationMessage, before next: ConversationMessage?, offersCopy: Bool
+    after message: ConversationMessage, before next: ConversationMessage?, opensTurn: Bool, offersCopy: Bool
   ) -> CGFloat {
     if message.role == .agent, let next, next.role == .agent {
       if let last = units(of: message, folded: false).last, !last.isText,
@@ -1053,10 +1053,10 @@ final class PaletteChatMessageView: NSView {
       return AgentPaletteMetrics.previewAgentMessageSpacing
     }
     if message.role == .user {
-      return max(0, AgentPaletteMetrics.previewQuestionAnswerSpacing - questionMetaHeight(for: message))
+      let gap = opensTurn ? AgentPaletteMetrics.previewTurnSpacing : AgentPaletteMetrics.previewQuestionAnswerSpacing
+      return max(0, gap - questionMetaHeight(for: message))
     }
-    let gap = next?.role == .user
-      ? AgentPaletteMetrics.previewTurnSpacing : AgentPaletteMetrics.previewMessageSpacing
+    let gap = opensTurn ? AgentPaletteMetrics.previewTurnSpacing : AgentPaletteMetrics.previewMessageSpacing
     guard message.role == .agent, offersCopy, !message.copyableText.isEmpty else { return gap }
     return max(0, gap - AgentPaletteMetrics.previewCopyRowHeight)
   }

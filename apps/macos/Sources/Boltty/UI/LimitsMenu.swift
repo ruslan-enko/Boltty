@@ -8,7 +8,6 @@ final class LimitsMenu: NSObject {
   var changes: AnyPublisher<Void, Never>? {
     didSet { if menu != nil { watchChanges() } }
   }
-  var onOpenAgents: (() -> Void)?
 
   private weak var menu: NSMenu?
   private var shownItems: [NSMenuItem] = []
@@ -19,30 +18,43 @@ final class LimitsMenu: NSObject {
   private var reading: Task<Void, Never>?
   private var grown: Set<AgentId> = []
 
-  static let minimumWidth: CGFloat = 240
+  static let minimumWidth: CGFloat = 200
   static let sideInset: CGFloat = 15
-  static let lineGap: CGFloat = 2
   static let columnGap: CGFloat = 12
-  static let slotGap: CGFloat = 10
-  static let meterWidth: CGFloat = 40
-  static let meterHeight: CGFloat = 4
-  static let meterGap: CGFloat = 6
+  static let ringSize: CGFloat = 14
+  static let ringLine: CGFloat = 2.5
+  static let rowGap: CGFloat = 5
   static let nameSize: CGFloat = 13
-  static let percentSize: CGFloat = 11
   static let detailSize: CGFloat = 11
 
-  static var percentWidth: CGFloat {
-    let font = NSFont.menuFont(ofSize: percentSize).withMonospacedDigits
-    return ceil(("100%" as NSString).size(withAttributes: [.font: font]).width)
+  static func nameWidth(_ names: [String]) -> CGFloat {
+    names.map { measure($0, size: nameSize) }.max() ?? 0
   }
 
-  static var slotWidth: CGFloat { meterWidth + meterGap + percentWidth }
+  static var percentWidth: CGFloat { measure("100%", size: detailSize, digits: true) }
 
-  static func width(names: [String], slots: Int) -> CGFloat {
-    let font = NSFont.menuFont(ofSize: nameSize)
-    let name = names.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
-    let meters = CGFloat(max(slots, 1)) * slotWidth + CGFloat(max(slots - 1, 0)) * slotGap
-    return max(minimumWidth, ceil(sideInset * 2 + name + columnGap + meters))
+  static func measure(_ text: String, size: CGFloat, digits: Bool = false) -> CGFloat {
+    ceil(label(text, size: size, ink: .labelColor, digits: digits).fittingSize.width)
+  }
+
+  static func width(names: [String], times: [String]) -> CGFloat {
+    let time = times.map { measure($0, size: detailSize, digits: true) }.max() ?? 0
+    let line = nameWidth(names) + columnGap + ringSize + columnGap + percentWidth + columnGap + time
+    return max(minimumWidth, ceil(sideInset * 2 + line))
+  }
+
+  static func percent(_ window: AgentUsageWindow) -> String {
+    "\(min(100, max(0, window.usedPercent)))%"
+  }
+
+  static func remaining(_ window: AgentUsageWindow, now: Date = Date()) -> String {
+    guard let date = window.resetsAt, date > now else { return "" }
+    return AgentUsageWindow.countdown(to: date, now: now)
+  }
+
+  static func times(_ row: UsageGlanceRow) -> [String] {
+    if case let .limits(usage) = row.content { usage.windows.map { remaining($0) } }
+    else { [UsageGlanceText.waiting(isReading: true)] }
   }
 
   static func isShown(_ row: UsageGlanceRow) -> Bool {
@@ -54,6 +66,7 @@ final class LimitsMenu: NSObject {
   }
 
   private var width = minimumWidth
+  private var nameColumn: CGFloat = 0
 
   func open(in menu: NSMenu) {
     self.menu = menu
@@ -126,7 +139,9 @@ final class LimitsMenu: NSObject {
 
   private func items(for rows: [UsageGlanceRow]) -> [NSMenuItem] {
     let shown = rows.filter(Self.isShown)
-    width = Self.width(names: shown.map(\.agent.shortDisplayName), slots: shown.map(Self.slots).max() ?? 1)
+    let names = shown.map(\.agent.shortDisplayName)
+    width = Self.width(names: names, times: shown.flatMap(Self.times))
+    nameColumn = Self.nameWidth(names)
     var items: [NSMenuItem] = []
     if !shown.isEmpty { items.append(.sectionHeader(title: String(localized: "Limits"))) }
     for row in shown {
@@ -138,20 +153,9 @@ final class LimitsMenu: NSObject {
       items.append(item)
     }
     for row in shown { if case .limits = row.content { grown.insert(row.agent) } }
-    let agents = NSMenuItem(
-      title: String(localized: "Agents in Settings"), action: #selector(openAgents), keyEquivalent: "")
-    agents.target = self
-    agents.image = SettingsPage.agents.icon.image(size: 16)
-    items.append(agents)
-    items.append(.separator())
+    if !shown.isEmpty { items.append(.separator()) }
     return items
   }
-
-  private static func slots(_ row: UsageGlanceRow) -> Int {
-    if case let .limits(usage) = row.content { usage.windows.count } else { 1 }
-  }
-
-  @objc private func openAgents() { onOpenAgents?() }
 
   private func viewItem(_ content: NSView) -> NSMenuItem {
     let container = NSView()
@@ -173,79 +177,65 @@ final class LimitsMenu: NSObject {
   }
 
   private func agentView(for row: UsageGlanceRow) -> NSView {
-    let name = Self.label(row.agent.shortDisplayName, size: Self.nameSize, ink: .labelColor)
-    name.setContentHuggingPriority(.defaultLow, for: .horizontal)
-    let line = NSStackView(views: [name])
-    line.orientation = .horizontal
-    line.alignment = .centerY
-    line.spacing = Self.slotGap
-    line.edgeInsets = NSEdgeInsets(top: 0, left: Self.sideInset, bottom: 0, right: Self.sideInset)
-    line.toolTip = row.takesNextChat ? UsageGlanceText.takesNextChat : nil
-    line.setCustomSpacing(Self.columnGap, after: name)
-
-    let below: [NSView]
+    var lines: [NSView] = []
+    var notes: [NSView] = []
     if case let .limits(usage) = row.content {
       let windows = usage.windows.sorted { $0.kind.order < $1.kind.order }
       let grows = !grown.contains(row.agent)
-      for window in windows { line.addArrangedSubview(meter(for: window, grows: grows)) }
-      let resets = windows.compactMap { window in
-        UsageGlanceText.reset(window).map { "\(window.title) · \($0)" }
+      for (index, window) in windows.enumerated() {
+        let ring = RingMeter()
+        ring.growsOnAppear = grows
+        ring.used = Double(min(100, max(0, window.usedPercent))) / 100
+        if window.severity == .exhausted { ring.fill = BolttyBrand.waitingOnGlass }
+        let phrase = [UsageGlanceText.used(window), UsagePillText.resetDetail(window)]
+          .compactMap { $0 }.joined(separator: ", ")
+        let item = line(
+          name: index == 0 ? row.agent.shortDisplayName : "", ring: ring,
+          percent: Self.percent(window), time: Self.remaining(window))
+        let next = index == 0 && row.takesNextChat ? "\n\(UsageGlanceText.takesNextChat)" : ""
+        item.toolTip = "\(window.title): \(phrase)\(next)"
+        ring.setAccessibilityElement(true)
+        ring.setAccessibilityLabel(window.title)
+        ring.setAccessibilityValue(phrase)
+        lines.append(item)
       }
-      below = (resets.isEmpty ? [] : [note(resets.joined(separator: "\n"))]) + usage.notes.map { note($0) }
+      notes = usage.notes.map { note($0) }
     } else {
-      line.addArrangedSubview(emptyMeter())
-      below = [note(UsageGlanceText.waiting(isReading: true))]
+      lines.append(line(
+        name: row.agent.shortDisplayName, ring: RingMeter(), percent: "",
+        time: UsageGlanceText.waiting(isReading: true)))
     }
 
-    let stack = NSStackView(views: [line] + below)
+    let stack = NSStackView(views: lines + notes)
     stack.orientation = .vertical
     stack.alignment = .leading
-    stack.spacing = Self.lineGap
+    stack.spacing = Self.rowGap
     for view in stack.arrangedSubviews {
       view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
     }
     return stack
   }
 
-  private func meter(for window: AgentUsageWindow, grows: Bool) -> NSView {
-    let used = min(100, max(0, window.usedPercent))
-    let pair = slot(segments: UsageSegments.count(for: window.kind), used: used, grows: grows)
-    let phrase = [UsageGlanceText.used(window), UsagePillText.resetDetail(window)]
-      .compactMap { $0 }.joined(separator: ", ")
-    pair.toolTip = "\(window.title): \(phrase)"
-    pair.setAccessibilityElement(true)
-    pair.setAccessibilityLabel(window.title)
-    pair.setAccessibilityValue(phrase)
-    return pair
-  }
-
-  private func emptyMeter() -> NSView {
-    let pair = slot(segments: 1, used: nil, grows: false)
-    pair.setAccessibilityElement(true)
-    pair.setAccessibilityLabel(UsageGlanceText.waiting(isReading: true))
-    return pair
-  }
-
-  private func slot(segments: Int, used: Int?, grows: Bool) -> NSStackView {
-    let meter = SegmentedUsageMeter()
-    meter.segments = segments
-    meter.growsOnAppear = grows
-    meter.used = Double(used ?? 0) / 100
-    meter.translatesAutoresizingMaskIntoConstraints = false
+  private func line(name: String, ring: RingMeter, percent: String, time: String) -> NSView {
+    let label = Self.label(name, size: Self.nameSize, ink: .labelColor)
+    label.widthAnchor.constraint(equalToConstant: nameColumn).isActive = true
+    let figure = Self.label(percent, size: Self.detailSize, ink: .labelColor, digits: true)
+    figure.alignment = .right
+    figure.widthAnchor.constraint(equalToConstant: Self.percentWidth).isActive = true
+    figure.setContentCompressionResistancePriority(.required, for: .horizontal)
+    let when = Self.label(time, size: Self.detailSize, ink: .secondaryLabelColor, digits: true)
+    when.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    ring.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
-      meter.widthAnchor.constraint(equalToConstant: Self.meterWidth),
-      meter.heightAnchor.constraint(equalToConstant: Self.meterHeight),
+      ring.widthAnchor.constraint(equalToConstant: Self.ringSize),
+      ring.heightAnchor.constraint(equalToConstant: Self.ringSize),
     ])
-    let percent = Self.label(used.map { "\($0)%" } ?? "", size: Self.percentSize, ink: .secondaryLabelColor, digits: true)
-    percent.alignment = .right
-    percent.widthAnchor.constraint(equalToConstant: Self.percentWidth).isActive = true
-    percent.setContentCompressionResistancePriority(.required, for: .horizontal)
-    let pair = NSStackView(views: [meter, percent])
-    pair.orientation = .horizontal
-    pair.alignment = .centerY
-    pair.spacing = Self.meterGap
-    pair.setContentHuggingPriority(.required, for: .horizontal)
-    return pair
+    let line = NSStackView(views: [label, ring, figure, when])
+    line.orientation = .horizontal
+    line.alignment = .centerY
+    line.spacing = Self.columnGap
+    line.edgeInsets = NSEdgeInsets(top: 0, left: Self.sideInset, bottom: 0, right: Self.sideInset)
+    return line
   }
 
   private func note(_ text: String) -> NSView {
@@ -286,3 +276,30 @@ final class LimitsMenu: NSObject {
   }
 }
 
+
+final class RingMeter: NSView {
+  var used: Double = 0 { didSet { if used != oldValue { motion.set(used) } } }
+  var fill: NSColor = BolttyBrand.accent { didSet { needsDisplay = true } }
+  var track: NSColor = .quaternaryLabelColor { didSet { needsDisplay = true } }
+  var growsOnAppear: Bool {
+    get { motion.growsOnAppear }
+    set { motion.growsOnAppear = newValue }
+  }
+  private lazy var motion = MeterMotion { [weak self] in self?.needsDisplay = true }
+
+  override var isFlipped: Bool { true }
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    motion.attach(to: window)
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    let stroke = LimitsMenu.ringLine
+    SegmentedUsageMeter.drawRing(
+      center: NSPoint(x: bounds.midX, y: bounds.midY),
+      radius: min(bounds.width, bounds.height) / 2 - stroke / 2, stroke: stroke, flipped: true,
+      used: motion.shown, fill: fill, track: track, light: motion.light())
+  }
+}

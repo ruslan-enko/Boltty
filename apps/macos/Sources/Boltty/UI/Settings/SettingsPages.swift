@@ -78,7 +78,8 @@ struct GeneralSettingsPage: View {
         SettingsPreview(height: FinderSelectionSampleView.size.height + 28) {
           FinderSelectionSample(
             attaches: model.attachesFinderSelection,
-            look: model.mascotLook(for: model.mascotRoster.restingAgent),
+            agent: model.nextChatAgent,
+            look: model.mascotLook(for: model.nextChatAgent ?? model.mascotRoster.restingAgent),
             clearGlass: model.panelClearGlass)
           .frame(width: FinderSelectionSampleView.size.width, height: FinderSelectionSampleView.size.height)
         }
@@ -98,48 +99,7 @@ struct GeneralSettingsPage: View {
         }
         .accessibilityIdentifier("boltty.settings.playsSounds")
       } header: {
-        SettingsSectionHeader(String(localized: "Behaviour"))
-      }
-
-      Section {
-        LabeledContent {
-          HStack(spacing: 8) {
-            Button("Show in Finder") {
-              NSWorkspace.shared.activateFileViewerSelecting([model.conversationsDirectory])
-            }
-            .bolttyQuietButton()
-            .accessibilityIdentifier("boltty.settings.revealConversations")
-            Button("Clear History…", role: .destructive) { confirmClearHistory() }
-              .bolttyQuietButton()
-              .disabled(model.conversationCount == 0 && !model.keepsEarlierRequests)
-              .accessibilityIdentifier("boltty.settings.clearHistory")
-          }
-        } label: {
-          Text("Conversations")
-        }
-
-        Picker(selection: Binding(
-          get: { model.keepsChatsDays },
-          set: { chooseKeeping($0) }
-        )) {
-          ForEach(HistoryRetention.choices, id: \.self) { days in
-            Text(HistoryRetention.title(days)).tag(days)
-          }
-        } label: {
-          Text("Keep chats")
-          Text("A chat untouched for longer goes to the Trash; what was pasted into it is deleted.")
-        }
-        .accessibilityIdentifier("boltty.settings.keepChats")
-
-        LabeledContent {
-          Button("Review…") { model.onReviewAccess?() }
-            .bolttyQuietButton()
-            .accessibilityIdentifier("boltty.settings.reviewAccess")
-        } label: {
-          Text("Permissions")
-        }
-      } header: {
-        SettingsSectionHeader(String(localized: "Privacy"))
+        SettingsSectionHeader(String(localized: "Behavior"))
       }
 
       Section {
@@ -202,6 +162,54 @@ struct GeneralSettingsPage: View {
     } else if model.bolttyAIHotkey.isModifierOnly {
       SettingsNote(String(localized: "Press \(model.bolttyAIHotkey.displayName) together and let go. Uses Input Monitoring, which only this shortcut needs."))
     }
+  }
+}
+
+struct PrivacySettingsPage: View {
+  @ObservedObject var model: BolttyAISettingsModel
+
+  var body: some View {
+    Form {
+      Section {
+        LabeledContent {
+          HStack(spacing: 6) {
+            Button("Show in Finder") {
+              NSWorkspace.shared.activateFileViewerSelecting([model.conversationsDirectory])
+            }
+            .bolttyQuietButton()
+            .accessibilityIdentifier("boltty.settings.revealConversations")
+            Button("Clear History…", role: .destructive) { confirmClearHistory() }
+              .bolttyQuietButton()
+              .disabled(model.conversationCount == 0 && !model.keepsEarlierRequests)
+              .accessibilityIdentifier("boltty.settings.clearHistory")
+          }
+        } label: {
+          Text("Chats")
+        }
+
+        Picker(selection: Binding(
+          get: { model.keepsChatsDays },
+          set: { chooseKeeping($0) }
+        )) {
+          ForEach(HistoryRetention.choices, id: \.self) { days in
+            Text(HistoryRetention.title(days)).tag(days)
+          }
+        } label: {
+          Text("Keep chats")
+          Text("A chat untouched for longer goes to the Trash; what was pasted into it is deleted.")
+        }
+        .accessibilityIdentifier("boltty.settings.keepChats")
+
+        LabeledContent {
+          Button("Review…") { model.onReviewAccess?() }
+            .bolttyQuietButton()
+            .accessibilityIdentifier("boltty.settings.reviewAccess")
+        } label: {
+          Text("Permissions")
+        }
+      }
+    }
+    .settingsGroupedPage()
   }
 
   private func chooseKeeping(_ days: Int) {
@@ -288,7 +296,16 @@ struct AgentsSettingsPage: View {
         } header: {
           SettingsSectionHeader(String(localized: "New Chats"))
         } footer: {
-          SettingsNote(NewChatsPicker.note(model))
+          VStack(alignment: .leading, spacing: 8) {
+            SettingsNote(NewChatsPicker.note(model))
+            HStack(spacing: 6) {
+              SettingsNote(String(localized: "Pick an agent for one chat on the first screen"))
+              Keycap(key: "⇧", side: 18)
+              Keycap(key: "⇥", side: 18)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(String(localized: "Shift-Tab on the first screen picks an agent for one chat."))
+          }
         }
       }
       Section {
@@ -337,11 +354,10 @@ private struct NewChatsPicker: View {
   }
 
   static func note(_ model: BolttyAISettingsModel) -> String {
-    let once = String(localized: "Shift-Tab on the first screen picks an agent for one chat.")
-    guard let next = model.nextChatAgent else { return String(localized: "No agent is ready. \(once)") }
+    guard let next = model.nextChatAgent else { return String(localized: "No agent is ready.") }
     return model.routesAutomatically
-      ? String(localized: "Automatic gives a new chat to whoever has the most of their plan left: now \(next.shortDisplayName). If it can't answer, the next one does. \(once)")
-      : String(localized: "Every new chat goes to \(next.shortDisplayName). \(once)")
+      ? String(localized: "Automatic gives a new chat to whoever has the most of their plan left: now \(next.shortDisplayName). If it can't answer, the next one does.")
+      : String(localized: "Every new chat goes to \(next.shortDisplayName).")
   }
 }
 
@@ -422,7 +438,8 @@ private struct AgentSettingsListRow: View {
       Button(action: open) {
         HStack(spacing: 12) {
           SettingsAgentTitle(
-            model: model, agent: row.agent, subtitle: row.summary, isDimmed: !row.isReady, subtitleLines: 1)
+            model: model, agent: row.agent, subtitle: row.summary, isDimmed: !row.isReady, subtitleLines: 1,
+            isShort: true)
           Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
@@ -700,8 +717,12 @@ private struct UsageWindowLine: View {
     let hours: TimeInterval = 23 * 3_600 + 59 * 60
     var widest: CGFloat = 0
     for wait in [days, hours] {
-      let words = AgentUsageWindow.countdown(to: now.addingTimeInterval(wait), now: now) as NSString
-      widest = max(widest, ceil(words.size(withAttributes: [.font: font]).width))
+      let date = now.addingTimeInterval(wait)
+      let countdown = AgentUsageWindow.countdown(to: date, now: now)
+      for words in [String(localized: "resets in \(countdown)"),
+                    String(localized: "back \(AgentUsageWindow.resetPhrase(date, now: now))")] {
+        widest = max(widest, ceil((words as NSString).size(withAttributes: [.font: font]).width))
+      }
     }
     return widest + 2
   }()
@@ -731,10 +752,7 @@ private struct UsageWindowLine: View {
     .accessibilityValue(UsagePillText.windowDetails(for: AgentUsage(windows: [window])))
   }
 
-  private var countdown: String? {
-    guard let reset = window.resetsAt, reset > Date() else { return nil }
-    return AgentUsageWindow.countdown(to: reset)
-  }
+  private var countdown: String? { UsageGlanceText.reset(window) }
 }
 
 private struct UsageChip: View {
@@ -1050,34 +1068,48 @@ struct ShortcutsSettingsPage: View {
   @ObservedObject var model: BolttyAISettingsModel
   @State private var hoveredID: String?
   @State private var filter = ""
+  @State private var place: ShortcutPlace = .panel
 
   private var query: String { filter.trimmingCharacters(in: .whitespaces) }
 
   var body: some View {
+    let searching = !query.isEmpty
     let sections = model.shortcutSections.compactMap { section -> KeyboardShortcutSection? in
+      guard searching || place == .app else { return nil }
       let shown = section.shortcuts.filter { matches(section.title, $0.title, model.shortcutBinding(for: $0.id).displayName) }
       return shown.isEmpty ? nil : KeyboardShortcutSection(title: section.title, shortcuts: shown)
     }
     let builtIn = model.builtInKeySections.compactMap { section -> BuiltInKeySection? in
+      guard searching || section.place == place else { return nil }
       let shown = section.keys.filter { matches(section.title, $0.title, $0.keys, $0.detail ?? "") }
-      return shown.isEmpty ? nil : BuiltInKeySection(title: section.title, keys: shown)
+      return shown.isEmpty ? nil : BuiltInKeySection(title: section.title, place: section.place, keys: shown)
     }
     VStack(spacing: 0) {
       SettingsFilterField(prompt: String(localized: "Filter Shortcuts"), text: $filter)
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 4)
+      if !searching {
+        GlassSegments(
+          title: String(localized: "Shortcuts"),
+          options: ShortcutPlace.allCases.map { (value: $0, title: $0.title) },
+          selection: $place
+        )
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .accessibilityIdentifier("boltty.settings.shortcuts.place")
+      }
       if sections.isEmpty, builtIn.isEmpty {
         Text("No shortcut matches “\(query)”.")
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        form(sections, builtIn)
+        form(sections, builtIn, showsReset: !searching && place == .app)
       }
     }
   }
 
-  private func form(_ sections: [KeyboardShortcutSection], _ builtIn: [BuiltInKeySection]) -> some View {
+  private func form(_ sections: [KeyboardShortcutSection], _ builtIn: [BuiltInKeySection], showsReset: Bool) -> some View {
     Form {
       ForEach(sections) { section in
         Section {
@@ -1086,10 +1118,6 @@ struct ShortcutsSettingsPage: View {
           }
         } header: {
           SettingsSectionHeader(section.title)
-        } footer: {
-          if query.isEmpty, section.id == sections.last?.id {
-            footer
-          }
         }
       }
       ForEach(builtIn) { section in
@@ -1099,6 +1127,12 @@ struct ShortcutsSettingsPage: View {
           }
         } header: {
           SettingsSectionHeader(section.title)
+        }
+      }
+      if showsReset {
+        Section {
+        } footer: {
+          footer
         }
       }
     }
@@ -1113,11 +1147,10 @@ struct ShortcutsSettingsPage: View {
   private var footer: some View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
       Spacer(minLength: 0)
-      if model.hasCustomizedShortcuts {
-        Button("Restore Defaults") { model.restoreAllDefaultShortcuts() }
-          .bolttyQuietButton()
-          .accessibilityIdentifier("boltty.settings.shortcuts.reset")
-      }
+      Button("Restore Defaults") { model.restoreAllDefaultShortcuts() }
+        .bolttyQuietButton()
+        .disabled(!model.hasCustomizedShortcuts)
+        .accessibilityIdentifier("boltty.settings.shortcuts.reset")
     }
   }
 
@@ -1132,10 +1165,10 @@ struct ShortcutsSettingsPage: View {
         }
       }
       Spacer(minLength: 12)
-      Text(key.keys)
-        .foregroundStyle(.secondary)
+      KeyCaps(choices: key.choices)
     }
     .accessibilityElement(children: .combine)
+    .accessibilityValue(key.keys)
     .accessibilityIdentifier("boltty.settings.builtInKey.\(key.id)")
   }
 

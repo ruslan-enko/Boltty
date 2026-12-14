@@ -1,6 +1,12 @@
 import AppKit
 
 final class WorkingDirectoryChipView: PaletteIconButton {
+  enum Part {
+    case folder
+    case branch
+  }
+
+  let part: Part
   var onChoose: (() -> Void)?
   private(set) var chip: WorkingDirectoryChip?
   private let icon = NSImageView()
@@ -11,7 +17,7 @@ final class WorkingDirectoryChipView: PaletteIconButton {
   var nameFitsForTesting: Bool {
     nameLabel.frame.width + 0.5 >= ceil(nameLabel.fittingSize.width)
   }
-  var showsPillForTesting: Bool { chip?.folderLabel != nil }
+  var showsPillForTesting: Bool { label != nil }
   var iconWidthForTesting: CGFloat { iconWidth }
   var fillForTesting: NSColor? {
     layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }
@@ -25,8 +31,9 @@ final class WorkingDirectoryChipView: PaletteIconButton {
     didSet { if diameter != oldValue { syncSize() } }
   }
 
-  override init(frame frameRect: NSRect) {
-    super.init(frame: frameRect)
+  init(part: Part = .folder) {
+    self.part = part
+    super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     isBordered = false
     bezelStyle = .regularSquare
@@ -36,7 +43,7 @@ final class WorkingDirectoryChipView: PaletteIconButton {
     target = self
     action = #selector(chooseFolder)
     opensMenuOnPress = true
-    setAccessibilityIdentifier("boltty.ask.workingDirectory")
+    setAccessibilityIdentifier(part == .folder ? "boltty.ask.workingDirectory" : "boltty.ask.branch")
 
     icon.imageScaling = .scaleNone
     addSubview(icon)
@@ -54,12 +61,26 @@ final class WorkingDirectoryChipView: PaletteIconButton {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  private var label: String? {
+    switch part {
+    case .folder: chip?.folderLabel
+    case .branch: chip?.branchLabel
+    }
+  }
+
   func apply(_ chip: WorkingDirectoryChip) {
     guard self.chip != chip else { return }
     self.chip = chip
     isEnabled = true
-    toolTip = chip.tooltip
-    setAccessibilityLabel(chip.accessibilityLabel)
+    switch part {
+    case .folder:
+      toolTip = chip.tooltip
+      setAccessibilityLabel(chip.accessibilityLabel)
+    case .branch:
+      toolTip = chip.branchLabel
+      setAccessibilityLabel(String(localized: "Git branch"))
+      setAccessibilityValue(chip.branchLabel)
+    }
     syncLook()
   }
 
@@ -70,17 +91,22 @@ final class WorkingDirectoryChipView: PaletteIconButton {
   }
 
   private func syncIcon() {
-    let named = chip?.folderLabel != nil
+    let named = label != nil
     let size = named && !isChatSized ? ComposerControlGroup.glyph : ComposerControlGroup.iconSize(chat: isChatSized)
     guard size != iconPointSize else { return }
     iconPointSize = size
-    icon.image = BolttyIcon.folder.image(size: AgentPaletteMetrics.iconSide(size), description: String(localized: "Working folder"))
+    switch part {
+    case .folder:
+      icon.image = BolttyIcon.folder.image(size: AgentPaletteMetrics.iconSide(size), description: String(localized: "Working folder"))
+    case .branch:
+      icon.image = BolttyIcon.gitBranch.image(size: AgentPaletteMetrics.iconSide(size), description: String(localized: "Git branch"))
+    }
   }
   private var iconPointSize: CGFloat = 0
 
   var slotWidth: CGFloat {
-    chip?.folderLabel == nil
-      ? diameter
+    label == nil
+      ? (part == .folder ? diameter : 0)
       : pillWidth + AgentPaletteMetrics.folderChipSlotMargin * 2
   }
 
@@ -107,7 +133,7 @@ final class WorkingDirectoryChipView: PaletteIconButton {
   private func syncLook() {
     let chat = isChatSized
     syncIcon()
-    if let name = chip?.folderLabel {
+    if let name = label {
       nameLabel.font = roundedAppFont(size: AgentPaletteMetrics.folderChipFontSize(chat: chat))
       nameLabel.stringValue = name
       nameLabel.isHidden = false
@@ -128,7 +154,7 @@ final class WorkingDirectoryChipView: PaletteIconButton {
   }
 
   private func syncSize() {
-    let named = chip?.folderLabel != nil
+    let named = label != nil
     let width = named ? pillWidth : diameter
     let height = named ? AgentPaletteMetrics.folderChipHeight(chat: isChatSized) : diameter
     if widthConstraint.constant != width { widthConstraint.constant = width }
@@ -146,7 +172,7 @@ final class WorkingDirectoryChipView: PaletteIconButton {
     let chat = isChatSized
     let glyph = ComposerControlGroup.glyph(chat: chat)
     let iconSize = icon.image?.size ?? NSSize(width: glyph, height: glyph)
-    if chip?.folderLabel != nil {
+    if label != nil {
       layer?.applyPaletteCorner(radius: AgentPaletteMetrics.folderChipCornerRadius(chat: chat))
       let padding = AgentPaletteMetrics.folderChipPadding(chat: chat)
       icon.frame = NSRect(

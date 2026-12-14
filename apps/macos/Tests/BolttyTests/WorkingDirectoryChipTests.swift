@@ -177,6 +177,40 @@ final class WorkingDirectoryMenuActionsTests: XCTestCase {
   }
 }
 
+@MainActor
+final class BranchMenuTests: XCTestCase {
+  func testSwitchingAsksTheAgentAndOffersTheOtherBranches() throws {
+    var switched: [String] = []
+    var copied = 0
+    let menu = BranchMenu.make(
+      current: "main", branches: ["feature/login", "main", "release"], asks: "Claude Code",
+      switchTo: { switched.append($0) }, copyName: { copied += 1 })
+
+    XCTAssertEqual(menu.items.map(\.title), ["Switch Branch", "Copy Branch Name"])
+    XCTAssertEqual(menu.items[0].badge?.stringValue, "Asks Claude Code")
+    let submenu = try XCTUnwrap(menu.items[0].submenu)
+    XCTAssertEqual(submenu.items.map(\.title), ["feature/login", "release"],
+                   "the branch in use is not offered")
+
+    submenu.performActionForItem(at: 1)
+    menu.performActionForItem(at: 1)
+    XCTAssertEqual(switched, ["release"])
+    XCTAssertEqual(copied, 1)
+  }
+
+  func testWithNobodyToAskOrNothingToSwitchToSwitchingIsOff() {
+    let readOnly = BranchMenu.make(
+      current: "main", branches: ["main", "dev"], asks: nil, switchTo: { _ in }, copyName: {})
+    XCTAssertFalse(readOnly.items[0].isEnabled)
+    XCTAssertNil(readOnly.items[0].submenu)
+    XCTAssertTrue(readOnly.items[1].isEnabled, "the name can still be copied")
+
+    let alone = BranchMenu.make(
+      current: "main", branches: ["main"], asks: "Codex", switchTo: { _ in }, copyName: {})
+    XCTAssertFalse(alone.items[0].isEnabled)
+  }
+}
+
 final class GitRepositoryTests: XCTestCase {
   private func folder(_ files: [String: String]) throws -> String {
     let root = FileManager.default.temporaryDirectory
@@ -220,6 +254,33 @@ final class GitRepositoryTests: XCTestCase {
     let repository = try XCTUnwrap(GitRepository.read(at: tree))
     XCTAssertEqual(repository.branch, "feature/login")
     XCTAssertEqual(repository.gitHubURL?.absoluteString, "https://github.com/o/r")
+  }
+
+  func testLocalBranchesAreTheLooseAndThePackedOnes() throws {
+    let path = try folder([
+      ".git/HEAD": "ref: refs/heads/main\n",
+      ".git/refs/heads/main": "1111111111111111111111111111111111111111\n",
+      ".git/refs/heads/feature/login": "2222222222222222222222222222222222222222\n",
+      ".git/refs/remotes/origin/elsewhere": "3333333333333333333333333333333333333333\n",
+      ".git/packed-refs": """
+        # pack-refs with: peeled fully-peeled sorted
+        4444444444444444444444444444444444444444 refs/heads/release
+        5555555555555555555555555555555555555555 refs/remotes/origin/main
+        ^6666666666666666666666666666666666666666
+        """,
+    ])
+    XCTAssertEqual(GitRepository.localBranches(at: path), ["feature/login", "main", "release"])
+    XCTAssertEqual(GitRepository.localBranches(at: try folder(["README.md": "hi"])), [])
+  }
+
+  func testAWorktreeListsTheBranchesItShares() throws {
+    let main = try folder([
+      ".git/refs/heads/dev": "1111111111111111111111111111111111111111\n",
+      ".git/worktrees/feat/HEAD": "ref: refs/heads/dev\n",
+      ".git/worktrees/feat/commondir": "../..\n",
+    ])
+    let tree = try folder([".git": "gitdir: \(main)/.git/worktrees/feat\n"])
+    XCTAssertEqual(GitRepository.localBranches(at: tree), ["dev"])
   }
 
   func testADetachedHeadIsItsCommitAndAFolderWithoutGitIsNone() throws {

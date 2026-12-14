@@ -671,7 +671,9 @@ final class PaletteKeycapView: NSView {
         return snug
       }(),
     ]
-    if let image = Self.icons[key]?.image(size: (font.capHeight + 2 * scale).rounded(), description: key) {
+    if let icon = Self.icons[key],
+      let image = icon.image(size: (Self.opticalBox(of: icon, capHeight: font.capHeight) * 2).rounded() / 2, description: key)
+    {
       let mark = NSImageView(image: image)
       mark.contentTintColor = inkColour
       mark.translatesAutoresizingMaskIntoConstraints = false
@@ -705,8 +707,44 @@ final class PaletteKeycapView: NSView {
     layer?.applyPaletteCorner(radius: corner)
   }
 
+  private static func opticalBox(of icon: BolttyIcon, capHeight: CGFloat) -> CGFloat {
+    let ink = inkSize(of: icon)
+    let weighted = capHeight * 1.2 / (ink.width * ink.height).squareRoot()
+    return min(weighted, capHeight * 1.1 / ink.height, capHeight * 1.5 / ink.width)
+  }
+
+  private static var inkSizes: [BolttyIcon: CGSize] = [:]
+
+  private static func inkSize(of icon: BolttyIcon) -> CGSize {
+    if let known = inkSizes[icon] { return known }
+    let side = 64
+    var found = CGSize(width: 0.8, height: 0.8)
+    if let image = icon.image(size: CGFloat(side)),
+      let context = CGContext(
+        data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue),
+      let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    {
+      context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+      if let data = context.data?.assumingMemoryBound(to: UInt8.self) {
+        var minX = side, minY = side, maxX = -1, maxY = -1
+        for y in 0..<side {
+          for x in 0..<side where data[y * side + x] > 40 {
+            minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+          }
+        }
+        if maxX >= minX {
+          found = CGSize(
+            width: CGFloat(maxX - minX + 1) / CGFloat(side), height: CGFloat(maxY - minY + 1) / CGFloat(side))
+        }
+      }
+    }
+    inkSizes[icon] = found
+    return found
+  }
+
   private static let icons: [String: BolttyIcon] = [
-    "↵": .keyReturn, "⏎": .keyReturn, "⌘": .keyCommand, "⇧": .keyShift,
+    "↵": .keyReturn, "⏎": .keyReturn, "↩": .keyReturn, "⌘": .keyCommand, "⇧": .keyShift,
     "⌥": .keyOption, "⌃": .keyControl, "⌫": .keyDelete, "⇥": .keyTab,
   ]
 

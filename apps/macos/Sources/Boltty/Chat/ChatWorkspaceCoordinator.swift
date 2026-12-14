@@ -93,23 +93,10 @@ final class ChatWorkspaceCoordinator {
   var statusSnapshot: StatusBarSnapshot {
     let conversations = store.orderedConversations.filter { !$0.isAskBoltty }
     let unread = conversations.first { $0.hasUnread }
-    let active = conversations.filter { $0.lastKnownState.blocksSending }
     return StatusBarSnapshot(
       iconState: unread == nil ? .idle : .attention,
-      agentRows: active.map {
-        AgentStatusRow(
-          id: $0.id,
-          agent: AgentId(rawValue: $0.providerID) ?? .opencode,
-          prompt: shownTitle(of: $0))
-      },
-      latestUnreadSessionID: unread?.id,
-      latestUnreadTitle: unread.map(shownTitle(of:)),
       accessibilityLabel: unread == nil ? "Boltty" : String(localized: "Boltty — unread conversations")
     )
-  }
-
-  private func shownTitle(of conversation: Conversation) -> String {
-    Attention.title(conversation, transcript: store.transcripts[conversation.id] ?? ConversationTranscript())
   }
 
   func usageGlanceRows() -> [UsageGlanceRow] {

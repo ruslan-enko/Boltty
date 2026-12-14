@@ -878,6 +878,7 @@ enum AgentPaletteMetrics {
   static func folderChipFontSize(chat: Bool) -> CGFloat { chat ? 14.5 : typeSecondary }
   static var modelChipPadding: CGFloat { 9 }
   static let modelChipLeadingGap: CGFloat = 4
+  static let branchChipLeadingGap: CGFloat = 2
   static var folderChipMaxNameWidth: CGFloat { 120 }
   static let folderChipSlotMargin: CGFloat = 2
   static var folderChipFill: NSColor { PaletteInk.tertiaryFill }

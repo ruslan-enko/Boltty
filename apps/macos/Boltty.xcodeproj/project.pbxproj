@@ -24,6 +24,7 @@
 		0821AECDBA23EC8D5E64EF0F /* StatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C0F92311D62750D24F18B5 /* StatusBarController.swift */; };
 		089BC85C71C8EE1C89B1A0FC /* CodexMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 486718AA44760A0C50F3ABBF /* CodexMapper.swift */; };
 		08F3C127503B703555A77A87 /* SettingsStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF1C548A4CC7DCF8EC39E19F /* SettingsStage.swift */; };
+		555B6D29BF11A56506AD443D /* KeyCaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2889607443D8D8D452DC9977 /* KeyCaps.swift */; };
 		0A031B1B5F1441B19F6F2A44 /* EarlierRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168DC44E720448B6C4CFE10C /* EarlierRequests.swift */; };
 		0B224491546142805CB32E0F /* PromptTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDAE366DDCB699868FBD328 /* PromptTextView.swift */; };
 		0B24B816732B3E051B7BAE16 /* AppIcons in Resources */ = {isa = PBXBuildFile; fileRef = C4A92FA5D0FE0A354844534E /* AppIcons */; };
@@ -800,6 +801,7 @@
 		DEA904F626CD55ABFBBB8B94 /* AskBolttySteps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskBolttySteps.swift; sourceTree = "<group>"; };
 		DED3595363C49E2C8494199F /* MascotUniforms.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MascotUniforms.h; sourceTree = "<group>"; };
 		DF1C548A4CC7DCF8EC39E19F /* SettingsStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStage.swift; sourceTree = "<group>"; };
+		2889607443D8D8D452DC9977 /* KeyCaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyCaps.swift; sourceTree = "<group>"; };
 		DF1D3A4543EC7FB0B7926446 /* AgentHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHistory.swift; sourceTree = "<group>"; };
 		E04CA8F768CCA38C365F051F /* RegionQuestionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionQuestionTests.swift; sourceTree = "<group>"; };
 		E07FE2CF8389FBF1EC2BF062 /* GlobalHotkeyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotkeyService.swift; sourceTree = "<group>"; };
@@ -1375,6 +1377,7 @@
 				CA5F15940EBC37D16E7D4972 /* SettingsNavigation.swift */,
 				74892E151D851D467D5FFC4D /* SettingsPages.swift */,
 				DF1C548A4CC7DCF8EC39E19F /* SettingsStage.swift */,
+				2889607443D8D8D452DC9977 /* KeyCaps.swift */,
 				ADB8AEF15F2CAAEBE357DD4B /* SetupWindow.swift */,
 				965D01BC946EB6E8746BB16D /* ShortcutRecorderCapsule.swift */,
 			);
@@ -2012,6 +2015,7 @@
 				948278AE62DD8CACAF668139 /* SettingsNavigation.swift in Sources */,
 				5CB6CD1183321DB21E54E8E1 /* SettingsPages.swift in Sources */,
 				08F3C127503B703555A77A87 /* SettingsStage.swift in Sources */,
+				555B6D29BF11A56506AD443D /* KeyCaps.swift in Sources */,
 				74D4A429E0052C3D0ED03BB1 /* SetupWindow.swift in Sources */,
 				D188F9847794156201FF6A34 /* ShimmerBand.swift in Sources */,
 				E13AE36996ED5A206D0BF1F3 /* ShortcutBinding.swift in Sources */,

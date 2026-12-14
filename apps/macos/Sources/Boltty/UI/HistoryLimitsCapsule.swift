@@ -16,6 +16,10 @@ enum HistoryLimitsReading {
     }
   }
 
+  static func shown(among order: [AgentId], usage: (AgentId) -> AgentUsage?) -> AgentId? {
+    order.first { !bars(usage($0)).isEmpty } ?? order.first
+  }
+
   static func detail(_ usage: AgentUsage, agent: AgentId?) -> String {
     let heading = agent.map { String(localized: "\($0.displayName) plan limits") } ?? String(localized: "Plan limits")
     return "\(heading)\n\(UsagePillText.windowDetails(for: usage))"

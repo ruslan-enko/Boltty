@@ -148,45 +148,68 @@ struct MascotChoiceRows: View {
   @ObservedObject var model: BolttyAISettingsModel
   let agent: AgentId
 
-  private static let cellSize: CGFloat = 34
+  static let tile = (size: CGSize(width: 48, height: 48), corner: CGFloat(12))
+  static var face: CGFloat { 34 }
 
   var body: some View {
     let current = model.mascotLook(for: agent)
-    row(String(localized: "Shape")) {
-      ForEach(MascotShape.allCases) { shape in
-        MascotChoice(
-          model: model, agent: agent,
-          look: MascotLook(shape: shape, palette: current.palette, finish: current.finish),
-          name: shape.displayName, size: Self.cellSize, identifier: "shape.\(shape.rawValue)"
-        )
-      }
-    }
-    row(String(localized: "Gradient")) {
-      ForEach(MascotPalette.catalog) { palette in
-        MascotChoice(
-          model: model, agent: agent,
-          look: MascotLook(shape: current.shape, palette: palette, finish: current.finish),
-          name: palette.displayName, size: Self.cellSize, identifier: "gradient.\(palette.id)"
-        )
-      }
-    }
-    row(String(localized: "Finish")) {
-      ForEach(MascotFinish.allCases) { finish in
-        MascotChoice(
-          model: model, agent: agent,
-          look: MascotLook(shape: current.shape, palette: current.palette, finish: finish),
-          name: finish.displayName, size: Self.cellSize, identifier: "finish.\(finish.rawValue)"
-        )
+    strip(String(localized: "Shape"), kind: "shape", MascotShape.allCases.map { shape in
+      MascotOption(
+        look: MascotLook(shape: shape, palette: current.palette, finish: current.finish),
+        name: shape.displayName, id: "shape.\(shape.rawValue)")
+    })
+    strip(String(localized: "Gradient"), kind: "gradient", MascotPalette.catalog.map { palette in
+      MascotOption(
+        look: MascotLook(shape: current.shape, palette: palette, finish: current.finish),
+        name: palette.displayName, id: "gradient.\(palette.id)")
+    })
+    strip(String(localized: "Finish"), kind: "finish", MascotFinish.allCases.map { finish in
+      MascotOption(
+        look: MascotLook(shape: current.shape, palette: current.palette, finish: finish),
+        name: finish.displayName, id: "finish.\(finish.rawValue)")
+    })
+  }
+
+  private func strip(_ title: String, kind: String, _ options: [MascotOption]) -> some View {
+    ChoiceStrip(title: title, identifier: "boltty.settings.mascot.\(agent.rawValue).\(kind)", spacing: 8) {
+      ForEach(options) { option in
+        MascotTile(model: model, agent: agent, option: option)
       }
     }
   }
+}
 
-  private func row<Cells: View>(_ title: String, @ViewBuilder cells: () -> Cells) -> some View {
-    HStack(spacing: 12) {
-      Text(title)
-      Spacer(minLength: 0)
-      HStack(spacing: 2) { cells() }
+struct MascotOption: Identifiable {
+  let look: MascotLook
+  let name: String
+  let id: String
+}
+
+private struct MascotTile: View {
+  @ObservedObject var model: BolttyAISettingsModel
+  let agent: AgentId
+  let option: MascotOption
+
+  var body: some View {
+    let owner = model.mascotOwner(of: option.look, besides: agent).map(model.name(of:))
+    let isChosen = option.look == model.mascotLook(for: agent)
+    let tile = MascotChoiceRows.tile
+    RingedChoice(
+      title: option.name, isChosen: isChosen,
+      help: owner.map { String(localized: "\(option.name) — worn by \($0)") } ?? option.name,
+      tile: tile
+    ) {
+      guard !isChosen else { return }
+      withAnimation(SettingsMotion.quick) { model.chooseMascot(option.look, for: agent) }
+    } picture: { _ in
+      MascotStill(look: option.look, size: MascotChoiceRows.face)
+        .opacity(owner == nil ? 1 : 0.3)
+        .frame(width: tile.size.width, height: tile.size.height)
+        .background(
+          RoundedRectangle(cornerRadius: tile.corner, style: .continuous).fill(Color.primary.opacity(0.08)))
     }
+    .disabled(owner != nil)
+    .accessibilityIdentifier("boltty.settings.mascot.\(agent.rawValue).\(option.id)")
   }
 }
 

@@ -255,6 +255,16 @@ final class LimitsMenuTests: XCTestCase {
     XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .codex, content: .limits(AgentUsage(windows: [])))))
     XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .grok, content: .signedOut(command: "grok login"))))
   }
+
+  func testTheListFootShowsTheNextAgentWithAReading() {
+    let claude = AgentUsage(windows: [AgentUsageWindow(kind: .session, usedPercent: 41, resetsAt: nil)])
+    let usage: [AgentId: AgentUsage] = [.claude: claude, .opencode: AgentUsage(windows: [])]
+
+    XCTAssertEqual(HistoryLimitsReading.shown(among: [.opencode, .codex, .claude]) { usage[$0] }, .claude)
+    XCTAssertEqual(HistoryLimitsReading.shown(among: [.claude, .opencode]) { usage[$0] }, .claude)
+    XCTAssertEqual(HistoryLimitsReading.shown(among: [.opencode, .grok]) { usage[$0] }, .opencode,
+                   "with no reading anywhere it stays with the next agent")
+  }
 }
 
 @MainActor

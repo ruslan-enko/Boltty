@@ -159,6 +159,10 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
 
   func plannedProviderID() -> String? { plannedProvider }
 
+  func newChatOrder() -> [String] {
+    (plannedProvider.map { [$0] } ?? []) + launchableProviderIDs().filter { $0 != plannedProvider }
+  }
+
   var fallback: AgentRoutingFallback?
   func routingFallback() -> AgentRoutingFallback? { fallback }
 

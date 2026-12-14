@@ -435,7 +435,7 @@ private struct FacesFilm: View {
 private struct FinderFilm: View {
   @State private var attaches = false
   var body: some View {
-    FinderSelectionSample(attaches: attaches, look: look(.claude), clearGlass: false)
+    FinderSelectionSample(attaches: attaches, agent: .claude, look: look(.claude), clearGlass: false)
       .frame(width: FinderSelectionSampleView.size.width, height: FinderSelectionSampleView.size.height)
       .task {
         while !Task.isCancelled {

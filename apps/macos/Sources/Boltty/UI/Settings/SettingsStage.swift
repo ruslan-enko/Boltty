@@ -98,12 +98,12 @@ final class PromptSampleRow: NSView {
   private static let inset: CGFloat = 14
 
   private let face: MascotNSView
+  private let hint = NSTextField(labelWithString: SampleText.placeholder)
 
   init() {
     face = MascotNSView(conversationID: UUID(), look: .face(for: nil))
     face.reduceMotion = MotionPreferences.reduceMotion
     super.init(frame: .zero)
-    let hint = NSTextField(labelWithString: SampleText.placeholder)
     hint.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
     hint.textColor = PaletteInk.secondary
     hint.lineBreakMode = .byTruncatingTail
@@ -135,6 +135,12 @@ final class PromptSampleRow: NSView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   func apply(look: MascotLook) { face.apply(look: look) }
+
+  func apply(look: MascotLook, agent: AgentId?) {
+    face.apply(look: look)
+    let words = AgentPaletteView.promptPlaceholder(chosen: nil, planned: agent)
+    if hint.stringValue != words { hint.stringValue = words }
+  }
 }
 
 struct GlassSwatch: NSViewRepresentable {
@@ -273,13 +279,14 @@ final class BackdropSwatchView: NSView {
 
 struct FinderSelectionSample: NSViewRepresentable {
   let attaches: Bool
+  let agent: AgentId?
   let look: MascotLook
   let clearGlass: Bool
 
   func makeNSView(context: Context) -> FinderSelectionSampleView { FinderSelectionSampleView(look: look) }
 
   func updateNSView(_ view: FinderSelectionSampleView, context: Context) {
-    view.show(attaches: attaches, look: look, clearGlass: clearGlass)
+    view.show(attaches: attaches, agent: agent, look: look, clearGlass: clearGlass)
   }
 }
 
@@ -289,6 +296,7 @@ final class FinderSelectionSampleView: NSView {
   private static let inset: CGFloat = 12
   private static var side: CGFloat { AgentPaletteMetrics.attachmentCardSide }
   private static var band: CGFloat { inset + side }
+  private static var unattachedAlpha: CGFloat { 0.3 }
   static var size: CGSize { CGSize(width: 280, height: band + lineHeight) }
 
   private let host: PaletteGlassHost
@@ -323,42 +331,26 @@ final class FinderSelectionSampleView: NSView {
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-  private func frames(attaches: Bool) -> (host: CGRect, row: CGRect, cards: CGRect) {
-    let height = attaches ? Self.size.height : Self.lineHeight
-    let bottom = ((Self.size.height - height) / 2).rounded()
-    return (
-      CGRect(x: 0, y: bottom, width: Self.size.width, height: height),
-      CGRect(x: 0, y: bottom, width: Self.size.width, height: Self.lineHeight),
-      CGRect(x: 0, y: bottom + Self.lineHeight, width: Self.size.width, height: Self.side)
-    )
-  }
-
   private func lay(attaches: Bool) {
-    let frames = frames(attaches: attaches)
-    host.frame = frames.host
-    row.frame = frames.row
-    cardsHost.frame = frames.cards
-    cardsHost.alphaValue = attaches ? 1 : 0
+    host.frame = CGRect(origin: .zero, size: Self.size)
+    row.frame = CGRect(x: 0, y: 0, width: Self.size.width, height: Self.lineHeight)
+    cardsHost.frame = CGRect(x: 0, y: Self.lineHeight, width: Self.size.width, height: Self.side)
+    cardsHost.alphaValue = attaches ? 1 : Self.unattachedAlpha
     host.cornerRadius = Self.corner
   }
 
-  func show(attaches: Bool, look: MascotLook, clearGlass: Bool) {
+  func show(attaches: Bool, agent: AgentId?, look: MascotLook, clearGlass: Bool) {
     host.apply(surfaceStyle: .bolttyAIPrompt(clearGlass: clearGlass))
-    row.apply(look: look)
+    row.apply(look: look, agent: agent)
     guard attaches != self.attaches else { return }
     let first = self.attaches == nil
     self.attaches = attaches
     guard !first, !MotionPreferences.reduceMotion else { return lay(attaches: attaches) }
-    let frames = frames(attaches: attaches)
     NSAnimationContext.runAnimationGroup { context in
       context.duration = Motion.standard
       context.timingFunction = Motion.emphasizedCurve
-      host.animator().frame = frames.host
-      row.animator().frame = frames.row
-      cardsHost.animator().frame = frames.cards
-      cardsHost.animator().alphaValue = attaches ? 1 : 0
+      cardsHost.animator().alphaValue = attaches ? 1 : Self.unattachedAlpha
     }
-    host.cornerRadius = Self.corner
   }
 }
 
@@ -528,7 +520,7 @@ final class AskAnswerSampleView: NSView {
   init(look: MascotLook) {
     face = MascotNSView(conversationID: UUID(), look: look)
     face.reduceMotion = MotionPreferences.reduceMotion
-    bubble = PaletteGlassHost(content: NSView(), cornerRadius: 0, style: .bolttyAIPrompt)
+    bubble = PaletteGlassHost(content: NSView(), cornerRadius: 0, style: .askBolttyBubble(clearGlass: true))
     bubble.shadesRim = false
     super.init(frame: CGRect(origin: .zero, size: Self.size))
     appearance = NSAppearance(named: .darkAqua)
