@@ -6,7 +6,7 @@ enum AntigravityClient {
   static let capabilities: AgentCapabilities = [
     .modelSelection, .modelSwitching, .reasoningEffort, .resumeSession, .workingDirectory, .attachments,
     .images, .interrupt, .rereadableTranscript, .permissions,
-    .usageLimits, .folderMoving, .commands, .planMode, .computerUse, .contextUsage,
+    .usageLimits, .folderMoving, .commands, .planMode, .contextUsage,
   ]
 
   static func make(

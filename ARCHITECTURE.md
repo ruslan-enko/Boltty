@@ -107,26 +107,15 @@ replay it.
 
 ## Ask Boltty
 
-Ask Boltty is one gesture: select an area of the screen, then speak (or type,
-where Settings › Ask Boltty lets it). It starts
+Ask Boltty is one gesture: select an area of the screen, then speak or type. It starts
 with a drag on the panel's first screen, which freezes the screen. Once a region
-is drawn the panel listens, and the agent's session warms up. The words, the
-region and a picture of the screen (only the window under the region and the menu
+is drawn, a small chat opens beside it and the agent's session warms up. The words,
+the region and a picture of the screen (only the window under the region and the menu
 bar left in) go to `AskBolttySession` as a normal conversation, marked as an Ask
-Boltty chat. The answer is shown beside the pointer as it streams; small tags in
-it (`<point>`, `<circle>`, `<arrow>`, …) make the face fly to a spot or draw on
-the screen. These chats are read-only by default, and are forgotten ten minutes
-after the last answer unless you go on with them in the panel.
-
-## Computer Use
-
-An agent can see and work the Mac's apps, in a chat where a request carried
-`@computer` (the first row of the `@` list). Boltty is the tool: an MCP server inside
-Boltty, one Unix socket per chat, that each CLI joins through `nc`, and that answers
-only processes Boltty started. Every app is asked on the chat's permission card;
-terminals, password managers and System Settings are closed to it. The work goes
-through Accessibility in the background (`MacControl`), with a picture of the window
-for the agent. While it runs, the foot of the screen says so and Escape stops it.
+Boltty chat. The answer streams in the chat; small tags in it (`<point>`, `<circle>`,
+`<arrow>`, …) make the face fly to a spot or draw on the screen. These chats use the
+agent's own permission mode, and are forgotten ten minutes after the last answer
+unless you go on with them in the panel.
 
 ## Rules that hold it together
 
@@ -171,7 +160,6 @@ for the agent. While it runs, the foot of the screen says so and Escape stops it
 | Reading a CLI's history | `Chat/Native/` |
 | Settings | `UI/Settings/` |
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/`, `UI/AskBolttyOverlayController.swift` |
-| Computer Use | `Services/ComputerUse/`, `Chat/ComputerUseController.swift`, `Chat/Antigravity/AntigravityComputerUse.swift` |
 | The mascot | `Chat/UI/ConversationAvatar.swift`, `MascotRenderer.swift`, `MascotShaders.metal` |
 | Releases and updates | `scripts/release.sh`, `Services/AppUpdater.swift` |
 | Local voice models | `Services/LocalVoice/LocalModelStore.swift`, `scripts/pin-local-model.py` |

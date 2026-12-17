@@ -539,27 +539,12 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertTrue(conversations.startedPrompts.isEmpty, "what was said goes with the region")
   }
 
-  func testARegionsQuestionIsTypedOnlyWhereTheSettingLetsIt() throws {
+  func testARegionsQuestionIsSpokenNotTyped() throws {
     let (_, _, view) = try makeSelectingController()
     view.selectScreenRegionForTesting(CGRect(x: 120, y: 200, width: 300, height: 180))
-    let end = NSRange(location: NSNotFound, length: 0)
-
-    view.field.insertText("W", replacementRange: end)
+    view.field.insertText("W", replacementRange: NSRange(location: NSNotFound, length: 0))
     XCTAssertEqual(view.field.string, "")
     XCTAssertTrue(view.isCompactListeningForTesting)
-
-    view.regionTakesTyping = true
-    view.field.insertText(" ", replacementRange: end)
-    XCTAssertTrue(view.isCompactListeningForTesting, "a space is not yet a question")
-    view.field.insertText("W", replacementRange: end)
-    view.field.insertText("hat", replacementRange: end)
-    XCTAssertEqual(view.field.string, "What")
-    XCTAssertFalse(view.isCompactListeningForTesting, "the orb is the field now")
-
-    view.pressEscapeForTesting()
-    RunLoop.current.run(until: Date().addingTimeInterval(AgentPaletteMetrics.regionHandOverDuration + 0.2))
-    XCTAssertEqual(view.screenSelectionPhase, .idle)
-    XCTAssertEqual(view.field.string, "", "what was typed goes with the region")
   }
 
   func testARegionOverAnOpenChatIsACardInItsComposer() throws {
@@ -1681,9 +1666,13 @@ private final class FakeRegionAsker: RegionAsking {
   var answeringAgent: AgentId? { nil }
   func regionReady(agent: AgentId?) {}
   func regionDropped() {}
-  func ask(_ words: String, about selection: ScreenSelection, on displayFrame: CGRect, agent: AgentId?) -> Bool {
+  func ask(
+    _ words: String, about selection: ScreenSelection, on displayFrame: CGRect, agent: AgentId?, byVoice: Bool
+  ) -> Bool {
     asked = (words, selection)
     return true
   }
   func faceLeft(from point: CGPoint?) {}
+  var askedConversationID: UUID? { nil }
+  var onAskedConversationChange: ((UUID?) -> Void)?
 }

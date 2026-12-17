@@ -32,32 +32,6 @@ enum OneShotCommand {
     }
   }
 
-  static func runBlocking(
-    _ executable: String,
-    _ arguments: [String],
-    deadline: TimeInterval,
-    includeStandardError: Bool = false,
-    searchPath: Bool = true
-  ) -> Result? {
-    let box = ResultBox()
-    let done = DispatchSemaphore(value: 0)
-    start(
-      executable, arguments,
-      deadline: deadline,
-      includeStandardError: includeStandardError,
-      searchPath: searchPath
-    ) {
-      box.value = $0
-      done.signal()
-    }
-    done.wait()
-    return box.value
-  }
-
-  private final class ResultBox: @unchecked Sendable {
-    var value: Result?
-  }
-
   private final class Run: @unchecked Sendable {
     let lock = NSLock()
     var output = Data()

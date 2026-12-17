@@ -8,7 +8,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     .modelSelection, .modelSwitching, .effortReset, .permissions, .questions, .attachments, .images, .interrupt,
     .resumeSession, .workingDirectory, .reasoningEffort,
     .usageReporting, .rereadableTranscript, .usageLimits, .contextUsage, .compaction,
-    .permissionMessage, .steering, .folderMoving, .commands, .planMode, .forking, .fileUndo, .computerUse,
+    .permissionMessage, .steering, .folderMoving, .commands, .planMode, .forking, .fileUndo,
     .backgroundStop,
   ]
 
@@ -35,7 +35,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
   }
 
   func probe() async -> AgentAvailability {
-    guard locate() != nil else { return .notInstalled }
+    guard await locate() != nil else { return .notInstalled }
     lock.withLock {
       cachedHandshake = nil
       cachedCommands = [:]
@@ -105,7 +105,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     }
     guard let live, live.process.isRunning else { return }
     guard live.options.effort == options.effort, live.options.readOnly == options.readOnly,
-          live.options.directory == options.directory, live.options.computerUseSocket == options.computerUseSocket,
+          live.options.directory == options.directory,
           !Self.needsBypassLaunch(options, launchedWith: live.options) else {
       endProcess(of: id)
       return
@@ -156,11 +156,6 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     }
     if options.readOnly {
       arguments += ["--tools", readOnlyTools, "--allowedTools", readOnlyAllowedTools]
-    } else if let socket = options.computerUseSocket {
-      arguments += [
-        "--mcp-config", ComputerUseServer.claudeConfig(socket),
-        "--allowedTools", "mcp__\(ComputerUseServer.serverName)",
-      ]
     }
     arguments += resuming ? ["--resume", id] : ["--session-id", id]
     if let model = options.model { arguments += ["--model", model.modelID] }
@@ -528,7 +523,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
   }
 
   func chatTitle(sessionID: String, material: ChatNaming.Material) async -> String? {
-    guard let executable = locate() else { return nil }
+    guard let executable = await locate() else { return nil }
     let models = (try? await availableModels()) ?? []
     var arguments = [
       "--print", "--no-session-persistence", "--strict-mcp-config",
@@ -550,12 +545,13 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     return answer.output
   }
 
-  private func locate() -> String? {
-    executableOverride ?? JSONLineProcess.locate(provider.program)
+  private func locate() async -> String? {
+    if let executableOverride { return executableOverride }
+    return await JSONLineProcess.locate(provider.program)
   }
 
   private func version() async -> String? {
-    guard let executable = locate(),
+    guard let executable = await locate(),
           let answer = await OneShotCommand.run(
             executable, ["--version"], deadline: OneShotCommand.versionDeadline
           )
@@ -582,7 +578,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     options: AgentSessionOptions,
     resuming: Bool
   ) async throws -> LiveSession {
-    guard let executable = locate() else { throw AgentClientError.notInstalled }
+    guard let executable = await locate() else { throw AgentClientError.notInstalled }
     let directory = options.directory
     lock.withLock { wantedOptions[id] = options }
 
@@ -710,7 +706,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     subtype: String?, directory: String = NSHomeDirectory(),
     arguments extra: [String] = [], parameters: [String: Any] = [:]
   ) async -> JSONObject? {
-    guard let executable = locate() else { return nil }
+    guard let executable = await locate() else { return nil }
     let process = JSONLineProcess(
       executable: executable,
       arguments: Self.throwawayArguments + extra,

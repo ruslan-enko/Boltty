@@ -18,11 +18,6 @@ struct AppSettings: Equatable, Sendable {
   var speechRate: Double
   var speechLocalVoice: String
   var speechReadAnswers: String
-  var askBolttyProviderID: String?
-  var askBolttyModelID: String?
-  var askBolttyReadOnly: Bool
-  var askBolttySpeaksAloud: Bool
-  var askBolttyTakesTyping: Bool
   var playsSounds: Bool
   var keepsChatsDays: Int
   var attachesFinderSelection: Bool
@@ -49,11 +44,6 @@ struct AppSettings: Equatable, Sendable {
   private static let speechRateKey = "boltty.speech.rate"
   private static let speechLocalVoiceKey = "boltty.speech.localVoice"
   private static let speechReadAnswersKey = "boltty.speech.readAnswers"
-  private static let askBolttyProviderIDKey = "boltty.talk.agent"
-  private static let askBolttyModelIDKey = "boltty.talk.model"
-  private static let askBolttyReadOnlyKey = "boltty.talk.readOnly"
-  private static let askBolttySpeaksAloudKey = "boltty.talk.speaksAloud"
-  private static let askBolttyTakesTypingKey = "boltty.talk.takesTyping"
   private static let playsSoundsKey = "boltty.sounds.enabled"
   private static let keepsChatsDaysKey = "boltty.history.keepDays"
   private static let checksForUpdatesKey = "boltty.updates.automaticChecks"
@@ -81,11 +71,6 @@ struct AppSettings: Equatable, Sendable {
     speechRate: Double = 1,
     speechLocalVoice: String = "",
     speechReadAnswers: String = "",
-    askBolttyProviderID: String? = nil,
-    askBolttyModelID: String? = nil,
-    askBolttyReadOnly: Bool = true,
-    askBolttySpeaksAloud: Bool = false,
-    askBolttyTakesTyping: Bool = false,
     playsSounds: Bool = true,
     keepsChatsDays: Int = 0,
     attachesFinderSelection: Bool = true,
@@ -108,11 +93,6 @@ struct AppSettings: Equatable, Sendable {
     self.speechRate = speechRate
     self.speechLocalVoice = speechLocalVoice
     self.speechReadAnswers = speechReadAnswers
-    self.askBolttyProviderID = askBolttyProviderID
-    self.askBolttyModelID = askBolttyModelID
-    self.askBolttyReadOnly = askBolttyReadOnly
-    self.askBolttySpeaksAloud = askBolttySpeaksAloud
-    self.askBolttyTakesTyping = askBolttyTakesTyping
     self.playsSounds = playsSounds
     self.keepsChatsDays = HistoryRetention.choices.contains(keepsChatsDays) ? keepsChatsDays : 0
     self.attachesFinderSelection = attachesFinderSelection
@@ -133,8 +113,6 @@ struct AppSettings: Equatable, Sendable {
       ?? DictationLanguageCatalog.noSecondLanguageIdentifier
     let speechRate = defaults.object(forKey: Self.speechRateKey)
       .map { _ in defaults.double(forKey: Self.speechRateKey) } ?? 1
-    let askBolttyReadOnly = defaults.object(forKey: Self.askBolttyReadOnlyKey)
-      .map { _ in defaults.bool(forKey: Self.askBolttyReadOnlyKey) } ?? true
     let playsSounds = defaults.object(forKey: Self.playsSoundsKey)
       .map { _ in defaults.bool(forKey: Self.playsSoundsKey) } ?? true
     let checksForUpdates = defaults.object(forKey: Self.checksForUpdatesKey)
@@ -186,11 +164,6 @@ struct AppSettings: Equatable, Sendable {
       speechRate: speechRate,
       speechLocalVoice: defaults.string(forKey: Self.speechLocalVoiceKey) ?? "",
       speechReadAnswers: defaults.string(forKey: Self.speechReadAnswersKey) ?? "",
-      askBolttyProviderID: defaults.string(forKey: Self.askBolttyProviderIDKey),
-      askBolttyModelID: defaults.string(forKey: Self.askBolttyModelIDKey),
-      askBolttyReadOnly: askBolttyReadOnly,
-      askBolttySpeaksAloud: defaults.bool(forKey: Self.askBolttySpeaksAloudKey),
-      askBolttyTakesTyping: defaults.bool(forKey: Self.askBolttyTakesTypingKey),
       playsSounds: playsSounds,
       keepsChatsDays: defaults.integer(forKey: Self.keepsChatsDaysKey),
       attachesFinderSelection: attachesFinderSelection,
@@ -255,11 +228,6 @@ struct AppSettings: Equatable, Sendable {
     defaults.set(speechRate, forKey: Self.speechRateKey)
     defaults.set(speechLocalVoice, forKey: Self.speechLocalVoiceKey)
     defaults.set(speechReadAnswers, forKey: Self.speechReadAnswersKey)
-    defaults.set(askBolttyProviderID, forKey: Self.askBolttyProviderIDKey)
-    defaults.set(askBolttyModelID, forKey: Self.askBolttyModelIDKey)
-    defaults.set(askBolttyReadOnly, forKey: Self.askBolttyReadOnlyKey)
-    defaults.set(askBolttySpeaksAloud, forKey: Self.askBolttySpeaksAloudKey)
-    defaults.set(askBolttyTakesTyping, forKey: Self.askBolttyTakesTypingKey)
     defaults.set(playsSounds, forKey: Self.playsSoundsKey)
     if keepsChatsDays == 0 {
       defaults.removeObject(forKey: Self.keepsChatsDaysKey)

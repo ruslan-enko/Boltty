@@ -19,6 +19,8 @@ final class AskBolttyController: RegionAsking {
   private var stepClicks: Any?
 
   var onNeedsYou: ((UUID) -> Void)?
+  var onAskedConversationChange: ((UUID?) -> Void)?
+  var askedConversationID: UUID? { session.conversationID }
   var onAsked: (() -> Void)?
   var launchKeyName: (() -> String?)?
   var finderSelection = FinderSelectionService()
@@ -64,7 +66,7 @@ final class AskBolttyController: RegionAsking {
       .receive(on: RunLoop.main)
       .sink { [weak self] phase, caption, step, trail in
         guard let self else { return }
-        if phase == .thinking || phase == .speaking, let id = self.session.conversationID,
+        if phase == .thinking || phase == .speaking || self.panelIsUp, let id = self.session.conversationID,
            self.coordinator.store.selectedConversationID == id {
           self.overlay.hide()
           return
@@ -75,6 +77,12 @@ final class AskBolttyController: RegionAsking {
           agent: self.session.providerID.flatMap(AgentId.init(rawValue:)),
           step: step, trail: trail)
       }
+      .store(in: &cancellables)
+    session.$conversationID
+      .removeDuplicates()
+      .dropFirst()
+      .receive(on: RunLoop.main)
+      .sink { [weak self] id in self?.onAskedConversationChange?(id) }
       .store(in: &cancellables)
     session.$pointing
       .removeDuplicates()
@@ -125,7 +133,7 @@ final class AskBolttyController: RegionAsking {
   func regionReady(agent: AgentId?) {
     guard let target = lineup(for: agent).targets.first else { return }
     overlay.hide()
-    session.warmUp(target, speaksAloud: settings().askBolttySpeaksAloud)
+    session.warmUp(target, speaksAloud: reading != .off)
   }
 
   var questionToContinue: (region: CGRect, agent: AgentId?)? {
@@ -141,8 +149,10 @@ final class AskBolttyController: RegionAsking {
     return (lastRegion, session.providerID.flatMap(AgentId.init(rawValue:)))
   }
 
+  private var reading: AnswerReading { AnswerReading(rawValue: settings().speechReadAnswers) ?? .off }
+
   func ask(
-    _ words: String, about selection: ScreenSelection, on displayFrame: CGRect, agent: AgentId?
+    _ words: String, about selection: ScreenSelection, on displayFrame: CGRect, agent: AgentId?, byVoice: Bool
   ) -> Bool {
     let lineup = lineup(for: agent)
     guard !lineup.targets.isEmpty else { return false }
@@ -151,7 +161,7 @@ final class AskBolttyController: RegionAsking {
     overlay.holdForArrival()
     session.ask(
       words, about: selection, on: displayFrame, targets: lineup.targets, note: lineup.note,
-      speaksAloud: settings().askBolttySpeaksAloud)
+      speaksAloud: reading.reads(askedByVoice: byVoice))
     onAsked?()
     return true
   }
@@ -178,8 +188,7 @@ final class AskBolttyController: RegionAsking {
     return AskBolttyConfiguration.lineup(
       settings: current, candidates: candidates, chosen: agent?.rawValue,
       routed: { [coordinator] in coordinator.routingOrder(among: $0) },
-      isSpent: { [coordinator] in coordinator.isSpent($0) },
-      models: engine.modelsByProvider)
+      isSpent: { [coordinator] in coordinator.isSpent($0) })
   }
 
   func apply(_ settings: AppSettings) {

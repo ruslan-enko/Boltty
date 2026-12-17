@@ -1,56 +1,59 @@
 import AppKit
 import QuartzCore
+import Synchronization
 
 enum MotionPreferences {
-  static var reduceMotion: Bool {
-    if let cached = cachedReduceMotion { return cached }
-    let value = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    cachedReduceMotion = value
-    startObservingAccessibilityChanges()
-    return value
+  private struct Cached {
+    var reduceMotion: Bool?
+    var increaseContrast: Bool?
+    var reduceTransparency: Bool?
+    var observing = false
   }
 
-  private nonisolated(unsafe) static var cachedReduceMotion: Bool?
-  private nonisolated(unsafe) static var accessibilityObserver: NSObjectProtocol?
+  private static let cached = Mutex(Cached())
 
-  private static func startObservingAccessibilityChanges() {
-    guard accessibilityObserver == nil else { return }
-    accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
-      object: nil,
-      queue: .main
-    ) { _ in
-      refreshReduceMotion()
-    }
+  static var reduceMotion: Bool {
+    read(\.reduceMotion) { $0.accessibilityDisplayShouldReduceMotion }
+  }
+
+  static var increaseContrast: Bool {
+    read(\.increaseContrast) { $0.accessibilityDisplayShouldIncreaseContrast }
+  }
+
+  static var reduceTransparency: Bool {
+    read(\.reduceTransparency) { $0.accessibilityDisplayShouldReduceTransparency }
   }
 
   @discardableResult
   static func refreshReduceMotion() -> Bool {
     let value = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    cachedReduceMotion = value
-    cachedIncreaseContrast = nil
-    cachedReduceTransparency = nil
+    cached.withLock {
+      $0.reduceMotion = value
+      $0.increaseContrast = nil
+      $0.reduceTransparency = nil
+    }
     return value
   }
 
-  static var increaseContrast: Bool {
-    if let cached = cachedIncreaseContrast { return cached }
-    let value = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-    cachedIncreaseContrast = value
-    startObservingAccessibilityChanges()
+  private static func read(_ key: WritableKeyPath<Cached, Bool?>, from workspace: (NSWorkspace) -> Bool) -> Bool {
+    if let known = cached.withLock({ $0[keyPath: key] }) { return known }
+    let value = workspace(NSWorkspace.shared)
+    let startsObserving = cached.withLock { state in
+      state[keyPath: key] = value
+      defer { state.observing = true }
+      return !state.observing
+    }
+    if startsObserving {
+      _ = NSWorkspace.shared.notificationCenter.addObserver(
+        forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+        object: nil,
+        queue: .main
+      ) { _ in
+        refreshReduceMotion()
+      }
+    }
     return value
   }
-
-  static var reduceTransparency: Bool {
-    if let cached = cachedReduceTransparency { return cached }
-    let value = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-    cachedReduceTransparency = value
-    startObservingAccessibilityChanges()
-    return value
-  }
-
-  private nonisolated(unsafe) static var cachedIncreaseContrast: Bool?
-  private nonisolated(unsafe) static var cachedReduceTransparency: Bool?
 
   static let highFrameRateRange = CAFrameRateRange(
     minimum: 80,

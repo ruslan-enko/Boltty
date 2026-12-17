@@ -33,8 +33,8 @@ already on your Mac. It has no model or account of its own.
   ↓ shows your chats, ⇧Tab picks another agent. Over Finder it starts in the open
   folder with the selected files.
 - **Ask about your screen.** Open the panel, drag across something and ask out
-  loud. The answer comes beside your cursor, and the agent can point and draw.
-  Turn on **Can make changes** and it can act too.
+  loud. The answer comes beside your cursor, and the agent can point, draw and
+  act, asking first as the agent's own chats do.
 - **Talk instead of typing.** Dictation works out of the box. Parakeet (25
   languages) and Supertonic (reads answers aloud in 31) run on your Mac if you
   download them.
@@ -42,8 +42,6 @@ already on your Mac. It has no model or account of its own.
   it finishes or needs you, and Boltty shows how much of each plan is used.
 - **You have the last word.** Boltty asks before a command or an edit, unless you
   choose a mode that doesn't.
-- **Let it use your apps.** Write `@computer` and the agent can read, click and
-  type in your apps. Boltty asks before each app, and **Escape** stops it.
 
 <p align="center">
   <img src=".github/readme/ask-boltty.webp" width="100%" alt="The answer beside the agent's face, which points at the heading">

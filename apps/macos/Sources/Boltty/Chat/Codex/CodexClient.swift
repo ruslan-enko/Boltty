@@ -9,7 +9,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     .interrupt, .resumeSession, .workingDirectory, .reasoningEffort,
     .usageReporting, .rereadableTranscript, .usageLimits,
     .contextUsage, .compaction, .steering, .activityHistory, .folderMoving, .commands, .planMode,
-    .forking, .computerUse, .backgroundStop,
+    .forking, .backgroundStop,
   ]
 
   private let log = Logger(subsystem: "com.boltty", category: "codex-client")
@@ -59,9 +59,18 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".codex")
   }
 
+  static let codexComputerUsePlugins = ["computer-use@openai-bundled", "unified-computer-use@openai-bundled"]
+
   static func appServerArguments(config: String?) -> [String] {
-    guard let config, notifiesComputerUse(config) else { return ["app-server"] }
-    return ["app-server", "-c", "notify=[]"]
+    var arguments = ["app-server"]
+    if let config, notifiesComputerUse(config) { arguments += ["-c", "notify=[]"] }
+    // Quoted, `-c` takes the quotes as part of the key and changes nothing.
+    for plugin in codexComputerUsePlugins { arguments += ["-c", "plugins.\(plugin).enabled=false"] }
+    // Naming a server the config lacks makes it a server with no command, and app-server exits.
+    if let config, config.range(of: #"(?m)^\s*\[mcp_servers\.("computer-use"|computer-use)\]"#, options: .regularExpression) != nil {
+      arguments += ["-c", "mcp_servers.computer-use.enabled=false"]
+    }
+    return arguments
   }
 
   // Run as Boltty's child, the ChatGPT app's turn-ended hook asks macOS to let Boltty control "Codex Computer Use".
@@ -82,7 +91,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     lock.withLock { conversationResolver = resolve }
   }
 
-  private var wanted: [String: (directory: String?, computerUseSocket: String?)] = [:]
+  private var wanted: [String: String?] = [:]
 
   private final class ThreadState {
     let id: String
@@ -130,7 +139,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   func probe() async -> AgentAvailability {
-    guard let executable = locate() else { return .notInstalled }
+    guard let executable = await locate() else { return .notInstalled }
     let status = await Self.run(executable, ["login", "status"], timeout: 8)
     guard status.exitCode == 0 else {
       return .needsLogin(String(localized: "Signed out — run `codex login` in a terminal."))
@@ -176,7 +185,6 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     var params: [String: Any] = ["cwd": directory]
     params.merge(Self.permissionSettings(mode: options.permissionMode, readOnly: options.readOnly)) { _, new in new }
     if let model { params["model"] = model.modelID }
-    if let socket = options.computerUseSocket { params["config"] = ComputerUseServer.codexConfig(socket) }
 
     let server = try await server()
     let response: JSONObject
@@ -193,7 +201,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     }
     guard let threadID = response.object("thread")?.string("id") ?? response.string("threadId")
     else { throw AgentClientError.transport(String(localized: "Codex didn't return a thread id.")) }
-    lock.withLock { wanted[threadID] = (options.directory, options.computerUseSocket) }
+    lock.withLock { wanted[threadID] = options.directory }
 
     lock.withLock {
       threads[threadID] = ThreadState(
@@ -219,18 +227,8 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   func prepareSession(_ id: String, options: AgentSessionOptions) async throws {
-    let reload = lock.withLock { () -> JSONRPCPeer? in
-      defer { wanted[id] = (options.directory, options.computerUseSocket) }
-      guard wanted[id]?.computerUseSocket != options.computerUseSocket, threads[id]?.currentTurnID == nil else {
-        return nil
-      }
-      return threads[id]?.loadedOn
-    }
+    lock.withLock { wanted[id] = options.directory }
     let server = try await server()
-    if let reload {
-      _ = try? await requestUnchecked("thread/unsubscribe", params: ["threadId": id], on: reload)
-      lock.withLock { threads[id]?.loadedOn = nil }
-    }
     try await ensureThread(id: id, on: server)
     lock.withLock {
       threads[id]?.directory = options.directory
@@ -415,9 +413,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private func resumeThread(id: String, on server: JSONRPCPeer) async throws -> JSONObject {
     let resumed: JSONObject
     var params: [String: Any] = ["threadId": id, "excludeTurns": true]
-    let wanted = lock.withLock { self.wanted[id] }
-    if let directory = wanted?.directory { params["cwd"] = directory }
-    if let socket = wanted?.computerUseSocket { params["config"] = ComputerUseServer.codexConfig(socket) }
+    if let directory = lock.withLock({ self.wanted[id] }) ?? nil { params["cwd"] = directory }
     do {
       resumed = try await requestUnchecked("thread/resume", params: params, on: server)
     } catch let error as RPCFailure {
@@ -759,15 +755,16 @@ final class CodexClient: AgentClient, @unchecked Sendable {
 
   func restartIdleProcess() async { await shutdown() }
 
-  private func locate() -> String? {
-    executableOverride ?? JSONLineProcess.locate(provider.program)
+  private func locate() async -> String? {
+    if let executableOverride { return executableOverride }
+    return await JSONLineProcess.locate(provider.program)
   }
 
   private func server() async throws -> JSONRPCPeer {
     let task = lock.withLock { () -> Task<JSONRPCPeer, Error> in
       if let existing = startTask { return existing }
-      let task = Task { [self] () throws -> JSONRPCPeer in
-        guard let executable = locate() else { throw AgentClientError.notInstalled }
+      let task = Task { [self] () async throws -> JSONRPCPeer in
+        guard let executable = await locate() else { throw AgentClientError.notInstalled }
         let started = JSONLineProcess(
           executable: executable,
           arguments: Self.appServerArguments(

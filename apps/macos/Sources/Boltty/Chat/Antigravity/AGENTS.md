@@ -18,6 +18,8 @@ could not ask, so Boltty decided every call.
   `--dangerously-skip-permissions`, for the whole process, so those chats run in a second
   one (`ModeSplitClient`).
 - It asks with `session/request_permission`: Allow / Deny only, so no "Always Allow".
+  It asks so before every MCP call too (`call_mcp_tool`, `ServerName` and `ToolName` in its
+  record).
   From 1.5.21 its requests carry a string id (`"id":"1"`), answered as it came
   (`JSONRPCID`, which Codex's requests go through too: its schema allows either); read
   as numbers only, the ask was dropped and the turn waited for good. Auto asks too when

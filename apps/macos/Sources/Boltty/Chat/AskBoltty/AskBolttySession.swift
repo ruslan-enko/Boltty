@@ -169,7 +169,7 @@ final class AskBolttySession: ObservableObject {
        let conversation = coordinator.store.conversation(id: id),
        conversation.isAskBoltty,
        conversation.providerID == target.providerID,
-       conversation.readOnly == target.readOnly,
+       !conversation.readOnly,
        placedModel == target.model,
        !conversation.lastKnownState.blocksSending,
        isNewConversation
@@ -180,8 +180,7 @@ final class AskBolttySession: ObservableObject {
     discardIfNew()
     coordinator.settleAskBolttyChats()
     let conversation = coordinator.prepareAskBolttyConversation(
-      providerID: target.providerID, model: target.model, effort: target.effort,
-      readOnly: target.readOnly)
+      providerID: target.providerID, model: target.model, effort: target.effort)
     conversationID = conversation.id
     providerID = conversation.providerID
     placedModel = target.model
@@ -211,8 +210,7 @@ final class AskBolttySession: ObservableObject {
       isOverUnreadFinder: selection.finderSpot != nil && place == nil,
       labels: selection.labels ?? [],
       area: Self.thousandths(of: selection.frame, in: displayFrame))
-    let readOnly = coordinator.store.conversation(id: id)?.readOnly ?? true
-    let bracket = AskBolttyPrompt.bracket(region: region, readOnly: readOnly)
+    let bracket = AskBolttyPrompt.bracket(region: region)
     func picture(_ url: URL, _ name: String, _ data: Data) -> ConversationAttachment {
       ConversationAttachment(
         id: "talk-\(url.lastPathComponent)", displayName: name, url: url,
@@ -258,8 +256,7 @@ final class AskBolttySession: ObservableObject {
     discardIfNew()
     coordinator.settleAskBolttyChats()
     let new = coordinator.prepareAskBolttyConversation(
-      providerID: old.providerID, model: old.model, effort: old.reasoningEffort,
-      readOnly: old.readOnly, workingDirectory: folder)
+      providerID: old.providerID, model: old.model, effort: old.reasoningEffort, workingDirectory: folder)
     conversationID = new.id
     providerID = new.providerID
     isNewConversation = true

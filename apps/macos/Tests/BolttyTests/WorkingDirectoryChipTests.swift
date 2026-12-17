@@ -28,7 +28,7 @@ final class WorkingDirectoryChipTests: XCTestCase {
       conversation()
     )
     XCTAssertTrue(chip.isEditable, "no remote session yet — the store would accept a change")
-    XCTAssertEqual(chip.tooltip, "/Users/someone/Code/thing")
+    XCTAssertEqual(chip.tooltip.split(separator: "\n").first.map(String.init), "Choose Folder")
   }
 
   func testASessionFixesTheFolderAndTheChipSaysWhy() {
@@ -53,7 +53,8 @@ final class WorkingDirectoryChipTests: XCTestCase {
     )
     XCTAssertEqual(homeChip.displayPath, "Home")
     XCTAssertEqual(moviesChip.displayPath, "Movies")
-    XCTAssertEqual(moviesChip.tooltip.split(separator: "\n").first.map(String.init), home + "/Movies")
+    XCTAssertEqual(moviesChip.tooltip, "Choose Folder\n~/Movies")
+    XCTAssertEqual(homeChip.tooltip, "Choose Folder\nHome")
   }
 
   func testTheChipNamesAnyFolderButHome() {

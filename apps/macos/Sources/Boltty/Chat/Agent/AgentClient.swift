@@ -140,7 +140,6 @@ struct AgentSessionOptions: Equatable, Sendable {
   var readOnly: Bool
   var planMode: Bool
   var forkFrom: ForkPoint?
-  var computerUseSocket: String?
 
   init(
     directory: String,
@@ -149,8 +148,7 @@ struct AgentSessionOptions: Equatable, Sendable {
     permissionMode: String? = nil,
     readOnly: Bool = false,
     planMode: Bool = false,
-    forkFrom: ForkPoint? = nil,
-    computerUseSocket: String? = nil
+    forkFrom: ForkPoint? = nil
   ) {
     self.directory = directory
     self.model = model
@@ -159,7 +157,6 @@ struct AgentSessionOptions: Equatable, Sendable {
     self.readOnly = readOnly
     self.planMode = planMode
     self.forkFrom = forkFrom
-    self.computerUseSocket = computerUseSocket
   }
 }
 

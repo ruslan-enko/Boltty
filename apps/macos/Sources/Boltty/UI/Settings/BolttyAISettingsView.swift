@@ -70,7 +70,6 @@ struct BolttyAISettingsView: View {
     case .general: GeneralSettingsPage(model: model)
     case .agents: AgentsSettingsPage(model: model, navigation: navigation)
     case .voice: VoiceSettingsPage(model: model)
-    case .askBoltty: AskBolttySettingsPage(model: model)
     case .automations: AutomationsSettingsPage(model: model)
     case .shortcuts: ShortcutsSettingsPage(model: model)
     case .privacy: PrivacySettingsPage(model: model)

@@ -38,7 +38,6 @@ enum AgentPaletteMetrics {
 
   static let surfaceStackSpacing: CGFloat = fromMock(20)
 
-  static let workingFaceDiameter: CGFloat = fromMock(24)
 
   static let chatComposerHeight: CGFloat = 64
   static var chatComposerBoxHeight: CGFloat {
@@ -180,7 +179,15 @@ enum AgentPaletteMetrics {
   static let screenSelectionHandleReach: CGFloat = 12
   static let screenSelectionDim: CGFloat = 0.4
   static let screenSelectionShellGap: CGFloat = 16
+  static let regionChatSize = CGSize(width: 360, height: 440)
+  static let regionChatFaceSize: CGFloat = 40
+  static let minimalChatDiscGap: CGFloat = 6
+  static let headerFaceSize: CGFloat = 24
+  static let headerFaceGap: CGFloat = 6
+  static let minimalChatDiscDiameter: CGFloat = 28
+  static let minimalChatDiscGlyphPointSize: CGFloat = 12
   static let regionSeedSide: CGFloat = 12
+  static let regionChatSeedScale: CGFloat = 0.6
   static let regionMicrophoneWait: TimeInterval = 0.8
   static let regionWordsWait: TimeInterval = 0.6
   static let regionCardWordsWait: TimeInterval = 1.5
@@ -696,12 +703,9 @@ enum AgentPaletteMetrics {
   static var previewTurnHeaderHeight: CGFloat { previewTurnHeaderLabelHeight }
   static let previewTurnHeaderSpacing: CGFloat = 6
 
-  static let workingLineHeight: CGFloat = workingFaceDiameter
+  static let workingLineHeight: CGFloat = fromMock(24)
   static let workingOutputLines = 3
-  static var workingOutputIndent: CGFloat { workingLineLeadingInset + workingLineFaceSize + workingLineFaceGap }
-  static let workingLineLeadingInset: CGFloat = 2
-  static var workingLineFaceSize: CGFloat { 24 }
-  static var workingLineFaceGap: CGFloat { 10 }
+  static var workingOutputIndent: CGFloat { 0 }
   static var workingLinePlanHeight: CGFloat { 4 }
   static var findRevealMargin: CGFloat { 48 }
   static var questionJumpLead: CGFloat { 12 }
@@ -833,9 +837,12 @@ enum AgentPaletteMetrics {
   static let helpLineSpacing: CGFloat = 2
   static let helpTextMaxWidth: CGFloat = 280
   static let helpKeysGap: CGFloat = 16
-  static var helpKeycapSize: CGFloat { 22 }
+  static var helpKeycapSize: CGFloat { 20 }
   static let keycapScaleReference: CGFloat = 18
   static let helpKeycapSpacing: CGFloat = 3
+  static var keycapEdge: NSColor { PaletteInk.secondary.withAlphaComponent(PaletteInk.contrasted(0.45)) }
+  static var keycapFill: NSColor { PaletteInk.secondaryFill }
+  static var keycapCornerRatio: CGFloat { 0.3 }
   static let helpKeyWordsGap: CGFloat = 6
   static let regionKeyHintsGap: CGFloat = 10
   static var keyHintsCapInset: CGFloat { 6 }
@@ -846,6 +853,7 @@ enum AgentPaletteMetrics {
   static let keyHintsDrainTime: CFTimeInterval = 0.22
   static let keyHintsFilledInk = NSColor.black
   static let keyHintsFilledCap = NSColor.black.withAlphaComponent(0.14)
+  static let keyHintsFilledEdge = NSColor.black.withAlphaComponent(0.25)
   static let regionSilentMicrophone: TimeInterval = 5
   static let regionSoundFloor: CGFloat = 0.00005
   static let helpKeycapInset: CGFloat = 7

@@ -67,7 +67,6 @@ targets:
         CODE_SIGN_STYLE: Automatic
         COMBINE_HIDPI_IMAGES: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_STRICT_CONCURRENCY: minimal
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Boltty/Support/Boltty-Bridging-Header.h
         DEAD_CODE_STRIPPING: YES
       configs:

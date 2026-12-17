@@ -264,7 +264,6 @@ extension AgentPaletteView {
 }
 
 extension FakeBolttyAIConversations {
-  func usesComputer(providerID: String?) -> Bool { false }
   func deleteChat(id: UUID) async {}
   func awaitsUsage(providerID: String) -> Bool { false }
   func commands(providerID: String, folder: String) async -> [AgentCommand] { [] }

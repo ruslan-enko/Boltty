@@ -1,11 +1,11 @@
 import AppKit
 
 enum PaletteAnswerText {
-  static func attributed(_ message: ConversationMessage, color: NSColor) -> NSAttributedString {
+  @MainActor static func attributed(_ message: ConversationMessage, color: NSColor) -> NSAttributedString {
     attributed(blocks: message.paletteBlocks, color: color)
   }
 
-  static func attributed(
+  @MainActor static func attributed(
     blocks: [PaletteMessageBlock], color: NSColor
   ) -> NSAttributedString {
     let key = SetKey(blocks: blocks, color: color)
@@ -33,7 +33,7 @@ enum PaletteAnswerText {
   }
 
   private static let setCacheLimit = 512
-  nonisolated(unsafe) private static var setCache: [SetKey: NSAttributedString] = [:]
+  @MainActor private static var setCache: [SetKey: NSAttributedString] = [:]
 
   private static func setUncached(
     blocks: [PaletteMessageBlock], color: NSColor
@@ -69,7 +69,7 @@ enum PaletteAnswerText {
     ))
   }
 
-  static func height(of text: NSAttributedString, width: CGFloat) -> CGFloat {
+  @MainActor static func height(of text: NSAttributedString, width: CGFloat) -> CGFloat {
     guard !(text is NSMutableAttributedString) else { return measure(text, width: width) }
     let id = ObjectIdentifier(text)
     if let hit = heightCache[id], hit.text === text, hit.width == width { return hit.height }
@@ -79,7 +79,7 @@ enum PaletteAnswerText {
     return height
   }
 
-  nonisolated(unsafe) private static var heightCache:
+  @MainActor private static var heightCache:
     [ObjectIdentifier: (text: NSAttributedString, width: CGFloat, height: CGFloat)] = [:]
 
   private static func measure(_ text: NSAttributedString, width: CGFloat) -> CGFloat {
@@ -956,7 +956,7 @@ final class PaletteCodeBlockView: NSView {
       - AgentPaletteMetrics.answerCodeBlockTrailingPadding)
   }
 
-  static func height(for block: CodeBlock, width: CGFloat) -> CGFloat {
+  @MainActor static func height(for block: CodeBlock, width: CGFloat) -> CGFloat {
     let text = max(
       AgentPaletteMetrics.answerCodeBlockLineHeight,
       PaletteAnswerText.height(of: attributed(block), width: textWidth(in: width)))

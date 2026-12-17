@@ -114,10 +114,6 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "Type two letters of its name; the agent reads that chat as context")
         ),
         BuiltInKey(
-          id: "computerUse", title: String(localized: "Let the agent use apps"), keys: "@computer",
-          detail: String(localized: "The first row of the @ list; from that request on, for the whole chat")
-        ),
-        BuiltInKey(
           id: "command", title: String(localized: "Use a skill or command"), keys: "/",
           detail: String(localized: "As the first character, where the agent lists them: type its name, ↩ or ⇥ to use it")
         ),

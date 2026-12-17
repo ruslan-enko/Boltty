@@ -69,7 +69,7 @@ final class AskBolttySessionTests: XCTestCase {
   }
 
   private let target = AskBolttyTarget(
-    providerID: AgentId.claude.rawValue, model: nil, effort: nil, readOnly: true)
+    providerID: AgentId.claude.rawValue, model: nil, effort: nil)
   private var top: CGFloat { NSScreen.screens.first?.frame.height ?? 20 }
   private var displayFrame: CGRect { CGRect(x: 0, y: top - 20, width: 40, height: 20) }
 
@@ -95,7 +95,7 @@ final class AskBolttySessionTests: XCTestCase {
   func testDrawingARegionStartsTheAgentAndTheQuestionGoesWithTheScreenAndTheArea() async throws {
     askBoltty.warmUp(target)
     let id = try XCTUnwrap(askBoltty.conversationID)
-    XCTAssertEqual(store.conversation(id: id)?.readOnly, true)
+    XCTAssertEqual(store.conversation(id: id)?.readOnly, false, "it works as the agent's chats do")
     try await waitFor("the session to start while the person speaks") { !self.client.createdSessions.isEmpty }
 
     askBoltty.ask("what is this muscle called?", about: try selection(), on: displayFrame,
@@ -107,7 +107,6 @@ final class AskBolttySessionTests: XCTestCase {
     XCTAssertTrue(sent.hasSuffix("what is this muscle called?"))
     XCTAssertTrue(sent.contains("Preview — “Anatomy.png”"), "the window under the region is named")
     XCTAssertTrue(sent.contains("red outline"), "the area is said to be outlined")
-    XCTAssertTrue(sent.contains("do not run commands"), "a read-only question says so")
     XCTAssertEqual(client.createdSessions.count, 1, "the warm session is the one asked")
     XCTAssertEqual(askBoltty.conversationID, id)
     let pictures = store.transcript(id: id).messages.first?.parts.filter { part in
@@ -357,7 +356,6 @@ final class AskBolttySessionTests: XCTestCase {
     client.streamReply(sessionID: remote, messageID: "a1", chunks: ["A deltoid."])
     try await waitFor("the answer") { self.store.conversation(id: id)?.lastKnownState == .idle }
 
-    XCTAssertEqual(store.conversation(id: id)?.readOnly, true)
     engine.keepAskBolttyChat(id: id)
     coordinator.settleAskBolttyChats()
 
@@ -387,7 +385,7 @@ final class AskBolttySessionTests: XCTestCase {
     SpeechOutput.setLanguagesForTesting(["en"])
     defer { SpeechOutput.setLanguagesForTesting([]) }
     var settings = AppSettings()
-    settings.askBolttySpeaksAloud = true
+    settings.speechReadAnswers = AnswerReading.always.rawValue
     let current = settings
     let speech = SpeechOutput(preferences: { .init() })
     speech.holdsPiecesForTesting = true
@@ -396,7 +394,7 @@ final class AskBolttySessionTests: XCTestCase {
     controller.session.pictureDirectory = directory.appendingPathComponent("pictures")
     controller.overlayForTesting.pointer = { CGPoint(x: 400, y: 400) }
     controller.regionReady(agent: .claude)
-    XCTAssertTrue(controller.ask("what is this?", about: try selection(), on: displayFrame, agent: .claude))
+    XCTAssertTrue(controller.ask("what is this?", about: try selection(), on: displayFrame, agent: .claude, byVoice: false))
     try await waitFor("the question") { !self.client.sentMessages.isEmpty }
     let remote = try XCTUnwrap(client.sentMessages.first?.sessionID)
     client.streamReply(sessionID: remote, messageID: "a1", chunks: ["This is a deltoid muscle."])

@@ -41,12 +41,19 @@ struct WorkingDirectoryChip: Equatable, Sendable {
   }
 
   var tooltip: String {
-    var lines = [path]
-    if isEditable {
-    } else {
+    var lines = [isEditable ? String(localized: "Choose Folder") : String(localized: "Working Folder"), shortPath]
+    if !isEditable {
       lines.append(String(localized: "This chat can't move to another folder"))
     }
     return lines.joined(separator: "\n")
+  }
+
+  var shortPath: String {
+    if isHome { return String(localized: "Home") }
+    let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+    let home = WorkingDirectoryResolver.homeDirectoryPath
+    guard trimmed.hasPrefix(home + "/") else { return trimmed }
+    return "~" + trimmed.dropFirst(home.count)
   }
 
   var accessibilityLabel: String {

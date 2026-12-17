@@ -58,12 +58,22 @@ enum UpdateInstaller {
     guard let attach, attach.exitCode == 0 else {
       throw Failure.mount(attach?.output.trimmingCharacters(in: .whitespacesAndNewlines) ?? String(localized: "timed out"))
     }
-    defer {
-      _ = OneShotCommand.runBlocking(
-        "/usr/bin/hdiutil", ["detach", mount.path, "-force"],
-        deadline: mountDeadline, searchPath: false)
+    do {
+      try await replace(bundle, from: mount, version: version, in: folder)
+    } catch {
+      await detach(mount)
+      throw error
     }
+    await detach(mount)
+  }
 
+  private static func detach(_ mount: URL) async {
+    _ = await OneShotCommand.run(
+      "/usr/bin/hdiutil", ["detach", mount.path, "-force"],
+      deadline: mountDeadline, searchPath: false)
+  }
+
+  private static func replace(_ bundle: URL, from mount: URL, version: String, in folder: URL) async throws {
     guard let found = try? FileManager.default.contentsOfDirectory(
       at: mount, includingPropertiesForKeys: nil
     ).first(where: { $0.pathExtension == "app" }) else { throw Failure.noApp }

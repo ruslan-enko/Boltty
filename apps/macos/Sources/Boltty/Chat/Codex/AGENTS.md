@@ -30,13 +30,16 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   always named: the person's `config.toml` may say `auto_review`, and unnamed it
   answered for them.
 - Codex's own Computer Use comes with the ChatGPT app and answers only OpenAI's own
-  processes ("Sender process is not authenticated" to any other MCP client). Boltty's
-  is beside it (*Computer Use*), not in its place. The ChatGPT app writes
+  processes ("Sender process is not authenticated" to any other MCP client). The ChatGPT app writes
   `notify = [SkyComputerUseClient, "turn-ended"]` into `config.toml`; run under Boltty
   after each turn it asked macOS to let Boltty control "Codex Computer Use", so Boltty's
   app-server starts with `-c notify=[]` when that is the hook (`appServerArguments`; the
-  person's own hook stays). Its plugin is skills only, and its MCP server is off there
-  (0.172).
+  person's own hook stays). Codex's own Computer Use is never offered in Boltty: the
+  app-server starts with `-c plugins.<id>.enabled=false` for `computer-use@openai-bundled`
+  and `unified-computer-use@openai-bundled` (which brings a `cua_repl` server), and
+  `mcp_servers.computer-use.enabled=false` only where the config has that table: naming a
+  server it lacks makes one with no command and the app-server exits. Quoted keys
+  (`plugins."…"`) change nothing (0.175, measured).
 - `item/permissions/requestApproval` is granted only by sending the asked
   `permissions` back; an empty object grants nothing. The card shows them.
 - `item/tool/requestUserInput` is a real multiple-choice question; the answer

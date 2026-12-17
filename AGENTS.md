@@ -99,7 +99,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Notch face | `UI/NotchMascotController.swift` |
 | What is told to the person (banner, unread, read aloud, the words for a state) | `Models/Attention.swift` (`Attention`, `Attention.Notice`) |
 | Mascot | `Chat/UI/ConversationAvatar.swift`, `MascotRenderer.swift`, `MascotShaders.metal`; `Models/MascotShape.swift`, `MascotPalette.swift`, `MascotLook.swift` |
-| Screen selection | `Services/ScreenRegionCapture.swift`, `ScreenTextReader.swift`, `RegionReading.swift`, `Models/ScreenSelection.swift`, `UI/ScreenSelectionOverlay.swift`; the question's phase, typing and key hints: `Models/RegionQuestion.swift` (the view draws it and says what happened as one `RegionQuestion.Event`) |
+| Screen selection | `Services/ScreenRegionCapture.swift`, `ScreenTextReader.swift`, `RegionReading.swift`, `Models/ScreenSelection.swift`, `Models/ScreenGate.swift`, `UI/ScreenSelectionOverlay.swift`; the question's phase, typing and key hints: `Models/RegionQuestion.swift` (the view draws it and says what happened as one `RegionQuestion.Event`) |
 | Boltty's icons | `UI/BolttyIcon.swift`, `Resources/Icons`, drawn by `scripts/render-icons.py` and judged by `scripts/check-icons.py` |
 | Brand colours | `UI/Appearance/BolttyBrand.swift`, [BRAND.md](BRAND.md) |
 | Shader effects | `UI/Effects/` |
@@ -110,7 +110,6 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift` |
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyOverlayController.swift`, `UI/AskBolttyDrawingLayer.swift`; the region is the panel's, its frozen screen and readings `Services/ScreenGrab.swift`, and the panel hands the question over through one seam, `RegionAsking` |
 | Automations | `Chat/Automations/` (`Automation`, `AutomationSchedule`, `AutomationStore`, `AutomationScheduler`, `AutomationWords`, the coordinator's `startAutomationRun`), `UI/RepeatMenu.swift`, `UI/Settings/AutomationsSettings.swift` |
-| Computer Use | `Services/ComputerUse/` (`ComputerUseServer`, `MacControl`), `Chat/ComputerUseController.swift`, `UI/ComputerUseIndicator.swift`, `Models/ComputerUseMention.swift` |
 | Dictation, speech, sounds | `Services/` (`BilingualDictationEngine`, `SpeechOutput`, `InterfaceSounds`), sounds rendered by `scripts/render-sounds.py` |
 | Local voice models | `Services/LocalVoice/` (`LocalModelStore`, `LocalVoiceModel`, `LocalVoiceCatalog` written by `scripts/pin-local-model.py`); Supertonic in `Supertonic/` (`SupertonicText`, `SupertonicSynthesizer`, `SupertonicSpeaker`) |
 | Strings and translations | `Resources/Localizable.xcstrings`, `Resources/InfoPlist.xcstrings`, `scripts/sync-strings.sh` (*Languages*) |
@@ -262,8 +261,8 @@ changes send `objectWillChange`). Pasted files (`Boltty/Pasteboard`) go a week a
 - SwiftUI state lives only in `UI/Settings/`.
 - One home each for `NSPanel` (`UI/KeyablePanel.swift`), `NSStatusItem`
   (`StatusBarController`), `RegisterEventHotKey` (`GlobalHotkeyService`), and
-  `CGEventTap` (`Services/ModifierHotkeyMonitor.swift`, for the opt-in ⌥⌘
-  chord).
+  `CGEventTap` (`Services/ModifierHotkeyMonitor.swift`: the opt-in ⌥⌘ chord,
+  and `ScreenEventTap`, which freezes the screen around an Ask Boltty region).
 - Resume only by stored id: `--resume <id>`; never `--last` or `--continue`.
 - `bypassPermissions` and `--dangerously-skip-permissions` appear only in the
   mode table and the adapters that apply it (`AgentCapabilities`, `ClaudeCodeClient`,
@@ -411,6 +410,9 @@ The loop that must keep working:
   freely and then stopped dead. The trackpad ticks once as a limit is reached
   (`NSHapticFeedbackManager` `.alignment`), and it springs back on release: the drag
   is let go before the size is put back, or the shell snapped there.
+- **The composer's glass shows as much as the shell covers it** while the shell drips in or
+  out (`revealComposerGlass`): it ignores its layers' opacity and masks, so the drip's fade
+  left it whole at its place before the shell had reached it.
 - **Sizes:** first screen 540 × 92 capsule; once the draft wraps or holds a
   card it widens to 680 (until emptied) and grows up to five lines, with the
   cards' band over them; list five rows; chat 584 × 680 default. They reserve their space; short content does
@@ -445,7 +447,7 @@ The loop that must keep working:
   (`keptDraft`), put back as the panel next opens, so the shell does not change
   shape on its way out. Not over typed words, a question or permission card, the
   microphone, a region or the list. ↑ on a chat's first line used to open the list.
-- **A composer button has its own key**, shown as glass keycaps on its help tag:
+- **A composer button has its own key**, shown as keycaps on its help tag:
   ⌘D the microphone, ⌘O the folder, ⇧⌘A attach, ⇧⌘M the model (`ComposerChord`, through
   the field's `performKeyEquivalent`). A hidden or disabled button's key does
   nothing.
@@ -512,9 +514,7 @@ The loop that must keep working:
   stays words, drawn as a link. Dropped anywhere on the panel it goes through
   `PasteboardIngest`: the field takes no drags of its own, or a file dropped on
   the words became its path in words.
-- **`@` brings a file** (`ComposerSuggestionPicker`, `ComposerToken`, `FileMention`, `FileMentionSearch`;
-  its first row, where the agent declares `.computerUse`, is Computer Use, which writes
-  `@computer`, *Computer Use*),
+- **`@` brings a file** (`ComposerSuggestionPicker`, `ComposerToken`, `FileMention`, `FileMentionSearch`),
   the same for every agent, since no CLI offers a search all five share: an `@`
   at the start of a word (never inside one, `me@site.com`) opens a list of up to
   eight at the `@`, above the line where there is room inside the shell (a
@@ -528,7 +528,7 @@ The loop that must keep working:
   any folder holding it are Spotlight's, Library and dot-folders left out. A
   bare `@` lists the newest: modified there, or used in the last 14 days. Not in
   the list's search, while listening, or over a region. From two letters it also
-  lists up to three of Boltty's chats whose name holds them, after Computer Use
+  lists up to three of Boltty's chats whose name holds them, first
   (`ChatMention`, the open chat left out): chosen, the chat is a card tagged Chat
   (`PromptAttachmentKind.chat`) that goes to the agent as a `<referenced-conversation>`
   block saying it is context, not a chat to go on with (`CarriedHistory.reference`),
@@ -595,7 +595,8 @@ The loop that must keep working:
 - Hiding gives the Mac back to the app before it, unless another has come
   forward meanwhile (a link's browser, Finder), which stays (`handBack`).
 - **Clicking outside** (a click, not a drag) hides; the panel takes every press
-  on the screen, so a click outside does not reach the window below.
+  on the screen, so a click outside does not reach the window below. While a
+  region chat is up, the screen lock takes that over (*Selecting the screen*).
 
 ### The transcript
 
@@ -624,6 +625,10 @@ The loop that must keep working:
   person gave is the chat's own (`Conversation.hasOwnName`), so no naming replaces it.
   ⌥↑ and ⌥↓ on an empty composer go to the question before or after, the chat gliding
   there (`jumpToQuestion`); past the last one, to the end.
+  The agent's face (24, `headerFace`) stands before the name, the two centred together,
+  awake to the chat's state; not in the chat beside a region, which wears its face on its
+  corner. The working line has no face of its own: a second face under the header's was
+  one too many.
   Over a question that comes an hour or more after what stood before it, or on
   another day, its time stands centred as a caption, as Messages puts it ("Yesterday
   at 18:40", a weekday within the week; `PaletteTimeCaption`).
@@ -691,7 +696,7 @@ The loop that must keep working:
   line is a caption (11, tabular figures, `previewTurnHeaderFontSize`): at a work
   row's size and ink it read as one more run of work. A
   running turn, the first one included, shows the transcript and under it a
-  working line with the agent's face; under a question it stands where the answer
+  working line, words alone; under a question it stands where the answer
   will, at their gap (`gapUnderTranscript`): at the gap under the transcript it floated
   twice as far down, between turns. **The work since the agent's last words
   is said there**, not as a line of its own above it ("Reading config.ts",
@@ -725,7 +730,9 @@ The loop that must keep working:
   they stand through the agent's light (`MascotPalette.arrivalLight`,
   `PaletteChatMessageView.arrive`), a burst spread over at most 0.1 s, each word fading
   in over 0.16 s on Codex's curve (0.37, 0.55, 0.86, 0.88) while its colour runs from
-  the light to ink in 0.28 s. **While a turn runs the chat stands at its end at once**
+  the light to ink in 0.28 s. It always ends in ink by a timer too (`WordArrival.endByTimer`), and a render
+  clears from the first word it ever lit: a display link that stopped with the panel or a
+  word dropped from the list left words in the light for good. **While a turn runs the chat stands at its end at once**
   (`TranscriptFollow.contentChanged` answers `.jump`): eased after on a spring, every new
   line was added under the view and then risen to, and what stood under the words fell
   and rose with each line. The turn's last change eases (`followLatest`, 0.32 s); a
@@ -1054,24 +1061,20 @@ stood over the page each time the panel opened.
 
 Once a region is drawn the shell is the face, the words and the microphone:
 no folder chip or usage ring, and ↓ ↑ Tab do nothing (↓ used to open the
-list over the region), but for ↑ ↓ in a question being typed (below). ⇧Tab still changes the agent; it wears Ask
-Boltty's (`RegionAsking.answeringAgent`) from the selection's first frame, and the first
-screen gets its agent back afterwards. **Escape or a click off the region lets
+list over the region), but for ↑ ↓ in a question being typed (below). **The region is asked of the panel's own
+agent**, the one the first screen wears (chosen with ⇧Tab, else the one a new chat
+would go to). ⇧Tab in the chat beside the region walks the same agents
+(`onRegionChatAgent` → `switchRegionChat`): the next one gets a chat of its own for the
+region, warmed as the first was, and the chat beside it changes to that one (not while a
+turn runs). The region's outline wears the face of the agent that answers. **Escape or a click off the region lets
 go of the whole question** (`letGoOfRegion`): the microphone stops first (left
 running, its silence sent the words as a chat with the first screen's agent),
 what was said goes, the prompt is as it was before the region, and the panel
-closes. The microphone opens by itself — select, then speak. **The question is
-spoken, unless Settings › Ask Boltty › "Questions can be typed" is on**
-(`boltty.talk.takesTyping`, off). Off (`asksByVoice`), the shell is the orb for as
-long as the region stands and keys that would type or paste do nothing. On
-(`regionTakesTyping`), the microphone still opens, and the first key that says
-something (a paste too; not a space or a Backspace over nothing) stops it and the
-orb becomes the first screen's field, with the words already heard in it
-(`RegionQuestion.isTyped`, `takesEdit`): no folder chip or ring, always 540 wide (at
-680 it could change sides of the region), ↑ ↓ walk its lines, ⌘D dictates into it
-as on the first screen. A microphone that fails leaves that field, in place of
-letting go (`typeAboutRegion`). Either way only words are sent: a paste is plain
-text, nothing is dropped, and ⌘D is the one composer chord left. Return, ✓, a
+closes. Where the orb stands (no chat could be warmed for the region, *below*), the
+microphone opens by itself and the question is spoken (`asksByVoice`): keys that would
+type or paste do nothing, only words are sent,
+and ⌘D is the one composer chord left (`boltty.talk.takesTyping`, the switch that let it be
+typed, is retired, inert on disk). Return, ✓, a
 silence after speech sends; Return or ✓ with nothing said is the system alert and
 the listening goes on, and the take's × lets go of the question as Escape
 does. So the orb is never left with a microphone that is not listening
@@ -1091,19 +1094,36 @@ drag ended, on that side if the prompt fits there (`shellAnchor`), and is the
 orb from the first frame, growing out of a speck on the region's edge on the shell's spring
 (`regionSeed`); the face does not fly in, since the prompt it would come from
 was never seen. The edge by the region and the shell's top hold as it grows
-with the words. Sent, the turn starts at once and the shell closes into the orb
-round the face while the words and the dim fade (`collapseToFace`, 0.26 s).
-Said rather than typed, the shell stays round the words while the region is cut
-(`holdWordsForQuestion`): let go of as the take ended, they went out and the
-prompt stood there for that moment, which read as the words vanishing.
-Then the panel goes at once, and the face beside the pointer takes up from
-where the orb's stood, at its size (`handRegionOver` →
-`AskBolttyOverlayController.arrive`). It flies on a low arc (0.55–1.1 s by
-distance, at most 80 pt up, a little larger at the top), landing at its own
-size, and only then does its bubble come out of it (`popBubble`). The answer
-done, the bubble draws back into the face (`rest`). A bare version, face and
-words on the dimmed screen with no glass, was tried and refused: the face hung
-in nothing.
+with the words. **Drawn, the region gets a small chat beside it at once**
+(`regionReady` → `openRegionChat`, `AgentPaletteView.regionChat`), nothing listening by
+itself: the chat Ask Boltty warmed for the region, empty, its composer taking keys and
+its microphone a press away. The orb's key hints stay hidden on the turn the chat
+opens (`opensRegionChat`): opened a run-loop turn later, "esc Cancel" flashed for a
+frame. The first question and every one after it are typed or said
+there. The orb and its listening are left only for a region no
+chat could be warmed for (no agent ready). The chat is 360 × 440
+(`regionChatSize`), beside the region where it fits (left first), with the agent's face
+on its top-left corner (`regionChatFace`) and the region's outline on the live screen
+(the frozen screen goes; the dim stays round the region, 40%, the live screen under it).
+It grows there out of its own corner nearest the region, from 0.6 of its size on the
+shell's spring (`regionChatSeed`, `regionChatSeedScale`), its content fading in: moved
+from where the shell last stood, it fell from over the top of the screen, where the
+shell goes while a region is drawn. It is the open chat at its barest
+(`BolttyAIPreviewCard.isMinimal`): the transcript and its cards, then the words, the
+microphone and Send; no name, back disc, repeat, attach, folder, branch, model chip or
+usage ring, no "No output yet." while it is empty, and no resizing. The region keeps its
+handles: dragged, it changes what the next question is about and the chat follows it
+(`resizeRegionChat`), moving 1:1 with the hand: on the shell's spring the glass trailed
+the words and the composer, which go to their place at once. Top right stand two small glass
+discs (28, `minimalChatDiscDiameter`; the back disc's 36 stood too large on the small chat), Expand and Close (✕, Escape). Expand turns it into the
+open chat it is, at the top centre (`expandRegionChat`), the region let go; entering or
+leaving, its words and composer fade in on the shell's way (`fadeInChatContent`), never a
+swap. It holds still until Escape, Close or the launch key, and losing the key does not hide it. While the region chat is up the rest of the screen is locked (`ScreenEventTap`, `ScreenGatePolicy`): swipes, scrolls and clicks outside the region are dropped; a click, drag or scroll inside goes through to the app under it (`ignoresMouseEvents` only while the pointer is in the region and clear of the chat, its face and the handles); a drag that starts on the chat or a handle keeps passing until the mouse comes up. A follow-up typed or said there is another Ask Boltty question
+about the same region, its screen taken afresh (`askAgainInRegionChat`), not a message
+that makes the chat the person's own. Closed before anything was asked, the
+warmed chat goes (`regionDropped`). Nothing shows beside the pointer for it: the face
+there waits for a hand-over that does not come. The face flying from the orb to the
+pointer (`handRegionOver`) is left only for a question with no chat to show.
 
 What the prompt held, words and files, waits out the question: taken out as the
 region begins, so the microphone opens, and back in the prompt afterwards. Over an open chat a dragged
@@ -1112,7 +1132,10 @@ Recording is asked the first time; refusals are said in the panel.
 
 ### The folder chip
 
-Home is the folder glyph alone; elsewhere the folder's name on a light pill. A
+Home is the folder glyph alone; elsewhere the folder's name on a light pill. Its help
+tag is "Choose Folder ⌘O" ("Working Folder" where the chat cannot move), the folder
+under it in secondary ink as Home or `~/…` (`WorkingDirectoryChip.shortPath`): a bare
+`/Users/…` read as noise. A
 click opens a menu: Show in Finder, Copy Path, Open on GitHub, No Folder, Recent
 (up to five, from Boltty's chats), Open Folder…. Once a chat has a session the
 folder can still be changed where the agent declares `.folderMoving`
@@ -1189,7 +1212,8 @@ so in the orb ("No sound is reaching the microphone…",
   across) and the region up close, the window under the region, Vision's text
   in `<screen-text>`, and `AskBolttyPrompt.bracket` (answer in one or two
   sentences, in the asker's language, a link as it is, point and draw with
-  tags). Nothing said is nothing sent.
+  tags; a region that is not the whole screen says the rest of it is locked).
+  Nothing said is nothing sent.
 - **The picture holds only what the question is about** (`FrozenScreen.layers`):
   the windows the region shows, what they have open over them (a menu, a
   popover: the same owner above layer 0), the menu bar ("where is Export?") and
@@ -1199,8 +1223,7 @@ so in the orb ("No sound is reaching the microphone…",
   is ignored: some are clear (the system's Screenshot keeps one at the menu bar's
   level). The whole screen selected, the whole screen goes. A region's card
   in a chat goes the same way. People read "this area" as what is sent, and the
-  picture is something Boltty makes (*Boltty is a wrapper*), so README and
-  Settings › Ask Boltty say so.
+  picture is something Boltty makes (*Boltty is a wrapper*), so README says so.
 - Over a Finder window or the desktop the prompt names the folder and what is
   selected in it (`ScreenSelection.finderSpot`, `FinderSelectionService.place`,
   on a 1.5 s timer; Settings › General's Finder switch), so "organise this" has a
@@ -1242,10 +1265,9 @@ so in the orb ("No sound is reaching the microphone…",
   else the face goes where the agent put the step, or back to the pointer; a
   step whose words are still streaming waits for them. Escape ends the walk, and so does a
   minute with no click (`guideIdleLimit`): the face holds Escape while it is up.
-- **What the keys do is said where they act** (`PaletteKeyHints`, a capsule of
-  the shell's glass and ramp, always frosted, its keycaps round and concentric): under the region's orb "esc Cancel" while the
-  microphone starts, "Speak your question · esc Cancel" while it listens ("Speak or
-  type your question" where it can be typed), "⏎ Ask · esc Cancel" once something was said, Ask alone filling from the left in the face's light as a pill of its own with a round
+- **What the keys do is said where they act** (`PaletteKeyHints`, glass of
+  the shell and ramp, always frosted, corner 30% of its height, its keycaps concentric in it): under the region's orb "esc Cancel" while the
+  microphone starts, "Speak your question · esc Cancel" while it listens, "⏎ Ask · esc Cancel" once something was said, Ask alone filling from the left in the face's light as a pill of its own with a corner of
   front (`PaletteKeyHints.pill`; run across Cancel too, the fill said "ask" and "cancel" at once), each keycap and word turning
   black whole once the fill passes its middle (faded, the words went grey), its first fifth shown as nothing and what is
   drawn easing after it, VoiceOver told "Asking in a moment" as it starts (`PaletteKeyHints.follow`: levels come in steps and fall at every word), as a pause runs
@@ -1285,10 +1307,10 @@ so in the orb ("No sound is reaching the microphone…",
   pills with black words. It draws quickly, stroke after stroke, as a hand does. With blips
   (`AskBolttyBlips`, rendered on Core Audio's thread — its block is made
   `nonisolated`). Saying it aloud
-  (`SpeechOutput`: Supertonic's 31 languages, once it is downloaded) is
-  Settings › Ask Boltty › "Say answers aloud" (`boltty.talk.speaksAloud`,
-  off; until Supertonic is here its download stands in the switch's place),
-  read into `AskBolttySession.speaksAloud` as a question is sent. Said aloud,
+  (`SpeechOutput`: Supertonic's 31 languages, once it is downloaded) follows
+  Settings › Voice › "Read answers aloud" (`AnswerReading`, by voice meaning the
+  orb or a dictated question), read into `AskBolttySession.speaksAloud` as a
+  question is sent; a region drawn warms the voice unless that is Never. Said aloud,
   the words still type out, without blips over the voice. A voice still loading
   (a new build compiles Supertonic for 47 s) is not waited for: that answer is typed
   (`AskBolttySpeaking.isReady`; a region drawn loads it), and a piece the voice could not
@@ -1326,18 +1348,17 @@ so in the orb ("No sound is reaching the microphone…",
   a new region starts a chat of its own. A chat waiting on the person opens the
   panel on it, every time it waits; while it is open there, nothing about it shows
   beside the pointer.
-- Read-only by default (`Conversation.readOnly`): the engine refuses every
-  permission (what the agent asks the person still reaches them), Claude Code and
-  Codex start without write tools, and asked to change something it says where the
-  switch is. With "Can make changes" on it does what it is clearly asked, told not
-  to narrate. Back at work after saying
+- **It works as the agent's chats do**: not read-only, in the agent's own permission
+  mode from Settings › Agents (`defaultPermissionMode`), so it
+  asks where that mode asks. It does what it is clearly asked, told not to narrate.
+  A switch of its own ("Can make changes", read-only by default) was there and was
+  removed with the Ask Boltty page: access is the agent's. A stored read-only Ask
+  Boltty chat is not asked in again (`choosePlace`). Back at work after saying
   something it returns to the step, and what it says when done has its own two
-  sentences. Claude
-  Code's read-only tools include WebSearch and WebFetch, let through without
-  asking (`readOnlyAllowedTools`): "find where this news is" needs a search.
-- Who answers: the chosen agent and model if ready; with none chosen
-  ("Automatic", first on the strip and the default), whoever a new chat would go
-  to among agents that take pictures, in its default model. **A used-up
+  sentences.
+- Who answers: the panel's agent (⇧Tab's, else the one a new chat would go to),
+  in its default model; with none, whoever a new chat would go to among agents
+  that take pictures. **A used-up
   plan does not refuse a question**: unlike the panel, Ask Boltty passes over an
   agent, chosen or not (`AskBolttyConfiguration.lineup`, in `AgentRouting`'s order or
   `AskBolttyConfiguration.ranked`'s), whose plan window is exhausted or that hit its
@@ -1348,10 +1369,11 @@ so in the orb ("No sound is reaching the microphone…",
   says why, with the reset time for a limit. Spent agents are tried last, not
   never, since the usage read may be stale. No model is
   hunted for by name: an "Automatic" that meant Claude Code on Haiku was tried and
-  removed; today's Automatic names no agent and no model. Chosen in Settings › Ask Boltty on the strip New Chats
-  has (`AskBolttyAgentPicker`, `AgentChoiceStrip`); "Can make
-  changes" is the one switch for access, in a group of its own, Access, right under
-  Who answers, with what is sent; last under Answers it stood beside the voice. Always at the model's lowest
+  removed. Settings › Ask Boltty, its own agent and model, its access switch and its
+  voice, was removed: the panel always named the agent, so its choice only stood in
+  where that agent could not see, and its model only where the two agreed. Its keys
+  (`boltty.talk.agent`, `.model`, `.readOnly`, `.speaksAloud`) are inert on disk, and a
+  stored page `talk` opens General. Always at the model's lowest
   effort, never the effort the agent's chats use and never stored
   (`boltty.talk.effort` is retired, inert), `low` before `minimal`
   (`AskBolttyConfiguration.fastestEffort`):
@@ -1403,60 +1425,9 @@ much.
 
 ## Computer Use
 
-Boltty's own, for every agent (`.computerUse`), an experiment turned on per chat by
-`@computer` in a request: the first row of the `@` list ("Computer Use"), kept in the
-words, read by `ChatWorkspaceCoordinator.takeComputerUse` into `Conversation.computerUse`,
-which the engine carries to the session (`AgentSessionOptions.computerUse`, the socket).
-Never in a read-only or Ask Boltty chat. Claude Code's own is not offered to `--print`
-(its docs), Grok 1.0.92 and OpenCode 2.3.2 have none, and Codex's answers only OpenAI's
-processes, so it is Boltty's to give.
-
-- **An MCP server in Boltty, a Unix socket per chat** (`ComputerUseServer`,
-  `$TMPDIR/boltty-cu/<chat>.sock`, 0600), joined by each CLI through `/usr/bin/nc -U
-  <socket>`. Claude Code: `--mcp-config` and `--allowedTools mcp__boltty` (turned on
-  mid-chat, the process is let go). Codex: `config.mcp_servers.boltty` on `thread/start`
-  and `thread/resume` (`default_tools_approval_mode: approve`, `tool_timeout_sec: 600`:
-  without them Boltty's on-request policy held the call); turned on mid-chat the thread
-  is unsubscribed and resumed. Grok: `mcpServers` of `session/new` and `session/load`;
-  loading a loaded session again in the same process brings them (1.0.92).
-  Antigravity takes them in `session/new` and `session/load` over ACP, as Grok does
-  (accepted on 1.5.18; its tools not yet seen in a turn). The plugin and hook Boltty
-  installed before (`~/.gemini/config/plugins/boltty`, the `boltty-permission-gate` key)
-  are removed at launch (`AntigravityClient.removeOldGate`). OpenCode adds MCP
-  servers to a whole server, so Boltty's own OpenCode servers start with the tool
-  (`OPENCODE_CONFIG_CONTENT`, one socket, `openCodeSocket`) and a chat with Computer Use
-  runs on Boltty's own server beside the person's service, like a protected folder.
-  A call is the chat whose session `_meta` names; naming none, it is the OpenCode
-  chat whose request runs only when one runs at all, so another chat (read-only, Ask
-  Boltty, or without `@computer`) never borrows a chat's apps. All five saw the window's picture and typed in TextEdit
-  but Grok, whose turn was not seen (its balance was spent).
-- **Only what Boltty started is answered**: the peer's pid (`LOCAL_PEERPID`) must
-  descend from Boltty's (`ComputerUseServer.descends`). The socket is a way into
-  Boltty's Accessibility grant, which must not open to anything else on the Mac. `nc`
-  under every CLI descends. A second, read-only Boltty opens no socket: it would take
-  the first one's place.
-- **Who may act** (`ComputerUseController`): a chat with Computer Use on whose request is
-  running, one chat at a time. Each app is asked on the chat's own permission card
-  (`ConversationEngine.ask`, ids `boltty-ask-…`, which a re-read never takes away):
-  Allow Once is that app for the request, Always Allow for the chat while Boltty runs.
-  Words typed on that card refuse it and go back in the tool's answer ("They said: …"),
-  for every agent, so nothing is stopped or queued for them.
-  Terminals, password managers, System Settings, script runners and Boltty itself are
-  refused (`MacControl.refusedBundles`); password fields are never typed into.
-  Accessibility is asked the first time a tool finds it missing.
-- While a chat holds the Mac, "<agent> is using <app> · esc Stop" stands at the foot of
-  the screen (`ComputerUseIndicator`; under the menu bar it stood behind the panel).
-  Escape is Boltty's (`GlobalHotkeyService` number 3) only while the panel is closed,
-  as Ask Boltty's is, and the "esc Stop" there only while Boltty holds the key: it stops
-  the turn as ⌘. does (`stopConversation`) and refuses the rest of it. Both go when the
-  turn ends.
-- **Accessibility first, then pixels** (`MacControl`, its own queue, 1.5 s per AX
-  call): a reading is the front window's elements, numbered, with their place in a
-  picture of that window (ScreenCaptureKit, 1280 on the long side, JPEG). A click on a
-  field puts the caret in it (`AXFocused`), on anything else presses it (`AXPress`,
-  `AXShowMenu`, up to five parents); only a point with neither brings the app forward
-  for a real click, and the pointer goes back. Typing sets `AXSelectedText`, else
-  keystrokes to the app's pid. Every action reads the app again 0.45 s later.
+Boltty's own Computer Use, an MCP server in Boltty that let any agent read, click and type in
+the Mac's apps (`@computer`), was there and was removed: it never worked well enough to keep.
+Codex's own is still never offered (*Adapter facts*).
 
 ## Other surfaces
 
@@ -1493,7 +1464,7 @@ processes, so it is Boltty's to give.
   a row per plan window: the agent's name on its first, in a column as wide as the longest, a ring (14, 2.5 wide, the segmented meter's motion: growing, the white sweep, the glow from 80%; Waiting's orange when spent), the percent used and the time left ("36%  49m"; the window's title and reset date on its help tag). No faces. The menu is as narrow as its names and times need, never under 200. Read again as it opens and redrawn while open; an agent whose first reading has not come stands as an empty ring beside "Reading limits…" (`UsageGlanceRow.showsBeforeReading`), but OpenCode, which has limits only on a Go or Console plan. An agent with no plan window to show (signed out, none reported, OpenCode's free models) is left out, and with none the Limits heading goes too; below them only Check for Updates, Settings and Quit (Boltty AI, the working chats, unread and Agents in Settings were removed: the hotkey and the notch say them). A panel of its
   own on panel glass with the menu behind a More disc was there and was removed:
   two layers to reach Quit.
-- **Settings**: a sidebar of pages (General, Agents, Voice, Ask Boltty,
+- **Settings**: a sidebar of pages (General, Agents, Voice,
   Automations, Shortcuts, Privacy: the chats on disk, Keep chats and Permissions, which
   stood as a group at General's foot), standard parts but for what is selected: the sidebar's rows and
   the segments are drawn here, since a `List`'s selection and a segmented
@@ -1541,8 +1512,7 @@ processes, so it is Boltty's to give.
   edges (`SettingsPreview`): Finder's selection (`FinderSelectionSample`, the files
   faded on the prompt while the switch is off, which says "Ask <the next chat's agent>"
   as the panel does),
-  dictation's words (`DictationSample`) and Ask Boltty's answer beside the face
-  (`AskAnswerSample`). Or the choice itself is tiles, each the thing in small
+  and dictation's words (`DictationSample`). Or the choice itself is tiles, each the thing in small
   (`AppearancePicker`, on `RingedChoice` with a `tile`): Panel glass's Clear and
   Frosted (`GlassSwatch`), then on a row of its own Backdrop's Standard, Sky,
   Space and Black (`BackdropSwatch`, the sky a still from the backdrop's own
@@ -1968,7 +1938,7 @@ processes, so it is Boltty's to give.
 - **No borders.** A surface is told by its fill or its glass, a chosen thing by
   a flat fill; nothing is finished with a stroke or a hairline round it. The
   glass's own edge is the system's. Left on purpose: table rules, a quote's bar, the
-  rule between Boltty's icon and the agents' in Settings, a keycap's outline in Settings › Shortcuts,
+  rule between Boltty's icon and the agents' in Settings, a keycap's hairline wherever a key is drawn,
   the work thread, the screen selection's edge, the Ask pointer's white edge
   (it stands on any screen), `RingedChoice`'s ring, a quiet word button's hairline, a help tag's,
   and the shell's light rim (`rimLight`), which is the glass's edge lit, not a frame.
@@ -1984,7 +1954,9 @@ processes, so it is Boltty's to give.
   `pressSpring`; springs as duration + bounce. The panel appears at once. A
   keystroke is answered, not animated. New clocks read `Motion.now` so
   `-boltty.slowMotion N` slows them.
-- **Buttons**: every control has hover, press and disabled states;
+- **Buttons**: every control has hover, press and disabled states; a `PaletteIconButton` is
+  hovered where a click would press it (`reaches`, the window's hit test), not by its tracking
+  rectangle: the lower part of a message's Copy lit nothing;
   `PaletteIconButton`, glass discs, word buttons (`GlassPillLabelButton`,
   `BolttyWordButtonStyle`), or rows. Presses scale about the
   centre (`MotionPreferences.springScale`), by at most 4 pt of width
@@ -2016,11 +1988,13 @@ processes, so it is Boltty's to give.
   (`PaletteHelpRow`): Send over a running turn is Queue ↵, Send Now ⌘↵ (where the
   agent steers) and Stop ⌘.. An attachment card shows the panel's tag, not the
   system's.
-- **A key is drawn one way** (`PaletteKeycapView`, `Keycap` in SwiftUI): a round
-  cap of the system's glass, a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ sized by its own ink to
+- **A key is drawn one way** (`PaletteKeycapView`, `Keycap` in SwiftUI, `KeyCaps`
+  in Settings — one shape): a squircle whose corner is 30% of the cap's height, a
+  hairline of secondary ink (`keycapEdge`), a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ sized by its own ink to
   weigh as a letter's capitals (by the box, ⇧ stood taller than ⌥ and ↩ beside it;
   full-height icons stood larger than the O), at any size —
-  help tags, the key hints capsule and the first run's keys alike.
+  help tags, the key hints pill and the first run's keys alike. A lit cap in the filling
+  pill wears `keyHintsFilledCap` and its hairline.
 - **Copy shows a check for 1.2 s** wherever it stands (`CopyConfirmation`); a
   pill that says it in words says "Copied" for as long.
 
