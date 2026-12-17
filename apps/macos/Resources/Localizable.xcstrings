@@ -3288,13 +3288,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@の%lld%%"
+            "value" : "%2$@の%1$lld%%"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@의 %lld%%"
+            "value" : "%2$@의 %1$lld%%"
           }
         },
         "pt-BR" : {
@@ -3312,7 +3312,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 的 %lld%%"
+            "value" : "%2$@ 的 %1$lld%%"
           }
         }
       }
