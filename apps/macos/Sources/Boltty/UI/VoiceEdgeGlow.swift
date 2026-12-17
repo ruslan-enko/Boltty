@@ -94,16 +94,8 @@ final class VoiceEdgeGlowView: MTKView, MTKViewDelegate {
   }
 
   var isListeningForTesting: Bool { phase == .listening }
-  var smoothedLevelForTesting: CGFloat { envelope.level }
 
 
-  var avoidsOffscreenPassForTesting: Bool {
-    guard let layer else { return true }
-    return !layer.shouldRasterize
-      && layer.filters == nil
-      && layer.backgroundFilters == nil
-      && !layer.masksToBounds
-  }
 
   init(frame frameRect: NSRect) {
     let renderer = VoiceGlowRenderer(pixelFormat: .bgra8Unorm)

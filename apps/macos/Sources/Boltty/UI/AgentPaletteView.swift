@@ -4567,7 +4567,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if wasDripping { needsLayout = true }
   }
 
-  var isDrippingForTesting: Bool { dripTarget != nil }
+  var isDripping: Bool { dripTarget != nil }
 
   private static let dripFadeKey = "boltty.drip.fade"
 
@@ -5005,7 +5005,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 }
 
 extension AgentPaletteView {
-  var isFindingForTesting: Bool { finding != nil }
 
   private func beginFind() -> Bool {
     guard mode == .prompt, addressedPreview != nil, !isResultsExpanded, screenSelectionPhase == .idle,

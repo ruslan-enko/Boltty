@@ -392,7 +392,6 @@ final class PaletteGlassHost: NSView {
 
 
 
-  private(set) var shadowCornerRadiusForTesting: CGFloat = 0
 
   private var style: PaletteSurfaceStyle
   private var drawsOuterShadow: Bool
@@ -802,7 +801,6 @@ final class PaletteGlassHost: NSView {
     guard drawsOuterShadow, !bounds.isEmpty else {
       layer.shadowOpacity = 0
       layer.shadowPath = nil
-      shadowCornerRadiusForTesting = 0
       return
     }
 
@@ -811,7 +809,6 @@ final class PaletteGlassHost: NSView {
     layer.shadowRadius = Self.floatingShadowRadius
     layer.shadowOffset = Self.floatingShadowOffset
     layer.shadowPath = renderedCorner.path(in: bounds)
-    shadowCornerRadiusForTesting = effectiveCornerRadius
   }
 
   static let floatingShadowOpacity: Float = 0.45

@@ -317,7 +317,6 @@ final class MascotNSView: NSView {
 
   var lastReactionForTesting: MascotReaction? { motion.lastReaction }
 
-  var drawnTopStopForTesting: simd_float4 { canvas.drawnTopStopForTesting }
 
   var canvasAvoidsOffscreenPassForTesting: Bool { canvas.avoidsOffscreenPassForTesting }
 

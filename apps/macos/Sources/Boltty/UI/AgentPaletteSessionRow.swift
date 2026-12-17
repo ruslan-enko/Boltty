@@ -424,7 +424,6 @@ final class BolttyAISessionRowView: NSView {
     CATransaction.commit()
   }
 
-  func setPressedForTesting(_ pressed: Bool) { setPressed(pressed) }
 
   private func highlightColors() -> [CGColor] {
     let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua

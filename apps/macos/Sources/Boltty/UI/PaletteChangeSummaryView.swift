@@ -18,9 +18,7 @@ final class PaletteChangeSummaryView: NSView {
   private let moreRow = PaletteChangeRowView()
   private var summaryHeight: NSLayoutConstraint!
 
-  var rowPathsForTesting: [String] { rows.compactMap(\.file?.path) }
   var titleForTesting: String { title.stringValue }
-  var offersUndoForTesting: Bool { !undoButton.isHidden }
 
   override var isFlipped: Bool { true }
 

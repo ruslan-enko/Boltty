@@ -190,7 +190,6 @@ final class PaletteFileRowView: NSView {
         reveal?.removeFromSuperview()
       }
       reveal.start()
-      revealForTesting = reveal
       return
     }
     let fade = CABasicAnimation(keyPath: "opacity")
@@ -201,7 +200,6 @@ final class PaletteFileRowView: NSView {
     layer.add(fade, forKey: "thumbnail")
   }
 
-  private(set) weak var revealForTesting: PaletteRevealView?
 
   @available(*, unavailable)
   required init?(coder: NSCoder) {

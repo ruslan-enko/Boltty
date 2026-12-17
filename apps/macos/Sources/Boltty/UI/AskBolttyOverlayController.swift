@@ -100,7 +100,6 @@ final class AskBolttyOverlayController {
 
   var isVisible: Bool { panel?.isVisible == true }
   var isFaceUp: Bool { isVisible && !settled && panel?.alphaValue == 1 }
-  var textForTesting: String { answerWords.text }
   var keyHintsForTesting: [PaletteKeyHints.Hint] { keyHints.isHidden ? [] : keyHints.hints }
   var bubbleForTesting: (isHidden: Bool, alpha: CGFloat, wordsAlpha: CGFloat, frame: CGRect) {
     (bubble?.isHidden ?? true, bubble?.alphaValue ?? 0, answerWords.alphaValue, bubble?.frame ?? .zero)

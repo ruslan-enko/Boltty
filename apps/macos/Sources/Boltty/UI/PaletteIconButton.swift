@@ -192,7 +192,6 @@ class PaletteIconButton: NSButton {
 
   var pressTarget: CALayer? { layer }
 
-  func setPressedForTesting(_ pressed: Bool) { setScale(pressed ? pressScale : 1) }
 
   private func setScale(_ scale: CGFloat) {
     guard let target = pressTarget, scale != currentScale else { return }

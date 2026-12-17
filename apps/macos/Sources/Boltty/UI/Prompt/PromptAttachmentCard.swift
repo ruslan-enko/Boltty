@@ -226,7 +226,6 @@ final class PromptAttachmentCard: NSView {
   private var trackingArea: NSTrackingArea?
   private var isHovered = false
   private var isPressed = false
-  private(set) weak var revealForTesting: PaletteRevealView?
 
   var isCloseShownForTesting: Bool { !closeButton.isHidden }
   func setHoveredForTesting(_ hovered: Bool) { setHovered(hovered) }
@@ -544,7 +543,6 @@ final class PromptAttachmentCard: NSView {
       reveal?.removeFromSuperview()
     }
     reveal.start()
-    revealForTesting = reveal
   }
 
   func playEntrance() {

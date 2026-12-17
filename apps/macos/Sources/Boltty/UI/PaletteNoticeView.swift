@@ -36,7 +36,6 @@ final class PaletteNoticeView: NSView {
     }
   }
 
-  var lookForTesting: Look { look }
 
   let label = NSTextField(wrappingLabelWithString: "")
   private let glyph = NSImageView()
@@ -78,8 +77,6 @@ final class PaletteNoticeView: NSView {
     applyWrapWidth()
   }
 
-  var actionTitleForTesting: String? { actionButton.isHidden ? nil : actionButton.title }
-  func performActionForTesting() { performAction(actionButton.button) }
 
   @objc private func performAction(_ sender: NSButton) { action?() }
 

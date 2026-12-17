@@ -862,7 +862,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private func dripOut() -> Bool {
     guard willDrip, window?.isVisible == true, let source = dripSource() else { return false }
     panelView.beginDripOut(into: source)
-    return panelView.isDrippingForTesting
+    return panelView.isDripping
   }
 
   private func currentWorkingDirectory() -> String {

@@ -18,7 +18,6 @@ final class VoiceRecordingControls: NSView {
   private var startedAt: Date?
   private var tick: Timer?
 
-  var cancelButtonForTesting: PaletteIconButton { cancelButton }
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
@@ -249,7 +248,6 @@ final class ChatDictationBar: NSView {
   private var startedAt: Date?
   private var tick: Timer?
 
-  var cancelButtonForTesting: PaletteIconButton { cancelDisc.button }
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)

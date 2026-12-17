@@ -31,11 +31,6 @@ final class BolttyAIFailureCard: NSView {
   var isShowingDetailsForTesting: Bool { !detailsText.isHidden }
   var detailsTextForTesting: String { detailsText.stringValue }
   var isRetryVisibleForTesting: Bool { !retryButton.isHidden }
-  var handOverTitleForTesting: String? { handOverButton.isHidden ? nil : handOverButton.title }
-  var isAgentChoiceVisibleForTesting: Bool { !chooseAgentButton.isHidden }
-  var resumeTitleForTesting: String? { resumeButton.isHidden ? nil : resumeButton.title }
-  func pressResumeForTesting() { resume(resumeButton.button) }
-  var isSignInVisibleForTesting: Bool { !signInButton.isHidden }
   var shownReport: AgentFailureReport? { report }
   func retryForTesting() { retry(retryButton.button) }
   func copyDetailsForTesting() { copyDetails(nil) }

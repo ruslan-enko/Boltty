@@ -9,29 +9,7 @@ final class BolttyAIPreviewCard: NSView {
     }
     return timeline.visibleMessages.isEmpty && timeline.preview.question == nil ? timeline.preview.displayBody : ""
   }
-  var selectableLabelsForTesting: [NSTextField] {
-    [bodyLabel] + messageRows.values.flatMap { $0.textFieldsForTesting }
-  }
-  var bodyAttributesForTesting: [NSAttributedString.Key: Any] {
-    var text = bodyLabel.attributedStringValue
-    if bodyLabel.isHidden, let body = timeline?.body,
-       let field = messageRows[body.id]?.answerViewsForTesting.first {
-      text = field.attributedStringValue
-    }
-    guard text.length > 0 else { return [:] }
-    return text.attributes(at: 0, effectiveRange: nil)
-  }
-  var contentInsetsForTesting: NSEdgeInsets {
-    NSEdgeInsets(
-      top: bounds.maxY - scroll.frame.maxY + scroll.contentInsets.top,
-      left: scroll.frame.minX,
-      bottom: scroll.frame.minY + scroll.contentInsets.bottom,
-      right: bounds.maxX - scroll.frame.maxX
-    )
-  }
   var isScrollableForTesting: Bool { scroll.documentVisibleRect.height < content.frame.height }
-  var contentWidthForTesting: CGFloat { content.frame.width }
-  var viewportFrameForTesting: NSRect { scroll.contentView.frame }
   var viewportBoundsForTesting: NSRect { scroll.bounds }
   var scrollOffsetForTesting: CGFloat { scroll.documentVisibleRect.minY }
   func scrollForTesting(to points: CGFloat) {
@@ -42,28 +20,8 @@ final class BolttyAIPreviewCard: NSView {
   func scrollToLatestForTesting() { scrollToLatest() }
   var followsBottomForTesting: Bool { follow.followsEnd }
   var isLatestPillVisibleForTesting: Bool { offersLatest }
-  var edgeMaskForTesting: CALayer? { scroll.layer?.mask }
 
-  var edgeMaskRunsTopDownForTesting: Bool {
-    let flipped = scroll.layer?.isGeometryFlipped ?? scroll.isFlipped
-    return flipped
-      ? scrollEdge.startPoint.y < scrollEdge.endPoint.y
-      : scrollEdge.startPoint.y > scrollEdge.endPoint.y
-  }
 
-  func edgeOpacityForTesting(atY y: CGFloat) -> CGFloat {
-    let height = scroll.bounds.height
-    let stops = zip(
-      (scrollEdge.locations ?? []).map { CGFloat($0.doubleValue) * height },
-      (scrollEdge.colors as? [CGColor] ?? []).map(\.alpha)
-    ).map { (y: $0, alpha: $1) }
-    guard let first = stops.first, let last = stops.last else { return 1 }
-    if y <= first.y { return first.alpha }
-    for (a, b) in zip(stops, stops.dropFirst()) where y <= b.y {
-      return b.y - a.y < 0.001 ? b.alpha : a.alpha + (b.alpha - a.alpha) * (y - a.y) / (b.y - a.y)
-    }
-    return last.alpha
-  }
 
   var onClose: (() -> Void)?
   var onRecover: ((String) -> Void)?
@@ -142,7 +100,6 @@ final class BolttyAIPreviewCard: NSView {
     diameter: AgentPaletteMetrics.previewCloseDiameter,
     size: AgentPaletteMetrics.discArrowGlyphPointSize
   )
-  var closeButtonUsesSystemGlassForTesting: Bool { closeButton.usesSystemGlass }
   private let headerTitle = PaletteHeaderTitleField(labelWithString: "")
   private var renaming = false
   private lazy var renamingWidth = headerTitle.widthAnchor.constraint(
@@ -151,7 +108,6 @@ final class BolttyAIPreviewCard: NSView {
   var onRename: ((UUID, String) -> Void)?
   var onRenameEnded: (() -> Void)?
   private let headerCaption = NSTextField(labelWithString: "")
-  var headerTitleForTesting: String { headerTitle.stringValue }
   var isCloseVisibleForTesting: Bool { !closeButton.isHidden }
   private var messageRows: [String: PaletteChatMessageView] = [:]
   private var turnHeaders: [String: PaletteTurnHeaderView] = [:]
@@ -2295,7 +2251,6 @@ final class PaletteWorkingLineView: NSView {
   private var planGap: NSLayoutConstraint?
   private(set) var plan: PlanProgress?
 
-  var textForTesting: String { label.stringValue }
   var showsFaceForTesting: Bool { face?.isHidden == false }
 
   override init(frame frameRect: NSRect) {

@@ -409,11 +409,9 @@ final class MascotCanvas: MTKView, MTKViewDelegate {
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
   func draw(in view: MTKView) {
-    drawnTopStopForTesting = uniforms.stops.0
     MascotRenderer.shared?.draw(uniforms, in: self)
   }
 
-  private(set) var drawnTopStopForTesting = simd_float4()
 }
 
 final class MascotReadback: @unchecked Sendable {

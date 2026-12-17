@@ -70,6 +70,40 @@ for entry in "${BANS[@]}"; do
   fi
 done
 
+strip_comments $(find Sources/Boltty Tests -name '*.swift' -type f | sort)
+hooks=$(cd "$stripped" && find Sources/Boltty -name '*.swift' -type f | sort | xargs awk '
+  {
+    line = $0; declared = ""
+    if (match(line, /(var|let|func)[[:space:]]+[A-Za-z_]+ForTesting/)) {
+      declared = substr(line, RSTART, RLENGTH); sub(/^(var|let|func)[[:space:]]+/, "", declared)
+      print "decl " declared " " FILENAME ":" FNR
+    }
+    rest = line
+    while (match(rest, /[A-Za-z_]+ForTesting/)) {
+      name = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+      if (name == declared) continue
+      if (declared != "") print "edge " declared " " name
+      else print "use " name " " FILENAME ":" FNR ":" line
+    }
+  }')
+tested=$(cd "$stripped" && grep -rhoE '[A-Za-z_]+ForTesting' Tests | sort -u)
+alive=$(awk '
+  FNR == NR { if ($0 != "") alive[$0] = 1; next }
+  $1 == "edge" { from[++e] = $2; to[e] = $3 }
+  $1 == "use" { alive[$2] = 1 }
+  END {
+    do { grew = 0; for (i = 1; i <= e; i++) if ((from[i] in alive) && !(to[i] in alive)) { alive[to[i]] = 1; grew = 1 } } while (grew)
+    for (a in alive) print a
+  }' <(printf '%s\n' "$tested") <(printf '%s\n' "$hooks") | sort -u)
+dead=$(awk '$1 == "decl" { print $2 " " $3 }' <<< "$hooks" | while read -r name where; do
+  grep -qxF -- "$name" <<< "$alive" || echo "$where  $name"
+done)
+if [[ -n "$dead" ]]; then
+  echo "✗ [unused-test-hook] A *ForTesting hook that no test reads, directly or through code that is read, is dead: delete it."
+  printf '%s\n' "$dead" | sed 's/^/    /'
+  fail=1
+fi
+
 range="${LINT_COMMITS:-}"
 if [[ -z "$range" ]] && git rev-parse -q --verify origin/main >/dev/null; then range="origin/main..HEAD"; fi
 [[ "$range" == 0000000* ]] && range=""

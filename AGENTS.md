@@ -276,7 +276,8 @@ changes send `objectWillChange`). Pasted files (`Boltty/Pasteboard`) go a week a
 Symbols, the system accent, `Date.FormatStyle`, `ISO8601DateFormatter` outside
 `ISO8601Stamp`, `NSGlassEffectContainerView`, `presentsWithTransaction`, `NSAlert` outside
 the files that confirm, Swift packages, `typeText` and bare or real defaults in tests, and an
-agent's credit in a commit. A rule a pattern can hold goes there, not into prose here.
+agent's credit in a commit, and a `…ForTesting` hook no test reads. A rule a pattern can
+hold goes there, not into prose here.
 
 A check that could not run is not a check that passed: every linter fails when
 a directory they guard is missing or a rule's regex does not compile.

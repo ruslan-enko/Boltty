@@ -111,7 +111,6 @@ final class GlassPillLabelButton: PaletteIconButton {
 @MainActor
 final class GlassPillButton: NSView {
   let button = GlassPillLabelButton(frame: .zero)
-  var usesSystemGlassForTesting: Bool { button.isBordered && button.bezelStyle == .glass }
 
   static func titled(_ title: String) -> GlassPillButton {
     let wrapper = GlassPillButton(frame: .zero)

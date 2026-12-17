@@ -5,11 +5,9 @@ final class GlassCircleVoiceButton: PaletteIconButton {
   private(set) var isListening = false
 
   var isListeningForTesting: Bool { isListening }
-  var smoothedLevelForTesting: CGFloat { smoothedLevel }
 
   private let chrome = NSView()
   var usesSystemGlass: Bool { isBordered && bezelStyle == .glass }
-  var usesSystemGlassForTesting: Bool { usesSystemGlass }
   private var bars: [CALayer] = []
 
   private var smoothedLevel: CGFloat = 0

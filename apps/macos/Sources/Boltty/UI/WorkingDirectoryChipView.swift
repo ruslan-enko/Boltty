@@ -292,7 +292,6 @@ final class PlanUsageRingView: PaletteIconButton {
   var shownPercent: Int {
     showsContext ? min(100, max(0, context?.percent ?? 0)) : PlanUsageRingReading.percent(usage)
   }
-  var tintForTesting: NSColor { AgentPaletteMetrics.planRingInk }
   var titleForTesting: String { usage.flatMap { UsagePillText.title(for: $0) } ?? String(localized: "Plan usage unavailable") }
   var detailForTesting: String { toolTip ?? "" }
   private var cacheIsCold = false
@@ -383,7 +382,7 @@ final class PlanUsageRingView: PaletteIconButton {
     SegmentedUsageMeter.drawRing(
       center: center, radius: diameter / 2, stroke: stroke, flipped: isFlipped,
       used: motion.shown,
-      fill: nearlySpent ? BolttyBrand.accentOnGlass : contentTintColor ?? tintForTesting,
+      fill: nearlySpent ? BolttyBrand.accentOnGlass : contentTintColor ?? AgentPaletteMetrics.planRingInk,
       track: AgentPaletteMetrics.planRingTrack,
       light: motion.light()
     )

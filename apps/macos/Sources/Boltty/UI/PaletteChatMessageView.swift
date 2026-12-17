@@ -30,7 +30,6 @@ final class PaletteChatMessageView: NSView {
   var onAction: ((ChatMessageAction) -> Void)? {
     didSet { syncAnswerActions() }
   }
-  var textFieldsForTesting: [NSTextField] { textViews }
   var answerViewsForTesting: [PaletteAnswerTextView] { answerViews }
   var activityGroupsForTesting: [PaletteActivityGroupView] { groupViews }
   private var message: ConversationMessage
@@ -50,14 +49,12 @@ final class PaletteChatMessageView: NSView {
   }
   private(set) var changes: TurnChanges?
   private var changeSummary: PaletteChangeSummaryView?
-  var changeSummaryForTesting: PaletteChangeSummaryView? { changeSummary }
   var folder: String? {
     didSet { changeSummary?.folder = folder }
   }
   private var fileRows: [PaletteFileRowView] = []
   private var sentCards: [PromptAttachmentCard] = []
   private var askedView: PaletteAskedRegionView?
-  var askedViewForTesting: PaletteAskedRegionView? { askedView }
   var agent: AgentId? {
     didSet {
       guard agent != oldValue, let agent else { return }
@@ -166,12 +163,6 @@ final class PaletteChatMessageView: NSView {
   func pressSpeakForTesting() { speak(speakButton) }
 
   var isCopyVisibleForTesting: Bool { !copyButton.isHidden }
-  var copyLayoutForTesting: (copy: NSRect, text: NSRect) {
-    func inSelf(_ view: NSView) -> NSRect {
-      convert(view.alignmentRect(forFrame: view.frame), from: view.superview)
-    }
-    return (inSelf(copyButton), inSelf(answerViews.last ?? textViews.first ?? bodyStack))
-  }
   var bubbleFrameForFlight: NSRect {
     let live = convert(bubble.bounds, from: bubble)
     guard message.role == .user else { return live }
@@ -926,7 +917,6 @@ final class PaletteChatMessageView: NSView {
   }
 
   var drawsBubble: Bool { !Self.units(of: message, folded: isFolded).isEmpty }
-  var isBubbleShownForTesting: Bool { !bubble.isHidden }
   override func layout() {
     super.layout()
     fit(width: bounds.width > 0 ? bounds.width : 464)
