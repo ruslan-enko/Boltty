@@ -1,0 +1,58 @@
+# Antigravity adapter facts
+
+Measured against the installed CLI; versions say what was measured. The rules for the
+whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs' records*).
+
+Measured on agy 1.5.18 over `agy acp` (`AntigravityClient.make()`: `ACPAgent.antigravity`, whose
+version, models, limits, skills and chat names are its CLI's one-shot commands, `ACPAgent.Reads`,
+in `ModeSplitClient` over two `ACPClient`s;
+`AntigravityTranscript`). Print mode with a hook of Boltty's own was used before; it
+could not ask, so Boltty decided every call.
+
+- ACP as Grok's: `session/new` mints the id (the conversation's), `session/load`
+  resumes, in another folder too, `session/prompt` runs a turn, `session/cancel` stops.
+  Pictures go as `image` blocks (`promptCapabilities.image: true`).
+- Modes are `session/set_mode` per session: `default`, `accept-edits`, `auto` ("Approve
+  edits and safe commands; ask before irreversible actions"; it ran `rm` and `curl`
+  unasked, in its sandbox with no network), `plan`. Skip Permissions is the launch flag
+  `--dangerously-skip-permissions`, for the whole process, so those chats run in a second
+  one (`ModeSplitClient`).
+- It asks with `session/request_permission`: Allow / Deny only, so no "Always Allow".
+  From 1.5.21 its requests carry a string id (`"id":"1"`), answered as it came
+  (`JSONRPCID`, which Codex's requests go through too: its schema allows either); read
+  as numbers only, the ask was dropped and the turn waited for good. Auto asks too when
+  its safety check's model answers 503.
+- A spent quota is no error over ACP (1.5.21): the turn ends `end_turn` with "⚠ Individual
+  quota reached… Resets in 150h57m56s." as its reply. The record files it as an error step
+  (HTTP 429 at 24.3.7, `QUOTA_EXHAUSTED` and a `RetryInfo` `retryDelay` at 24.3.10), so a
+  turn ending on one is read there (`ACPAgent.turnLimit`, `AntigravityTranscript.lastTurnLimit`):
+  the words leave the reply and the turn fails as a limit with its reset.
+- `usage_update {used, size}` gives the chat's context (`.contextUsage`).
+  `session_info_update` names the chat, in English whatever was asked, so Boltty's own
+  naming stays.
+  Default asks before commands and edits, `ls` included; reads in the folder go.
+- Model and effort are config options: `set_config_option model` takes the base id
+  (`gemini-3.8-flash`), `thought_level` the level. `session/new` lists ids with the level
+  in them (`gemini-3.8-flash-high`).
+- Edits come with a `diff` in `tool_call_update`.
+- A call's run is step 132 (1.5.25): the command's own output at 140.2.3.10.3.4, its exit code at
+  .3, the whole output's file at 140.2.7, started 5.6, ended 5.8 (`AntigravityTranscript.run`).
+  Over ACP a command's output comes only when it ends, after "Command exited with code N.
+  Command output:", which is taken off (`ACPToolCall.withoutPreamble`); the call's `name` is
+  `run_command`, its `title` the command line.
+- Plan mode writes its plan as markdown into `~/.gemini/antigravity-cli/brain/<conversation>/`
+  (`rawInput` `Path`, `ArtifactMetadata.RequestFeedback`) and ends the turn; the file becomes
+  the plan card (`ACPAgent.planFile`). It asks before commands even there.
+- Skills: `agy -p=/skills --output-format json` in the folder (~7 s, no model
+  call, the folder's `.agents/skills` among them, 1.5.11). `/name args` in the
+  words runs the skill; the record keeps `/name args` as the person's text.
+- Plan limits: `agy -p=/usage --output-format json` (~4 s, no model call);
+  groups of weekly buckets, each labelled (`AgentUsageWindow.title`).
+- The record is the same SQLite `conversations/<id>.db`, in WAL: open `mode=ro`
+  while `agy` runs, `immutable=1` after it exits.
+- Steps are protobuf without a schema (`ProtoFields`): `step_type` 14 is the
+  person (text 19.2), 15 the reply (text 20.1, thinking 20.3 never shown, calls
+  20.7), 17 an error (24.3.1), 132 a call's run (1.5.21; why it failed at 31.2);
+  status 7 refused/failed, 6 cut off, 3 done; call id 5.4.1,
+  time 5.1; 101 is scaffolding. Usage: tokens at 5.9 (2 in, 3 out, 5 cached),
+  model at 5.9.1.
