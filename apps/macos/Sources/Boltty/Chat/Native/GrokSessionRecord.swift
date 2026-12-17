@@ -178,12 +178,31 @@ enum GrokSessionRecord {
       let minutes = pieces.count > 1 ? Int(pieces[1]) ?? 0 : 0
       seconds = (hours * 3600 + minutes * 60) * (sign == "-" ? -1 : 1)
     }
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(secondsFromGMT: seconds)
-    formatter.dateFormat = "EEEE, MMM d, yyyy, h:mm a"
-    return formatter.date(from: String(stamp[..<open.lowerBound]))
+    let parts = stamp[..<open.lowerBound].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+    guard parts.count == 4 else { return nil }
+    let monthAndDay = parts[1].split(separator: " ")
+    let clockAndHalf = parts[3].split(separator: " ")
+    guard monthAndDay.count == 2, clockAndHalf.count == 2,
+          let month = months.firstIndex(of: monthAndDay[0].prefix(3).lowercased()),
+          let day = Int(monthAndDay[1]), let year = Int(parts[2]) else { return nil }
+    let clock = clockAndHalf[0].split(separator: ":")
+    guard clock.count == 2, let hour = Int(clock[0]), let minute = Int(clock[1]), (1...12).contains(hour)
+    else { return nil }
+    let half = clockAndHalf[1].uppercased()
+    guard half == "AM" || half == "PM" else { return nil }
+    let components = DateComponents(
+      year: year, month: month + 1, day: day,
+      hour: hour % 12 + (half == "PM" ? 12 : 0), minute: minute)
+    return utc.date(from: components)?.addingTimeInterval(TimeInterval(-seconds))
   }
+
+  private static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+  private static let utc: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    return calendar
+  }()
 
   private static func meta(in folder: URL) -> (title: String?, directory: String?) {
     guard let data = try? Data(contentsOf: folder.appendingPathComponent("meta.json")),

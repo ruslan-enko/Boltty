@@ -124,7 +124,7 @@ tap_home="$SRC/Services/ModifierHotkeyMonitor.swift"
 [[ -f "$tap_home" ]] || die_unverifiable "дім для CGEventTap ($tap_home) не існує" "файл перенесено — оновіть лінтер"
 cget=$(code_only $(swift_files "$SRC") | grep -E '\bCGEventTap|\btapCreate\b' | grep -v "^$tap_home:" || true)
 [[ -n "$cget" ]] && report "CGEventTap поза $tap_home" \
-  "Хоткей зроблено через Carbon RegisterEventHotKey саме щоб не просити дозволів; tap — тільки для обраного ⌥⌘." "$cget"
+  "Хоткей зроблено через Carbon RegisterEventHotKey саме щоб не просити дозволів. Tap живе в цьому одному файлі: обраний ⌥⌘ і заморозка екрана навколо області Ask Boltty." "$cget"
 
 ran=$((ran + 1))
 hits=$(code_only $(swift_files "$SRC") | grep -E '"--last"|"--continue"' || true)

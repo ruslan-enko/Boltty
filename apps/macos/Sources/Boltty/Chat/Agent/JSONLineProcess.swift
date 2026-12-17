@@ -197,14 +197,14 @@ final class JSONLineProcess: @unchecked Sendable {
 
   static let loginShellDeadline: TimeInterval = 5
 
-  static func locate(_ program: String, extraCandidates: [String] = []) -> String? {
+  static func locate(_ program: String, extraCandidates: [String] = []) async -> String? {
     let fileManager = FileManager.default
     let candidates = extraCandidates + ExecutableLookup.searchDirectories()
       .map { "\($0)/\(program)" }
     for candidate in candidates where fileManager.isExecutableFile(atPath: candidate) {
       return candidate
     }
-    guard let answer = OneShotCommand.runBlocking(
+    guard let answer = await OneShotCommand.run(
       "/usr/bin/env", ["sh", "-lc", "command -v \(program)"],
       deadline: loginShellDeadline,
       searchPath: false

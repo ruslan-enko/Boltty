@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import UniformTypeIdentifiers
 
 struct TurnChanges: Equatable {
@@ -82,13 +83,10 @@ struct TurnChanges: Equatable {
 
   private enum FileKind { case picture, text, document }
 
-  nonisolated(unsafe) private static var kinds: [String: FileKind] = [:]
-  private static let kindsLock = NSLock()
+  private static let kinds = Mutex<[String: FileKind]>([:])
 
   private static func kind(of pathExtension: String) -> FileKind {
-    kindsLock.lock()
-    defer { kindsLock.unlock() }
-    if let known = kinds[pathExtension] { return known }
+    if let known = kinds.withLock({ $0[pathExtension] }) { return known }
     let kind: FileKind
     if let type = UTType(filenameExtension: pathExtension), !type.isDynamic {
       kind = [UTType.image, .audiovisualContent, .pdf].contains(where: type.conforms(to:)) ? .picture
@@ -96,7 +94,7 @@ struct TurnChanges: Equatable {
     } else {
       kind = .text
     }
-    kinds[pathExtension] = kind
+    kinds.withLock { $0[pathExtension] = kind }
     return kind
   }
 

@@ -78,8 +78,7 @@ final class PendingCards {
   @discardableResult
   func answer(permissionID: String, in id: UUID, refusingWith words: String) async -> Bool {
     guard let conversation = store.conversation(id: id) else { return false }
-    let carried = ConversationEngine.isBolttyAsk(permissionID)
-      || engine.registry.capabilities(forProviderID: conversation.providerID).contains(.permissionMessage)
+    let carried = engine.registry.capabilities(forProviderID: conversation.providerID).contains(.permissionMessage)
     let delivered = await engine.reply(
       permissionID: permissionID, in: id, decision: .reject, message: words
     )

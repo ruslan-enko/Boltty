@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import os
+import Synchronization
 
 actor OpenCodeServer {
   struct Endpoint: Equatable, Sendable {
@@ -85,12 +86,12 @@ actor OpenCodeServer {
     "\(NSHomeDirectory())/.local/bin/opencode"
   ]
 
-  func locateExecutable() -> String? {
-    JSONLineProcess.locate("opencode", extraCandidates: executableCandidates)
+  func locateExecutable() async -> String? {
+    await JSONLineProcess.locate("opencode", extraCandidates: executableCandidates)
   }
 
   func version() async -> String? {
-    guard let executable = locateExecutable(),
+    guard let executable = await locateExecutable(),
           let answer = await OneShotCommand.run(
             executable, ["--version"], deadline: catalogueDeadline
           )
@@ -100,7 +101,7 @@ actor OpenCodeServer {
   }
 
   func modelLines() async -> [String] {
-    guard let executable = locateExecutable() else { return [] }
+    guard let executable = await locateExecutable() else { return [] }
     return await Self.catalogueLines(running: executable, deadline: catalogueDeadline)
   }
 
@@ -139,7 +140,7 @@ actor OpenCodeServer {
   }
 
   private func launch() async throws -> Endpoint {
-    guard let executable = locateExecutable() else {
+    guard let executable = await locateExecutable() else {
       throw AgentClientError.notInstalled
     }
 
@@ -151,9 +152,6 @@ actor OpenCodeServer {
     var environment = ProcessInfo.processInfo.environment
     environment["OPENCODE_SERVER_PASSWORD"] = password
     environment["CI"] = environment["CI"] ?? "1"
-    if environment["OPENCODE_CONFIG_CONTENT"] == nil, let socket = ComputerUseServer.openCodeSocket {
-      environment["OPENCODE_CONFIG_CONTENT"] = ComputerUseServer.openCodeConfig(socket)
-    }
     process.environment = environment
 
     let stdout = Pipe()
@@ -334,22 +332,21 @@ actor OpenCodeServer {
     try? Data(text.utf8).write(to: url, options: .atomic)
   }
 
-  private static let ownedLock = NSLock()
-  nonisolated(unsafe) private static var ownedServers: Set<pid_t> = []
+  private static let ownedServers = Mutex<Set<pid_t>>([])
 
   private static func recordPID(_ pid: pid_t) {
-    ownedLock.withLock { _ = ownedServers.insert(pid) }
+    ownedServers.withLock { _ = $0.insert(pid) }
     var records = readLedger().filter { $0.server != pid }
     records.append(ServerRecord(server: pid, owner: getpid()))
     writeLedger(records)
   }
 
   private static func isOwnedByThisProcess(_ pid: pid_t) -> Bool {
-    ownedLock.withLock { ownedServers.contains(pid) }
+    ownedServers.withLock { $0.contains(pid) }
   }
 
   private static func forgetPID(_ pid: pid_t) {
-    ownedLock.withLock { _ = ownedServers.remove(pid) }
+    ownedServers.withLock { _ = $0.remove(pid) }
     writeLedger(readLedger().filter { $0.server != pid })
   }
 
@@ -393,7 +390,7 @@ actor OpenCodeServer {
     writeLedger(records)
   }
   static func clearRecordedPIDForTesting() {
-    ownedLock.withLock { ownedServers.removeAll() }
+    ownedServers.withLock { $0.removeAll() }
     clearRecordedPID()
   }
 

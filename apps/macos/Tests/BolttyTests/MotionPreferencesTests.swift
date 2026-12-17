@@ -76,10 +76,18 @@ final class PressFeedbackTests: XCTestCase {
     let button = PaletteIconButton()
     button.frame = NSRect(x: 10, y: 10, width: 30, height: 30)
     surface.addSubview(button)
+    let window = NSWindow(
+      contentRect: surface.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = surface
+    window.setFrame(
+      NSRect(x: -20_000, y: -20_000, width: 100, height: 100), display: false)
+    window.orderFrontRegardless()
+    addTeardownBlock { MainActor.assumeIsolated { window.close() } }
     surface.alphaValue = 0
     let event = try XCTUnwrap(NSEvent.enterExitEvent(
-      with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
-      windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+      with: .mouseEntered, location: NSPoint(x: 25, y: 25), modifierFlags: [], timestamp: 0,
+      windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
 
     button.mouseEntered(with: event)
     XCTAssertFalse(button.isHoveredForTesting)

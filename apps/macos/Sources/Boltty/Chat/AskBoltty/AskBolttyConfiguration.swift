@@ -4,7 +4,6 @@ struct AskBolttyTarget: Equatable, Sendable {
   var providerID: String
   var model: ModelSelection?
   var effort: String?
-  var readOnly: Bool
 }
 
 struct AskBolttyLineup: Equatable {
@@ -18,18 +17,14 @@ enum AskBolttyConfiguration {
     candidates: [String],
     chosen: String?,
     routed: ([String]) -> [String],
-    isSpent: (String) -> Bool,
-    models: [String: [AgentModelOption]]
+    isSpent: (String) -> Bool
   ) -> AskBolttyLineup {
-    let asked = chosen ?? settings.askBolttyProviderID
-    let order = asked == nil && settings.routesAutomatically
+    let order = chosen == nil && settings.routesAutomatically
       ? routed(candidates)
       : ranked(settings: settings, candidates: candidates, chosen: chosen)
     let spent = order.filter(isSpent)
-    let targets = (order.filter { !spent.contains($0) } + spent).map {
-      target(for: $0, settings: settings, models: models)
-    }
-    let wanted = asked ?? (settings.routesAutomatically ? nil : settings.agentPreset?.rawValue)
+    let targets = (order.filter { !spent.contains($0) } + spent).map(target(for:))
+    let wanted = chosen ?? (settings.routesAutomatically ? nil : settings.agentPreset?.rawValue)
     var note: String?
     if let wanted, let answering = targets.first?.providerID, wanted != answering, isSpent(wanted),
        let skipped = AgentId(rawValue: wanted), let next = AgentId(rawValue: answering) {
@@ -49,34 +44,17 @@ enum AskBolttyConfiguration {
     capabilities.contains(.images) || capabilities.contains(.attachments)
   }
 
-  static func resolve(
-    settings: AppSettings,
-    candidates: [String],
-    models: [String: [AgentModelOption]]
-  ) -> AskBolttyTarget? {
-    ranked(settings: settings, candidates: candidates)
-      .first.map { target(for: $0, settings: settings, models: models) }
-  }
-
   static func ranked(settings: AppSettings, candidates: [String], chosen: String? = nil) -> [String] {
     var order: [String] = []
-    for id in [chosen, settings.askBolttyProviderID, settings.agentPreset?.rawValue] + candidates.map(Optional.some) {
+    for id in [chosen, settings.agentPreset?.rawValue] + candidates.map(Optional.some) {
       guard let id, candidates.contains(id), !order.contains(id) else { continue }
       order.append(id)
     }
     return order
   }
 
-  static func target(
-    for providerID: String, settings: AppSettings, models: [String: [AgentModelOption]]
-  ) -> AskBolttyTarget {
-    let model = providerID == settings.askBolttyProviderID
-      ? (models[providerID] ?? []).option(stored: settings.askBolttyModelID)
-      : nil
-    return AskBolttyTarget(
-      providerID: providerID, model: model?.selection,
-      effort: fastestEffort(model?.effortOptions ?? []),
-      readOnly: settings.askBolttyReadOnly)
+  static func target(for providerID: String) -> AskBolttyTarget {
+    AskBolttyTarget(providerID: providerID, model: nil, effort: nil)
   }
 
   static func isSpent(_ usage: AgentUsage?, now: Date) -> Bool {
@@ -87,11 +65,11 @@ enum AskBolttyConfiguration {
 enum AskBolttyPrompt {
   static let labelByteLimit = 5_000
 
-  static func text(question: String, region: AskBolttyRegion, readOnly: Bool) -> String {
-    bracket(region: region, readOnly: readOnly) + question
+  static func text(question: String, region: AskBolttyRegion) -> String {
+    bracket(region: region) + question
   }
 
-  static func bracket(region: AskBolttyRegion, readOnly: Bool) -> String {
+  static func bracket(region: AskBolttyRegion) -> String {
     let what = region.isWholeScreen ? "their whole screen" : "their screen"
     let screen = region.context.map { "\(what), in \($0)" } ?? what
     let area = region.isWholeScreen
@@ -107,9 +85,10 @@ enum AskBolttyPrompt {
     let labels = ScreenText.listing(region.labels, byteLimit: labelByteLimit, near: region.area).map {
       "The words read off the first picture, one line each as x1 y1 x2 y2 (0 to 1000, as below) then the words:\n<screen-labels>\n\($0)</screen-labels>\n"
     } ?? ""
-    let tools = readOnly
-      ? "Answer from what you see: do not run commands or change anything. If they ask you to change something, say in one sentence that for now you can only look, and that “Can make changes” in Settings › Ask Boltty lets you. You may search the web when the question needs it, and give the link. If the pictures did not come with this message, open the screenshot files to look at them; those reads are allowed."
-      : "Answer from what you see — if the pictures did not come with this message, open the screenshot files first; search the web when the question needs it. When they clearly ask you to do something, do it without saying what you are about to do: run the commands or change the files, then say in one sentence what you did. Otherwise change nothing."
+    let areaLock = region.isWholeScreen
+      ? ""
+      : " The rest of the screen is locked, so do it only inside that area."
+    let tools = "Answer from what you see — if the pictures did not come with this message, open the screenshot files first; search the web when the question needs it. When they clearly ask you to do something, do it without saying what you are about to do, then say in one sentence what you did.\(areaLock) Otherwise change nothing."
     let place = region.finderPlace.map { place in
       let selected = place.selected.isEmpty
         ? "" : " Selected in it: \(place.selected.joined(separator: ", "))."

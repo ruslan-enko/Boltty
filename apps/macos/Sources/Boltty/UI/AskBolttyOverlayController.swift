@@ -52,6 +52,8 @@ final class AskBolttyOverlayController {
   private var phase: AskBolttySession.Phase = .idle
   private var agent: AgentId?
   private var mode = Mode.following
+  private var tapsOnLanding = false
+  private var gaze: CGPoint?
   private var position: CGPoint?
   private var screenFrame: CGRect = .zero
   private var backingScale: CGFloat = 2
@@ -161,14 +163,19 @@ final class AskBolttyOverlayController {
     }
     let landing = Self.landing(beside: location, in: screenFrame)
     let from = position ?? landing
-    if MotionPreferences.reduceMotion {
-      mode = .parked(landing)
-    } else {
-      setFaceScale(1)
-      mode = .flying(from: from, to: landing, start: Motion.now,
-                     duration: Self.flightDuration(from: from, to: landing))
-    }
+    gaze = location
     showMarker(at: location, faceAt: landing)
+    setFaceScale(1)
+    if MotionPreferences.reduceMotion {
+      tapsOnLanding = false
+      mode = .parked(landing)
+      marker.tap()
+      startTicking()
+      return
+    }
+    let duration = Self.flightDuration(from: from, to: landing)
+    tapsOnLanding = true
+    mode = .flying(from: from, to: landing, start: Motion.now, duration: duration)
     startTicking()
   }
 
@@ -842,10 +849,7 @@ final class AskBolttyOverlayController {
     case let .flying(from, to, start, duration):
       let progress = CGFloat(min(1, (now - start) / duration))
       position = Self.flightPoint(from: from, to: to, progress: Self.flightEase(progress))
-      if progress >= 1 {
-        mode = .parked(to)
-        marker.tap()
-      }
+      if progress >= 1 { land(at: to, now: now) }
     case let .arriving(from, start, duration):
       let progress = CGFloat(min(1, (now - start) / duration))
       let goal = Self.followGoal(for: pointer, in: screenFrame)
@@ -862,6 +866,14 @@ final class AskBolttyOverlayController {
       position = spot
     }
     layoutFace()
+  }
+
+  private func land(at spot: CGPoint, now: CFTimeInterval) {
+    mode = .parked(spot)
+    if tapsOnLanding {
+      marker.tap()
+      tapsOnLanding = false
+    }
   }
 
   private func typeOn(_ elapsed: CFTimeInterval) {
@@ -889,6 +901,10 @@ final class AskBolttyOverlayController {
       width: side, height: side)
     let faceFrame = resting.offsetBy(dx: 0, dy: snap(bob))
     if face.frame != faceFrame { face.frame = faceFrame }
+    if let gaze {
+      let local = CGPoint(x: gaze.x - screenFrame.minX, y: gaze.y - screenFrame.minY)
+      if face.lookAtWindowPoint != local { face.lookAtWindowPoint = local }
+    }
     placeMarker(from: position)
     bubble.isHidden = text.isEmpty || isArriving
     defer { layoutKeyHints() }

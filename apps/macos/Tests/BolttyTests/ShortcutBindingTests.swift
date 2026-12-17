@@ -240,7 +240,7 @@ final class BuiltInKeyCatalogTests: XCTestCase {
     XCTAssertEqual(KeyCapPart.parts(of: "⌘-Click"), [.cap("⌘"), .cap("Click")])
     XCTAssertEqual(KeyCapPart.parts(of: "1 – 9"), [.cap("1"), .gap, .text("–"), .gap, .cap("9")])
     XCTAssertEqual(KeyCapPart.parts(of: "⌘"), [.cap("⌘")])
-    XCTAssertEqual(KeyCapPart.parts(of: "@computer"), [.cap("@computer")])
+    XCTAssertEqual(KeyCapPart.parts(of: "@file"), [.cap("@file")])
   }
 
   func testEveryKeyHasAPlaceAmongTheTabs() {

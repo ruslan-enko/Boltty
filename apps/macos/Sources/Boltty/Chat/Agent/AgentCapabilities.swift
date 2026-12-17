@@ -45,8 +45,6 @@ struct AgentCapabilities: OptionSet, Sendable, Hashable {
 
   static let fileUndo = AgentCapabilities(rawValue: 1 << 26)
 
-  static let computerUse = AgentCapabilities(rawValue: 1 << 27)
-
   static let backgroundStop = AgentCapabilities(rawValue: 1 << 28)
 
   var canEndTurn: Bool { contains(.interrupt) || contains(.terminableTurn) }

@@ -4,8 +4,8 @@ import XCTest
 final class RegionQuestionTests: XCTestCase {
   private let area = CGRect(x: 100, y: 100, width: 200, height: 120)
 
-  private func drawn(takesTyping: Bool = false) -> RegionQuestion {
-    var question = RegionQuestion(takesTyping: takesTyping)
+  private func drawn() -> RegionQuestion {
+    var question = RegionQuestion()
     question.beginDrawing()
     question.draw(area)
     _ = question.finishDrawing(minimumSide: 20, inChat: false)
@@ -49,40 +49,10 @@ final class RegionQuestionTests: XCTestCase {
     XCTAssertEqual(question.frame, area.offsetBy(dx: 10, dy: 10))
   }
 
-  func testTheQuestionIsSpokenUnlessTypingIsAllowed() {
+  func testNothingIsAskedTwiceWhileTheQuestionIsOnItsWay() {
     var question = drawn()
-    XCTAssertTrue(question.asksByVoice(inChat: false))
-    XCTAssertFalse(question.takesEdit(saying: "where", draftIsEmpty: true))
-    XCTAssertFalse(question.typeInstead(inChat: false))
-    XCTAssertTrue(question.asksByVoice(inChat: false))
-  }
-
-  func testTheFirstKeyThatSaysSomethingTurnsTheOrbIntoTheField() {
-    var question = drawn(takesTyping: true)
-    XCTAssertFalse(question.takesEdit(saying: " ", draftIsEmpty: true), "a space says nothing")
-    XCTAssertFalse(question.takesEdit(saying: nil, draftIsEmpty: true), "nor a Backspace over nothing")
-    XCTAssertTrue(question.takesEdit(saying: "w", draftIsEmpty: true))
-    XCTAssertTrue(question.isTyped)
-    XCTAssertFalse(question.asksByVoice(inChat: false))
-    XCTAssertTrue(question.takeTypingStart(), "the microphone stops once")
-    XCTAssertFalse(question.takeTypingStart())
-  }
-
-  func testNothingIsTypedWhileTheQuestionIsOnItsWay() {
-    var question = drawn(takesTyping: true)
     question.isAsking = true
-    XCTAssertFalse(question.takesEdit(saying: "w", draftIsEmpty: true))
     XCTAssertEqual(question.hints(draftIsEmpty: true, isListening: true), [.asking])
-  }
-
-  func testAFailedMicrophoneLeavesTheFieldOnlyWhereTypingIsAllowed() {
-    var spoken = drawn()
-    XCTAssertFalse(spoken.typeInstead(inChat: false))
-    var typed = drawn(takesTyping: true)
-    XCTAssertTrue(typed.typeInstead(inChat: false))
-    typed.isHandingOver = true
-    typed.end()
-    XCTAssertTrue(typed.takesTyping, "the setting outlives the question")
   }
 
   func testHintsSayWhatTheKeysDo() {
@@ -90,12 +60,8 @@ final class RegionQuestionTests: XCTestCase {
     XCTAssertEqual(spoken.hints(draftIsEmpty: true, isListening: false), [.cancel])
     XCTAssertEqual(spoken.hints(draftIsEmpty: true, isListening: true), [.speakYourQuestion, .cancel])
     XCTAssertEqual(spoken.hints(draftIsEmpty: false, isListening: true), [.ask, .cancel])
-    let typed = drawn(takesTyping: true)
-    XCTAssertEqual(typed.hints(draftIsEmpty: true, isListening: true), [.speakOrTypeYourQuestion, .cancel])
-    var deaf = typed
+    var deaf = spoken
     deaf.hearsNothing = true
-    XCTAssertEqual(deaf.hints(draftIsEmpty: true, isListening: true), [.typeYourQuestion, .cancel])
-    deaf.takesTyping = false
     XCTAssertEqual(deaf.hints(draftIsEmpty: true, isListening: true), [.cancel], "only Cancel while no sound comes")
   }
 

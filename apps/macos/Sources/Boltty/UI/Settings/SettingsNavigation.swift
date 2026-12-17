@@ -5,7 +5,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   case general
   case agents
   case voice
-  case askBoltty = "talk"
   case automations
   case shortcuts
   case privacy
@@ -17,7 +16,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .general: String(localized: "General")
     case .agents: String(localized: "Agents")
     case .voice: String(localized: "Voice")
-    case .askBoltty: String(localized: "Ask Boltty")
     case .automations: String(localized: "Automations")
     case .shortcuts: String(localized: "Shortcuts")
     case .privacy: String(localized: "Privacy")
@@ -29,7 +27,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .general: .settings
     case .agents: .terminal
     case .voice: .mic
-    case .askBoltty: .speakingPerson
     case .automations: .clock
     case .shortcuts: .keyboard
     case .privacy: .lock

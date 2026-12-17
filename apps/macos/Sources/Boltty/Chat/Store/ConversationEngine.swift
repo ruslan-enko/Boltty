@@ -39,16 +39,7 @@ final class ConversationEngine: ObservableObject {
   private var modelsReadAtByProvider: [String: Date] = [:]
   private var modelReads: [String: Task<Void, Never>] = [:]
   private var settingsInForce: [String: AgentSessionOptions] = [:]
-  var computerUseEndpoint: ((UUID) -> String?)?
   var onStopRequested: ((UUID) -> Void)?
-  private var bolttyAsks: [String: (conversationID: UUID, answer: CheckedContinuation<BolttyAnswer?, Never>)] = [:]
-  nonisolated static let bolttyAskPrefix = "boltty-ask-"
-  static let bolttyAskLifetime: TimeInterval = 300
-
-  struct BolttyAnswer: Sendable {
-    var decision: PermissionDecision
-    var words: String?
-  }
   private var seenVersions: [String: String] = [:]
   nonisolated static let modelListLifetime: TimeInterval = 60 * 60
   private static let modelReadDelay: UInt64 = 1_000_000_000
@@ -994,13 +985,7 @@ final class ConversationEngine: ObservableObject {
     return info.id
   }
 
-  func mayUseComputer(_ conversation: Conversation) -> Bool {
-    !conversation.readOnly && !conversation.isAskBoltty
-      && registry.capabilities(forProviderID: conversation.providerID).contains(.computerUse)
-  }
-
   private func sessionOptions(for conversation: Conversation) -> AgentSessionOptions {
-    let usesComputer = conversation.computerUse && mayUseComputer(conversation)
     return AgentSessionOptions(
       directory: conversation.workingDirectory,
       model: conversation.model,
@@ -1009,39 +994,8 @@ final class ConversationEngine: ObservableObject {
         ? nil
         : PermissionMode.resolved(conversation.permissionMode, for: AgentId(rawValue: conversation.providerID))?.id,
       readOnly: conversation.readOnly,
-      planMode: conversation.planMode && !conversation.readOnly,
-      computerUseSocket: usesComputer ? computerUseEndpoint?(conversation.id) : nil
+      planMode: conversation.planMode && !conversation.readOnly
     )
-  }
-
-  func ask(_ prompt: PermissionPrompt, in conversationID: UUID) async -> BolttyAnswer? {
-    guard let remote = store.conversation(id: conversationID)?.remoteSessionID else { return nil }
-    let id = Self.bolttyAskPrefix + UUID().uuidString
-    store.recordInteraction(PendingInteraction(
-      id: id, conversationID: conversationID, remoteSessionID: remote, kind: .permission(prompt)))
-    Task { [weak self] in
-      try? await Task.sleep(for: .seconds(Self.bolttyAskLifetime))
-      self?.endBolttyAsk(id, with: nil)
-    }
-    return await withCheckedContinuation { answer in
-      bolttyAsks[id] = (conversationID, answer)
-    }
-  }
-
-  static func isBolttyAsk(_ permissionID: String) -> Bool { permissionID.hasPrefix(bolttyAskPrefix) }
-
-  private func endBolttyAsk(_ id: String, with answer: BolttyAnswer?) {
-    guard let ask = bolttyAsks.removeValue(forKey: id) else { return }
-    if let decision = answer?.decision {
-      store.resolveInteraction(id: id, in: ask.conversationID, with: .permission(decision))
-    } else {
-      store.expireInteraction(id: id, in: ask.conversationID)
-      if store.transcript(id: ask.conversationID).openInteraction == nil,
-         store.conversation(id: ask.conversationID)?.lastKnownState == .waiting {
-        store.setExecutionState(.working, for: ask.conversationID)
-      }
-    }
-    ask.answer.resume(returning: answer)
   }
 
   func canStopBackgroundWork(_ conversationID: UUID) -> Bool {
@@ -1276,7 +1230,6 @@ final class ConversationEngine: ObservableObject {
 
   func stop(conversationID: UUID) async {
     onStopRequested?(conversationID)
-    for (id, ask) in bolttyAsks where ask.conversationID == conversationID { endBolttyAsk(id, with: nil) }
     guard let remote = store.conversation(id: conversationID)?.remoteSessionID,
           let client = client(for: conversationID)
     else { return }
@@ -1392,10 +1345,6 @@ final class ConversationEngine: ObservableObject {
     decision: PermissionDecision,
     message: String? = nil
   ) async -> Bool {
-    if bolttyAsks[permissionID] != nil {
-      endBolttyAsk(permissionID, with: BolttyAnswer(decision: decision, words: message))
-      return true
-    }
     guard let remote = store.conversation(id: conversationID)?.remoteSessionID,
           let client = client(for: conversationID),
           store.beginSubmitting(interactionID: permissionID, in: conversationID)

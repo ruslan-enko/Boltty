@@ -338,11 +338,11 @@ final class PaletteFileRowView: NSView {
   @objc private func didPressUse() { onUse?(url) }
 }
 
-final class FileQuickLookStore: NSObject, QLPreviewPanelDataSource {
-  nonisolated(unsafe) static let shared = FileQuickLookStore()
-  nonisolated(unsafe) private var url: URL?
+@MainActor
+final class FileQuickLookStore: NSObject, @preconcurrency QLPreviewPanelDataSource {
+  static let shared = FileQuickLookStore()
+  private var url: URL?
 
-  @MainActor
   func show(url: URL, from source: NSView? = nil, crop: CGRect? = nil, grows: Bool = true) {
     if let source, let host = source.window?.contentView as? LightboxHosting {
       guard FileManager.default.fileExists(atPath: url.path) else { return NSSound.beep() }

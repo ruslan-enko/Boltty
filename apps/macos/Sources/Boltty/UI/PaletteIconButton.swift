@@ -113,7 +113,7 @@ class PaletteIconButton: NSButton {
     }
     let area = NSTrackingArea(
       rect: bounds,
-      options: [.activeInKeyWindow, .mouseEnteredAndExited, .inVisibleRect],
+      options: [.activeInKeyWindow, .mouseEnteredAndExited, .mouseMoved],
       owner: self,
       userInfo: nil
     )
@@ -121,7 +121,32 @@ class PaletteIconButton: NSButton {
     trackingArea = area
   }
 
-  override func mouseEntered(with event: NSEvent) { beginHover() }
+  override func mouseEntered(with event: NSEvent) { syncHover(at: event.locationInWindow) }
+
+  override func mouseMoved(with event: NSEvent) {
+    syncHover(at: event.locationInWindow)
+    super.mouseMoved(with: event)
+  }
+
+  // A button may stand past its parent's bounds or under another view: it is hovered where a click would press it.
+  private func reaches(_ windowPoint: NSPoint) -> Bool {
+    guard let content = window?.contentView, let hit = content.hitTest(windowPoint) else { return false }
+    return hit === self || hit.isDescendant(of: self)
+  }
+
+  private func syncHover(at windowPoint: NSPoint) {
+    let inside = reaches(windowPoint)
+    if inside, !isHovered {
+      beginHover()
+    } else if !inside, isHovered {
+      endHover()
+    }
+  }
+
+  private func endHover() {
+    isHovered = false
+    PaletteHelpPresenter.shared.dismiss(for: self)
+  }
 
   private func beginHover() {
     guard !isOutOfSight else { return }
@@ -132,16 +157,12 @@ class PaletteIconButton: NSButton {
     }
   }
 
-  override func mouseExited(with event: NSEvent) {
-    isHovered = false
-    PaletteHelpPresenter.shared.dismiss(for: self)
-  }
+  override func mouseExited(with event: NSEvent) { endHover() }
 
   override func viewDidUnhide() {
     super.viewDidUnhide()
     guard let window, window.isKeyWindow else { return }
-    let location = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-    guard bounds.contains(location), !isHovered else { return }
+    guard !isHovered, reaches(window.mouseLocationOutsideOfEventStream) else { return }
     beginHover()
   }
 
@@ -182,7 +203,7 @@ class PaletteIconButton: NSButton {
 
     isPressed = false
     if let location = window?.mouseLocationOutsideOfEventStream {
-      isHovered = bounds.contains(convert(location, from: nil))
+      isHovered = reaches(location)
     }
     applyTint()
     setScale(1)
@@ -644,19 +665,17 @@ private final class PaletteHelpTag: NSView {
 }
 
 final class PaletteKeycapView: NSView {
-  private let glass = NSGlassEffectView()
+  private let edge = CALayer()
+  private let isOnLight: Bool
 
   init(key: String, side: CGFloat = AgentPaletteMetrics.helpKeycapSize, isOnLight: Bool = false, ink: NSColor? = nil) {
+    self.isOnLight = isOnLight
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
-    glass.style = .regular
-    glass.contentView = NSView()
-    if isOnLight {
-      wantsLayer = true
-      layer?.backgroundColor = AgentPaletteMetrics.keyHintsFilledCap.cgColor
-    } else {
-      addSubview(glass)
-    }
+    wantsLayer = true
+    edge.borderWidth = 1
+    layer?.addSublayer(edge)
+    applyColours()
     let inkColour = ink ?? (isOnLight ? AgentPaletteMetrics.keyHintsFilledInk : PaletteInk.secondary)
     let scale = side / AgentPaletteMetrics.keycapScaleReference
     let font = roundedAppFont(size: (AgentPaletteMetrics.typeFootnote * scale).rounded())
@@ -698,11 +717,25 @@ final class PaletteKeycapView: NSView {
     setAccessibilityElement(false)
   }
 
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    applyColours()
+  }
+
+  // A dynamic colour's cgColor is resolved in the appearance current where it is read: on a light Mac the edge came out black.
+  private func applyColours() {
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      layer?.backgroundColor =
+        (isOnLight ? AgentPaletteMetrics.keyHintsFilledCap : AgentPaletteMetrics.keycapFill).cgColor
+      edge.borderColor = (isOnLight ? AgentPaletteMetrics.keyHintsFilledEdge : AgentPaletteMetrics.keycapEdge).cgColor
+    }
+  }
+
   override func layout() {
     super.layout()
-    glass.frame = bounds
-    let corner = bounds.height / 2
-    glass.cornerRadius = corner
+    let corner = bounds.height * AgentPaletteMetrics.keycapCornerRatio
+    edge.frame = bounds
+    edge.applyPaletteCorner(radius: corner)
     layer?.applyPaletteCorner(radius: corner)
   }
 
@@ -864,7 +897,7 @@ final class PaletteKeyHints: NSView {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     glass.frame = bounds
-    glass.cornerRadius = bounds.height / 2
+    glass.cornerRadius = bounds.height * AgentPaletteMetrics.keycapCornerRatio
     clip.frame = bounds
     CATransaction.commit()
     drawProgress()
@@ -927,15 +960,16 @@ final class PaletteKeyHints: NSView {
     let shown = shownProgress
     clip.isHidden = shown <= 0
     let pill = pill
+    let corner = bounds.height * AgentPaletteMetrics.keycapCornerRatio - AgentPaletteMetrics.keyHintsFillInset
     let reach = pill.width * max(0, shown)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     if shown > 0 {
       let side = max(reach, pill.height)
       fill.frame = pill
-      fill.applyPaletteCorner(radius: pill.height / 2)
+      fill.applyPaletteCorner(radius: corner)
       front.frame = CGRect(x: pill.minX + reach - side, y: pill.minY, width: side, height: pill.height)
-      front.applyPaletteCorner(radius: pill.height / 2)
+      front.applyPaletteCorner(radius: corner)
     }
     CATransaction.commit()
     for (bare, lit) in zip(row.arrangedSubviews, filledRow.arrangedSubviews) {

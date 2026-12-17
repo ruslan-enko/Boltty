@@ -41,7 +41,7 @@ struct ACPAgent: Sendable {
     capabilities: [
       .modelSelection, .modelSwitching, .permissions, .attachments, .images, .interrupt, .resumeSession,
       .workingDirectory, .usageReporting,
-      .rereadableTranscript, .usageLimits, .questions, .commands, .planMode, .computerUse,
+      .rereadableTranscript, .usageLimits, .questions, .commands, .planMode,
     ],
     history: { try GrokChatHistoryTranscript.transcript(sessionID: $0) },
     output: { GrokChatHistoryTranscript.output(sessionID: $0, toolID: $1) },
@@ -76,7 +76,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   func chatTitle(sessionID: String, material: ChatNaming.Material) async -> String? {
     if let title = agent.reads.title {
-      guard let executable = locate() else { return nil }
+      guard let executable = await locate() else { return nil }
       return await title(executable, material)
     }
     guard let read = agent.recordedName else { return nil }
@@ -157,7 +157,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func probe() async -> AgentAvailability {
-    guard let executable = locate() else { return .notInstalled }
+    guard let executable = await locate() else { return .notInstalled }
     if let availability = agent.reads.availability { return await availability(executable) }
     do {
       let result = try await connect()
@@ -173,7 +173,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   func availableModels() async throws -> [AgentModelOption] {
     if let models = agent.reads.models {
-      guard let executable = locate() else { throw AgentClientError.notInstalled }
+      guard let executable = await locate() else { throw AgentClientError.notInstalled }
       return try await models(executable)
     }
     let initialized = try await connect()
@@ -208,7 +208,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   func usageLimits() async -> AgentUsage? {
     if let limits = agent.reads.limits {
-      guard let executable = locate() else { return nil }
+      guard let executable = await locate() else { return nil }
       switch await limits(executable) {
       case let .answered(usage): return usage
       case .unsupported: break
@@ -236,7 +236,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     _ = try await connect()
     let result = try await request("session/new", params: [
       "cwd": options.directory,
-      "mcpServers": ComputerUseServer.acpServers(options.computerUseSocket)
+      "mcpServers": [Any]()
     ])
     guard let sessionID = result.string("sessionId") else {
       throw AgentClientError.transport("\(agent.displayName) did not return a session id.")
@@ -310,12 +310,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func prepareSession(_ id: String, options: AgentSessionOptions) async throws {
-    lock.withLock {
-      if wantedOptions[id]?.computerUseSocket != options.computerUseSocket, sessions[id]?.pendingMessageID == nil {
-        sessions[id] = nil
-      }
-      wantedOptions[id] = options
-    }
+    lock.withLock { wantedOptions[id] = options }
     _ = try await connect()
     try await ensureLoaded(id)
     let current = lock.withLock { () -> (model: ModelSelection?, effort: String?, mode: String) in
@@ -413,7 +408,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     let directory = wanted?.directory ?? FileManager.default.currentDirectoryPath
     do {
       _ = try await request("session/load", params: [
-        "sessionId": id, "cwd": directory, "mcpServers": ComputerUseServer.acpServers(wanted?.computerUseSocket)
+        "sessionId": id, "cwd": directory, "mcpServers": [Any]()
       ])
     } catch {
       log.debug("session/load refused \(id, privacy: .public): \(String(describing: error), privacy: .public)")
@@ -697,7 +692,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   private func launch() async throws -> JSONObject {
-    guard let executable = locate() else { throw AgentClientError.notInstalled }
+    guard let executable = await locate() else { throw AgentClientError.notInstalled }
 
     let process = JSONLineProcess(
       executable: executable,
@@ -992,7 +987,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   func commands(folder: String) async -> [AgentCommand] {
     if let commands = agent.reads.commands {
-      guard let executable = locate() else { return [] }
+      guard let executable = await locate() else { return [] }
       return await commands(executable, folder)
     }
     return lock.withLock {
@@ -1226,12 +1221,13 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     if case let .executionStateChanged(_, state) = event, !state.blocksSending { scheduleRest() }
   }
 
-  private func locate() -> String? {
-    executableOverride ?? JSONLineProcess.locate(provider.program)
+  private func locate() async -> String? {
+    if let executableOverride { return executableOverride }
+    return await JSONLineProcess.locate(provider.program)
   }
 
   private func version() async -> String? {
-    guard let executable = locate(),
+    guard let executable = await locate(),
           let answer = await OneShotCommand.run(
             executable, ["--version"], deadline: OneShotCommand.versionDeadline
           )

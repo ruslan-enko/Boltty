@@ -1053,17 +1053,6 @@ struct VoiceSettingsPage: View {
   }
 }
 
-struct AskBolttySettingsPage: View {
-  @ObservedObject var model: BolttyAISettingsModel
-
-  var body: some View {
-    Form {
-      AskBolttySettingsSection(model: model)
-    }
-    .settingsGroupedPage()
-  }
-}
-
 struct ShortcutsSettingsPage: View {
   @ObservedObject var model: BolttyAISettingsModel
   @State private var hoveredID: String?

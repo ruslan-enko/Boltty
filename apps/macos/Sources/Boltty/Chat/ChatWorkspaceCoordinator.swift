@@ -85,7 +85,6 @@ final class ChatWorkspaceCoordinator {
         },
         markSpent: { [unowned self] providerID, until in markSpent(providerID, until: until) },
         settings: { [unowned self] providerID in newChatSettings(for: providerID) }))
-    outbox.beforeSend = { [unowned self] prompt, id in takeComputerUse(prompt, in: id) }
     outbox.onHandOver = { [unowned self] id in attention.handedOver(id) }
     return outbox
   }
@@ -265,8 +264,7 @@ final class ChatWorkspaceCoordinator {
   }
 
   func prepareAskBolttyConversation(
-    providerID: String, model: ModelSelection?, effort: String?, readOnly: Bool,
-    workingDirectory: String? = nil
+    providerID: String, model: ModelSelection?, effort: String?, workingDirectory: String? = nil
   ) -> Conversation {
     let model = model ?? resolvedDefaultModel(for: providerID)
     let conversation = store.createConversation(
@@ -276,7 +274,7 @@ final class ChatWorkspaceCoordinator {
       model: model,
       reasoningEffort: effort ?? AskBolttyConfiguration.fastestEffort(
         modelOption(for: providerID, model: model)?.effortOptions ?? []),
-      readOnly: readOnly,
+      permissionMode: defaultPermissionMode(providerID),
       isAskBoltty: true
     )
     Task { [engine] in _ = try? await engine.ensureRemoteSession(for: conversation.id) }
@@ -368,14 +366,6 @@ final class ChatWorkspaceCoordinator {
   @discardableResult
   func refuse(permissionID: String, in id: UUID, saying words: String) async -> Bool {
     await cards.answer(permissionID: permissionID, in: id, refusingWith: words)
-  }
-
-  private func takeComputerUse(_ prompt: String, in id: UUID) {
-    guard ComputerUseMention.isAsked(in: prompt),
-          let conversation = store.conversation(id: id), !conversation.computerUse,
-          engine.mayUseComputer(conversation)
-    else { return }
-    store.setComputerUse(true, for: id)
   }
 
   @discardableResult

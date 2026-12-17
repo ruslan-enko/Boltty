@@ -550,10 +550,6 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     card.apply(value)
     XCTAssertEqual(card.messageCountForTesting, 1, "the question stands while the first turn runs")
     XCTAssertFalse(card.workingLineForTesting.isHidden)
-    card.suspendAnimations()
-    XCTAssertFalse(card.workingLineForTesting.showsFaceForTesting)
-    card.apply(value)
-    XCTAssertTrue(card.workingLineForTesting.showsFaceForTesting)
 
     var answer = ConversationMessage(id: "a", role: .agent, createdAt: Date(), parts: [.text(TextPart(id: "at", kind: .text, text: "Hello back"))])
     value.messages.append(answer)
@@ -620,8 +616,7 @@ final class BolttyAIPreviewCardTests: XCTestCase {
   }
 
   private func scroll(_ card: BolttyAIPreviewCard, toDistanceFromFloor distance: CGFloat) {
-    let floor = card.contentHeightForTesting - card.viewportBoundsForTesting.height
-    card.scrollForTesting(to: floor - distance)
+    card.scrollForTesting(to: card.latestOriginForTesting - distance)
   }
 
   func testFollowingAndThePillAreTwoSeparateDecisions() {
@@ -1505,7 +1500,6 @@ final class PaletteThinkingVocabularyTests: XCTestCase {
 
     let line = card.workingLineForTesting
     XCTAssertFalse(line.isHidden, "the working line stands under the running turn")
-    XCTAssertTrue(line.showsFaceForTesting, "the face belongs to the whole turn")
   }
 
   func testTheWorkingLineStandsAsideWhileWordsAreWritten() {

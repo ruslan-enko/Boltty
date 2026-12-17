@@ -461,11 +461,6 @@ final class BolttyAISettingsModel: ObservableObject {
     set { appModel.updateSettings { $0.speechReadAnswers = newValue.rawValue } }
   }
 
-  var askBolttySpeaksAloud: Bool {
-    get { appModel.settings.askBolttySpeaksAloud }
-    set { appModel.updateSettings { $0.askBolttySpeaksAloud = newValue } }
-  }
-
   var supertonicState: LocalModelStore.State { modelState(.supertonic3) }
 
   func modelState(_ id: LocalVoiceModel.ID) -> LocalModelStore.State {

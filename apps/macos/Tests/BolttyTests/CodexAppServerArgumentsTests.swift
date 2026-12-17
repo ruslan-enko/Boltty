@@ -2,6 +2,12 @@ import XCTest
 @testable import Boltty
 
 final class CodexAppServerArgumentsTests: XCTestCase {
+  private let pluginsOff = [
+    "-c", "plugins.computer-use@openai-bundled.enabled=false",
+    "-c", "plugins.unified-computer-use@openai-bundled.enabled=false",
+  ]
+  private let serverOff = ["-c", "mcp_servers.computer-use.enabled=false"]
+
   func testChatGPTAppsComputerUseHookIsLeftOut() {
     let config = """
       model = "gpt-5.5"
@@ -10,7 +16,9 @@ final class CodexAppServerArgumentsTests: XCTestCase {
       [mcp_servers.computer-use]
       command = "./SkyComputerUseClient"
       """
-    XCTAssertEqual(CodexClient.appServerArguments(config: config), ["app-server", "-c", "notify=[]"])
+    XCTAssertEqual(
+      CodexClient.appServerArguments(config: config),
+      ["app-server", "-c", "notify=[]"] + pluginsOff + serverOff)
   }
 
   func testThePersonsOwnHookStays() {
@@ -20,12 +28,12 @@ final class CodexAppServerArgumentsTests: XCTestCase {
       [mcp_servers.computer-use]
       command = "./SkyComputerUseClient"
       """
-    XCTAssertEqual(CodexClient.appServerArguments(config: config), ["app-server"])
+    XCTAssertEqual(CodexClient.appServerArguments(config: config), ["app-server"] + pluginsOff + serverOff)
   }
 
   func testNoConfigOrNoHook() {
-    XCTAssertEqual(CodexClient.appServerArguments(config: nil), ["app-server"])
-    XCTAssertEqual(CodexClient.appServerArguments(config: "model = \"o3\"\n"), ["app-server"])
+    XCTAssertEqual(CodexClient.appServerArguments(config: nil), ["app-server"] + pluginsOff)
+    XCTAssertEqual(CodexClient.appServerArguments(config: "model = \"o3\"\n"), ["app-server"] + pluginsOff)
   }
 }
 

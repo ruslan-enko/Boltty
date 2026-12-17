@@ -92,6 +92,19 @@ final class GrokHistoryTests: XCTestCase {
       GrokChatHistoryTranscript.output(sessionID: "two", toolID: "call-1\nfc_1", root: sessions, host: host), "probe\n")
   }
 
+  func testAStampIsReadInItsOwnOffsetAcrossNoonAndMidnight() {
+    XCTAssertEqual(
+      GrokSessionRecord.date(fromStamp: "Tuesday, Dec 8, 2026, 5:19 PM (UTC+2)"),
+      Date(timeIntervalSince1970: 1_796_743_140))
+    XCTAssertEqual(
+      GrokSessionRecord.date(fromStamp: "Wednesday, Dec 9, 2026, 12:05 AM (UTC-5:30)"),
+      Date(timeIntervalSince1970: 1_796_794_500))
+    XCTAssertEqual(
+      GrokSessionRecord.date(fromStamp: "Wednesday, Dec 9, 2026, 12:05 PM (UTC)"),
+      Date(timeIntervalSince1970: 1_796_817_900))
+    XCTAssertNil(GrokSessionRecord.date(fromStamp: "Wednesday, Dec 9, 2026, 13:05 PM (UTC)"))
+  }
+
   func testGrokTwosRecordComesBeforeAnOlderCopyOfTheSameChat() throws {
     try writeSession(id: "both", history: [#"{"type":"assistant","content":"old"}"#])
     try writeHostSession(id: "both", records: [#"{"role":"assistant","content":[{"type":"text","text":"new"}]}"#], title: nil, cwd: "/Users/me/work")

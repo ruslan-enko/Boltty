@@ -34,7 +34,6 @@ final class ChatOutbox {
   private let store: ConversationStore
   private let engine: ConversationEngine
   var routing: Routing
-  var beforeSend: (_ prompt: String, _ id: UUID) -> Void = { _, _ in }
   var onHandOver: (_ id: UUID) -> Void = { _ in }
 
   private var sending: [UUID: Sending] = [:]
@@ -164,7 +163,6 @@ final class ChatOutbox {
 
   private func send(_ prompt: String, pictures: [ConversationAttachment], to id: UUID) {
     guard !prompt.isEmpty || !pictures.isEmpty else { return }
-    beforeSend(prompt, id)
     sending[id] = Sending(text: prompt, messageCount: store.transcript(id: id).messages.count, sentAt: Date())
     failed[id] = nil
     store.setDraft(prompt, for: id)

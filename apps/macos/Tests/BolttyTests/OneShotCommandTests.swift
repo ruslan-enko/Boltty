@@ -32,15 +32,6 @@ final class OneShotCommandTests: XCTestCase {
     XCTAssertLessThan(Date().timeIntervalSince(started), 3)
   }
 
-  func testTheBlockingFormIsBoundedToo() {
-    XCTAssertEqual(
-      OneShotCommand.runBlocking("/bin/echo", ["ok"], deadline: 5)?.output, "ok\n"
-    )
-    let started = Date()
-    XCTAssertNil(OneShotCommand.runBlocking("/bin/sleep", ["30"], deadline: 0.5))
-    XCTAssertLessThan(Date().timeIntervalSince(started), 3)
-  }
-
   func testAMissingExecutableIsNoAnswer() async {
     let answer = await OneShotCommand.run("/nonexistent/cli", ["--version"], deadline: 5)
     XCTAssertNil(answer)

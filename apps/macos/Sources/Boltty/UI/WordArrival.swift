@@ -39,6 +39,8 @@ final class WordArrival: NSObject {
   private(set) var words: [Word] = []
   var light: [NSColor] = []
   private var link: CADisplayLink?
+  private var end: Timer?
+  private var paintedFrom: Int?
 
   init(text: NSTextView) {
     self.text = text
@@ -48,6 +50,7 @@ final class WordArrival: NSObject {
     self.words = words
     render(at: Motion.now)
     resume()
+    endByTimer()
   }
 
   func add(_ more: [Word]) {
@@ -60,7 +63,8 @@ final class WordArrival: NSObject {
   }
 
   func resume() {
-    guard link == nil, let text, text.window != nil, isSettling else { return }
+    guard isSettling else { return finish() }
+    guard link == nil, let text, text.window != nil else { return }
     let link = text.displayLink(target: self, selector: #selector(tick))
     link.add(to: .main, forMode: .common)
     self.link = link
@@ -71,6 +75,18 @@ final class WordArrival: NSObject {
     link = nil
   }
 
+  private func endByTimer() {
+    end?.invalidate()
+    guard let last = words.map(\.born).max() else { return }
+    let left = last + AgentPaletteMetrics.previewStreamingWordSettle - Motion.now
+    end = Timer.scheduledTimer(withTimeInterval: Motion.scaled(max(0, left)) + 0.05, repeats: false) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, !self.isSettling else { return }
+        self.finish()
+      }
+    }
+  }
+
   /// Setting the text drops temporary attributes; drawn again at once.
   func refresh() {
     if !words.isEmpty { render(at: Motion.now) }
@@ -78,6 +94,8 @@ final class WordArrival: NSObject {
 
   func finish() {
     stop()
+    end?.invalidate()
+    end = nil
     words = []
     clearInk()
   }
@@ -95,6 +113,7 @@ final class WordArrival: NSObject {
 
   private func clearInk() {
     guard let text, let layout = text.layoutManager, let storage = text.textStorage else { return }
+    paintedFrom = nil
     layout.removeTemporaryAttribute(
       .foregroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
   }
@@ -102,9 +121,11 @@ final class WordArrival: NSObject {
   private func render(at now: CFTimeInterval) {
     guard let text, let layout = text.layoutManager, let storage = text.textStorage else { return }
     let length = storage.length
-    let first = words.map(\.range.location).min() ?? length
+    let newest = words.map(\.range.location).min() ?? length
+    let first = min(newest, paintedFrom ?? length, length)
     layout.removeTemporaryAttribute(
       .foregroundColor, forCharacterRange: NSRange(location: first, length: length - first))
+    paintedFrom = words.isEmpty ? nil : min(newest, length)
     let settle = AgentPaletteMetrics.previewStreamingWordSettle
     let still = MotionPreferences.reduceMotion
     text.effectiveAppearance.performAsCurrentDrawingAppearance {

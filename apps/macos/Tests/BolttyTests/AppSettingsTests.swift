@@ -59,26 +59,6 @@ final class AppSettingsTests: XCTestCase {
     XCTAssertEqual(loaded.speechRate, 1.25)
   }
 
-  func testAskBolttyIsReadOnlyAndAutomaticUntilChosen() {
-    let suite = defaults()
-    let fresh = AppSettings.load(defaults: suite)
-    XCTAssertTrue(fresh.askBolttyReadOnly)
-    XCTAssertNil(fresh.askBolttyProviderID)
-    XCTAssertFalse(fresh.askBolttyTakesTyping)
-
-    var settings = fresh
-    settings.askBolttyReadOnly = false
-    settings.askBolttyTakesTyping = true
-    settings.askBolttyProviderID = "codex"
-    settings.askBolttyModelID = "gpt-6-luna"
-    settings.save(defaults: suite)
-    let loaded = AppSettings.load(defaults: suite)
-    XCTAssertFalse(loaded.askBolttyReadOnly)
-    XCTAssertTrue(loaded.askBolttyTakesTyping)
-    XCTAssertEqual(loaded.askBolttyProviderID, "codex")
-    XCTAssertEqual(loaded.askBolttyModelID, "gpt-6-luna")
-  }
-
   func testAnUnsetUpdateCheckIsOnAndAnExplicitOffIsOff() {
     let suite = defaults()
     XCTAssertTrue(AppSettings.load(defaults: suite).checksForUpdates)

@@ -4,7 +4,7 @@ struct KeyCaps: View {
   let choices: [String]
 
   static let side: CGFloat = 20
-  static let corner: CGFloat = 5
+  static var corner: CGFloat { side * AgentPaletteMetrics.keycapCornerRatio }
 
   var body: some View {
     HStack(spacing: 8) {

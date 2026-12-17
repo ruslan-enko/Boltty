@@ -83,7 +83,8 @@ final class FinderSelectionService {
     tell application id "\(finderBundleID)"
       if not running then return ""
       set out to POSIX path of (desktop as alias) & linefeed
-      repeat with window_ in (every Finder window)
+      set windows_ to every Finder window
+      repeat with window_ in windows_
         set here to ""
         try
           set here to POSIX path of (target of window_ as alias)

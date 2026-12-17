@@ -113,6 +113,6 @@ final class AgentInstaller: ObservableObject {
   }
 
   nonisolated static func isHere(_ program: String) async -> Bool {
-    await Task.detached { JSONLineProcess.locate(program) != nil }.value
+    await JSONLineProcess.locate(program) != nil
   }
 }
