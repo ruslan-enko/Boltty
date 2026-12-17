@@ -1,5 +1,18 @@
-Sources/Boltty/UI/AgentPaletteView.swift:cifilter-blur
-Sources/Boltty/UI/AgentPaletteView.swift:nscolor-components
-Sources/Boltty/UI/PaletteGlassHost.swift:nscolor-components
-Sources/Boltty/UI/PaletteIconButton.swift:cifilter-blur
-Sources/Boltty/UI/Settings/SetupWindow.swift:font-size
+Sources/Boltty/UI/AgentPaletteView.swift:cifilter-blur:guard let blur = CIFilter(name: "CIGaussianBlur") else { return }  ×1
+Sources/Boltty/UI/AgentPaletteView.swift:nscolor-components:static let promptIconTintColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)  ×1
+Sources/Boltty/UI/AgentPaletteView.swift:nscolor-components:static let promptTypingTextColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)  ×1
+Sources/Boltty/UI/PaletteGlassHost.swift:nscolor-components:color: NSColor(srgbRed: r, green: g, blue: b, alpha: alpha),  ×1
+Sources/Boltty/UI/PaletteGlassHost.swift:nscolor-components:static let reducedTransparencyFill = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)  ×1
+Sources/Boltty/UI/PaletteIconButton.swift:cifilter-blur:let blur = CIFilter(name: "CIGaussianBlur")  ×1
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 11, design: .monospaced))  ×1
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 11, weight: .medium, design: .rounded))  ×1
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 11, weight: .semibold, design: .rounded))  ×1
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 12, design: .rounded))  ×4
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 12, weight: .medium, design: .rounded))  ×1
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 13, weight: .medium, design: .rounded))  ×1
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 13, weight: .semibold, design: .rounded))  ×1
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 15, design: .rounded))  ×1
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 15, weight: .semibold, design: .rounded))  ×2
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 32, weight: .semibold, design: .rounded))  ×1
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:Text("Opens Boltty AI").font(.system(size: 14, weight: .semibold, design: .rounded))  ×1
+Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:Text(title).font(.system(size: 14, weight: .semibold, design: .rounded))  ×1

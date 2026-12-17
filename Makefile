@@ -42,6 +42,7 @@ test-all:
 lint:
 	$(APP_DIR)/scripts/lint-architecture.sh
 	$(APP_DIR)/scripts/lint-design.sh
+	$(APP_DIR)/scripts/lint-bans.sh
 
 scene:
 	$(APP_DIR)/scripts/scene.sh $(or $(S),--list)

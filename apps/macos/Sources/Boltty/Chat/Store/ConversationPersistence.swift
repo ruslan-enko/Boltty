@@ -198,7 +198,7 @@ final class ConversationPersistence {
 
   private func quarantine(_ url: URL, as label: String = "damaged") {
     guard isPrimary else { return }
-    let stamp = ISO8601DateFormatter().string(from: Date())
+    let stamp = ISO8601Stamp.string(from: Date())
       .replacingOccurrences(of: ":", with: "-")
     let target = url.deletingPathExtension()
       .appendingPathExtension("\(label)-\(stamp).json")

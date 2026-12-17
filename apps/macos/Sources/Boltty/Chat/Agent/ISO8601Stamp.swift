@@ -5,6 +5,10 @@ enum ISO8601Stamp {
     scan(value) ?? reference(value)
   }
 
+  static func string(from date: Date) -> String {
+    ISO8601DateFormatter().string(from: date)
+  }
+
   private static func scan(_ value: String) -> Date? {
     var year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0
     var yearDigits = 0, monthDigits = 0, dayDigits = 0

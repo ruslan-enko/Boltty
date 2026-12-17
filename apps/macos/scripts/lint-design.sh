@@ -1,129 +1,97 @@
 #!/usr/bin/env bash
-#   ./scripts/lint-design.sh                    перевірити (код 1 = нові порушення)
-#   ./scripts/lint-design.sh --update-baseline  зафіксувати поточний борг
+#   ./scripts/lint-design.sh                    exit 1 on a violation the baseline does not hold
+#   ./scripts/lint-design.sh --update-baseline  drop fixed lines from the baseline; it never adds one
+# The baseline holds lines, not files: a new violation in a file it names still fails.
 
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 BASELINE="scripts/lint-baseline.txt"
 MODE="${1:-check}"
+SEARCH="Sources/Boltty"
+EXCLUDE='(^|/)(BolttyBrand|BolttyTypeface|MascotPalette)\.swift$'
 
-if [[ -d "Sources/Boltty" ]]; then
-  SEARCH=(Sources/Boltty)           # наявний застосунок
-elif [[ -d "Sources/BolttyUI" ]]; then
-  SEARCH=(Sources/BolttyUI Sources/BolttyShell)
-  [[ -d App ]] && SEARCH+=(App)
-else
-  SEARCH=(.)
+if [[ ! -d "$SEARCH" ]]; then
+  echo "✗ $SEARCH is gone: the design contract checks nothing. Point the linter at the sources."
+  exit 2
 fi
 
-EXCLUDE='(^|/)(\.build|DerivedData|Tests|BolttyBrand|BolttyTypeface|MascotPalette|\.git)'
-
-swift_files() {
-  find "${SEARCH[@]}" -name '*.swift' -type f 2>/dev/null | grep -Ev "$EXCLUDE" | sort
-}
-
+# name :: pattern (ERE) :: what to use instead
 RULES=(
-'layer-radius|\.cornerRadius[[:space:]]*=[[:space:]]*[0-9.]*[1-9]|радіус літералом — Radius.* з BolttyDesign'
-'nsvisualeffect|NSVisualEffectView|на macOS 26 це NSGlassEffectView / .glassEffect через BolttyDesign'
-'cifilter-blur|CIFilter\(name:[[:space:]]*"CIGaussianBlur"|ручний блюр це не скло — системний матеріал'
-'nscolor-components|NSColor\((srgbRed|red|calibratedRed|deviceRed|hue|white):|Palette.* — кольори в asset catalog'
-'nsfont-size|NSFont\.systemFont\(ofSize:|BolttyTypeface / .boltty(_:) — інакше Dynamic Type ігнорується'
-
-'cornerRadius|\.cornerRadius\([^:]*\)|ConcentricRectangle() або RoundedRectangle(cornerRadius:style: .continuous)'
-'material|\.(ultraThin|thin|regular|thick|ultraThick)Material|.bolttySurface(...) — матеріал обирає BolttyDesign'
-'blur|\.blur\(radius:|blur() це не скло — .glassEffect(...)'
-'font-custom|\.font\(\.custom\(|.boltty(_:weight:) — SF Pro Rounded через design: .rounded'
-'font-size|\.font\(\.system\(size:|фіксований кегль ігнорує Dynamic Type'
-'hex|0x[0-9A-Fa-f]{6}|Palette.* (дані палітри — виняток, їм місце в BolttyDesign)'
+'layer-radius :: \.cornerRadius[[:space:]]*=[[:space:]]*[0-9.]*[1-9] :: A corner comes from PaletteCorner (renderedCorner, inset(by:)) or a named AgentPaletteMetrics value, never a literal.'
+'nsvisualeffect :: NSVisualEffectView :: Glass is the system'"'"'s: PaletteGlassHost, GlassCircleButton, NSGlassEffectView.'
+'cifilter-blur :: CIFilter\(name:[[:space:]]*"CIGaussianBlur" :: No Core Image blur: Accelerate'"'"'s tent filter (AgentAppIcon.glow), or the system glass.'
+'nscolor-components :: NSColor\((srgbRed|red|calibratedRed|deviceRed|hue|white): :: A colour with a hue is OKLCH(l, c, h); white, black and greys are NSColor.white / .black or PaletteInk.'
+'nsfont-size :: NSFont\.systemFont\(ofSize: :: SF Pro Rounded: roundedAppFont(size:weight:) at a size from AgentPaletteMetrics.'
+'swiftui-corner :: \.cornerRadius\([^:]*\) :: RoundedRectangle(cornerRadius:style: .continuous) or ConcentricRectangle().'
+'swiftui-material :: \.(ultraThin|thin|regular|thick|ultraThick)Material :: Glass is the system'"'"'s: .glassEffect, with density over it.'
+'swiftui-blur :: \.blur\(radius: :: A blur is not glass: .glassEffect.'
+'swiftui-font-custom :: \.font\(\.custom\( :: SF Pro Rounded: .font(.system(.body, design: .rounded)) by text style.'
+'swiftui-font-size :: \.font\(\.system\(size: :: A text style (.body, .callout…) with design: .rounded, so Dynamic Type applies.'
+'hex :: 0x[0-9A-Fa-f]{6} :: A colour is OKLCH(l, c, h); palette data lives in BolttyBrand and MascotPalette.'
 )
 
-# The regex holds `|` too: the name ends at the first one, the hint starts after the last.
-rule_name()  { printf '%s' "${1%%|*}"; }
-rule_hint()  { printf '%s' "${1##*|}"; }
-rule_regex() { local h="${1##*|}"; local r="${1#*|}"; printf '%s' "${r%"|$h"}"; }
+field() { awk -v n="$2" 'BEGIN { FS = " :: " } { print $(n + 1) }' <<< "$1"; }
 
-validate_rules() {
-  local bad=0 name regex
-  for entry in "${RULES[@]}"; do
-    name=$(rule_name "$entry"); regex=$(rule_regex "$entry")
-    printf '' | grep -E "$regex" >/dev/null 2>&1
-    if (( $? > 1 )); then
-      echo "✗ [$name] regex не компілюється: $regex" >&2
-      bad=1
-    fi
-  done
-  if (( bad )); then
-    echo "" >&2
-    echo "Лінтер зупинено. Правило, що не компілюється, мовчки пропускає все." >&2
+for entry in "${RULES[@]}"; do
+  printf '' | grep -E "$(field "$entry" 1)" >/dev/null 2>&1
+  if (( $? > 1 )); then
+    echo "✗ [$(field "$entry" 0)] the pattern does not compile: a rule that cannot run passes everything."
     exit 2
   fi
-}
+done
+
+files=$(find "$SEARCH" -name '*.swift' -type f | grep -Ev "$EXCLUDE" | sort)
 
 collect() {
-  local files; files=$(swift_files)
-  [[ -z "$files" ]] && return 0
+  local entry name regex
   for entry in "${RULES[@]}"; do
-    local rule regex
-    rule=$(rule_name "$entry"); regex=$(rule_regex "$entry")
-    echo "$files" | while read -r f; do
-      if grep -E "$regex" "$f" 2>/dev/null | grep -qvE '^\s*(//|\*|/\*)'; then
-        echo "$f:$rule"
-      fi
-    done
-  done
+    name=$(field "$entry" 0); regex=$(field "$entry" 1)
+    # shellcheck disable=SC2086
+    grep -HE -- "$regex" $files /dev/null 2>/dev/null \
+      | grep -vE '^[^:]+:[[:space:]]*(//|\*|/\*)' \
+      | awk -v rule="$name" '{
+          i = index($0, ":"); file = substr($0, 1, i - 1); line = substr($0, i + 1)
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
+          print file ":" rule ":" line }'
+  done | sort | uniq -c | sed -E 's/^ *([0-9]+) (.*)$/\2  ×\1/'
 }
 
 hint_for() {
+  local entry
   for entry in "${RULES[@]}"; do
-    [[ "$(rule_name "$entry")" == "$1" ]] && { rule_hint "$entry"; echo; return; }
+    [[ "$(field "$entry" 0)" == "$1" ]] && { field "$entry" 2; return; }
   done
 }
 
-validate_rules
-CURRENT=$(collect | sort -u)
+CURRENT=$(collect)
+OLD=$( [[ -f "$BASELINE" ]] && grep -v '^$' "$BASELINE" | sort -u || true)
+NEW=$(comm -13 <(printf '%s\n' "$OLD") <(printf '%s\n' "$CURRENT") | grep -v '^$' || true)
+FIXED=$(comm -23 <(printf '%s\n' "$OLD") <(printf '%s\n' "$CURRENT") | grep -v '^$' | while IFS= read -r l; do
+  grep -qF -- "${l%  ×*}  ×" <<< "$NEW" || printf '%s\n' "$l"
+done)
 
 if [[ "$MODE" == "--update-baseline" ]]; then
-  mkdir -p scripts
-  printf '%s\n' "$CURRENT" | grep -v '^$' > "$BASELINE"
-  echo "Записано $(grep -c . "$BASELINE" 2>/dev/null || echo 0) рядків у $BASELINE"
-  echo "Комітьте його. Він має тільки зменшуватись."
+  comm -12 <(printf '%s\n' "$OLD") <(printf '%s\n' "$CURRENT") | grep -v '^$' > "$BASELINE"
+  echo "$BASELINE holds $(grep -c . "$BASELINE") lines. It only shrinks: a new violation is fixed, not added."
   exit 0
-fi
-
-if [[ -f "$BASELINE" ]]; then
-  NEW=$(comm -13 <(sort -u "$BASELINE") <(printf '%s\n' "$CURRENT" | grep -v '^$'))
-  FIXED=$(comm -23 <(sort -u "$BASELINE") <(printf '%s\n' "$CURRENT" | grep -v '^$'))
-else
-  NEW=$(printf '%s\n' "$CURRENT" | grep -v '^$')
-  FIXED=""
 fi
 
 if [[ -n "$FIXED" ]]; then
-  echo "✓ Виправлено з минулого разу:"
-  echo "$FIXED" | sed 's/^/    /'
-  echo "  → --update-baseline, щоб борг не повернувся"
-  echo ""
+  echo "✓ Fixed since the baseline was written (run --update-baseline to keep them fixed):"
+  printf '%s\n' "$FIXED" | sed 's/^/    /'
 fi
 
 if [[ -z "$NEW" ]]; then
-  if [[ -f "$BASELINE" ]]; then
-    left=$(grep -c . "$BASELINE" 2>/dev/null || echo 0)
-    echo "✓ Нових порушень немає. У baseline лишилось: $left"
-    [[ "$left" == "0" ]] && echo "  → baseline порожній, видаліть $BASELINE"
-  else
-    echo "✓ Design contract clean"
-  fi
+  echo "✓ Design contract clean ($(printf '%s\n' "$OLD" | grep -c .) baselined lines left)"
   exit 0
 fi
 
-echo "✗ Нові порушення дизайн-контракту:"
-echo ""
-printf '%s\n' "$NEW" | while IFS=: read -r file rule; do
+echo "✗ Design contract (AGENTS.md, Design contract):"
+printf '%s\n' "$NEW" | while IFS= read -r hit; do
+  file=${hit%%:*}; rest=${hit#*:}; rule=${rest%%:*}; line=${rest#*:}; line=${line%  ×1}
   echo "  $file"
+  echo "    $line"
   echo "    [$rule] $(hint_for "$rule")"
 done
-echo ""
-echo "Правила — AGENTS.md, *Design contract (AppKit)*. Якщо це борг у чужому файлі — --update-baseline,"
-echo "але не для коду, який ви щойно написали."
 exit 1

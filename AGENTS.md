@@ -272,7 +272,13 @@ changes send `objectWillChange`). Pasted files (`Boltty/Pasteboard`) go a week a
   fallback, and `AgentInstaller`, whose script goes down stdin. Prompts go down
   stdin, never through `sh`.
 
-A check that could not run is not a check that passed: both linters fail when
+`scripts/lint-bans.sh` refuses, with no baseline, what this file says never to use: SF
+Symbols, the system accent, `Date.FormatStyle`, `ISO8601DateFormatter` outside
+`ISO8601Stamp`, `NSGlassEffectContainerView`, `presentsWithTransaction`, `NSAlert` outside
+the files that confirm, Swift packages, `typeText` and bare or real defaults in tests, and an
+agent's credit in a commit. A rule a pattern can hold goes there, not into prose here.
+
+A check that could not run is not a check that passed: every linter fails when
 a directory they guard is missing or a rule's regex does not compile.
 
 ## A child process can die at any moment
@@ -2505,7 +2511,8 @@ processes, so it is Boltty's to give.
   logs cost minutes against the debug dylib).
 - Forbidden (the design linter fails): literal `layer.cornerRadius`,
   `NSVisualEffectView`, `CIGaussianBlur`, component colour constructors,
-  `NSFont.systemFont(ofSize:)`. `scripts/lint-baseline.txt` may only shrink.
+  `NSFont.systemFont(ofSize:)`. `scripts/lint-baseline.txt` holds old lines, not files,
+  and `--update-baseline` only takes lines out.
 - **Help tags** (a view that shows one keeps its `toolTip` from AppKit, as
   `PaletteIconButton` does, or the system's shows too) are drawn like a menu row inside the panel, above the control,
   450 ms delay, instant when moving between controls. A cold one fades in and grows

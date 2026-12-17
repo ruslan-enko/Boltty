@@ -16,10 +16,16 @@ jobs:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Architecture
         run: apps/macos/scripts/lint-architecture.sh
       - name: Design contract
         run: apps/macos/scripts/lint-design.sh
+      - name: Bans
+        env:
+          LINT_COMMITS: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+        run: apps/macos/scripts/lint-bans.sh
 
   test:
     name: Unit tests

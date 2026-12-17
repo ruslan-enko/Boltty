@@ -137,13 +137,16 @@ deadlock; and tests use `isolatedDefaults(…)`, never
 ```bash
 apps/macos/scripts/lint-architecture.sh   # structural rules (see below)
 apps/macos/scripts/lint-design.sh         # the AppKit design contract
+apps/macos/scripts/lint-bans.sh           # APIs and patterns that are never used
 ```
 
 The architecture linter holds a handful of invariants: nothing under `UI/`
 starts a process, `NSPanel`, the status item and the Carbon hotkey each live in
 one file, resumes go by stored id, no `bypassPermissions`, and the shell is
 called in exactly one place. The design linter fails only on new debt;
-`scripts/lint-baseline.txt` lists the old, and it should only ever shrink.
+`scripts/lint-baseline.txt` lists the old lines, and `--update-baseline` only takes
+fixed ones out. The bans linter has no baseline: each ban says why and what to use
+instead, and a new one comes with every violation cleaned up.
 
 ## Adding an agent
 
