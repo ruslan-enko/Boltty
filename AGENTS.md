@@ -2674,6 +2674,11 @@ processes, so it is Boltty's to give.
 3. **Run no tests while working.** Build to check it compiles,
    install with `release.sh --local`, and stop; the maintainer judges by eye. From a
    Boltty chat that install waits for the person to quit Boltty: say so.
+   **To see a change to the panel, photograph it**: `apps/macos/scripts/scene.sh
+   --list`, then `scene.sh <scene>…` writes `.scratch/scenes/<scene>.png` and `.txt`
+   (what VoiceOver reads) of the real panel in that state, and shows them with the change,
+   before and after (`-o` a folder each). A state with no scene gets one in
+   `SceneShots.swift`.
    **Before any push, run `make check`** (the linters, and the suites
    that name what changed) and fix what is red in the same push. Left to CI, 13 of
    60 runs went red, nine of them a test still holding what a change had just

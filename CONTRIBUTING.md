@@ -111,6 +111,19 @@ TEST_RUNNER_BOLTTY_LIVE_AGENTS=1 xcodebuild -scheme Boltty -configuration Debug 
   -only-testing:BolttyTests/AgentAdapterLiveTests test
 ```
 
+To see the panel in a given state without clicking to it, photograph a scene: the
+real panel, fed made-up chats, over a fixed backdrop. Each writes a picture and the
+text VoiceOver reads, into `.scratch/scenes`:
+
+```bash
+./scripts/scene.sh --list                 # what each scene shows
+./scripts/scene.sh chat permission        # those two
+./scripts/scene.sh -o /tmp/before all     # every scene, into a folder of your own
+```
+
+It takes the screen for a few seconds a scene, and the test runner needs Screen
+Recording. Scenes live in `Tests/BolttyTests/SceneShots.swift`.
+
 UI tests (`BolttyUITests`) drive the real mouse and keyboard, so they're never
 selected automatically; name them when you mean to run them.
 
@@ -177,8 +190,8 @@ not localized.
 
 ## Pull requests
 
-- Keep a PR to one thing. A UI change is easier to review with a screenshot or
-  a short recording.
+- Keep a PR to one thing. A UI change comes with the scenes it touches, before
+  and after (`scripts/scene.sh`), or a short recording.
 - A commit message is one plain sentence about what changed, the way the history
   reads: "Boltty wears its own icons". Say why in the body if it isn't obvious.
 - Comments explain *why* something is the way it is. Who decided and when

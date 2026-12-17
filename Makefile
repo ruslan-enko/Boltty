@@ -4,7 +4,7 @@ XCODEBUILD := xcodebuild -project $(APP_DIR)/Boltty.xcodeproj -scheme Boltty \
 	-configuration Debug -destination 'platform=macOS' -derivedDataPath $(DERIVED)
 
 .DEFAULT_GOAL := help
-.PHONY: help build run install dmg check test test-all lint clean
+.PHONY: help build run install dmg check test test-all lint scene clean
 
 help:
 	@echo "make build      Debug build"
@@ -15,6 +15,7 @@ help:
 	@echo "make test       tests covering your uncommitted changes"
 	@echo "make test-all   every unit test"
 	@echo "make lint       architecture and design linters"
+	@echo "make scene S=…  photograph the panel in named states (S=all for every one)"
 	@echo "make clean      remove the Debug build"
 
 build:
@@ -41,6 +42,9 @@ test-all:
 lint:
 	$(APP_DIR)/scripts/lint-architecture.sh
 	$(APP_DIR)/scripts/lint-design.sh
+
+scene:
+	$(APP_DIR)/scripts/scene.sh $(or $(S),--list)
 
 clean:
 	rm -rf $(DERIVED)
