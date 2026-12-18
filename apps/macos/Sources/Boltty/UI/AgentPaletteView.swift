@@ -5251,9 +5251,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     return inset + folder + plan + target + send + words
   }
 
-
   var isAttachVisibleForTesting: Bool { !attachRestDisc.isHidden }
-  func pressAttachForTesting() { attachButtonPressed() }
 
   @objc private func attachButtonPressed() {
     if actionPalette.isOpen {

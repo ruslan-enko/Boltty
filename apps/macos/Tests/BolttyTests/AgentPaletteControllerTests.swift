@@ -827,7 +827,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     view.layoutSubtreeIfNeeded()
 
     XCTAssertTrue(view.isAttachVisibleForTesting)
-    view.pressAttachForTesting()
+    XCTAssertTrue(view.press(.attach))
     XCTAssertEqual(view.currentDraft.attachments.count, 1)
   }
 
@@ -1199,12 +1199,13 @@ final class BolttyAIWorkingDirectoryTests: XCTestCase {
     conversations.deletableChats = [own]
 
     let menu = try XCTUnwrap(controller.sessionMenu(for: own))
-    XCTAssertEqual(menu.items.map(\.title), ["Open Chat", "Rename", "Pin Chat", "", "Delete Chat"])
-    menu.performActionForItem(at: 2)
+    XCTAssertEqual(menu.items.map(\.title),
+                   ["Open Chat", "", "Rename", "Pin Chat", "", "Repeat", "", "Copy Chat", "", "Delete Chat"])
+    menu.performActionForItem(at: menu.indexOfItem(withTitle: "Pin Chat"))
     XCTAssertEqual(try XCTUnwrap(controller.sessionMenu(for: own)).items.map(\.title),
-                   ["Open Chat", "Rename", "Unpin Chat", "", "Delete Chat"])
+                   ["Open Chat", "", "Rename", "Unpin Chat", "", "Repeat", "", "Copy Chat", "", "Delete Chat"])
     XCTAssertEqual(try XCTUnwrap(controller.sessionMenu(for: bare)).items.map(\.title),
-                   ["Open Chat"])
+                   ["Open Chat", "", "Repeat", "", "Copy Chat"])
   }
 
   func testChoosingAFolderBeforeTheFirstSendIsWhatTheConversationStartsIn() throws {
