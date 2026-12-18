@@ -34,6 +34,7 @@ enum BolttyIcon: String, CaseIterable {
   case clock
   case circleDashed = "circle-dashed"
   case circleDotted = "circle-dotted"
+  case ellipsis
   case checkCircle = "check-circle"
   case warning
   case bellBadge = "bell-badge"

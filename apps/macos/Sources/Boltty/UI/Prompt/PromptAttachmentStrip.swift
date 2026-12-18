@@ -86,6 +86,7 @@ final class PromptAttachmentStrip: NSView {
     }
     for attachment in next where !knew.contains(attachment.id) {
       let card = PromptAttachmentCard(attachment: attachment, corner: placement.corner)
+      card.lightboxFile = try? PromptAttachmentStore.shared.fileURL(for: attachment)
       card.onRemove = { [weak self] in self?.onRemove?(attachment.id) }
       card.onOpen = { [weak self, weak card] in
         guard let card else { return }

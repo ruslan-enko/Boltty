@@ -9,7 +9,11 @@ final class BolttyAISessionRowView: NSView {
   var onActivate: (() -> Void)?
   var onContextMenu: ((NSEvent) -> Void)?
   var onHover: (() -> Void)?
+  var onMore: ((NSView) -> Void)? {
+    didSet { syncMore() }
+  }
   private(set) var isHighlightedRow = false
+  private let more = PaletteIconButton()
 
   private(set) var item: BolttyAISessionItem
 
@@ -17,6 +21,7 @@ final class BolttyAISessionRowView: NSView {
     guard highlighted != isHighlightedRow else { return }
     isHighlightedRow = highlighted
     renderHighlight(animated: animated)
+    syncMore()
   }
 
   private let background = GradientFillView()
@@ -79,6 +84,18 @@ final class BolttyAISessionRowView: NSView {
     unreadDot.isHidden = true
     unreadDot.setAccessibilityElement(false)
     background.addSubview(unreadDot)
+    more.image = BolttyIcon.ellipsis.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.typeMeta + 2))
+    more.isBordered = false
+    more.imagePosition = .imageOnly
+    more.restingTint = PaletteInk.secondary
+    more.hoverTint = PaletteInk.primary
+    more.hoverBackground = PaletteInk.fill
+    more.target = self
+    more.action = #selector(pressMore)
+    more.toolTip = String(localized: "row.more", defaultValue: "More", comment: "The ⋯ on a chat row, opening its menu")
+    more.alphaValue = 0
+    more.isHidden = true
+    background.addSubview(more)
 
     heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.resultsRowHeight).isActive = true
 
@@ -115,8 +132,16 @@ final class BolttyAISessionRowView: NSView {
     let regionSide = AgentPaletteMetrics.resultsMascotSize
     let faceInset = AgentPaletteMetrics.resultsRowFaceInset
     let marked = item.askedRegionPath != nil || item.repeats
-    let regionRoom = !marked ? 0
+    let regionRoom = !marked && !showsMore ? 0
       : faceInset - AgentPaletteMetrics.resultsRowTextTrailing + regionSide + AgentPaletteMetrics.resultsUnreadDotGap
+    let moreSide = AgentPaletteMetrics.resultsMoreSide
+    let moreFrame = NSRect(
+      x: pill.width - AgentPaletteMetrics.resultsRowFaceInset - moreSide + (moreSide - regionSide) / 2,
+      y: ((pill.height - moreSide) / 2).rounded(), width: moreSide, height: moreSide)
+    if more.frame != moreFrame {
+      more.frame = moreFrame
+      more.cornerRadius = moreSide / 2
+    }
     if marked {
       let regionFrame = NSRect(
         x: pill.width - faceInset - regionSide,
@@ -177,6 +202,32 @@ final class BolttyAISessionRowView: NSView {
     syncRegion()
     syncWorking()
   }
+
+  private var moreShown = false
+
+  private var showsMore: Bool { onMore != nil && (isHovered && !hoverIsQuiet || isHighlightedRow) }
+
+  private func syncMore() {
+    let shows = showsMore
+    guard shows != moreShown else { return }
+    moreShown = shows
+    let marks = [region, clock] as [NSView]
+    if shows { more.isHidden = false }
+    let target: CGFloat = shows ? 1 : 0
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = MotionPreferences.reduceMotion ? 0 : AgentPaletteMetrics.hoverFadeDuration
+      more.animator().alphaValue = target
+      for mark in marks { mark.animator().alphaValue = 1 - target }
+    } completionHandler: { [weak self] in
+      MainActor.assumeIsolated {
+        guard let self, !self.showsMore else { return }
+        self.more.isHidden = true
+      }
+    }
+    needsLayout = true
+  }
+
+  @objc private func pressMore() { onMore?(more) }
 
   private func syncRegion() {
     clock.isHidden = !item.repeats || item.askedRegionPath != nil
@@ -458,6 +509,7 @@ final class BolttyAISessionRowView: NSView {
 
   private func renderHighlight(animated: Bool) {
     syncTitleInk(animated: animated)
+    syncMore()
     guard let layer = background.gradientLayer else { return }
     let colors = highlightColors()
     let previous = layer.colors as? [CGColor] ?? []

@@ -19,7 +19,7 @@ final class PaletteNoticeView: NSView {
     init(_ kind: AgentFailureReport.Kind) {
       switch kind {
       case .broke: self = .failure
-      case .limit: self = .waiting(.clock)
+      case .limit: self = .waiting(.circleDashed)
       case .signIn: self = .waiting(.lock)
       case .folder: self = .waiting(.folder)
       case .model: self = .waiting()

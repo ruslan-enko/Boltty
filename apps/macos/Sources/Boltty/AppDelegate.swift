@@ -126,14 +126,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       coordinator.routesAutomatically = { [weak appModel] in
         appModel?.settings.routesAutomatically ?? true
       }
-      coordinator.defaultModelID = { [weak appModel] id in
-        appModel?.settings.defaultModelByProvider[id]
-      }
-      coordinator.defaultEffortID = { [weak appModel] id in
-        appModel?.settings.defaultEffortByProvider[id]
-      }
-      coordinator.defaultPermissionMode = { [weak appModel] id in
-        appModel?.settings.permissionModeByProvider[id]
+      coordinator.agentPreferences = { [weak appModel] id in
+        appModel?.settings.preferences(for: id) ?? AgentPreferences()
       }
     }
     let notifications = SystemAttentionNotificationService()
@@ -328,6 +322,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       controller.attach(automations: chat.automations) { [weak self, weak chat] id in
         guard let latest = chat?.store.orderedConversations.first(where: { $0.automationID == id }) else { return }
         self?.requirePalette()?.addressConversation(latest.id)
+      } start: { [weak self] suggestion in
+        self?.requirePalette()?.startAutomation(
+          named: suggestion.name, request: suggestion.request, repeating: suggestion.schedule)
       }
     }
     controller.usageRow = { [weak self] in self?.chat?.usageGlanceRow(for: $0) }

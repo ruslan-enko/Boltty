@@ -52,6 +52,7 @@ final class ChatOutbox {
 
   func pending(_ id: UUID) -> Sending? { sending[id] }
   func isSending(_ id: UUID) -> Bool { sending[id] != nil }
+  func isRoutedAutomatically(_ id: UUID) -> Bool { automatic[id] != nil }
   func failedPrompt(_ id: UUID) -> String? { failed[id] }
   func queuedPrompt(_ id: UUID) -> String? { queued[id]?.words }
   func queuedPictures(_ id: UUID) -> [ConversationAttachment] { queued[id]?.pictures ?? [] }

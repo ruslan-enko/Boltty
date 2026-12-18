@@ -13,21 +13,56 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onDraftChange: (() -> Void)?
   private var isRestoringChatDraft = false
   var earlierRequests: (() -> [String])?
-  private var recall: Recall? {
+  private enum FieldUse {
+    case words
+    case recalling(Recall)
+    case finding(Finding)
+    case pickingChat
+    case searchingChats
+  }
+  private var fieldUse = FieldUse.words {
     didSet { syncRecallLook() }
+  }
+  private var composerUse: ComposerUse {
+    switch fieldUse {
+    case .words: .words
+    case .recalling: .recalling
+    case .finding: .finding
+    case .pickingChat: .pickingChat
+    case .searchingChats: .searchingChats
+    }
+  }
+  private var recall: Recall? {
+    get {
+      guard case .recalling(let walk) = fieldUse else { return nil }
+      return walk
+    }
+    set {
+      if let newValue { fieldUse = .recalling(newValue) } else if case .recalling = fieldUse { fieldUse = .words }
+    }
   }
   private struct Recall {
     var requests: [String]
     var shown: Int?
     let draft: PromptDraft
   }
-  private var finding: Finding?
+  private var finding: Finding? {
+    get {
+      guard case .finding(let walk) = fieldUse else { return nil }
+      return walk
+    }
+    set {
+      if let newValue { fieldUse = .finding(newValue) } else if case .finding = fieldUse { fieldUse = .words }
+    }
+  }
   private struct Finding {
     var find = ChatFind()
     let draft: PromptDraft
   }
   var onStop: (() -> Void)?
   var onChatAction: ((ChatAction) -> Void)?
+  var chatMenu: ((UUID) -> NSMenu?)?
+  var onChatChord: ((ChatChord, UUID?) -> Bool)?
   var repeatMenu: ((String?) -> NSMenuItem?)?
   var offersSideChat: (() -> Bool)?
 
@@ -71,6 +106,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onCancelQueuedPrompt: ((UUID) -> PromptDraft?)?
   var onOpenSettings: (() -> Void)?
   var onChooseAttachments: (() -> Void)?
+  var onAttachMenu: (() -> Void)?
   var onRegionEvent: ((RegionQuestion.Event) -> Void)?
   private let screenOutlines = ScreenSelectionOverlay()
   private let selectionPointerHint = ScreenSelectionPointerHint()
@@ -79,6 +115,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onWillShowSessions: (() -> Void)?
   var onOpenSession: ((UUID) -> Void)?
   var onSessionContextMenu: ((UUID, NSEvent, NSView) -> Void)?
+  var onSessionMoreMenu: ((UUID, NSView) -> Void)?
   var onContentSizeChange: (() -> Void)?
   var onVoiceToggle: (() -> Void)?
   var onVoiceCancel: (() -> Void)?
@@ -124,6 +161,14 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     return width
   }()
   private var shownModelChip: BolttyAIModelChip?
+  private let repeatChipButton = RepeatChipButton()
+  private let repeatChipSlot = NSView()
+  private lazy var repeatChipWidth = repeatChipSlot.widthAnchor.constraint(equalToConstant: 0)
+  private var shownRepeatChip: String?
+  var pendingRepeat: AutomationSchedule? {
+    didSet { if pendingRepeat != oldValue { syncRepeatChip() } }
+  }
+  var onRepeatChip: ((NSView) -> Void)?
   var onModelMenu: (() -> Void)?
   var onAgentMenu: ((NSView) -> Void)?
   var onCyclePermissionMode: (() -> Void)?
@@ -244,6 +289,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     placeDirectorySlot(inChat: chat)
   }
   private func placeDirectorySlot(inChat chat: Bool) {
+    placeRepeatSlot(inChat: chat)
     let from = chat ? trailingControls : leadingControls
     guard from.views.contains(directorySlot) else { return }
     from.removeView(directorySlot)
@@ -258,6 +304,46 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       trailingControls.insertView(branchSlot, at: afterRing + 1, in: .leading)
     }
   }
+  private func placeRepeatSlot(inChat chat: Bool) {
+    let from = chat ? trailingControls : leadingControls
+    guard from.views.contains(repeatChipSlot) else { return }
+    from.removeView(repeatChipSlot)
+    if chat {
+      let afterModel = (leadingControls.views(in: .leading).firstIndex(of: modelChipSlot) ?? -1) + 1
+      leadingControls.insertView(repeatChipSlot, at: afterModel, in: .leading)
+    } else {
+      let ring = trailingControls.views(in: .leading).firstIndex(of: planRing) ?? 0
+      trailingControls.insertView(repeatChipSlot, at: ring, in: .leading)
+    }
+  }
+
+  private func syncRepeatChip() {
+    let schedule = pendingRepeat ?? (regionChat == nil ? addressedPreview?.repetition?.schedule : nil)
+    let text = composerIsUp && !asksAboutRegion ? schedule.map { AutomationWords.chip($0) } : nil
+    let hidden = text == nil
+    if repeatChipButton.isHidden != hidden { repeatChipButton.isHidden = hidden }
+    let width = text.map(RepeatChipButton.width) ?? 0
+    if repeatChipWidth.constant != width {
+      repeatChipWidth.constant = width
+      needsLayout = true
+    }
+    let stack = repeatChipSlot.superview as? NSStackView
+    stack?.setCustomSpacing(hidden ? 0 : stack?.spacing ?? 0, after: repeatChipSlot)
+    if stack === leadingControls, !modelChipButton.isHidden {
+      leadingControls.setCustomSpacing(
+        hidden ? leadingControls.spacing : AgentPaletteMetrics.modelChipLeadingGap, after: modelChipSlot)
+    }
+    guard text != shownRepeatChip else { return }
+    shownRepeatChip = text
+    guard let text, let schedule else { return }
+    repeatChipButton.show(text)
+    repeatChipButton.toolTip = AutomationWords.schedule(schedule)
+    repeatChipButton.setAccessibilityLabel(AutomationWords.repeatTitle)
+    repeatChipButton.setAccessibilityValue(AutomationWords.schedule(schedule))
+  }
+
+  @objc private func repeatChipPressed() { onRepeatChip?(repeatChipButton) }
+
   private func syncSendButton() {
     let glyphBefore = sendButton.button.image
     defer {
@@ -288,7 +374,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       sendButton.button.image = stopGlyph
       setSendDiscEnabled(!stopIsPending)
       sendButton.button.toolTip = stopIsPending ? String(localized: "Stopping…") : stopTooltip
-      sendButton.button.helpShortcut = stopIsPending ? nil : "⌘."
+      sendButton.button.helpShortcut = stopIsPending ? nil : PanelChord.stop.display
       sendButton.button.helpRows = []
       sendButton.button.setAccessibilityLabel(String(localized: "Stop"))
       return
@@ -305,10 +391,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     sendButton.button.helpShortcut = "↵"
     var rows: [PaletteHelpRow] = []
     if queues, addressedPreview?.canSteer == true {
-      rows.append(PaletteHelpRow(title: String(localized: "Send Now"), shortcut: "⌘↵"))
+      rows.append(PaletteHelpRow(title: String(localized: "Send Now"), shortcut: PanelChord.steer.display))
     }
     if queues, stopIsAvailable {
-      rows.append(PaletteHelpRow(title: String(localized: "Stop"), shortcut: "⌘."))
+      rows.append(PaletteHelpRow(title: String(localized: "Stop"), shortcut: PanelChord.stop.display))
     }
     sendButton.button.helpRows = rows
   }
@@ -417,11 +503,20 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private lazy var promptHostTrailing = promptHost.trailingAnchor.constraint(
     equalTo: promptCapsule.trailingAnchor
   )
-  private lazy var editorTrailing = promptScroll.trailingAnchor.constraint(
-    equalTo: promptForeground.trailingAnchor,
-    constant: -(AgentPaletteMetrics.restingControlsTrailingInset
-      + AgentPaletteMetrics.voiceOrbDiameter + AgentPaletteMetrics.promptMicTextSpacing)
-  )
+  private lazy var editorTrailing: NSLayoutConstraint = {
+    let constraint = promptScroll.trailingAnchor.constraint(
+      equalTo: promptForeground.trailingAnchor,
+      constant: -(AgentPaletteMetrics.restingControlsTrailingInset
+        + AgentPaletteMetrics.voiceOrbDiameter + AgentPaletteMetrics.promptMicTextSpacing))
+    constraint.priority = .defaultHigh + 49
+    return constraint
+  }()
+  private lazy var editorClearOfControls: NSLayoutConstraint = {
+    let constraint = promptScroll.trailingAnchor.constraint(
+      lessThanOrEqualTo: trailingControls.leadingAnchor, constant: -AgentPaletteMetrics.promptMicTextSpacing)
+    constraint.priority = .required - 1
+    return constraint
+  }()
   private lazy var controlsTrailing = trailingControls.trailingAnchor.constraint(
     equalTo: promptForeground.trailingAnchor,
     constant: -AgentPaletteMetrics.restingControlsTrailingInset
@@ -443,14 +538,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     PaletteSurface(
       hasChat: addressedPreview != nil,
       listIsOpen: isResultsExpanded,
-      fieldIsPrompt: mode == .prompt,
+      use: composerUse,
       isListening: isVoiceListening,
       isProcessingVoice: isVoiceProcessing,
       glowFillsShell: voiceGlow.fillsShell,
       asksByVoice: asksByVoice,
       hasRegion: regionQuestion.isActive,
-      isRecalling: recall != nil,
-      isFinding: finding != nil,
       showsNoAgents: showsNoAgentsState,
       takesRegions: onRegionEvent != nil,
       hasRegionChat: regionChat != nil)
@@ -594,11 +687,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   )
   private var isVoiceListening = false
   private var isVoiceProcessing = false
-  private var voicePrefixDraft: PromptDraft?
-  private var appliedVoiceTranscript: String?
-  private var voicePrefixLength: Int?
-  private var voiceExpectedText: String?
-  private var voiceTranscriptWasInterrupted = false
+  private var dictation: DictationTake?
   private var isApplyingVoiceTranscript = false
   private var promptRemeasureWorkItem: DispatchWorkItem?
   private var isPerformingLayout = false
@@ -623,9 +712,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private enum Mention {
     case chat(BolttyAISessionItem)
     case file(FileMention.Candidate)
+    case repeating(RepeatMention)
   }
 
   var chatHistory: ((UUID) -> (title: String, history: String)?)?
+  var offersRepeat: (() -> Bool)?
+  var onRepeatChosen: ((AutomationSchedule) -> Void)?
 
   private lazy var mentionPicker: ComposerSuggestionPicker<Mention> = {
     let picker = ComposerSuggestionPicker<Mention>(
@@ -634,20 +726,35 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       switch mention {
       case let .chat(item):
         return ComposerSuggestion(
-          icon: .link, title: item.title, detail: item.agent.displayName, detailKind: .note)
+          icon: .link, title: item.title, detail: item.agent.shortDisplayName, detailKind: .note,
+          section: String(localized: "suggestions.chats", defaultValue: "Chats", comment: "Heading over chats in the @ list"),
+          face: item.agent)
+      case let .repeating(choice):
+        return ComposerSuggestion(
+          icon: .clock, title: choice.title, detail: AutomationWords.schedule(choice.schedule), detailKind: .note,
+          section: AutomationWords.repeatTitle)
       case let .file(candidate):
         let parent = (candidate.relativePath as NSString).deletingLastPathComponent
         return ComposerSuggestion(
           icon: candidate.isDirectory ? .folder : .doc,
           title: candidate.url.lastPathComponent,
-          detail: parent.hasPrefix("/") ? (parent as NSString).abbreviatingWithTildeInPath : parent)
+          detail: parent.hasPrefix("/") ? (parent as NSString).abbreviatingWithTildeInPath : parent,
+          section: String(localized: "suggestions.files", defaultValue: "Files", comment: "Heading over files in the @ list"))
       }
     }
     picker.shellFrame = { [weak self] in self?.surfaceFrame ?? .zero }
+    picker.listFrame = { [weak self] in self?.suggestionFrame(height: $0) }
+    picker.listWidth = { [weak self] in self?.suggestionWidth() }
+    picker.previewFile = { mention in
+      guard case let .file(candidate) = mention else { return nil }
+      return candidate.url
+    }
     picker.onPick = { [weak self] mention, range in
+      self?.noteListUsed()
       switch mention {
       case let .chat(item): self?.attachChat(item, replacing: range)
       case let .file(candidate): self?.attachMentioned(candidate.url, replacing: range)
+      case let .repeating(choice): self?.chooseRepeat(choice.schedule, replacing: range)
       }
     }
     picker.onOpenChange = { [weak self] in self?.syncTrailingHint() }
@@ -663,7 +770,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
                          detailKind: .leadingNote)
     }
     picker.shellFrame = { [weak self] in self?.surfaceFrame ?? .zero }
-    picker.onPick = { [weak self] command, range in self?.useCommand(command, replacing: range) }
+    picker.listFrame = { [weak self] in self?.suggestionFrame(height: $0) }
+    picker.listWidth = { [weak self] in self?.suggestionWidth() }
+    picker.onPick = { [weak self] command, range in
+      self?.noteListUsed()
+      self?.useCommand(command, replacing: range)
+    }
     picker.onOpenChange = { [weak self] in self?.syncTrailingHint() }
     return picker
   }()
@@ -678,7 +790,22 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     case search
   }
 
-  private(set) var mode: Mode = .prompt
+  private(set) var mode: Mode {
+    get {
+      switch fieldUse {
+      case .pickingChat: .picking
+      case .searchingChats: .search
+      default: .prompt
+      }
+    }
+    set {
+      switch newValue {
+      case .picking: fieldUse = .pickingChat
+      case .search: fieldUse = .searchingChats
+      case .prompt: if composerUse.isList { fieldUse = .words }
+      }
+    }
+  }
 
   var fieldIsQuery: Bool { mode == .search }
 
@@ -779,6 +906,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     PaletteHelpPresenter.shared.dismiss()
     mentionPicker.reset()
     commandPicker.reset()
+    actionPalette.close()
     endScreenSelection()
     leaveAddressing(animated: false)
     field.clearPrompt()
@@ -799,11 +927,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if collapses, screenSelectionPhase == .idle { beginFaceFlight() } else if !listening { endFaceFlight() }
     if !listening { listeningFace.hear(0) }
     if listening, !isVoiceListening {
-      voicePrefixDraft = field.draft
-      appliedVoiceTranscript = nil
-      voicePrefixLength = (field.string as NSString).length
-      voiceExpectedText = field.string
-      voiceTranscriptWasInterrupted = false
+      dictation = DictationTake(draft: field.draft, fieldText: field.string)
     }
     if listening { setComposerKeyTarget(.text) }
     isVoiceListening = listening
@@ -863,10 +987,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var isVoiceGlowActive: Bool { voiceGlow.phase != .idle }
 
   func discardVoiceTranscript() {
-    let draft = voicePrefixDraft ?? PromptDraft()
-    field.setDraft(draft)
-    appliedVoiceTranscript = nil
-    voicePrefixLength = (field.string as NSString).length
+    field.setDraft(dictation?.before ?? PromptDraft())
+    dictation?.restart(fieldText: field.string)
     hintLabel.isHidden = !field.isEmptyPrompt
     applyPromptForegroundAppearance()
     if isResultsExpanded {
@@ -883,22 +1005,18 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   func applyVoiceTranscript(_ transcript: String) {
-    guard !voiceTranscriptWasInterrupted else { return }
-    if let expected = voiceExpectedText, field.string != expected { return }
-    // Apple's volatile results repeat whenever the speaker pauses; each one would
-    // rebuild the document and the list.
-    guard transcript != appliedVoiceTranscript else { return }
-    appliedVoiceTranscript = transcript
+    let change = dictation?.change(for: transcript, fieldText: field.string)
+      ?? .setDraft(PromptDraft(transcript))
+    if case .none = change { return }
     isApplyingVoiceTranscript = true
     defer {
       isApplyingVoiceTranscript = false
-      voiceExpectedText = field.string
+      dictation?.settle(on: field.string)
     }
-
-    if !replaceSpokenTail(with: transcript) {
-      var draft = voicePrefixDraft ?? PromptDraft()
-      draft.append(text: transcript)
-      field.setDraft(draft)
+    switch change {
+    case .none: break
+    case .replaceTail(let start, let tail): field.replaceTail(from: start, with: tail)
+    case .setDraft(let draft): field.setDraft(draft)
     }
     hintLabel.isHidden = !field.isEmptyPrompt
     applyPromptForegroundAppearance()
@@ -931,21 +1049,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let height = AgentPaletteMetrics.listeningWordedHeight(
       lines: measured.lines, lineHeight: listeningWords.lineHeight)
     return CGSize(width: width, height: height)
-  }
-
-  private func replaceSpokenTail(with transcript: String) -> Bool {
-    guard let prefixLength = voicePrefixLength else { return false }
-    let document = field.string as NSString
-    guard document.length >= prefixLength else { return false }
-
-    let shown = document.substring(from: prefixLength)
-    let common = shown.commonPrefix(with: transcript)
-    let commonLength = (common as NSString).length
-    field.replaceTail(
-      from: prefixLength + commonLength,
-      with: String(transcript.dropFirst(common.count))
-    )
-    return true
   }
 
   @discardableResult
@@ -1001,7 +1104,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     syncSelectionBar()
   }
 
+  private var selectionBarWords: (words: String, message: ConversationMessage)?
+
   private func syncSelectionBar() {
+    if let selected = selectedAnswer { selectionBarWords = (selected.words, selected.message) }
+    if selectionBar?.isAsking == true { return }
     guard let selected = selectedAnswer, !dictatesInChat, lightbox == nil,
           let anchor = selectionAnchor(in: selected.text)
     else {
@@ -1041,6 +1148,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private func makeSelectionBar() -> PaletteSelectionBar {
     let bar = PaletteSelectionBar()
     bar.onAction = { [weak self] action in self?.act(on: action) }
+    bar.onCancel = { [weak self] in
+      self?.dismissSelectionBar()
+      _ = self?.focusField()
+    }
     addSubview(bar, positioned: .above, relativeTo: nil)
     selectionBar = bar
     selectionMonitor = NSEvent.addLocalMonitorForEvents(
@@ -1084,6 +1195,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private func dismissSelectionBar() {
     guard let bar = selectionBar else { return }
     selectionBar = nil
+    selectionBarWords = nil
     bar.removeFromSuperview()
     if let selectionMonitor { NSEvent.removeMonitor(selectionMonitor) }
     selectionMonitor = nil
@@ -1094,6 +1206,27 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func act(on action: PaletteSelectionBar.Action) {
+    if case let .ask(question) = action {
+      guard let kept = selectionBarWords else { return dismissSelectionBar() }
+      selectedAnswer?.text.setSelectedRange(NSRange())
+      heldSelection = nil
+      dismissSelectionBar()
+      let wasEmpty = currentDraft.isEffectivelyEmpty
+      applyIngest(.attachments([
+        PromptAttachment.quote(kept.words, label: currentDraft.nextGeneratedLabel(for: .quote)),
+      ]))
+      if wasEmpty {
+        field.insertText(question, replacementRange: field.selectedRange())
+        onDraftChange?()
+        _ = focusField(caretAtEnd: true)
+        confirmSelectionOrSubmit()
+      } else {
+        onDraftChange?()
+        _ = focusField(caretAtEnd: true)
+        field.insertText(" " + question, replacementRange: field.selectedRange())
+      }
+      return
+    }
     guard let selected = selectedAnswer else { return dismissSelectionBar() }
     let words = selected.words.trimmingCharacters(in: .whitespacesAndNewlines)
     selected.text.setSelectedRange(NSRange())
@@ -1109,6 +1242,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       onDraftChange?()
       focusField(caretAtEnd: true)
       if action == .dictate, !micButton.isHidden, micButton.isEnabled { micButtonPressed() }
+    case .ask:
+      break
     }
   }
 
@@ -1138,6 +1273,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       content: content, named: name, file: file, source: source, room: room,
       scale: parent.backingScaleFactor, crop: crop)
     panel.contentView = view
+    view.showGallery(lightboxGallery(around: source))
     view.onClosed = { [weak self, weak view, weak parent, weak panel] in
       if let panel {
         parent?.removeChildWindow(panel)
@@ -1162,11 +1298,47 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       lightbox.close()
       return false
     }
-    if event.type == .keyDown,
-       [kVK_Escape, kVK_Space, kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode)) {
+    guard event.type == .keyDown else { return true }
+    let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+    let key = event.latinCharactersIgnoringModifiers
+    switch Int(event.keyCode) {
+    case kVK_Escape, kVK_Space, kVK_Return, kVK_ANSI_KeypadEnter:
       lightbox.close()
+    case kVK_LeftArrow where modifiers.isEmpty:
+      lightbox.step(-1)
+    case kVK_RightArrow where modifiers.isEmpty:
+      lightbox.step(1)
+    default:
+      guard modifiers == [.command] || modifiers == [.command, .shift] else { break }
+      switch key {
+      case "=", "+": lightbox.zoom(by: AgentPaletteMetrics.lightboxZoomStep)
+      case "-": lightbox.zoom(by: 1 / AgentPaletteMetrics.lightboxZoomStep)
+      case "0": lightbox.resetZoom()
+      case "c" where modifiers == [.command]: lightbox.copyPicture()
+      default: break
+      }
     }
     return true
+  }
+
+  private func lightboxGallery(around source: NSView) -> [PaletteLightboxView.GalleryItem] {
+    let container: NSView = [attachmentStrip as NSView, previewCard].first { source.isDescendant(of: $0) } ?? source
+    var found: [(item: PaletteLightboxView.GalleryItem, at: CGPoint)] = []
+    var seen = Set<String>()
+    func walk(_ view: NSView) {
+      if let picture = view as? LightboxSource, !view.isHiddenOrHasHiddenAncestor,
+         let file = picture.lightboxFile, PaletteLightboxView.isPicture(file),
+         seen.insert(file.standardizedFileURL.path).inserted,
+         FileManager.default.fileExists(atPath: file.path) {
+        let shown: NSView = source.isDescendant(of: view) ? source : view
+        let frame = view.convert(view.bounds, to: nil)
+        found.append((PaletteLightboxView.GalleryItem(file: file, source: shown), CGPoint(x: frame.minX, y: frame.maxY)))
+        return
+      }
+      view.subviews.forEach(walk)
+    }
+    walk(container)
+    return found.sorted { $0.at.y != $1.at.y ? $0.at.y > $1.at.y : $0.at.x < $1.at.x }.map(\.item)
   }
 
   func closeLightbox(animated: Bool = true) {
@@ -1184,6 +1356,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       held.copy(nil)
       return true
     }
+    if selectionBar?.isAsking == true { return false }
     let barWasUp = selectionBar != nil
     dismissSelectionBar()
     if barWasUp, modifiers.isEmpty, event.keyCode == UInt16(kVK_Escape) { return true }
@@ -1290,6 +1463,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       let lastWidth = lastSlot === branchSlot ? branchSlotWidth.constant : directorySlotWidth.constant
       leadingControls.setCustomSpacing(lastWidth == 0 ? leadingControls.spacing : gap, after: lastSlot)
     }
+    syncRepeatChip()
     guard chip != shownModelChip else { return }
     let wasShown = shownModelChip != nil
     shownModelChip = chip
@@ -1385,7 +1559,23 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if preview.question?.takesWordsAsAnswer == true {
       return String(localized: "Or type your own answer")
     }
-    return chatComposerPlaceholder
+    return teachesLists ? chatComposerListsPlaceholder : chatComposerPlaceholder
+  }
+
+  static let chatComposerListsPlaceholder = String(
+    localized: "composer.replyTaught", defaultValue: "Reply… @ for files, / for skills",
+    comment: "The open chat's empty composer, the first few times")
+  static let listsTaughtKey = "boltty.composer.listsUsed"
+
+  static var teachesLists: Bool {
+    !AppDelegate.isHostingUnitTests
+      && UserDefaults.standard.integer(forKey: listsTaughtKey) < AgentPaletteMetrics.listsTaughtUses
+  }
+
+  private func noteListUsed() {
+    guard Self.teachesLists else { return }
+    let used = UserDefaults.standard.integer(forKey: Self.listsTaughtKey)
+    UserDefaults.standard.set(used + 1, forKey: Self.listsTaughtKey)
   }
 
   static let refusalHelp = String(localized: "Deny and Send")
@@ -1424,6 +1614,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     routingLabel.stringValue = note
     routingLabel.toolTip = nil
     routingRow.toolTip = nil
+    routingButton.isHidden = false
     routingRow.isHidden = false
     showsHandOverNote = true
     announce(note)
@@ -1436,6 +1627,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     routingLabel.stringValue = fallback.sentence
     routingLabel.toolTip = fallback.tooltip
     routingRow.toolTip = fallback.tooltip
+    routingButton.isHidden = false
     routingRow.isHidden = false
     announce(fallback.sentence)
     anchorErrorLabel()
@@ -1625,6 +1817,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     dismissSelectionBar()
     mentionPicker.reset()
     commandPicker.reset()
+    actionPalette.close()
     commandList = nil
     if !resumingChat { picker.forgetReturn() }
     surfaceReady = false
@@ -1850,6 +2043,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if previewCard.superview == nil {
       previewCard.onClose = { [weak self] in self?.goBack() }
       previewCard.onAction = { [weak self] in self?.onChatAction?($0) }
+      previewCard.chatMenu = { [weak self] id in self?.chatMenu?(id) }
       previewCard.onRenameEnded = { [weak self] in _ = self?.focusField() }
       previewCard.repeatMenu = { [weak self] in self?.repeatMenu?($0) }
       previewCard.onOffersLatestChange = { [weak self] offers in
@@ -2226,7 +2420,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       button.isEnabled = !agentChoices.isEmpty
       button.toolTip = String(localized: "New Chat")
     }
-    button.helpShortcut = button.isEnabled ? "⌘N" : nil
+    button.helpShortcut = button.isEnabled ? PanelChord.newChat.display : nil
   }
 
   @objc private func startNewChatFromHistory() {
@@ -2312,6 +2506,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     row.onContextMenu = { [weak self, weak row] event in
       guard let self, let row else { return }
       self.onSessionContextMenu?(id, event, row)
+    }
+    if let onSessionMoreMenu {
+      row.onMore = { button in onSessionMoreMenu(id, button) }
     }
     row.hoverIsQuiet = picker.hoverIsQuiet
     row.isCoveredAt = { [weak self] point in
@@ -2489,6 +2686,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     guard mode == .prompt else { return }
     mentionPicker.reset()
     commandPicker.reset()
+    actionPalette.close()
     setComposerKeyTarget(.text)
     leaveAddressing(animated: false)
     mode = .picking
@@ -2656,6 +2854,80 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
   }
 
+  private func suggestionWidth() -> CGFloat? {
+    if addressedPreview == nil, mode != .prompt {
+      return min(AgentPaletteMetrics.actionListWidth, surfaceFrame.width - AgentPaletteMetrics.shellContentInset * 2)
+    }
+    let width = addressedPreview != nil ? promptHost.frame.width : surfaceFrame.width
+    return width > 0 ? width : nil
+  }
+
+  private func suggestionFrame(height: CGFloat) -> NSRect? {
+    let gap = AgentPaletteMetrics.mentionGap
+    if addressedPreview != nil {
+      let composer = promptHost.convert(promptHost.bounds, to: self)
+      guard composer.width > 0 else { return nil }
+      let y = isFlipped ? composer.minY - gap - height : composer.maxY + gap
+      return NSRect(x: composer.minX, y: y, width: composer.width, height: height)
+    }
+    let shell = surfaceFrame
+    guard shell.width > 0 else { return nil }
+    if mode != .prompt, let width = suggestionWidth() {
+      let foot = AgentPaletteMetrics.historyFootHeight
+      let y = isFlipped ? shell.maxY - foot - height : shell.minY + foot
+      return NSRect(x: shell.midX - width / 2, y: y, width: width, height: height)
+    }
+    let y = isFlipped ? shell.maxY + gap : shell.minY - gap - height
+    return NSRect(x: shell.minX, y: y, width: shell.width, height: height)
+  }
+
+  private func pressChatChord(_ chord: ChatChord) -> Bool {
+    guard regionChat == nil, !asksInRegion, !dictatesInChat, finding == nil else { return false }
+    let id = addressedPreview?.id ?? (mode != .prompt || isHistoryOpen ? selectedResultID : nil)
+    return onChatChord?(chord, id) ?? false
+  }
+
+  func leaveChatForList() {
+    guard addressedPreview != nil, regionChat == nil else { return }
+    leaveAddressing(animated: true)
+    openSwitcher()
+    _ = focusField()
+  }
+
+  func press(_ chord: ComposerChord) -> Bool { pressComposerChord(chord) }
+
+  func findFromActions() -> Bool { beginFind() }
+
+  var isShowingList: Bool { mode != .prompt }
+
+  var composerOffers: Set<ComposerChord> {
+    guard mode == .prompt, !asksInRegion, !dictatesInChat else { return [] }
+    var offered: Set<ComposerChord> = []
+    if !micButton.isHidden, micButton.isEnabled { offered.insert(.dictate) }
+    if !directoryChip.isHidden { offered.insert(.folder) }
+    if !attachRestDisc.isHidden, attachRestDisc.button.isEnabled { offered.insert(.attach) }
+    if !modelChipButton.isHidden, modelChipButton.isEnabled { offered.insert(.model) }
+    return offered
+  }
+
+  func beginMention() {
+    guard mode == .prompt, focusField() else { return }
+    let text = field.string as NSString
+    let caret = field.selectedRange().location
+    let before = caret > 0 && caret <= text.length ? text.substring(with: NSRange(location: caret - 1, length: 1)) : " "
+    let mark = before.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "@" : " @"
+    field.insertText(mark, replacementRange: field.selectedRange())
+  }
+
+  func newChatFromActions() {
+    if mode != .prompt {
+      _ = startNewChatFromKeyboard()
+      return
+    }
+    if addressedPreview != nil { leaveAddressing(animated: true) }
+    _ = focusField()
+  }
+
   private func pressComposerChord(_ chord: ComposerChord) -> Bool {
     guard mode == .prompt else { return false }
     if asksInRegion || dictatesInChat, chord != .dictate { return true }
@@ -2664,6 +2936,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     case .folder: directoryChip
     case .attach: attachRestDisc.button
     case .model: modelChipButton
+    }
+    if chord == .attach, !attachRestDisc.isHidden, attachRestDisc.button.isEnabled {
+      onChooseAttachments?()
+      return true
     }
     let standing = switch chord {
     case .dictate: !micButton.isHidden
@@ -2721,6 +2997,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   static func promptPlaceholder(chosen: AgentId?, planned: AgentId?) -> String {
     guard let agent = chosen ?? planned else { return String(localized: "Describe a task or ask") }
+    if teachesLists {
+      return String(
+        localized: "Ask \(agent.shortDisplayName), @ for files, / for skills",
+        comment: "The first screen's empty prompt, the first few times")
+    }
     return String(localized: "Ask \(agent.displayName)")
   }
 
@@ -2811,12 +3092,18 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     field.onPaste = { [weak self] forcePlainText in
       self?.handlePaste(forcePlainText: forcePlainText)
     }
-    field.onCommandPeriod = { [weak self] in self?.stopFromKeyboard() ?? false }
-    field.onCommandReturn = { [weak self] in self?.submitSteeringFromKeyboard() ?? false }
-    field.onCommandN = { [weak self] in self?.startNewChatFromKeyboard() ?? false }
-    field.onCommandF = { [weak self] in self?.beginFind() ?? false }
+    field.onPanelChord = { [weak self] chord in
+      guard let self else { return false }
+      return switch chord {
+      case .stop: stopFromKeyboard()
+      case .steer: submitSteeringFromKeyboard()
+      case .newChat: startNewChatFromKeyboard()
+      case .find: beginFind()
+      }
+    }
     previewCard.onFindCountChange = { [weak self] count in self?.findCountChanged(count) }
     field.onComposerChord = { [weak self] in self?.pressComposerChord($0) ?? false }
+    field.onChatChord = { [weak self] in self?.pressChatChord($0) ?? false }
     field.onMouseDown = { [weak self] in self?.setComposerKeyTarget(.text) }
     field.onAttachmentsChange = { [weak self] animated in
       guard let self else { return }
@@ -2902,12 +3189,32 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       modelChipButton.topAnchor.constraint(equalTo: modelChipSlot.topAnchor),
       modelChipButton.bottomAnchor.constraint(equalTo: modelChipSlot.bottomAnchor),
     ])
-    trailingControls.setViews([planRing, directorySlot, branchSlot, micButton, sendSlot], in: .leading)
+    repeatChipSlot.translatesAutoresizingMaskIntoConstraints = false
+    repeatChipSlot.addSubview(repeatChipButton)
+    repeatChipButton.target = self
+    repeatChipButton.action = #selector(repeatChipPressed)
+    repeatChipButton.setAccessibilityIdentifier("boltty.ask.repeat")
+    repeatChipButton.isHidden = true
+    NSLayoutConstraint.activate([
+      repeatChipWidth,
+      repeatChipSlot.heightAnchor.constraint(equalToConstant: ComposerControlGroup.target),
+      repeatChipButton.leadingAnchor.constraint(equalTo: repeatChipSlot.leadingAnchor),
+      repeatChipButton.trailingAnchor.constraint(equalTo: repeatChipSlot.trailingAnchor),
+      repeatChipButton.topAnchor.constraint(equalTo: repeatChipSlot.topAnchor),
+      repeatChipButton.bottomAnchor.constraint(equalTo: repeatChipSlot.bottomAnchor),
+    ])
+    trailingControls.setViews([repeatChipSlot, planRing, directorySlot, branchSlot, micButton, sendSlot], in: .leading)
     ComposerControlGroup.style(planRing)
     ComposerControlGroup.style(directoryChip)
     ComposerControlGroup.style(branchChip)
     ComposerControlGroup.style(attachRestDisc.button)
     ComposerControlGroup.style(modelChipButton)
+    ComposerControlGroup.style(repeatChipButton)
+    repeatChipButton.wantsLayer = true
+    repeatChipButton.restingBackground = AgentPaletteMetrics.folderChipFill
+    repeatChipButton.hoverBackground = AgentPaletteMetrics.folderChipFill
+    repeatChipButton.layer?.backgroundColor = AgentPaletteMetrics.folderChipFill.cgColor
+    repeatChipButton.cornerRadius = AgentPaletteMetrics.folderChipCornerRadius(chat: true)
     modelChipButton.wantsLayer = true
     modelChipButton.restingBackground = AgentPaletteMetrics.folderChipFill
     modelChipButton.hoverBackground = AgentPaletteMetrics.folderChipFill
@@ -3010,7 +3317,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       promptScroll.centerYAnchor.constraint(equalTo: promptForeground.centerYAnchor),
     ]
     expandedPromptConstraints = [expandedPromptTop]
-    NSLayoutConstraint.activate(inlineControlConstraints + [editorTrailing])
+    NSLayoutConstraint.activate(inlineControlConstraints + [editorTrailing, editorClearOfControls])
 
     applyPromptForegroundAppearance()
     applyMicAppearance()
@@ -3395,6 +3702,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     syncDirectoryChipVisibility()
     syncSendButton()
     promptHostTrailing.constant = 0
+    editorClearOfControls.isActive = !bottomControls
     editorTrailing.constant = bottomControls
       ? -AgentPaletteMetrics.chatComposerTextLeading
       : -restingEditorTrailing(chat: chat)
@@ -3963,7 +4271,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private var regionHintIsNeeded: Bool {
-    UserDefaults.standard.integer(forKey: AgentPaletteMetrics.regionsDrawnKey)
+    areaHintAsked || UserDefaults.standard.integer(forKey: AgentPaletteMetrics.regionsDrawnKey)
       < AgentPaletteMetrics.regionHintUses
   }
 
@@ -4930,7 +5238,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       : AgentPaletteMetrics.restingControlsTrailingInset
     let gap = AgentPaletteMetrics.restingControlsSpacing
     let target = composerControlDiameter
-    let folder = chat || directorySlotWidth.constant == 0 ? 0 : directorySlotWidth.constant + gap
+    let folderWidth = chat ? 0 : directorySlotWidth.constant
+    let branchWidth = chat || folderWidth == 0 ? 0 : branchSlotWidth.constant
+    let folder = folderWidth == 0 ? 0
+      : folderWidth + (branchWidth == 0 ? gap : AgentPaletteMetrics.branchChipLeadingGap + branchWidth + gap)
     let plan = planRing.holdsSlot && !asksAboutRegion ? target + gap : 0
     let send = composerIsUp && composerGlyphsAreChat
       ? ComposerControlGroup.sendGap + ComposerControlGroup.sendDisc : 0
@@ -4944,7 +5255,72 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var isAttachVisibleForTesting: Bool { !attachRestDisc.isHidden }
   func pressAttachForTesting() { attachButtonPressed() }
 
-  @objc private func attachButtonPressed() { onChooseAttachments?() }
+  @objc private func attachButtonPressed() {
+    if actionPalette.isOpen {
+      actionPalette.close()
+    } else if let onAttachMenu {
+      onAttachMenu()
+    } else {
+      onChooseAttachments?()
+    }
+  }
+
+  private lazy var actionPalette: ActionPalette = {
+    let palette = ActionPalette(host: self)
+    palette.frame = { [weak self] in self?.suggestionFrame(height: $0) }
+    palette.width = { [weak self] in self?.suggestionWidth() }
+    palette.onClose = { [weak self] in
+      guard let self else { return }
+      self.turnAttachButton(open: false)
+      _ = self.focusField()
+    }
+    return palette
+  }()
+
+  var isActionPaletteOpen: Bool { actionPalette.isOpen }
+
+  func showActionPalette(_ actions: [PaletteAction], placeholder: String, fromAttach: Bool = false) {
+    guard !actions.isEmpty else { return }
+    PaletteHelpPresenter.shared.dismiss()
+    mentionPicker.close()
+    commandPicker.close()
+    dismissSelectionBar()
+    actionPalette.close()
+    actionPalette.open(actions, placeholder: placeholder)
+    turnAttachButton(open: fromAttach)
+  }
+
+  func closeActionPalette() { actionPalette.close() }
+
+  private func turnAttachButton(open: Bool) {
+    attachRestDisc.wantsLayer = true
+    guard let layer = attachRestDisc.layer else { return }
+    let size = layer.bounds.size
+    let turn = open ? CGFloat.pi / 4 : 0
+    var transform = CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0)
+    transform = CATransform3DRotate(transform, turn, 0, 0, 1)
+    transform = CATransform3DTranslate(transform, -size.width / 2, -size.height / 2, 0)
+    let from = layer.presentation()?.transform ?? layer.transform
+    layer.transform = transform
+    guard !MotionPreferences.reduceMotion else { return }
+    let spin = CASpringAnimation(keyPath: "transform")
+    spin.fromValue = NSValue(caTransform3D: from)
+    spin.toValue = NSValue(caTransform3D: transform)
+    spin.damping = 18
+    spin.stiffness = 260
+    spin.duration = spin.settlingDuration
+    layer.add(spin, forKey: "attachTurn")
+  }
+
+  func showAreaHint() {
+    areaHintAsked = true
+    syncPointerWhereItIs()
+    DispatchQueue.main.asyncAfter(deadline: .now() + AgentPaletteMetrics.areaHintLifetime) { [weak self] in
+      self?.areaHintAsked = false
+    }
+  }
+
+  private var areaHintAsked = false
 
   func appendAttachments(_ urls: [URL]) {
     applyIngest(PasteboardIngest.attachments(for: urls, into: field.draft))
@@ -5050,24 +5426,6 @@ extension AgentPaletteView {
     syncTrailingHint()
   }
 
-  private func handleFindCommand(_ selector: Selector) -> Bool {
-    let modifiers = (commandModifierFlagsForTesting ?? NSApp.currentEvent?.modifierFlags ?? [])
-      .intersection(.deviceIndependentFlagsMask)
-    switch selector {
-    case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
-      stepFind(by: modifiers.contains(.shift) ? -1 : 1)
-    case #selector(NSResponder.moveDown(_:)):
-      stepFind(by: 1)
-    case #selector(NSResponder.moveUp(_:)):
-      stepFind(by: -1)
-    case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
-      break
-    default:
-      return false
-    }
-    return true
-  }
-
   func endFind() {
     guard let walk = finding else { return }
     dropFind()
@@ -5096,7 +5454,7 @@ extension AgentPaletteView {
       #selector(NSResponder.moveToBeginningOfParagraph(_:)): nil,
       #selector(NSResponder.moveToEndOfParagraph(_:)): nil,
     ]
-    guard let earlier = paired[selector], addressedPreview != nil, mayRecall,
+    guard let earlier = paired[selector],
           let event = NSApp.currentEvent, event.type == .keyDown,
           event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function]) == .option,
           let key = event.charactersIgnoringModifiers?.unicodeScalars.first?.value,
@@ -5176,142 +5534,97 @@ extension AgentPaletteView: NSTextViewDelegate {
   }
 
   func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-    if mentionPicker.isOpen || commandPicker.isOpen {
-      let modifiers = (commandModifierFlagsForTesting ?? NSApp.currentEvent?.modifierFlags ?? [])
-        .intersection(.deviceIndependentFlagsMask)
-      let isPlainKey = modifiers.isDisjoint(with: [.shift, .option, .command, .control])
-      if isPlainKey, mentionPicker.handle(commandSelector) || commandPicker.handle(commandSelector) {
-        return true
-      }
+    let modifiers = (commandModifierFlagsForTesting ?? NSApp.currentEvent?.modifierFlags ?? [])
+      .intersection(.deviceIndependentFlagsMask)
+    let key = paletteKey(for: commandSelector, modifiers: modifiers)
+    for step in PaletteSurface.steps(for: key, in: keyContext(modifiers: modifiers)) {
+      if let handled = perform(step, selector: commandSelector, in: textView) { return handled }
     }
-    if finding != nil, handleFindCommand(commandSelector) { return true }
-    if let earlier = questionJump(commandSelector) {
+    return false
+  }
+
+  private func paletteKey(for selector: Selector, modifiers: NSEvent.ModifierFlags) -> PaletteKey {
+    switch selector {
+    case #selector(moveUp(_:)): .up
+    case #selector(moveDown(_:)): .down
+    case #selector(moveLeft(_:)): .left
+    case #selector(moveRight(_:)): .right
+    case #selector(moveToBeginningOfDocument(_:)), #selector(scrollToBeginningOfDocument(_:)): .home
+    case #selector(moveToEndOfDocument(_:)), #selector(scrollToEndOfDocument(_:)): .end
+    case #selector(scrollPageUp(_:)), #selector(pageUp(_:)): .pageUp
+    case #selector(scrollPageDown(_:)), #selector(pageDown(_:)): .pageDown
+    case #selector(insertTab(_:)): .tab
+    case #selector(insertBacktab(_:)): .backtab
+    case #selector(deleteBackward(_:)): .deleteBackward
+    case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)):
+      .returnKey(shift: modifiers.contains(.shift), option: modifiers.contains(.option))
+    case #selector(cancelOperation(_:)): .escape
+    default: questionJump(selector).map { PaletteKey.question(earlier: $0) } ?? .other
+    }
+  }
+
+  private func keyContext(modifiers: NSEvent.ModifierFlags) -> PaletteKeyContext {
+    PaletteKeyContext(
+      surface: surfaceState,
+      plainModifiers: modifiers.isDisjoint(with: [.shift, .option, .command, .control]),
+      suggestionListIsOpen: mentionPicker.isOpen || commandPicker.isOpen,
+      keyTargetIsText: composerKeyTarget == .text,
+      selectsRegion: screenSelectionPhase != .idle,
+      holdsRegionFrame: screenSelectionFrame != nil,
+      mayRecall: mayRecall,
+      fieldIsWhollyEmpty: field.isWhollyEmpty,
+      fieldIsEmptyPrompt: field.isEmptyPrompt,
+      caretOnFirstLine: field.isCaretOnFirstLine,
+      caretOnLastLine: field.isCaretOnLastLine,
+      selectionEndsOnLastLine: field.isSelectionEndOnLastLine,
+      cardTakesOptions: addressedPreview != nil && previewCard.isAnswering,
+      cardFocusedOption: previewCard.focusedOptionIndex,
+      listIsAtTop: picker.isAtTop,
+      showsInstallHints: isShowingInstallHints,
+      searchIsEmpty: field.searchQuery.isEmpty,
+      showsRegionChat: showsRegionChat)
+  }
+
+  private func perform(_ step: PaletteKeyStep, selector: Selector, in textView: NSTextView) -> Bool? {
+    switch step {
+    case .pass: return false
+    case .swallow: return true
+    case .suggestionList:
+      return mentionPicker.handle(selector) || commandPicker.handle(selector) ? true : nil
+    case .stepFind(let delta): stepFind(by: delta)
+    case .jumpToQuestion(let earlier):
       if let earlier, !previewCard.jumpToQuestion(earlier: earlier) { NSSound.beep() }
-      return true
-    }
-    let isTab = commandSelector == #selector(insertTab(_:))
-    let isBacktab = commandSelector == #selector(insertBacktab(_:))
-    if !isTab, !isBacktab, composerKeyTarget != .text {
+    case .focusText:
       setComposerKeyTarget(.text)
-    }
-    if screenSelectionPhase != .idle {
-      if isTab { return true }
-      if commandSelector == #selector(moveDown(_:)) || commandSelector == #selector(moveUp(_:)) {
-        return true
-      }
-    }
-    if commandSelector == #selector(moveLeft(_:)) || commandSelector == #selector(moveRight(_:)) {
-      if addressedPreview != nil, field.isWhollyEmpty,
-         previewCard.moveApprovalFocus(by: commandSelector == #selector(moveLeft(_:)) ? -1 : 1) {
-        return true
-      }
-      guard addressedPreview == nil, isResultsExpanded, mode == .picking,
-            !isShowingInstallHints, field.isEmptyPrompt else { return false }
-      stepHistoryTab(by: commandSelector == #selector(moveLeft(_:)) ? -1 : 1)
-      return true
-    }
-    if addressedPreview == nil, isResultsExpanded, !isShowingInstallHints {
-      switch commandSelector {
-      case #selector(moveToBeginningOfDocument(_:)), #selector(scrollToBeginningOfDocument(_:)):
-        highlightResult(at: 0)
-        return true
-      case #selector(moveToEndOfDocument(_:)), #selector(scrollToEndOfDocument(_:)):
-        highlightResult(at: picker.rows.count - 1)
-        return true
-      case #selector(scrollPageUp(_:)), #selector(pageUp(_:)):
-        moveResultSelection(by: -resultRowsPerPage)
-        return true
-      case #selector(scrollPageDown(_:)), #selector(pageDown(_:)):
-        moveResultSelection(by: resultRowsPerPage)
-        return true
-      default:
-        break
-      }
-    }
-    if commandSelector == #selector(moveDown(_:)) {
-      if recall != nil { return field.isSelectionEndOnLastLine && stepRecall(by: -1) }
-      if addressedPreview != nil, previewCard.isAnswering,
-         previewCard.moveOptionFocus(by: 1) { return true }
-      if addressedPreview != nil { return false }
-      if !isResultsExpanded, !field.isCaretOnLastLine { return false }
-      if !isResultsExpanded {
-        openSwitcher()
+      return nil
+    case .approvalFocus(let delta): return previewCard.moveApprovalFocus(by: delta) ? true : nil
+    case .optionFocus(let delta): return previewCard.moveOptionFocus(by: delta) ? true : nil
+    case .historyTab(let delta): stepHistoryTab(by: delta)
+    case .highlightFirstRow: highlightResult(at: 0)
+    case .highlightLastRow: highlightResult(at: picker.rows.count - 1)
+    case .moveRow(let delta): moveResultSelection(by: delta)
+    case .movePage(let delta): moveResultSelection(by: delta * resultRowsPerPage)
+    case .stepRecall(let delta): return stepRecall(by: delta)
+    case .beginRecall: return beginRecall()
+    case .openList: openSwitcher()
+    case .closeList: closeSwitcher()
+    case .collapseList: collapseResults()
+    case .cycleComposerKey: cycleComposerKey()
+    case .cycleAgent: cycleAgent(by: 1)
+    case .regionChatAgent:
+      if let preview = addressedPreview, let next = agentChoice(movingFrom: preview.agent, by: 1),
+         next != preview.agent {
+        onRegionChatAgent?(next)
       } else {
-        moveResultSelection(by: 1)
+        NSSound.beep()
       }
-      return true
-    }
-    if commandSelector == #selector(moveUp(_:)) {
-      if recall != nil { return field.isCaretOnFirstLine && stepRecall(by: 1) }
-      if addressedPreview != nil {
-        if previewCard.isAnswering, previewCard.focusedOptionIndex > 0 {
-          previewCard.moveOptionFocus(by: -1)
-          return true
-        }
-        return beginRecall()
-      }
-      if isResultsExpanded {
-        if picker.isAtTop {
-          if mode != .prompt {
-            closeSwitcher()
-          } else {
-            collapseResults()
-          }
-        } else {
-          moveResultSelection(by: -1)
-        }
-        return true
-      }
-      return beginRecall()
-    }
-    if isTab || isBacktab, addressedPreview == nil, isResultsExpanded { return true }
-    if isTab {
-      guard isFirstScreen else { return false }
-      if composerIsUp, !isVoiceListening { cycleComposerKey() }
-      return true
-    }
-    if isBacktab {
-      guard isFirstScreen else {
-        guard let preview = addressedPreview, composerIsUp, !isVoiceListening else { return false }
-        if showsRegionChat {
-          if let next = agentChoice(movingFrom: preview.agent, by: 1), next != preview.agent {
-            onRegionChatAgent?(next)
-          } else {
-            NSSound.beep()
-          }
-          return true
-        }
-        onCyclePermissionMode?()
-        return true
-      }
-      if screenSelectionFrame != nil || (composerIsUp && !isVoiceListening) { cycleAgent(by: 1) }
-      return true
-    }
-    if commandSelector == #selector(deleteBackward(_:)) {
-      if asksByVoice { return true }
-      if mode != .prompt, field.searchQuery.isEmpty {
-        closeSwitcher()
-        return true
-      }
-      return !isFirstScreen && field.removeLastAttachmentFromFieldStart()
-    }
-    if commandSelector == #selector(insertNewline(_:))
-        || commandSelector == #selector(insertNewlineIgnoringFieldEditor(_:)) {
-      let modifiers = (commandModifierFlagsForTesting ?? NSApp.currentEvent?.modifierFlags ?? [])
-        .intersection(.deviceIndependentFlagsMask)
-      if !modifiers.intersection([.shift, .option]).isEmpty {
-        textView.insertText("\n", replacementRange: textView.selectedRange())
-        return true
-      }
-      if isVoiceListening {
-        onVoiceConfirm?()
-        return true
-      }
-      confirmSelectionOrSubmit()
-      return true
-    }
-    if commandSelector == #selector(cancelOperation(_:)) {
-      switch surfaceState.escape {
+    case .cyclePermissionMode: onCyclePermissionMode?()
+    case .removeLastAttachment: return field.removeLastAttachmentFromFieldStart()
+    case .insertNewline: textView.insertText("\n", replacementRange: textView.selectedRange())
+    case .confirmVoice: onVoiceConfirm?()
+    case .submit: confirmSelectionOrSubmit()
+    case .escape(let escape):
+      switch escape {
       case .endDictation: onVoiceCancel?()
       case .letGoOfRegion: letGoOfRegion()
       case .letRecallGo: letRecallGo()
@@ -5321,9 +5634,8 @@ extension AgentPaletteView: NSTextViewDelegate {
       case .closeList: closeSwitcher()
       case .hide: onCancel?()
       }
-      return true
     }
-    return false
+    return true
   }
 
   func textDidChange(_ notification: Notification) {
@@ -5339,10 +5651,7 @@ extension AgentPaletteView: NSTextViewDelegate {
     }
     if !isRestoringChatDraft { onDraftChange?() }
     if !isRestoringChatDraft, !isApplyingVoiceTranscript { hideNotice() }
-    let editsHeardWords = !voiceTranscriptWasInterrupted && !isApplyingVoiceTranscript
-      && voiceExpectedText.map { field.string != $0 } == true
-    if editsHeardWords {
-      voiceTranscriptWasInterrupted = true
+    if !isApplyingVoiceTranscript, dictation?.interrupts(field.string) == true {
       onVoiceEditingInterrupted?()
       setVoiceListening(false)
     }
@@ -5367,10 +5676,12 @@ extension AgentPaletteView: NSTextViewDelegate {
     let chats = picker.all
     let openChat = addressedPreview?.id
     let offersChats = chatHistory != nil
+    let offersRepeat = onRepeatChosen != nil && offersRepeat?() == true
     mentionPicker.update(allowed: allowed, context: folder) { [weak self] query, deliver in
       self?.fileSearch.search(query, in: folder) { files in
         let named = offersChats ? ChatMention.matching(query, in: chats, leaving: openChat) : []
-        let lead = named.map(Mention.chat)
+        let repeats = offersRepeat ? RepeatMention.matching(query) : []
+        let lead = repeats.map(Mention.repeating) + named.map(Mention.chat)
         deliver(lead + files.prefix(FileMentionSearch.resultLimit - lead.count).map(Mention.file))
       }
     }
@@ -5431,6 +5742,14 @@ extension AgentPaletteView: NSTextViewDelegate {
       return
     }
     field.insertAttachments([.chat(chat.history, title: chat.title)])
+  }
+
+  private func chooseRepeat(_ schedule: AutomationSchedule, replacing range: NSRange) {
+    let length = (field.string as NSString).length
+    if NSMaxRange(range) <= length {
+      field.insertText("", replacementRange: range)
+    }
+    onRepeatChosen?(schedule)
   }
 
   private func attachMentioned(_ url: URL, replacing range: NSRange) {

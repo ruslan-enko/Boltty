@@ -11,6 +11,7 @@ struct AppSettings: Equatable, Sendable {
   var defaultModelByProvider: [String: String]
   var mascotSelections: [String: MascotSelection]
   var defaultEffortByProvider: [String: String]
+  var hiddenModelsByProvider: [String: [String]] = [:]
   var permissionModeByProvider: [String: String]
   var dictationLocaleIdentifier: String
   var dictationSecondLocaleIdentifier: String
@@ -30,6 +31,7 @@ struct AppSettings: Equatable, Sendable {
   private static let enabledProviderIDsKey = "boltty.enabledProviderIDs"
   private static let defaultModelByProviderKey = "boltty.defaultModelByProvider"
   private static let defaultEffortByProviderKey = "boltty.defaultEffortByProvider"
+  private static let hiddenModelsByProviderKey = "boltty.hiddenModelsByProvider"
   private static let permissionModeByProviderKey = "boltty.permissionModeByProvider"
   private static let legacyAutoApproveProviderIDsKey = "boltty.autoApproveByProvider"
   private static let bolttyAIHotkeyKeyCodeKey = "boltty.askBolttyHotkey.keyCode"
@@ -147,7 +149,7 @@ struct AppSettings: Equatable, Sendable {
     } else {
       defaultEffortByProvider = [:]
     }
-    return AppSettings(
+    var loaded = AppSettings(
       agentPreset: preset,
       routesAutomatically: defaults.string(forKey: agentRoutingKey) != fixedRouting,
       enabledProviderIDs: enabledProviderIDs,
@@ -170,6 +172,11 @@ struct AppSettings: Equatable, Sendable {
       checksForUpdates: checksForUpdates,
       panelClearGlass: panelClearGlass
     )
+    if let data = defaults.data(forKey: hiddenModelsByProviderKey),
+       let decoded = try? JSONDecoder().decode([String: [String]].self, from: data) {
+      loaded.hiddenModelsByProvider = decoded
+    }
+    return loaded
   }
 
   private static func loadHotkey(defaults: UserDefaults) -> HotkeyBinding {
@@ -211,6 +218,13 @@ struct AppSettings: Equatable, Sendable {
     }
     if let data = try? JSONEncoder().encode(defaultEffortByProvider) {
       defaults.set(data, forKey: Self.defaultEffortByProviderKey)
+    }
+    if hiddenModelsByProvider.values.contains(where: { !$0.isEmpty }) {
+      if let data = try? JSONEncoder().encode(hiddenModelsByProvider.filter { !$0.value.isEmpty }) {
+        defaults.set(data, forKey: Self.hiddenModelsByProviderKey)
+      }
+    } else {
+      defaults.removeObject(forKey: Self.hiddenModelsByProviderKey)
     }
     if let data = try? JSONEncoder().encode(permissionModeByProvider) {
       defaults.set(data, forKey: Self.permissionModeByProviderKey)
@@ -283,5 +297,35 @@ enum HistoryRetention {
 
   static func cutoff(days: Int, now: Date = Date()) -> Date? {
     days > 0 ? now.addingTimeInterval(-Double(days) * 86_400) : nil
+  }
+}
+
+struct AgentPreferences: Equatable, Sendable {
+  var model: String?
+  var effort: String?
+  var permissionMode: String?
+  var hiddenModels: Set<String> = []
+}
+
+extension AppSettings {
+  func preferences(for providerID: String) -> AgentPreferences {
+    AgentPreferences(
+      model: defaultModelByProvider[providerID],
+      effort: defaultEffortByProvider[providerID],
+      permissionMode: permissionModeByProvider[providerID],
+      hiddenModels: Set(hiddenModelsByProvider[providerID] ?? []))
+  }
+
+  mutating func setPreferences(_ preferences: AgentPreferences, for providerID: String) {
+    defaultModelByProvider[providerID] = preferences.model.flatMap { $0.isEmpty ? nil : $0 }
+    defaultEffortByProvider[providerID] = preferences.effort.flatMap { $0.isEmpty ? nil : $0 }
+    permissionModeByProvider[providerID] = preferences.permissionMode
+    hiddenModelsByProvider[providerID] = preferences.hiddenModels.isEmpty ? nil : preferences.hiddenModels.sorted()
+  }
+
+  mutating func updatePreferences(for providerID: String, _ change: (inout AgentPreferences) -> Void) {
+    var preferences = preferences(for: providerID)
+    change(&preferences)
+    setPreferences(preferences, for: providerID)
   }
 }

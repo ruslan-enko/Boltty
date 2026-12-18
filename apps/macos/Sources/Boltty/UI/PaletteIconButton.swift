@@ -113,7 +113,7 @@ class PaletteIconButton: NSButton {
     }
     let area = NSTrackingArea(
       rect: bounds,
-      options: [.activeInKeyWindow, .mouseEnteredAndExited, .mouseMoved],
+      options: [.activeInKeyWindow, .mouseEnteredAndExited, .mouseMoved, .cursorUpdate],
       owner: self,
       userInfo: nil
     )
@@ -122,6 +122,25 @@ class PaletteIconButton: NSButton {
   }
 
   override func mouseEntered(with event: NSEvent) { syncHover(at: event.locationInWindow) }
+
+  var showsPointingHand = true
+  private var wearsHand = false
+
+  override func cursorUpdate(with event: NSEvent) {
+    if isHovered, isEnabled, showsPointingHand { wearHand() } else { super.cursorUpdate(with: event) }
+  }
+
+  private func wearHand() {
+    guard !AppDelegate.isHostingUnitTests else { return }
+    NSCursor.pointingHand.set()
+    wearsHand = true
+  }
+
+  private func dropHand() {
+    guard wearsHand else { return }
+    wearsHand = false
+    NSCursor.arrow.set()
+  }
 
   override func mouseMoved(with event: NSEvent) {
     syncHover(at: event.locationInWindow)
@@ -141,10 +160,12 @@ class PaletteIconButton: NSButton {
     } else if !inside, isHovered {
       endHover()
     }
+    if inside, isEnabled, showsPointingHand { wearHand() }
   }
 
   private func endHover() {
     isHovered = false
+    dropHand()
     PaletteHelpPresenter.shared.dismiss(for: self)
   }
 
@@ -170,6 +191,7 @@ class PaletteIconButton: NSButton {
     super.viewDidHide()
     guard isHovered else { return }
     isHovered = false
+    dropHand()
     PaletteHelpPresenter.shared.dismiss(for: self)
   }
 
@@ -204,6 +226,7 @@ class PaletteIconButton: NSButton {
     isPressed = false
     if let location = window?.mouseLocationOutsideOfEventStream {
       isHovered = reaches(location)
+      if !isHovered { dropHand() }
     }
     applyTint()
     setScale(1)
@@ -676,7 +699,7 @@ final class PaletteKeycapView: NSView {
     edge.borderWidth = 1
     layer?.addSublayer(edge)
     applyColours()
-    let inkColour = ink ?? (isOnLight ? AgentPaletteMetrics.keyHintsFilledInk : PaletteInk.secondary)
+    let inkColour = ink ?? (isOnLight ? AgentPaletteMetrics.keyHintsFilledInk : AgentPaletteMetrics.keycapInk)
     let scale = side / AgentPaletteMetrics.keycapScaleReference
     let font = roundedAppFont(size: (AgentPaletteMetrics.typeFootnote * scale).rounded())
     let size = side

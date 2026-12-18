@@ -5,7 +5,7 @@ struct AutomationsSettingsPage: View {
 
   var body: some View {
     if let store = model.automations {
-      AutomationsList(store: store, open: model.openAutomation)
+      AutomationsList(store: store, open: model.openAutomation, start: model.startSuggestion)
     }
   }
 }
@@ -13,6 +13,7 @@ struct AutomationsSettingsPage: View {
 private struct AutomationsList: View {
   @ObservedObject var store: AutomationStore
   let open: ((UUID) -> Void)?
+  let start: ((AutomationSuggestion) -> Void)?
 
   var body: some View {
     Form {
@@ -22,6 +23,16 @@ private struct AutomationsList: View {
         } else {
           ForEach(store.automations) { automation in
             AutomationRow(automation: automation, store: store, open: open)
+          }
+        }
+      }
+      let offered = AutomationSuggestion.all.filter { suggestion in
+        !store.automations.contains { $0.request == suggestion.request }
+      }
+      if !offered.isEmpty {
+        Section(String(localized: "automations.suggestions", defaultValue: "Suggestions", comment: "Heading over ready-made automations in Settings")) {
+          ForEach(offered) { suggestion in
+            SuggestionRow(suggestion: suggestion) { start?(suggestion) }
           }
         }
       }
@@ -108,5 +119,55 @@ private struct AutomationRow: View {
     case .hourly: store.reschedule(automation.id, to: AutomationSchedule.hourly)
     case .none: store.delete(automation.id)
     }
+  }
+}
+
+struct AutomationSuggestion: Identifiable {
+  let id: String
+  let icon: BolttyIcon
+  let name: String
+  let request: String
+  let schedule: AutomationSchedule
+
+  static let all: [AutomationSuggestion] = [
+    AutomationSuggestion(
+      id: "git", icon: .gitBranch,
+      name: String(localized: "suggestion.git.name", defaultValue: "Unfinished Work", comment: "A ready-made automation's name"),
+      request: "Find the git repositories in my home folder that have uncommitted changes or commits not pushed yet, and list them with one line each on what is left.",
+      schedule: .daily(hour: 18, minute: 0, weekdays: AutomationSchedule.weekdays)),
+    AutomationSuggestion(
+      id: "downloads", icon: .folder,
+      name: String(localized: "suggestion.downloads.name", defaultValue: "Downloads Clean-Up", comment: "A ready-made automation's name"),
+      request: "Look through my Downloads folder and list what is older than a month and looks safe to delete, biggest first. Don't delete anything.",
+      schedule: .daily(hour: 9, minute: 0, weekdays: [2])),
+    AutomationSuggestion(
+      id: "disk", icon: .hexGrid,
+      name: String(localized: "suggestion.disk.name", defaultValue: "Disk Space", comment: "A ready-made automation's name"),
+      request: "Tell me how much free space this Mac's disk has, and which folders in my home folder take the most room.",
+      schedule: .daily(hour: 9, minute: 0, weekdays: [6])),
+  ]
+}
+
+private struct SuggestionRow: View {
+  let suggestion: AutomationSuggestion
+  let start: () -> Void
+
+  var body: some View {
+    Button(action: start) {
+      HStack(spacing: 10) {
+        BolttyIconView(icon: suggestion.icon, size: 18)
+          .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(suggestion.name)
+          Text(AutomationWords.schedule(suggestion.schedule))
+            .foregroundStyle(.secondary)
+            .font(.callout)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(suggestion.request)
   }
 }

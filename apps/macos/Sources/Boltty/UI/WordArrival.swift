@@ -16,15 +16,6 @@ enum ArrivingWords {
     if let s = start { ranges.append(NSRange(location: s, length: ns.length - s)) }
     return ranges
   }
-
-  static func light(at progress: Double, through light: [NSColor], ink: NSColor) -> NSColor {
-    let stops = light + [ink]
-    guard stops.count >= 2 else { return ink }
-    let scaled = CGFloat(min(1, max(0, progress))) * CGFloat(stops.count - 1)
-    let index = min(Int(scaled), stops.count - 2)
-    let local = scaled - CGFloat(index)
-    return MascotPalette.mix(stops[index], stops[index + 1], local)
-  }
 }
 
 @MainActor
@@ -34,10 +25,9 @@ final class WordArrival: NSObject {
     var born: CFTimeInterval
   }
 
-  private static let fadeCurve = TimingCurve(CAMediaTimingFunction(controlPoints: 0.37, 0.55, 0.86, 0.88))
+  private static let fadeCurve = TimingCurve(CAMediaTimingFunction(controlPoints: 0.25, 0.1, 0.25, 1))
   private weak var text: NSTextView?
   private(set) var words: [Word] = []
-  var light: [NSColor] = []
   private var link: CADisplayLink?
   private var end: Timer?
   private var paintedFrom: Int?
@@ -127,7 +117,6 @@ final class WordArrival: NSObject {
       .foregroundColor, forCharacterRange: NSRange(location: first, length: length - first))
     paintedFrom = words.isEmpty ? nil : min(newest, length)
     let settle = AgentPaletteMetrics.previewStreamingWordSettle
-    let still = MotionPreferences.reduceMotion
     text.effectiveAppearance.performAsCurrentDrawingAppearance {
       for word in words where NSMaxRange(word.range) <= length {
         let age = now - word.born
@@ -135,11 +124,9 @@ final class WordArrival: NSObject {
         let own = storage.attribute(.foregroundColor, at: word.range.location, effectiveRange: nil)
           as? NSColor ?? PaletteInk.primary
         let ink = own.usingColorSpace(.sRGB) ?? own
-        let fade = Self.fadeCurve.value(at: CGFloat(age / AgentPaletteMetrics.previewStreamingWordFade))
-        let colour = still || light.isEmpty
-          ? ink : ArrivingWords.light(at: age / settle, through: light, ink: ink)
+        let fade = Self.fadeCurve.value(at: CGFloat(age / settle))
         layout.addTemporaryAttribute(
-          .foregroundColor, value: colour.withAlphaComponent(ink.alphaComponent * fade),
+          .foregroundColor, value: ink.withAlphaComponent(ink.alphaComponent * fade),
           forCharacterRange: word.range)
       }
     }

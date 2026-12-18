@@ -104,17 +104,41 @@ extension ChatWorkspaceCoordinator {
       return
     }
     guard let schedule, let request = request(in: id, question: messageID) else { return }
+    repeatChat(
+      conversation,
+      named: conversation.hasOwnName ? conversation.title : ChatTitle.clean(request.plainText),
+      request: request.plainText, providerID: conversation.providerID, on: schedule)
+  }
+
+  func repeatSentRequest(_ id: UUID, named name: String?, request: String, on schedule: AutomationSchedule) {
+    guard !store.isReadOnly, let conversation = store.conversation(id: id), !conversation.isAskBoltty else { return }
+    if let automation = automation(forChat: id) {
+      automations.reschedule(automation.id, to: schedule)
+      return
+    }
+    if let name { store.giveName(name, to: id) }
+    repeatChat(
+      conversation,
+      named: name ?? (conversation.hasOwnName ? conversation.title : ChatTitle.clean(request)),
+      request: request,
+      providerID: outbox.isRoutedAutomatically(id) ? nil : conversation.providerID, on: schedule)
+  }
+
+  private func repeatChat(
+    _ conversation: Conversation, named name: String, request: String, providerID: String?,
+    on schedule: AutomationSchedule
+  ) {
     let made = automations.add(Automation(
-      name: conversation.hasOwnName ? conversation.title : ChatTitle.clean(request.plainText),
-      request: request.plainText,
-      providerID: conversation.providerID,
-      model: conversation.model,
-      reasoningEffort: conversation.reasoningEffort,
-      permissionMode: conversation.permissionMode,
+      name: name,
+      request: request,
+      providerID: providerID,
+      model: providerID == nil ? nil : conversation.model,
+      reasoningEffort: providerID == nil ? nil : conversation.reasoningEffort,
+      permissionMode: providerID == nil ? nil : conversation.permissionMode,
       readOnly: conversation.readOnly,
       workingDirectory: conversation.workingDirectory,
       schedule: schedule))
-    store.setAutomation(made.id, for: id)
+    store.setAutomation(made.id, for: conversation.id)
   }
 
   func runAutomationNow(chat id: UUID) {

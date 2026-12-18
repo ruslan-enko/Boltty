@@ -617,50 +617,6 @@ final class PaletteActivityContactSheet: XCTestCase {
     print("BOLTTY_TOUR \(directory.path)")
   }
 
-  func testRenderTheArrivalLight() throws {
-    guard let dir = ProcessInfo.processInfo.environment["BOLTTY_CONTACT_SHEET"] else {
-      throw XCTSkip("set BOLTTY_CONTACT_SHEET to render")
-    }
-    let directory = URL(fileURLWithPath: dir)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let width: CGFloat = 520, rowHeight: CGFloat = 92, swatch: CGFloat = 22
-    let agents = AgentHistory.tabOrder
-    let ground = NSView(frame: CGRect(x: 0, y: 0, width: width + 32, height: rowHeight * CGFloat(agents.count) + 16))
-    ground.appearance = NSAppearance(named: .darkAqua)
-    ground.wantsLayer = true
-    ground.layer?.backgroundColor = NSColor(calibratedWhite: 0.08, alpha: 1).cgColor
-    var texts: [PaletteAnswerTextView] = []
-    for (row, agent) in agents.enumerated() {
-      let top = ground.bounds.height - 16 - rowHeight * CGFloat(row)
-      let text = PaletteAnswerTextView()
-      text.translatesAutoresizingMaskIntoConstraints = true
-      text.frame = CGRect(x: 16, y: top - 44, width: width, height: 44)
-      ground.addSubview(text)
-      text.attributedStringValue = PaletteAnswerText.attributed(
-        markdown: "The renderer lives in one file, and the controls call a preset whenever one is chosen from the menu",
-        color: PaletteInk.primary)
-      text.arrival.light = MascotLook.face(for: agent).palette.arrivalLight
-      texts.append(text)
-      for (index, colour) in MascotLook.face(for: agent).palette.arrivalLight.enumerated() {
-        let chip = NSView(frame: CGRect(
-          x: 16 + CGFloat(index) * (swatch + 6), y: top - 44 - 8 - swatch, width: swatch, height: swatch))
-        chip.wantsLayer = true
-        chip.layer?.backgroundColor = colour.cgColor
-        ground.addSubview(chip)
-      }
-    }
-    try write(ground, to: directory.appendingPathComponent("arrival-light.png"), settle: {
-      for text in texts {
-        let ranges = ArrivingWords.words(in: text.string)
-        let now = Motion.now
-        text.arrival.show(ranges.enumerated().map {
-          WordArrival.Word(range: $1, born: now - Double(ranges.count - $0) * 0.07)
-        })
-      }
-    })
-    print("BOLTTY_ARRIVAL_LIGHT \(directory.path)")
-  }
-
   func testRenderTheWorkingLine() throws {
     guard let dir = ProcessInfo.processInfo.environment["BOLTTY_CONTACT_SHEET"] else {
       throw XCTSkip("set BOLTTY_CONTACT_SHEET to render")

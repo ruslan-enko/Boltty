@@ -46,7 +46,7 @@ final class BolttyAILaunchTests: XCTestCase {
     let engine = ConversationEngine(store: store, client: client)
     await engine.refreshAvailability()
     let chat = ChatWorkspaceCoordinator(store: store, engine: engine)
-    chat.defaultModelID = { _ in "claude-sonnet-5" }
+    chat.agentPreferences = { _ in AgentPreferences(model: "claude-sonnet-5") }
 
     let conversation = chat.startConversationInBackground(prompt: "hello", providerID: AgentId.opencode.rawValue)
     XCTAssertEqual(conversation.model?.modelID, "claude-sonnet-5")
@@ -72,8 +72,7 @@ final class BolttyAILaunchTests: XCTestCase {
     let engine = ConversationEngine(store: store, client: client)
     await engine.refreshAvailability()
     let chat = ChatWorkspaceCoordinator(store: store, engine: engine)
-    chat.defaultModelID = { _ in "opus" }
-    chat.defaultEffortID = { _ in "high" }
+    chat.agentPreferences = { _ in AgentPreferences(model: "opus", effort: "high") }
 
     let conversation = chat.startConversationInBackground(
       prompt: "hello",
@@ -98,7 +97,7 @@ final class BolttyAILaunchTests: XCTestCase {
     let engine = ConversationEngine(store: store, client: client)
     await engine.refreshAvailability()
     let chat = ChatWorkspaceCoordinator(store: store, engine: engine)
-    chat.defaultEffortID = { _ in "high" }
+    chat.agentPreferences = { _ in AgentPreferences(effort: "high") }
 
     let conversation = chat.startConversationInBackground(
       prompt: "hello",
@@ -142,7 +141,7 @@ final class BolttyAILaunchTests: XCTestCase {
     await engine.refreshAvailability()
     let chat = ChatWorkspaceCoordinator(store: store, engine: engine)
     chat.preferredProviderID = { AgentId.codex.rawValue }
-    chat.defaultModelID = { $0 == AgentId.codex.rawValue ? "gpt-6" : "sonnet" }
+    chat.agentPreferences = { AgentPreferences(model: $0 == AgentId.codex.rawValue ? "gpt-6" : "sonnet") }
 
     let preferredID = try XCTUnwrap(chat.startConversation(prompt: "first", id: UUID(), workingDirectory: chat.defaultWorkingDirectory()))
     XCTAssertEqual(store.conversation(id: preferredID)?.providerID, AgentId.codex.rawValue)

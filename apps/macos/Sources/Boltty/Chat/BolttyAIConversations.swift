@@ -100,6 +100,8 @@ protocol BolttyAIConversations: AnyObject {
   func setPinned(_ pinned: Bool, _ id: UUID)
 
   func rename(_ id: UUID, to title: String)
+  func markUnread(_ id: UUID)
+  func chatMarkdown(_ id: UUID) -> String?
   func stopBackgroundWork(_ id: UUID, tasks: [String]) async -> Bool
 
   func deleteChat(id: UUID) async
@@ -132,6 +134,7 @@ protocol BolttyAIConversations: AnyObject {
 
   func repetition(of id: UUID) -> AutomationRepetition?
   func setRepeat(_ id: UUID, question messageID: String?, to schedule: AutomationSchedule?)
+  func repeatSentRequest(_ id: UUID, named name: String?, request: String, on schedule: AutomationSchedule)
   func runAutomationNow(chat id: UUID)
 }
 
@@ -198,6 +201,19 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
 
   func deleteChat(id: UUID) async {
     await engine.deleteConversation(id: id)
+  }
+
+  func markUnread(_ id: UUID) {
+    guard !store.isReadOnly else { return }
+    store.markUnread(id)
+  }
+
+  func chatMarkdown(_ id: UUID) -> String? {
+    guard let conversation = store.conversation(id: id) else { return nil }
+    let transcript = store.transcript(id: id)
+    let agent = AgentId(rawValue: conversation.providerID)?.displayName ?? conversation.providerID
+    return ChatMarkdown.text(
+      title: ChatTitle.forRow(conversation, transcript: transcript), agent: agent, messages: transcript.messages)
   }
 
   func sessionTranscripts() -> [UUID: ConversationTranscript] {
@@ -349,10 +365,12 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     let capabilities = engine.capabilities(for: id)
     let models = capabilities.contains(.modelSwitching) ? engine.models(for: id) : []
     let isGone = engine.modelIsGone(for: id)
+    let current = isGone ? nil : models.option(for: conversation.model) ?? models.agentDefault
+    let hidden = agentPreferences(agent.rawValue).hiddenModels
     return BolttyAIModelMenu(
       agent: agent,
-      models: models,
-      current: isGone ? nil : models.option(for: conversation.model) ?? models.agentDefault,
+      models: models.filter { !hidden.contains($0.id) || $0 == current },
+      current: current,
       goneName: isGone ? conversation.model?.displayName : nil,
       efforts: capabilities.contains(.modelSwitching) ? engine.effortOptions(for: id) : [],
       effort: conversation.reasoningEffort,

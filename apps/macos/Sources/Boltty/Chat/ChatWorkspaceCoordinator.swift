@@ -25,9 +25,7 @@ final class ChatWorkspaceCoordinator {
   var isProviderEnabled: (String) -> Bool = { _ in true }
   var preferredProviderID: () -> String? = { nil }
   var routesAutomatically: () -> Bool = { false }
-  var defaultModelID: (String) -> String? = { _ in nil }
-  var defaultEffortID: (String) -> String? = { _ in nil }
-  var defaultPermissionMode: (String) -> String? = { _ in nil }
+  var agentPreferences: (String) -> AgentPreferences = { _ in AgentPreferences() }
 
   init(
     store: ConversationStore,
@@ -129,7 +127,7 @@ final class ChatWorkspaceCoordinator {
   }
 
   func resolvedDefaultModel(for providerID: String) -> ModelSelection? {
-    guard let stored = defaultModelID(providerID), !stored.isEmpty else { return nil }
+    guard let stored = agentPreferences(providerID).model, !stored.isEmpty else { return nil }
     let listed = engine.modelsByProvider[providerID] ?? []
     if let option = listed.option(stored: stored) { return option.selection }
     return listed.isEmpty ? Self.unlistedSelection(stored: stored, agent: providerID) : nil
@@ -144,7 +142,7 @@ final class ChatWorkspaceCoordinator {
   }
 
   func resolvedDefaultEffort(for providerID: String, model: ModelSelection?) -> String? {
-    guard let effort = defaultEffortID(providerID), !effort.isEmpty,
+    guard let effort = agentPreferences(providerID).effort, !effort.isEmpty,
           let match = modelOption(for: providerID, model: model),
           match.effortOptions.contains(where: { $0.value == effort })
     else { return nil }
@@ -215,7 +213,7 @@ final class ChatWorkspaceCoordinator {
     var model = resolvedDefaultModel(for: provider)
     let effort = resolvedDefaultEffort(for: provider, model: model)
     if model == nil, effort != nil { model = modelOption(for: provider, model: nil)?.selection }
-    return ChatOutbox.ChatStart(model: model, effort: effort, permissionMode: defaultPermissionMode(provider))
+    return ChatOutbox.ChatStart(model: model, effort: effort, permissionMode: agentPreferences(provider).permissionMode)
   }
 
   func forkAgents(for id: UUID) -> [AgentId] {
@@ -274,7 +272,7 @@ final class ChatWorkspaceCoordinator {
       model: model,
       reasoningEffort: effort ?? AskBolttyConfiguration.fastestEffort(
         modelOption(for: providerID, model: model)?.effortOptions ?? []),
-      permissionMode: defaultPermissionMode(providerID),
+      permissionMode: agentPreferences(providerID).permissionMode,
       isAskBoltty: true
     )
     Task { [engine] in _ = try? await engine.ensureRemoteSession(for: conversation.id) }

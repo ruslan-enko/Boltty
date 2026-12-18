@@ -6,7 +6,7 @@ enum RepeatMenu {
     _ repetition: AutomationRepetition,
     calendar: Calendar = .current,
     choose: @escaping (AutomationSchedule?) -> Void,
-    runNow: @escaping () -> Void
+    runNow: (() -> Void)?
   ) -> NSMenuItem {
     let item = NSMenuItem(title: AutomationWords.repeatTitle, action: nil, keyEquivalent: "")
     item.submenu = menu(repetition, calendar: calendar, choose: choose, runNow: runNow)
@@ -17,7 +17,7 @@ enum RepeatMenu {
     _ repetition: AutomationRepetition,
     calendar: Calendar = .current,
     choose: @escaping (AutomationSchedule?) -> Void,
-    runNow: @escaping () -> Void
+    runNow: (() -> Void)?
   ) -> NSMenu {
     let current = repetition.schedule
     let anchor = calendar.dateComponents([.hour, .minute, .weekday], from: repetition.anchor)
@@ -59,7 +59,7 @@ enum RepeatMenu {
         note.isEnabled = false
         menu.addItem(note)
       }
-      menu.addItem(WorkingDirectoryMenuItem(title: AutomationWords.runNow) { runNow() })
+      if let runNow { menu.addItem(WorkingDirectoryMenuItem(title: AutomationWords.runNow) { runNow() }) }
       menu.addItem(WorkingDirectoryMenuItem(title: AutomationWords.dontRepeat) { choose(nil) })
     }
     return menu

@@ -24,6 +24,7 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   private var queuedDrafts: [UUID: PromptDraft] = [:]
   private(set) var sentRequests: [String] = []
   private(set) var renamed: [(id: UUID, title: String)] = []
+  private(set) var markedUnread: [UUID] = []
   private(set) var stoppedBackgroundWork: [UUID] = []
 
   func rememberSentRequest(_ words: String) { sentRequests.insert(words, at: 0) }
@@ -63,6 +64,8 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
     if pinned { pinnedChats.append(id) }
   }
   func rename(_ id: UUID, to title: String) { renamed.append((id, title)) }
+  func markUnread(_ id: UUID) { markedUnread.append(id) }
+  func chatMarkdown(_ id: UUID) -> String? { nil }
   func stopBackgroundWork(_ id: UUID, tasks: [String]) async -> Bool { stoppedBackgroundWork.append(id); return true }
 
   var launchable: [String] = []

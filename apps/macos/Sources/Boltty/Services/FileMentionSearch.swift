@@ -2,7 +2,7 @@ import Foundation
 
 @MainActor
 final class FileMentionSearch {
-  nonisolated static let resultLimit = 8
+  nonisolated static let resultLimit = 30
 
   private var spotlight: NSMetadataQuery?
   private var spotlightObserver: NSObjectProtocol?

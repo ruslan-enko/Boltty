@@ -53,6 +53,16 @@ final class FileMentionTests: XCTestCase {
     XCTAssertEqual(ranked.map(\.relativePath), ["AgentPaletteView.swift"])
   }
 
+  func testFilesComeBeforeFolders() {
+    let folder = FileMention.Candidate(
+      url: URL(fileURLWithPath: "/root/Downloads"), isDirectory: true, relativePath: "Downloads",
+      modified: Date(timeIntervalSince1970: 9))
+    let bare = FileMention.rank([folder, candidate("shot.png", modified: 1)], query: "", limit: 8)
+    XCTAssertEqual(bare.map(\.relativePath), ["shot.png", "Downloads"])
+    let typed = FileMention.rank([folder, candidate("downloads.md")], query: "down", limit: 8)
+    XCTAssertEqual(typed.map(\.relativePath), ["downloads.md", "Downloads"])
+  }
+
   func testNoQueryListsTheNewestFirst() {
     let ranked = FileMention.rank([candidate("old", modified: 1), candidate("new", modified: 9)], query: "", limit: 1)
     XCTAssertEqual(ranked.map(\.relativePath), ["new"])

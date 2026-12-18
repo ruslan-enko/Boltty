@@ -282,6 +282,9 @@ enum PaletteAnswerText {
       if kind == .code {
         text = text.replacingOccurrences(of: "\n", with: "\u{2028}")
       }
+      if let link = run.link, Self.isBare(text, link: link), let short = GitHubLink.short(link) {
+        text = short
+      }
       let start = out.length
       out.append(NSAttributedString(
         string: text,
@@ -361,6 +364,12 @@ enum PaletteAnswerText {
       attributes[.underlineColor] = PaletteInk.tertiary
     }
     return attributes
+  }
+
+  private static func isBare(_ text: String, link: URL) -> Bool {
+    let words = text.trimmingCharacters(in: .whitespaces)
+    let whole = link.absoluteString
+    return words == whole || "https://" + words == whole || "http://" + words == whole
   }
 
   private static func font(
@@ -1182,5 +1191,25 @@ enum CodeHighlighting {
       }
     }
     return spans
+  }
+}
+
+enum GitHubLink {
+  static func short(_ url: URL) -> String? {
+    guard let host = url.host?.lowercased(), host == "github.com" || host == "www.github.com" else { return nil }
+    let parts = url.pathComponents.filter { $0 != "/" }
+    guard parts.count >= 4 else { return nil }
+    let repo = parts[1]
+    switch parts[2] {
+    case "pull", "issues":
+      guard Int(parts[3]) != nil else { return nil }
+      return "\(repo)#\(parts[3])"
+    case "commit":
+      let sha = parts[3]
+      guard sha.count >= 7, sha.allSatisfy(\.isHexDigit) else { return nil }
+      return "\(repo)@\(sha.prefix(7))"
+    default:
+      return nil
+    }
   }
 }

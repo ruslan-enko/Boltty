@@ -163,6 +163,7 @@ enum AgentPaletteMetrics {
   static let screenSelectionHintText = String(localized: "Drag to ask about an area")
   static let screenSelectionChatHintText = String(localized: "Drag to add an area")
   static let regionHintUses = 3
+  static let listsTaughtUses = 3
   static let regionsDrawnKey = "boltty.selection.regionsDrawn"
   static let screenSelectionHintOffset = CGSize(width: 14, height: 24)
   static var screenSelectionHintDelay: TimeInterval { helpTagDelay }
@@ -182,8 +183,12 @@ enum AgentPaletteMetrics {
   static let regionChatSize = CGSize(width: 360, height: 440)
   static let regionChatFaceSize: CGFloat = 40
   static let minimalChatDiscGap: CGFloat = 6
-  static let headerFaceSize: CGFloat = 24
+  static let headerFaceSize: CGFloat = 36
   static let headerFaceGap: CGFloat = 6
+  static let headerMenuHeight: CGFloat = 30
+  static let headerMenuPadding: CGFloat = 11
+  static let headerMenuChevronSide: CGFloat = iconSide(typeSecondary)
+  static let headerMenuChevronGap: CGFloat = 3
   static let minimalChatDiscDiameter: CGFloat = 28
   static let minimalChatDiscGlyphPointSize: CGFloat = 12
   static let regionSeedSide: CGFloat = 12
@@ -452,7 +457,7 @@ enum AgentPaletteMetrics {
   static let resultsRowTextTrailing: CGFloat = fromHistoryMock(12)
   static var resultsUnreadDotDiameter: CGFloat { 8 }
   static let resultsUnreadDotGap: CGFloat = 8
-  static var resultsUnreadDotFill: NSColor { NSColor(oklch: 0.624, 0.206, 255.5) }
+  static var resultsUnreadDotFill: NSColor { ColorScale.blue.color(500) }
   static var resultsRowFaceInset: CGFloat {
     onPixelGrid((resultsRowHeight - resultsRowInset * 2 - resultsMascotSize) / 2)
   }
@@ -625,6 +630,11 @@ enum AgentPaletteMetrics {
   static let lightboxDocumentSize = CGSize(width: 820, height: 1000)
   static let lightboxActionGap: CGFloat = 12
   static let lightboxActionSpacing: CGFloat = 8
+  static let lightboxCaptionHeight: CGFloat = 16
+  static let lightboxMaxZoom: CGFloat = 2
+  static let lightboxDoubleClickZoom: CGFloat = 2
+  static let lightboxStepDuration: TimeInterval = 0.18
+  static let lightboxZoomStep: CGFloat = 1.25
   static var previewTurnSpacing: CGFloat { 40 }
   static var previewAgentMessageSpacing: CGFloat { answerParagraphSpacing }
 
@@ -692,7 +702,7 @@ enum AgentPaletteMetrics {
   static var previewActivityDetailIndent: CGFloat { previewActivityGlyphSize + previewActivityRowSpacing * 2 }
   static let previewActivityDetailLineCap = 40
   static let previewActivityDiffLineCap = 80
-  static var previewDiffAddedInk: NSColor { OKLCH(0.8, 0.15, 148).color }
+  static var previewDiffAddedInk: NSColor { ColorScale.green.color(300) }
   static var previewDiffRemovedInk: NSColor { BolttyBrand.failureOnGlass }
 
   static var previewTurnHeaderLabelHeight: CGFloat { previewActivityRowHeight }
@@ -716,6 +726,13 @@ enum AgentPaletteMetrics {
   static let backgroundWorkDotGap: CGFloat = 8
   static var backgroundWorkDotInk: NSColor { previewDiffAddedInk }
   static var workingLinePlanGap: CGFloat { 8 }
+  static var workingEyesBox: CGSize { CGSize(width: 22, height: 18) }
+  static var workingEyesGap: CGFloat { 4 }
+  static var workingEyeSize: CGSize { CGSize(width: 3, height: 6) }
+  static var workingEyeSpacing: CGFloat { 4 }
+  static var workingEyesOrbit: CGFloat { 2.5 }
+  static var workingEyesSphere: CGFloat { 5 }
+  static var workingEyesLoop: TimeInterval { 3 }
   static func workingLinePlanWidth(steps: Int) -> CGFloat { min(CGFloat(steps) * 10, 80) }
 
   static let previewCopyButtonSize: CGFloat = 30
@@ -728,10 +745,9 @@ enum AgentPaletteMetrics {
   static let scrollEdgeBlurRadius: CGFloat = 8
   static var historyTabOverlap: CGFloat { onPixelGrid(historyTabHeight * 0.45) }
 
-  static var previewStreamingWordFade: TimeInterval { 0.16 }
-  static var previewStreamingWordSettle: TimeInterval { 0.28 }
-  static let previewArrivalStep: TimeInterval = 0.03
-  static let previewArrivalSpread: TimeInterval = 0.1
+  static var previewStreamingWordSettle: TimeInterval { 0.12 }
+  static let previewArrivalStep: TimeInterval = 0.015
+  static let previewArrivalSpread: TimeInterval = 0.06
   static let transcriptFollowResponse: TimeInterval = 0.32
   static let transcriptGlideResponse: TimeInterval = 0.4
 
@@ -768,11 +784,11 @@ enum AgentPaletteMetrics {
   static let previewFooterTextColor = PaletteInk.secondary
 
   static var failureCardCornerRadius: CGFloat { failureDetailsCornerRadius + failureCardPadding }
-  static var failureCardPadding: CGFloat { 16 }
+  static var failureCardPadding: CGFloat { 20 }
   static var failureSentenceFontSize: CGFloat { answerHeading3FontSize }
   static let failureSymbolSize: CGFloat = 24
-  static let failureSymbolGap: CGFloat = 12
-  static let failureDetailsGap: CGFloat = 4
+  static let failureSymbolGap: CGFloat = 20
+  static let failureDetailsGap: CGFloat = 8
   static let failureDetailsLines = 3
   static var failureDetailsCornerRadius: CGFloat { 12 }
   static var failureCardFill: NSColor { PaletteInk.secondaryFill }
@@ -807,7 +823,7 @@ enum AgentPaletteMetrics {
   static func labelHeight(_ font: NSFont) -> CGFloat {
     ceil(font.ascender - font.descender + font.leading)
   }
-  static var helpSurface: NSColor { NSColor(oklch: 0.145, 0, 0) }
+  static var helpSurface: NSColor { ColorScale.neutral.color(800) }
   static var helpEdge: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.16)) }
   static let helpEdgeWidth: CGFloat = 1
   static var helpCornerRadius: CGFloat { helpKeycapSize / 2 + helpVerticalPadding }
@@ -820,15 +836,37 @@ enum AgentPaletteMetrics {
   static let selectionBarGap: CGFloat = 8
 
   static let mentionWidth: CGFloat = 400
-  static let mentionInset: CGFloat = 6
-  static let mentionRowHeight: CGFloat = 30
-  static let mentionRowCornerRadius: CGFloat = 8
+  static let mentionInset: CGFloat = 8
+  static let mentionRowHeight: CGFloat = 32
+  static let mentionRowCornerRadius: CGFloat = 10
   static let mentionCornerRadius: CGFloat = mentionRowCornerRadius + mentionInset
   static let mentionRowPadding: CGFloat = 8
   static let mentionIconSide: CGFloat = 16
   static let mentionIconGap: CGFloat = 8
   static let mentionPlaceGap: CGFloat = 12
   static let mentionGap: CGFloat = 8
+  static let mentionVisibleRows: CGFloat = 8
+  static let mentionHeaderHeight: CGFloat = 26
+  static let mentionHeaderInk: CGFloat = 8
+  static let mentionSectionGap: CGFloat = 4
+  static let mentionKeycapSpacing: CGFloat = 3
+  static let mentionChevronSide: CGFloat = 10
+  static let mentionPreviewWidth: CGFloat = 220
+  static let mentionPreviewPictureMaxHeight: CGFloat = 120
+  static let mentionPreviewPictureMinHeight: CGFloat = 56
+  static let mentionPreviewTitleGap: CGFloat = 6
+  static let mentionPreviewTextHeight: CGFloat = 16
+  static let mentionPreviewLineHeight: CGFloat = 15
+  static let mentionPreviewIconSide: CGFloat = 28
+  static let mentionPreviewLines = 4
+  static let mentionPreviewGap: CGFloat = 6
+  static let mentionPreviewDelay: TimeInterval = 0.4
+  static let actionSearchHeight: CGFloat = 36
+  static let resultsMoreSide: CGFloat = 26
+  static let selectionBarAskWidth: CGFloat = 170
+  static let selectionBarAskInset: CGFloat = 9
+  static let actionListWidth: CGFloat = 440
+  static let areaHintLifetime: TimeInterval = 8
   static var helpHorizontalPadding: CGFloat { 14 }
   static var helpVerticalPadding: CGFloat { 8 }
   static let helpLineSpacing: CGFloat = 2
@@ -837,7 +875,8 @@ enum AgentPaletteMetrics {
   static var helpKeycapSize: CGFloat { 20 }
   static let keycapScaleReference: CGFloat = 18
   static let helpKeycapSpacing: CGFloat = 3
-  static var keycapEdge: NSColor { PaletteInk.secondary.withAlphaComponent(PaletteInk.contrasted(0.45)) }
+  static var keycapEdge: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.16)) }
+  static var keycapInk: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.4)) }
   static var keycapFill: NSColor { PaletteInk.secondaryFill }
   static var keycapCornerRatio: CGFloat { 0.3 }
   static let helpKeyWordsGap: CGFloat = 6
@@ -866,6 +905,9 @@ enum AgentPaletteMetrics {
   }
 
   static let glassButtonHeight: CGFloat = 32
+  static let paletteWordButtonHeight: CGFloat = 28
+  static let paletteWordButtonCorner: CGFloat = 8
+  static let paletteWordButtonInset: CGFloat = 10
   static let wordButtonCorner: CGFloat = 10
   static let wordButtonInset: CGFloat = 14
   static let wordButtonHairline: CGFloat = 0.5

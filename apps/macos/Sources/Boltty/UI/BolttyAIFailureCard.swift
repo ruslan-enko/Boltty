@@ -9,7 +9,7 @@ final class BolttyAIFailureCard: NSView {
   private let chooseModelButton = GlassPillButton.titled(String(localized: "Choose Model"))
   private let chooseFolderButton = GlassPillButton.titled(String(localized: "Choose Folder…"))
   private let handOverButton = GlassPillButton.titled("")
-  private let chooseAgentButton = GlassPillButton.titled(String(localized: "Choose Agent…"))
+  private let chooseAgentButton = GlassPillButton.titled(String(localized: "Choose Agent"))
   private let resumeButton = GlassPillButton.titled("")
   private let signInButton = GlassPillButton.titled(String(localized: "Copy Command"))
   private lazy var signInCopying = CopyConfirmation { [weak self] copied in
@@ -79,9 +79,7 @@ final class BolttyAIFailureCard: NSView {
     signInButton.setAccessibilityIdentifier("boltty.ask.failure.signIn")
     signInButton.isHidden = true
     detailsText.translatesAutoresizingMaskIntoConstraints = false
-    detailsText.font = NSFont.monospacedSystemFont(
-      ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular
-    )
+    detailsText.font = roundedAppFont(size: AgentPaletteMetrics.previewActivityDetailFontSize)
     detailsText.textColor = PaletteInk.secondary
     detailsText.isSelectable = false
     detailsText.maximumNumberOfLines = AgentPaletteMetrics.failureDetailsLines
@@ -91,7 +89,7 @@ final class BolttyAIFailureCard: NSView {
 
     controls.orientation = .horizontal
     controls.alignment = .centerY
-    controls.spacing = 8
+    controls.spacing = 12
     controls.translatesAutoresizingMaskIntoConstraints = false
     controls.setViews(
       [chooseFolderButton, chooseModelButton, resumeButton, handOverButton, chooseAgentButton, signInButton, retryButton],

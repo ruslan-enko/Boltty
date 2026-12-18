@@ -22,6 +22,41 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
   }
 
+  var searchTerms: String {
+    switch self {
+    case .general: String(
+      localized: "settings.terms.general",
+      defaultValue: "launch key, hotkey, language, appearance, glass, backdrop, app icon, Finder, sounds, updates, login",
+      comment: "Words Settings' search finds the General page by")
+    case .agents: String(
+      localized: "settings.terms.agents",
+      defaultValue: "new chats, model, effort, permissions, limits, usage, face, install, sign in",
+      comment: "Words Settings' search finds the Agents page by")
+    case .voice: String(
+      localized: "settings.terms.voice",
+      defaultValue: "dictation, microphone, language, Parakeet, Supertonic, read aloud, speech",
+      comment: "Words Settings' search finds the Voice page by")
+    case .automations: String(
+      localized: "settings.terms.automations",
+      defaultValue: "repeat, schedule, every day, every hour, run",
+      comment: "Words Settings' search finds the Automations page by")
+    case .shortcuts: String(
+      localized: "settings.terms.shortcuts",
+      defaultValue: "keys, keyboard, chord, hotkey, menu",
+      comment: "Words Settings' search finds the Shortcuts page by")
+    case .privacy: String(
+      localized: "settings.terms.privacy",
+      defaultValue: "keep chats, history, delete, trash, permissions, screen recording, microphone",
+      comment: "Words Settings' search finds the Privacy page by")
+    }
+  }
+
+  func matches(_ query: String) -> Bool {
+    let needle = query.trimmingCharacters(in: .whitespaces)
+    guard !needle.isEmpty else { return true }
+    return (title + " " + searchTerms).localizedStandardContains(needle)
+  }
+
   var icon: BolttyIcon {
     switch self {
     case .general: .settings

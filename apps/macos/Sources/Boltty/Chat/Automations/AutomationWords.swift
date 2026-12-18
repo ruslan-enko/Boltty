@@ -28,6 +28,31 @@ enum AutomationWords {
     }
   }
 
+  static func chip(_ schedule: AutomationSchedule, calendar: Calendar = .current, locale: Locale = .current) -> String {
+    switch schedule {
+    case let .daily(hour, minute, weekdays):
+      let at = time(hour: hour, minute: minute, calendar: calendar, locale: locale)
+      if weekdays == AutomationSchedule.everyDay {
+        return String(localized: "repeat.chip.daily", defaultValue: "Daily \(at)",
+                      comment: "Repeat chip in the composer: every day at this time")
+      }
+      if weekdays == AutomationSchedule.weekdays {
+        return String(localized: "repeat.chip.weekdays", defaultValue: "Weekdays \(at)",
+                      comment: "Repeat chip in the composer: Monday to Friday at this time")
+      }
+      if weekdays.count == 1, let day = weekdays.first {
+        let name = calendar.shortStandaloneWeekdaySymbols[day - 1]
+        return String(localized: "repeat.chip.week", defaultValue: "\(name) \(at)",
+                      comment: "Repeat chip in the composer: a short weekday name, then the time")
+      }
+      return String(localized: "repeat.chip.weekly", defaultValue: "Weekly \(at)",
+                    comment: "Repeat chip in the composer: on some weekdays at this time")
+    case .every:
+      return String(localized: "repeat.chip.hourly", defaultValue: "Hourly",
+                    comment: "Repeat chip in the composer: every hour")
+    }
+  }
+
   static func caption(for repetition: AutomationRepetition, now: Date = Date()) -> String? {
     guard let schedule = repetition.schedule else { return nil }
     let when = self.schedule(schedule)

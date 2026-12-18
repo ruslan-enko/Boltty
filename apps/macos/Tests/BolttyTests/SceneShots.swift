@@ -14,6 +14,11 @@ struct Scene {
       stage.view.field.setDraft(PromptDraft(
         "Find the biggest files in Downloads and tell me which ones are safe to delete, oldest first"))
     },
+    Scene(name: "prompt-repo-draft", summary: "the first screen in a repository, a draft beside folder and branch") { stage in
+      stage.view.setWorkingDirectory(WorkingDirectoryChip(path: NSHomeDirectory() + "/enko.work", isEditable: true, branch: "main"))
+      stage.view.field.setDraft(PromptDraft("Lets disable a gradient animation when load projects and"))
+      stage.view.textDidChange(Notification(name: NSText.didChangeNotification, object: stage.view.field))
+    },
     Scene(name: "list", summary: "the chat list, All tab, rows grouped by day") { stage in
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     },
@@ -39,6 +44,87 @@ struct Scene {
     Scene(name: "chat-queued", summary: "a turn at work with a follow-up queued behind it") { stage in
       stage.open(stage.chat(state: .running, reply: nil, done: false), canStop: true,
                  queued: "And put them in a Screenshots folder too")
+    },
+    Scene(name: "chat-actions", summary: "⌘K over a finished chat: the chat's, composer's and panel's actions") { stage in
+      let chat = stage.chat(state: .finished, reply: SceneText.answer, done: true)
+      stage.open(chat)
+      _ = stage.controller.showActions(for: chat.0)
+    },
+    Scene(name: "chat-selection", summary: "words selected in an answer, the bar over them, a question typed in its field") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      try await Task.sleep(for: .seconds(0.5))
+      guard let answer = SceneViews.first(PaletteAnswerTextView.self, in: stage.view) else { return }
+      answer.window?.makeFirstResponder(answer)
+      answer.setSelectedRange(NSRange(location: 0, length: min(24, (answer.string as NSString).length)))
+      stage.view.answerSelectionEnded(in: answer)
+      try await Task.sleep(for: .seconds(0.5))
+      guard let bar = SceneViews.first(PaletteSelectionBar.self, in: stage.view),
+            let ask = SceneViews.first(NSTextField.self, in: bar),
+            let window = bar.window
+      else { return }
+      window.makeFirstResponder(ask)
+      for letter in "why" {
+        let key = NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+          context: nil, characters: String(letter), charactersIgnoringModifiers: String(letter),
+          isARepeat: false, keyCode: 0)
+        if let key { window.sendEvent(key) }
+      }
+      try await Task.sleep(for: .seconds(0.5))
+    },
+    Scene(name: "chat-attach", summary: "the + list over a chat's composer") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      stage.view.perform(Selector(("attachButtonPressed")))
+    },
+    Scene(name: "chat-mention", summary: "the @ list over a chat's composer, files and chats") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      stage.view.field.setDraft(PromptDraft("Compare with @"))
+      stage.view.textDidChange(Notification(name: NSText.didChangeNotification, object: stage.view.field))
+      try await Task.sleep(for: .seconds(1.5))
+    },
+    Scene(name: "chat-mention-repeat", summary: "@rep in a chat's composer: Repeat's rows over the rest") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      stage.view.field.setDraft(PromptDraft("Check this again @rep"))
+      stage.view.textDidChange(Notification(name: NSText.didChangeNotification, object: stage.view.field))
+      try await Task.sleep(for: .seconds(1.5))
+    },
+    Scene(name: "chat-minimal", summary: "the open chat at its barest, as beside a region: no header, Expand and Close") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      stage.view.previewCardForTesting.isMinimal = true
+    },
+    Scene(name: "help-tag", summary: "a help tag over the model chip, on the help tags' grey") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      try await Task.sleep(for: .seconds(0.3))
+      PaletteHelpPresenter.shared.schedule(
+        for: stage.view.modelChipButtonForTesting, text: "Model", shortcut: "⇧⌘M", rows: [])
+      try await Task.sleep(for: .seconds(1.2))
+    },
+    Scene(name: "chat-repeat", summary: "a chat that repeats: the Repeat chip after the model chip") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      stage.view.pendingRepeat = .daily(hour: 9, minute: 0, weekdays: AutomationSchedule.weekdays)
+    },
+    Scene(name: "prompt-repeat", summary: "the first screen with a schedule waiting for the send: the Repeat chip") { stage in
+      stage.view.field.setDraft(PromptDraft("Check my unfinished work"))
+      stage.view.textDidChange(Notification(name: NSText.didChangeNotification, object: stage.view.field))
+      stage.view.pendingRepeat = .daily(hour: 15, minute: 47, weekdays: [6])
+    },
+    Scene(name: "prompt-mention-preview", summary: "the @ list on the first screen, the chosen file previewed over its row") { stage in
+      stage.view.field.setDraft(PromptDraft("@"))
+      stage.view.textDidChange(Notification(name: NSText.didChangeNotification, object: stage.view.field))
+      try await Task.sleep(for: .seconds(1.5))
+      for _ in 0..<7 { _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:))) }
+      try await Task.sleep(for: .seconds(1.5))
+    },
+    Scene(name: "prompt-mention-picture", summary: "the @ list in a folder of pictures, the chosen one previewed") { stage in
+      stage.view.setWorkingDirectory(WorkingDirectoryChip(path: NSHomeDirectory() + "/Pictures/Screenshots", isEditable: true))
+      stage.view.field.setDraft(PromptDraft("@"))
+      stage.view.textDidChange(Notification(name: NSText.didChangeNotification, object: stage.view.field))
+      try await Task.sleep(for: .seconds(2))
+      for _ in 0..<5 { _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:))) }
+      try await Task.sleep(for: .seconds(2))
+    },
+    Scene(name: "prompt-actions", summary: "⌘K on the first screen") { stage in
+      _ = stage.controller.showActions(for: nil)
     },
     Scene(name: "permission", summary: "a permission card: Allow Once, Always Allow, Reject") { stage in
       stage.open(stage.chat(state: .blocked, reply: nil, done: false), question: SceneText.permission)
@@ -74,6 +160,20 @@ struct Scene {
       stage.marks.wear(.claude)
       stage.marks.setHints(AskBolttyController.stepHints(guiding: true, number: 2))
       stage.marks.point(at: CGPoint(x: stage.region.maxX + 120, y: stage.region.maxY + 40))
+    },
+    Scene(name: "failure-limit", summary: "a used-up plan: the limit card with Continue at, Ask and Choose Agent") { stage in
+      var chat = stage.chat(state: .failed, reply: nil, done: false)
+      chat.1.append(ConversationMessage(
+        id: "a1", role: .agent, createdAt: Date(),
+        failure: MessageFailure(
+          name: "AntigravityError",
+          message: "Individual quota reached. Please upgrade your subscription to increase your quota.",
+          rateLimit: RateLimitHit(resetsAt: Date().addingTimeInterval(2 * 86_400)))))
+      stage.open(chat, retry: SceneText.request) { preview in
+        preview.nextAgent = .grok
+        preview.forkAgents = [.grok, .codex]
+        preview.canResume = true
+      }
     },
   ]
 
@@ -139,14 +239,17 @@ final class SceneStage {
   func open(
     _ chat: (UUID, [ConversationMessage], AgentReportedState),
     question: AgentQuestion? = nil, canStop: Bool = false, queued: String? = nil,
-    notice: String? = nil, retry: String? = nil
+    notice: String? = nil, retry: String? = nil,
+    adjust: (inout BolttyAISessionPreview) -> Void = { _ in }
   ) {
     let (id, messages, state) = chat
-    conversations.previews[id] = BolttyAISessionPreview(
+    var preview = BolttyAISessionPreview(
       id: id, title: "Rename the screenshots", agent: .claude, state: state,
       body: question?.prompt ?? "", question: question, messages: messages, canStop: canStop,
       modelChip: BolttyAIModelChip(name: "Opus", effort: "High", help: ""),
       notice: notice, retryPrompt: retry, queuedPrompt: queued)
+    adjust(&preview)
+    conversations.previews[id] = preview
     controller.addressConversation(id)
   }
 }
@@ -382,7 +485,9 @@ final class SceneShots: XCTestCase {
   private func photograph(_ view: AgentPaletteView, area wanted: CGRect?, to path: String) throws {
     let window = try XCTUnwrap(view.window)
     view.layoutSubtreeIfNeeded()
-    let surface = window.convertToScreen(view.convert(view.unifiedSurfaceFrameForTesting, to: nil))
+    let floating = view.subviews.filter { $0 is ComposerSuggestionList || $0 is MentionPreview }
+      .reduce(view.unifiedSurfaceFrameForTesting) { $0.union($1.frame) }
+    let surface = window.convertToScreen(view.convert(floating, to: nil))
     let area = wanted ?? surface.insetBy(dx: -40, dy: -40)
     let top = NSScreen.screens.first?.frame.maxY ?? area.maxY
     let clipped = area.intersection(NSScreen.main?.frame ?? area)
@@ -419,5 +524,14 @@ enum SceneReading {
         .replacingOccurrences(of: "\n", with: " ⏎ "))
     }
     for child in children { walk(child, depth: words.isEmpty ? depth : depth + 1, into: &lines) }
+  }
+}
+
+@MainActor
+enum SceneViews {
+  static func first<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
+    if let match = view as? T { return match }
+    for child in view.subviews { if let match = first(type, in: child) { return match } }
+    return nil
   }
 }

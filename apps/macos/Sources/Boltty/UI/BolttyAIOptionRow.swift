@@ -492,7 +492,7 @@ final class BolttyAIWellLink: NSTextField {
 }
 
 final class BolttyAIApprovalBar: NSView {
-  static let buttonHeight = AgentPaletteMetrics.glassButtonHeight
+  static let buttonHeight = AgentPaletteMetrics.paletteWordButtonHeight
   static let buttonSpacing: CGFloat = 8
   static var noteSpacing: CGFloat { AgentPaletteMetrics.serviceActionsGap }
 

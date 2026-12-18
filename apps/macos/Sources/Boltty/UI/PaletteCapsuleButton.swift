@@ -1,7 +1,7 @@
 import AppKit
 
 final class GlassPillLabelButton: PaletteIconButton {
-  static var horizontalInset: CGFloat { AgentPaletteMetrics.wordButtonInset }
+  static var horizontalInset: CGFloat { AgentPaletteMetrics.paletteWordButtonInset }
 
   var isPrimary = false {
     didSet { if isPrimary != oldValue { applyChrome() } }
@@ -23,7 +23,7 @@ final class GlassPillLabelButton: PaletteIconButton {
     focusRingType = .none
     imagePosition = .noImage
     wantsLayer = true
-    cornerRadius = AgentPaletteMetrics.wordButtonCorner
+    cornerRadius = AgentPaletteMetrics.paletteWordButtonCorner
     pressScale = AgentPaletteMetrics.controlPressedScale
     applyChrome()
   }
@@ -40,20 +40,7 @@ final class GlassPillLabelButton: PaletteIconButton {
       restingTint = .white
       hoverTint = .white
     }
-    applyEdge()
     applyTitle()
-  }
-
-  override func layout() {
-    super.layout()
-    applyEdge()
-  }
-
-  private func applyEdge() {
-    layer?.borderWidth = isPrimary ? 0 : AgentPaletteMetrics.wordButtonHairline
-    layer?.borderColor = NSColor.white.withAlphaComponent(
-      PaletteInk.contrasted(isEnabled ? 0.16 : 0.08)
-    ).cgColor
   }
 
   override var title: String {
@@ -69,7 +56,6 @@ final class GlassPillLabelButton: PaletteIconButton {
     }
     super.applyTint()
     applyTitle()
-    applyEdge()
   }
 
   override var isEnabled: Bool {
@@ -79,7 +65,7 @@ final class GlassPillLabelButton: PaletteIconButton {
   var titleFontSize: CGFloat = AgentPaletteMetrics.glassButtonFontSize {
     didSet { applyTitle(); invalidateIntrinsicContentSize() }
   }
-  var height: CGFloat = AgentPaletteMetrics.glassButtonHeight {
+  var height: CGFloat = AgentPaletteMetrics.paletteWordButtonHeight {
     didSet { invalidateIntrinsicContentSize() }
   }
 

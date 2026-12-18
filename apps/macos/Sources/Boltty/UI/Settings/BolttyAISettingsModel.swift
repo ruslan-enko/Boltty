@@ -21,6 +21,7 @@ final class BolttyAISettingsModel: ObservableObject {
   var onReviewAccess: (() -> Void)?
   var automations: AutomationStore?
   var openAutomation: ((UUID) -> Void)?
+  var startSuggestion: ((AutomationSuggestion) -> Void)?
   let speech: SpeechOutput?
   let localModels: LocalModelStore?
 
@@ -259,7 +260,8 @@ final class BolttyAISettingsModel: ObservableObject {
     AgentHistory.tabOrder.map { agent in
       let installation = engine.registry.installation(for: agent)
       let models = modelsByProvider[agent.rawValue] ?? []
-      let selectedModelID = appModel.settings.defaultModelByProvider[agent.rawValue]
+      let preferences = appModel.settings.preferences(for: agent.rawValue)
+      let selectedModelID = preferences.model
       let selectedModel = models.option(stored: selectedModelID) ?? models.agentDefault
       return AgentSettingsRow(
         agent: agent,
@@ -273,9 +275,9 @@ final class BolttyAISettingsModel: ObservableObject {
         models: models,
         selectedModelID: selectedModelID,
         effortOptions: selectedModel?.effortOptions ?? [],
-        selectedEffort: appModel.settings.defaultEffortByProvider[agent.rawValue],
+        selectedEffort: preferences.effort,
         permissionModes: PermissionMode.ladder(for: agent),
-        permissionMode: PermissionMode.resolved(appModel.settings.permissionModeByProvider[agent.rawValue], for: agent)
+        permissionMode: PermissionMode.resolved(preferences.permissionMode, for: agent)
       )
     }
   }
@@ -307,41 +309,41 @@ final class BolttyAISettingsModel: ObservableObject {
     appModel.updateSettings { $0.setProvider(agent.rawValue, enabled: enabled) }
   }
 
-  func setDefaultModel(_ modelID: String?, for agent: AgentId) {
+  func hiddenModels(for agent: AgentId) -> Set<String> {
+    appModel.settings.preferences(for: agent.rawValue).hiddenModels
+  }
+
+  func setModel(_ modelID: String, shown: Bool, for agent: AgentId) {
+    objectWillChange.send()
     appModel.updateSettings { settings in
-      if let modelID, !modelID.isEmpty {
-        settings.defaultModelByProvider[agent.rawValue] = modelID
-      } else {
-        settings.defaultModelByProvider.removeValue(forKey: agent.rawValue)
+      settings.updatePreferences(for: agent.rawValue) { preferences in
+        if shown { preferences.hiddenModels.remove(modelID) } else { preferences.hiddenModels.insert(modelID) }
       }
-      let models = modelsByProvider[agent.rawValue] ?? []
-      let match = models.option(stored: modelID) ?? models.agentDefault
-      let allowed = Set((match?.effortOptions ?? []).map(\.value))
-      if let current = settings.defaultEffortByProvider[agent.rawValue],
-         !allowed.contains(current)
-      {
-        settings.defaultEffortByProvider.removeValue(forKey: agent.rawValue)
+    }
+  }
+
+  func setDefaultModel(_ modelID: String?, for agent: AgentId) {
+    let models = modelsByProvider[agent.rawValue] ?? []
+    let match = models.option(stored: modelID) ?? models.agentDefault
+    let allowed = Set((match?.effortOptions ?? []).map(\.value))
+    appModel.updateSettings { settings in
+      settings.updatePreferences(for: agent.rawValue) { preferences in
+        preferences.model = modelID
+        if let current = preferences.effort, !allowed.contains(current) { preferences.effort = nil }
       }
     }
   }
 
   func setPermissionMode(_ mode: String, for agent: AgentId) {
+    let asks = mode == PermissionMode.ladder(for: agent).first?.id
     appModel.updateSettings { settings in
-      if mode == PermissionMode.ladder(for: agent).first?.id {
-        settings.permissionModeByProvider.removeValue(forKey: agent.rawValue)
-      } else {
-        settings.permissionModeByProvider[agent.rawValue] = mode
-      }
+      settings.updatePreferences(for: agent.rawValue) { $0.permissionMode = asks ? nil : mode }
     }
   }
 
   func setDefaultEffort(_ effort: String?, for agent: AgentId) {
     appModel.updateSettings { settings in
-      if let effort, !effort.isEmpty {
-        settings.defaultEffortByProvider[agent.rawValue] = effort
-      } else {
-        settings.defaultEffortByProvider.removeValue(forKey: agent.rawValue)
-      }
+      settings.updatePreferences(for: agent.rawValue) { $0.effort = effort }
     }
   }
 

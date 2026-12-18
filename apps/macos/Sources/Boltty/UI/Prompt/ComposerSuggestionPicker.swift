@@ -5,6 +5,12 @@ struct ComposerSuggestion: Equatable {
   let title: String
   let detail: String
   var detailKind = DetailKind.place
+  var section: String?
+  var face: AgentId?
+  var image: NSImage?
+  var keys: String?
+  var isEnabled = true
+  var opensPage = false
 
   enum DetailKind {
     case place
@@ -20,6 +26,9 @@ final class ComposerSuggestionPicker<Item> {
   var onPick: ((Item, NSRange) -> Void)?
   var onOpenChange: (() -> Void)?
   var shellFrame: (() -> NSRect)?
+  var listFrame: ((CGFloat) -> NSRect?)?
+  var listWidth: (() -> CGFloat?)?
+  var previewFile: ((Item) -> URL?)?
 
   private let findToken: (String, Int) -> ComposerToken?
   private let suggestion: (Item) -> ComposerSuggestion
@@ -36,6 +45,8 @@ final class ComposerSuggestionPicker<Item> {
   private var dismissedAt: Int?
   private var debounce: Timer?
   private var generation = 0
+  private var preview: MentionPreview?
+  private var previewWait: Timer?
 
   init(
     host: NSView, field: PromptTextView, label: String,
@@ -93,6 +104,7 @@ final class ComposerSuggestionPicker<Item> {
     case #selector(NSResponder.moveUp(_:)):
       list.move(by: -1)
     case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
+      guard list.chosenIsEnabled else { NSSound.beep(); return true }
       pick(list.chosenIndex)
     case #selector(NSResponder.cancelOperation(_:)):
       dismissedAt = token?.range.location
@@ -112,6 +124,7 @@ final class ComposerSuggestionPicker<Item> {
     list?.removeFromSuperview()
     list = nil
     items = []
+    hidePreview()
   }
 
   func reset() {
@@ -132,18 +145,101 @@ final class ComposerSuggestionPicker<Item> {
       list?.removeFromSuperview()
       list = nil
       items = []
+      hidePreview()
       return
     }
     let view = list ?? ComposerSuggestionList(label: accessibilityLabel)
     view.onPick = { [weak self] in self?.pick($0) }
+    view.onChosen = { [weak self] in self?.chosenChanged() }
     let keep = list.map { _ in view.chosenTitle } ?? nil
+    view.listWidth = listWidth?() ?? AgentPaletteMetrics.mentionWidth
     items = found
     view.show(found.map(suggestion), keeping: token.query.isEmpty ? nil : keep)
     if view.superview !== host {
       host.addSubview(view, positioned: .above, relativeTo: nil)
     }
     list = view
-    view.frame = frame(for: view.fittingSize, in: host, field: field, at: token.range.location)
+    if let placed = listFrame?(view.fittingSize.height) {
+      view.frame = placed.integral
+    } else {
+      view.frame = frame(for: view.fittingSize, in: host, field: field, at: token.range.location)
+    }
+    view.layoutSubtreeIfNeeded()
+    chosenChanged()
+  }
+
+  private func chosenChanged() {
+    guard let list, items.indices.contains(list.chosenIndex),
+          let file = previewFile?(items[list.chosenIndex])
+    else { return hidePreview() }
+    if let preview {
+      preview.show(file)
+      place(preview, animated: true)
+      return
+    }
+    previewWait?.invalidate()
+    previewWait = Timer.scheduledTimer(withTimeInterval: AgentPaletteMetrics.mentionPreviewDelay, repeats: false) {
+      [weak self] _ in
+      MainActor.assumeIsolated { self?.showPreview() }
+    }
+  }
+
+  private func showPreview() {
+    guard let host, let list, items.indices.contains(list.chosenIndex),
+          let file = previewFile?(items[list.chosenIndex])
+    else { return }
+    let view = MentionPreview(frame: .zero)
+    view.show(file)
+    view.frame.size = view.preferredSize
+    host.addSubview(view, positioned: .above, relativeTo: list)
+    preview = view
+    place(view, animated: false)
+    MotionPreferences.popIn(view)
+  }
+
+  private func hidePreview() {
+    previewWait?.invalidate()
+    previewWait = nil
+    guard let preview else { return }
+    self.preview = nil
+    guard preview.window?.isVisible == true, !MotionPreferences.reduceMotion else {
+      preview.removeFromSuperview()
+      return
+    }
+    NSAnimationContext.runAnimationGroup(
+      { context in
+        context.duration = Motion.quick
+        preview.animator().alphaValue = 0
+      },
+      completionHandler: { [weak preview] in
+        MainActor.assumeIsolated { preview?.removeFromSuperview() }
+      })
+  }
+
+  private func place(_ preview: MentionPreview, animated: Bool) {
+    guard let host, let list, let row = list.rowFrame(list.chosenIndex) else { return }
+    let size = preview.preferredSize
+    let rowInHost = host.convert(row, from: list)
+    let listInHost = list.frame
+    let gap = AgentPaletteMetrics.mentionPreviewGap
+    let room = PaletteHelpPresenter.room(in: host)
+    let above = rowInHost.maxY + gap
+    let below = rowInHost.minY - gap - size.height
+    var ceiling = room.maxY
+    if let shell = shellFrame?(), listInHost.maxY <= shell.minY + 1 { ceiling = min(ceiling, shell.minY) }
+    let y = above + size.height <= ceiling || below < room.minY ? above : below
+    let x = min(max(rowInHost.minX + AgentPaletteMetrics.mentionRowPadding, room.minX + gap),
+                room.maxX - size.width - gap)
+    let frame = NSRect(x: x, y: y, width: size.width, height: size.height).integral
+    guard animated, preview.frame != frame, !MotionPreferences.reduceMotion else {
+      preview.frame = frame
+      return
+    }
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Motion.quick
+      context.timingFunction = Motion.standardCurve
+      preview.animator().frame = frame
+    }
   }
 
   private func frame(for size: NSSize, in host: NSView, field: PromptTextView, at location: Int) -> NSRect {
@@ -179,12 +275,31 @@ final class ComposerSuggestionPicker<Item> {
 
 final class ComposerSuggestionList: NSView {
   var onPick: ((Int) -> Void)?
+  var onChosen: (() -> Void)?
   private var rows: [ComposerSuggestionRowView] = []
+  private var headers: [NSTextField] = []
+  private var layoutItems: [(view: NSView, y: CGFloat, height: CGFloat)] = []
   private var titles: [String] = []
+  private var enabled: [Bool] = []
   private let content = FlippedRowsView()
+  private let rowsClip = FlippedRowsView()
+  private var offset: CGFloat = 0
+  private var contentHeight: CGFloat = 0
   private(set) var chosenIndex = 0
+  var listWidth = AgentPaletteMetrics.mentionWidth
+  var footer: NSView? {
+    didSet {
+      oldValue?.removeFromSuperview()
+      if let footer { content.addSubview(footer) }
+      content.needsLayout = true
+    }
+  }
+  private var footerHeight: CGFloat { footer == nil ? 0 : AgentPaletteMetrics.actionSearchHeight }
+
+  var isEmpty: Bool { rows.isEmpty }
 
   var chosenTitle: String? { titles.indices.contains(chosenIndex) ? titles[chosenIndex] : nil }
+  var chosenIsEnabled: Bool { enabled.indices.contains(chosenIndex) && enabled[chosenIndex] }
 
   init(label: String) {
     super.init(frame: .zero)
@@ -198,6 +313,9 @@ final class ComposerSuggestionList: NSView {
       glass.topAnchor.constraint(equalTo: topAnchor),
       glass.bottomAnchor.constraint(equalTo: bottomAnchor),
     ])
+    content.clipsToBounds = true
+    rowsClip.clipsToBounds = true
+    content.addSubview(rowsClip)
     content.onLayout = { [weak self] in self?.placeRows() }
     setAccessibilityRole(.list)
     setAccessibilityLabel(label)
@@ -210,41 +328,123 @@ final class ComposerSuggestionList: NSView {
 
   override var fittingSize: NSSize {
     let inset = AgentPaletteMetrics.mentionInset
-    return NSSize(
-      width: AgentPaletteMetrics.mentionWidth,
-      height: CGFloat(rows.count) * AgentPaletteMetrics.mentionRowHeight + inset * 2)
+    let tallest = AgentPaletteMetrics.mentionRowHeight * AgentPaletteMetrics.mentionVisibleRows
+    return NSSize(width: listWidth, height: min(contentHeight, tallest) + inset * 2 + footerHeight)
   }
 
   func show(_ suggestions: [ComposerSuggestion], keeping title: String?) {
     titles = suggestions.map(\.title)
+    enabled = suggestions.map(\.isEnabled)
     rows.forEach { $0.removeFromSuperview() }
+    headers.forEach { $0.removeFromSuperview() }
+    headers = []
+    layoutItems = []
+    let sectioned = Set(suggestions.compactMap(\.section)).count > 1
+      || suggestions.contains { $0.section != nil && $0.keys != nil }
+    var y: CGFloat = 0
+    var lastSection: String?
     rows = suggestions.enumerated().map { index, suggestion in
+      if sectioned, let section = suggestion.section, section != lastSection {
+        let header = NSTextField(labelWithString: section)
+        header.font = roundedAppFont(size: AgentPaletteMetrics.typeFootnote, weight: .medium)
+        header.textColor = PaletteInk.secondary
+        header.isSelectable = false
+        header.setAccessibilityRole(.staticText)
+        rowsClip.addSubview(header)
+        headers.append(header)
+        if index > 0 { y += AgentPaletteMetrics.mentionSectionGap }
+        layoutItems.append((header, y, AgentPaletteMetrics.mentionHeaderHeight))
+        y += AgentPaletteMetrics.mentionHeaderHeight
+      }
+      lastSection = suggestion.section
       let row = ComposerSuggestionRowView(suggestion)
-      row.onHover = { [weak self] in self?.choose(index) }
-      row.onClick = { [weak self] in self?.onPick?(index) }
-      content.addSubview(row)
+      row.onHover = { [weak self] in self?.choose(index, reveal: false) }
+      row.onClick = { [weak self] in
+        guard let self, self.enabled[index] else { return NSSound.beep() }
+        self.onPick?(index)
+      }
+      rowsClip.addSubview(row)
+      layoutItems.append((row, y, AgentPaletteMetrics.mentionRowHeight))
+      y += AgentPaletteMetrics.mentionRowHeight
       return row
     }
-    choose(title.flatMap(titles.firstIndex(of:)) ?? 0)
+    contentHeight = y
+    offset = 0
+    choose(title.flatMap(titles.firstIndex(of:)) ?? firstEnabled(from: 0, step: 1), reveal: true)
     content.needsLayout = true
+  }
+
+  private func firstEnabled(from start: Int, step: Int) -> Int {
+    guard !rows.isEmpty else { return 0 }
+    var index = start
+    for _ in rows.indices {
+      if enabled[(index + rows.count) % rows.count] { return (index + rows.count) % rows.count }
+      index += step
+    }
+    return start
   }
 
   func move(by step: Int) {
     guard !rows.isEmpty else { return }
-    choose((chosenIndex + step + rows.count) % rows.count)
+    choose(firstEnabled(from: (chosenIndex + step + rows.count) % rows.count, step: step), reveal: true)
   }
 
-  private func choose(_ index: Int) {
+  private func choose(_ index: Int, reveal: Bool) {
     chosenIndex = index
     for (offset, row) in rows.enumerated() { row.isChosen = offset == index }
+    defer { onChosen?() }
+    guard reveal, rows.indices.contains(index),
+          let item = layoutItems.first(where: { $0.view === rows[index] }) else { return }
+    let visible = content.bounds.height - footerHeight
+    guard visible > 0 else { return }
+    var top = item.y
+    if let header = layoutItems.firstIndex(where: { $0.view === rows[index] }), header > 0,
+       layoutItems[header - 1].view is NSTextField {
+      top = layoutItems[header - 1].y
+    }
+    if top < offset + AgentPaletteMetrics.mentionInset {
+      offset = max(0, top)
+    } else if item.y + item.height > offset + visible - AgentPaletteMetrics.mentionInset * 2 {
+      offset = item.y + item.height - visible + AgentPaletteMetrics.mentionInset * 2
+    }
+    placeRows()
+  }
+
+  override func scrollWheel(with event: NSEvent) {
+    let visible = content.bounds.height - footerHeight - AgentPaletteMetrics.mentionInset * 2
+    guard contentHeight > visible else { return }
+    offset = min(contentHeight - visible, max(0, offset - event.scrollingDeltaY))
+    placeRows()
+    onChosen?()
+  }
+
+  func rowFrame(_ index: Int) -> NSRect? {
+    guard rows.indices.contains(index) else { return nil }
+    let row = rows[index]
+    let frame = convert(row.bounds, from: row)
+    return frame.intersects(bounds) ? frame : nil
   }
 
   private func placeRows() {
     let inset = AgentPaletteMetrics.mentionInset
-    let height = AgentPaletteMetrics.mentionRowHeight
-    for (index, row) in rows.enumerated() {
-      row.frame = NSRect(x: inset, y: inset + CGFloat(index) * height,
-                         width: content.bounds.width - inset * 2, height: height)
+    let rowsBottom = content.bounds.height - footerHeight
+    rowsClip.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: rowsBottom)
+    if let footer {
+      footer.frame = NSRect(
+        x: inset + AgentPaletteMetrics.mentionRowPadding, y: rowsBottom,
+        width: content.bounds.width - (inset + AgentPaletteMetrics.mentionRowPadding) * 2, height: footerHeight)
+    }
+    for item in layoutItems {
+
+      if item.view is NSTextField {
+        item.view.frame = NSRect(
+          x: inset + AgentPaletteMetrics.mentionRowPadding, y: inset + item.y - offset + AgentPaletteMetrics.mentionHeaderInk,
+          width: rowsClip.bounds.width - inset * 2 - AgentPaletteMetrics.mentionRowPadding * 2,
+          height: item.height - AgentPaletteMetrics.mentionHeaderInk)
+      } else {
+        item.view.frame = NSRect(x: inset, y: inset + item.y - offset,
+                                 width: rowsClip.bounds.width - inset * 2, height: item.height)
+      }
     }
   }
 }
@@ -264,7 +464,7 @@ private final class ComposerSuggestionRowView: NSView {
   var isChosen = false {
     didSet {
       guard isChosen != oldValue else { return }
-      layer?.backgroundColor = isChosen ? PaletteInk.selectedFill.cgColor : nil
+      layer?.backgroundColor = isChosen && isEnabled ? PaletteInk.selectedFill.cgColor : nil
       setAccessibilitySelected(isChosen)
     }
   }
@@ -272,33 +472,56 @@ private final class ComposerSuggestionRowView: NSView {
   private let icon = NSImageView()
   private let name = NSTextField(labelWithString: "")
   private let place = NSTextField(labelWithString: "")
+  private let keys = NSStackView()
+  private let chevron = NSImageView()
   private var hoverArea: NSTrackingArea?
 
   private let detailKind: ComposerSuggestion.DetailKind
   private let detail: String
+  private let isEnabled: Bool
 
   init(_ suggestion: ComposerSuggestion) {
     detailKind = suggestion.detailKind
     detail = suggestion.detail
+    isEnabled = suggestion.isEnabled
     super.init(frame: .zero)
     wantsLayer = true
     let font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
-    icon.image = suggestion.icon.image(size: AgentPaletteMetrics.mentionIconSide)
-    icon.contentTintColor = PaletteInk.secondary
+    if let agent = suggestion.face, let face = ForkInMenu.face(of: agent) {
+      icon.image = face
+    } else if let image = suggestion.image {
+      icon.image = image
+      icon.contentTintColor = suggestion.isEnabled ? PaletteInk.primary : PaletteInk.tertiary
+    } else {
+      icon.image = suggestion.icon.image(size: AgentPaletteMetrics.mentionIconSide)
+      icon.contentTintColor = suggestion.isEnabled ? PaletteInk.primary : PaletteInk.tertiary
+    }
     name.stringValue = suggestion.title
     name.font = font
-    name.textColor = PaletteInk.primary
+    name.textColor = suggestion.isEnabled ? PaletteInk.primary : PaletteInk.tertiary
     name.lineBreakMode = .byTruncatingMiddle
     name.isSelectable = false
     place.stringValue = suggestion.detail
     place.font = font
-    place.textColor = PaletteInk.secondary
+    place.textColor = suggestion.isEnabled ? PaletteInk.secondary : PaletteInk.tertiary
     place.lineBreakMode = suggestion.detailKind == .place ? .byTruncatingHead : .byTruncatingTail
     place.isSelectable = false
     place.alignment = suggestion.detailKind == .leadingNote ? .left : .right
     for view in [icon, name, place] as [NSView] { addSubview(view) }
+    if let chord = suggestion.keys, !chord.isEmpty {
+      keys.orientation = .horizontal
+      keys.spacing = AgentPaletteMetrics.mentionKeycapSpacing
+      keys.setViews(PaletteHelpPresenter.keys(of: chord).map { PaletteKeycapView(key: $0) }, in: .leading)
+      addSubview(keys)
+    }
+    if suggestion.opensPage {
+      chevron.image = BolttyIcon.chevronRight.image(size: AgentPaletteMetrics.mentionChevronSide)
+      chevron.contentTintColor = PaletteInk.secondary
+      addSubview(chevron)
+    }
     setAccessibilityElement(true)
     setAccessibilityRole(.row)
+    setAccessibilityEnabled(suggestion.isEnabled)
     setAccessibilityLabel([suggestion.title, suggestion.detail].filter { !$0.isEmpty }.joined(separator: ", "))
   }
 
@@ -321,7 +544,19 @@ private final class ComposerSuggestionRowView: NSView {
     let textHeight = ceil(name.intrinsicContentSize.height)
     let textY = ((bounds.height - textHeight) / 2).rounded()
     let nameX = icon.frame.maxX + AgentPaletteMetrics.mentionIconGap
-    let available = bounds.width - nameX - padding
+    var trailing = bounds.width - padding
+    if chevron.superview != nil {
+      let c = AgentPaletteMetrics.mentionChevronSide
+      chevron.frame = NSRect(x: trailing - c, y: ((bounds.height - c) / 2).rounded(), width: c, height: c)
+      trailing = chevron.frame.minX - AgentPaletteMetrics.mentionPlaceGap
+    }
+    if keys.superview != nil {
+      let size = keys.fittingSize
+      keys.frame = NSRect(x: trailing - size.width, y: ((bounds.height - size.height) / 2).rounded(),
+                          width: size.width, height: size.height)
+      trailing = keys.frame.minX - AgentPaletteMetrics.mentionPlaceGap
+    }
+    let available = trailing - nameX
     let gap = AgentPaletteMetrics.mentionPlaceGap
     let room = max(0, available - Self.width(of: name) - gap)
     if detailKind == .leadingNote {
@@ -338,8 +573,7 @@ private final class ComposerSuggestionRowView: NSView {
     let placeWidth = place.stringValue.isEmpty ? 0 : min(Self.width(of: place), room)
     let nameWidth = placeWidth > 0 ? available - placeWidth - gap : available
     name.frame = NSRect(x: nameX, y: textY, width: nameWidth, height: textHeight)
-    place.frame = NSRect(x: bounds.width - padding - placeWidth, y: textY, width: placeWidth,
-                         height: textHeight)
+    place.frame = NSRect(x: trailing - placeWidth, y: textY, width: placeWidth, height: textHeight)
   }
 
   /// The words at their font, and the cell's own padding either side:

@@ -1,38 +1,5 @@
 import AppKit
 
-enum ComposerChord: CaseIterable {
-  case dictate, folder, attach, model
-
-  init?(key: String, modifiers: NSEvent.ModifierFlags) {
-    guard let chord = Self.allCases.first(where: {
-      $0.key == key && $0.modifiers == modifiers
-    }) else { return nil }
-    self = chord
-  }
-
-  var key: String {
-    switch self {
-    case .dictate: "d"
-    case .folder: "o"
-    case .attach: "a"
-    case .model: "m"
-    }
-  }
-
-  var modifiers: NSEvent.ModifierFlags {
-    self == .attach || self == .model ? [.command, .shift] : [.command]
-  }
-
-  var display: String {
-    switch self {
-    case .dictate: "⌘D"
-    case .folder: "⌘O"
-    case .attach: "⇧⌘A"
-    case .model: "⇧⌘M"
-    }
-  }
-}
-
 enum PromptLinkStyle {
   static let color = OKLCH(0.789, 0.122, 230.8).color
   static let key = NSAttributedString.Key("boltty.promptLink")
@@ -40,11 +7,9 @@ enum PromptLinkStyle {
 
 final class PromptTextView: NSTextView {
   var onPaste: ((Bool) -> Void)?
-  var onCommandPeriod: (() -> Bool)?
-  var onCommandReturn: (() -> Bool)?
-  var onCommandN: (() -> Bool)?
-  var onCommandF: (() -> Bool)?
+  var onPanelChord: ((PanelChord) -> Bool)?
   var onComposerChord: ((ComposerChord) -> Bool)?
+  var onChatChord: ((ChatChord) -> Bool)?
   var onMouseDown: (() -> Void)?
 
   var trailingHint: [PromptKeyHint] = [] {
@@ -769,21 +734,18 @@ final class PromptTextView: NSTextView {
     let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
       .intersection([.command, .shift, .option, .control])
     let key = event.latinCharactersIgnoringModifiers
-    if key == ".", modifiers == [.command], onCommandPeriod?() == true {
-      return true
-    }
-    if key == "n", modifiers == [.command], onCommandN?() == true {
-      return true
-    }
-    if key == "f", modifiers == [.command], onCommandF?() == true {
+    if let key, let chord = PanelChord(key: key, modifiers: modifiers), onPanelChord?(chord) == true {
       return true
     }
     if let key, let chord = ComposerChord(key: key, modifiers: modifiers),
        onComposerChord?(chord) == true {
       return true
     }
-    if event.keyCode == 36 || event.keyCode == 76, modifiers == [.command],
-       onCommandReturn?() == true {
+    if let key, let chord = ChatChord(key: key, modifiers: modifiers), onChatChord?(chord) == true {
+      return true
+    }
+    if event.keyCode == 36 || event.keyCode == 76, modifiers == PanelChord.steer.modifiers,
+       onPanelChord?(.steer) == true {
       return true
     }
     guard key == "v" else {

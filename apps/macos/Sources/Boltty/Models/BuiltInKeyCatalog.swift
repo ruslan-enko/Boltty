@@ -99,8 +99,8 @@ enum BuiltInKeyCatalog {
           id: "earlier", title: String(localized: "Earlier requests"), keys: "↑ ↓",
           detail: String(localized: "↑ with the field empty")
         ),
-        BuiltInKey(id: "dictate", title: String(localized: "Dictate"), keys: "⌘D", detail: nil),
-        BuiltInKey(id: "folder", title: String(localized: "Choose the folder"), keys: "⌘O", detail: nil),
+        BuiltInKey(id: "dictate", title: String(localized: "Dictate"), keys: ComposerChord.dictate.display, detail: nil),
+        BuiltInKey(id: "folder", title: String(localized: "Choose the folder"), keys: ComposerChord.folder.display, detail: nil),
         BuiltInKey(
           id: "finishDictation", title: String(localized: "Finish dictating"), keys: "↩",
           detail: String(localized: "While the microphone is listening")
@@ -136,7 +136,7 @@ enum BuiltInKeyCatalog {
         ),
         BuiltInKey(id: "listOpen", title: String(localized: "Open the chat"), keys: "↩", detail: nil),
         BuiltInKey(
-          id: "listNew", title: String(localized: "New chat"), keys: "⌘N",
+          id: "listNew", title: String(localized: "New chat"), keys: PanelChord.newChat.display,
           detail: String(localized: "With the chosen tab's agent; All picks one for you")
         ),
         BuiltInKey(id: "listBack", title: String(localized: "Back"), keys: "Esc", detail: nil),
@@ -147,20 +147,16 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "While the agent works it waits in the queue")
         ),
         BuiltInKey(
-          id: "steer", title: String(localized: "Add to the running turn"), keys: "⌘↩",
+          id: "steer", title: String(localized: "Add to the running turn"), keys: PanelChord.steer.display,
           detail: String(localized: "Where the agent takes words mid-turn")
         ),
-        BuiltInKey(id: "stop", title: String(localized: "Stop the running turn"), keys: "⌘.", detail: nil),
+        BuiltInKey(id: "stop", title: String(localized: "Stop the running turn"), keys: PanelChord.stop.display, detail: nil),
         BuiltInKey(
           id: "chatEarlier", title: String(localized: "Earlier requests in this chat"), keys: "↑ ↓",
           detail: String(localized: "↑ with the field empty")
         ),
         BuiltInKey(
-          id: "computerStop", title: String(localized: "Stop an agent using apps"), keys: "Esc",
-          detail: String(localized: "While the foot of the screen says it is using one, and the panel is closed")
-        ),
-        BuiltInKey(
-          id: "find", title: String(localized: "Find in the chat"), keys: "⌘F",
+          id: "find", title: String(localized: "Find in the chat"), keys: PanelChord.find.display,
           detail: String(localized: "↩ or ↓ for the next, ⇧↩ or ↑ for the one before, Esc to go back to your words")
         ),
         BuiltInKey(
@@ -168,8 +164,17 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "With the field empty; past the last question, the end of the chat")
         ),
         BuiltInKey(
-          id: "renameChat", title: String(localized: "Rename the chat"), keys: String(localized: "Double-Click"),
-          detail: String(localized: "On its name at the top; ↩ keeps it, Esc puts it back")
+          id: "renameChat", title: String(localized: "Rename the chat"), keys: ChatChord.rename.display,
+          detail: String(localized: "Or from the menu on its name at the top; ↩ keeps it, Esc puts it back")
+        ),
+        BuiltInKey(id: "pinChat", title: String(localized: "Pin or unpin the chat"), keys: ChatChord.pin.display, detail: nil),
+        BuiltInKey(
+          id: "markUnread", title: String(localized: "Mark the chat as unread"), keys: ChatChord.markUnread.display,
+          detail: String(localized: "Back to the list, with its blue dot")
+        ),
+        BuiltInKey(
+          id: "copyChat", title: String(localized: "Copy the chat"), keys: ChatChord.copyChat.display,
+          detail: String(localized: "Questions and answers, as Markdown")
         ),
         BuiltInKey(
           id: "openChange", title: String(localized: "Open a changed file at the change"), keys: String(localized: "⌘-Click"),
@@ -177,11 +182,11 @@ enum BuiltInKeyCatalog {
         ),
         BuiltInKey(id: "chatNewline", title: String(localized: "New line"), keys: String(localized: "⇧↩ or ⌥↩"), detail: nil, choices: ["⇧↩", "⌥↩"]),
         BuiltInKey(
-          id: "attach", title: String(localized: "Attach a file"), keys: "⇧⌘A",
+          id: "attach", title: String(localized: "Attach a file"), keys: ComposerChord.attach.display,
           detail: String(localized: "Where the agent reads files")
         ),
         BuiltInKey(
-          id: "model", title: String(localized: "Choose the model"), keys: "⇧⌘M",
+          id: "model", title: String(localized: "Choose the model"), keys: ComposerChord.model.display,
           detail: String(localized: "Applies from the next message")
         ),
         BuiltInKey(id: "chatBack", title: String(localized: "Back to the chat list"), keys: "Esc", detail: nil),

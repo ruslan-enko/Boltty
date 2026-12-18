@@ -22,6 +22,8 @@ targets:
     platform: macOS
     sources:
       - path: Sources/Boltty
+        excludes:
+          - "**/AGENTS.md"
       - path: AppIcon.icon
         buildPhase: resources
       - path: Resources/Localizable.xcstrings

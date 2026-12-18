@@ -2,7 +2,7 @@ import AppKit
 
 @MainActor
 enum ModelMenu {
-  private static let flatLimit = 14
+  static let flatLimit = 14
 
   static func make(
     _ content: BolttyAIModelMenu,
@@ -10,7 +10,8 @@ enum ModelMenu {
     chooseEffort: @escaping (String?) -> Void,
     setPermissionMode: @escaping (String) -> Void,
     continueIn agents: [AgentId] = [],
-    choose continueWith: @escaping (AgentId) -> Void = { _ in }
+    choose continueWith: @escaping (AgentId) -> Void = { _ in },
+    nestsModels: Bool = true
   ) -> NSMenu {
     let menu = NSMenu(title: "Model")
     menu.autoenablesItems = false
@@ -22,17 +23,21 @@ enum ModelMenu {
       item.isEnabled = false
       menu.addItem(item)
     }
-    addModels(content, to: menu, choose: chooseModel)
+    addModels(content, to: menu, nests: nestsModels, choose: chooseModel)
 
     if !content.efforts.isEmpty {
       menu.addItem(.sectionHeader(title: String(localized: "Effort")))
       if content.canResetEffort || content.effort == nil {
-        menu.addItem(item(title: String(localized: "Default"), isOn: content.effort == nil) { chooseEffort(nil) })
+        let row = item(title: String(localized: "Default"), isOn: content.effort == nil) { chooseEffort(nil) }
+        row.image = BolttyIcon.circleDashed.image(size: iconSide)
+        menu.addItem(row)
       }
-      for effort in content.efforts {
-        menu.addItem(item(title: effort.label, isOn: content.effort == effort.value) {
+      for (index, effort) in content.efforts.enumerated() {
+        let row = item(title: effort.label, isOn: content.effort == effort.value) {
           chooseEffort(effort.value)
-        })
+        }
+        row.image = EffortMeter.image(level: index + 1, of: content.efforts.count, side: iconSide)
+        menu.addItem(row)
       }
     }
 
@@ -41,6 +46,14 @@ enum ModelMenu {
       for mode in content.permissionModes {
         let row = item(title: mode.title, isOn: mode == content.permissionMode) { setPermissionMode(mode.id) }
         row.subtitle = mode.summary
+        let unguarded = mode.asksNothing
+        row.image = icon(for: mode, in: content.permissionModes).image(size: iconSide)
+        if unguarded {
+          row.image = row.image.map { tinted($0, BolttyBrand.waitingOnGlass) }
+          row.attributedTitle = NSAttributedString(string: mode.title, attributes: [
+            .foregroundColor: BolttyBrand.waitingOnGlass, .font: NSFont.menuFont(ofSize: 0),
+          ])
+        }
         row.setAccessibilityIdentifier("boltty.ask.permissionMode.\(mode.id)")
         menu.addItem(row)
       }
@@ -69,9 +82,31 @@ enum ModelMenu {
 
   static let continueInTitle = String(localized: "Continue In")
 
+  private static let iconSide: CGFloat = 16
+
+  private static func icon(for mode: PermissionMode, in modes: [PermissionMode]) -> BolttyIcon {
+    if mode.id == PermissionMode.planID { return .brain }
+    if mode.asksNothing { return .warning }
+    if mode.isAuto { return .bolt }
+    if mode.id == modes.first?.id { return .lock }
+    return .pencil
+  }
+
+  private static func tinted(_ image: NSImage, _ colour: NSColor) -> NSImage {
+    let tinted = NSImage(size: image.size, flipped: false) { rect in
+      image.draw(in: rect)
+      colour.set()
+      rect.fill(using: .sourceAtop)
+      return true
+    }
+    tinted.isTemplate = false
+    return tinted
+  }
+
   private static func addModels(
     _ content: BolttyAIModelMenu,
     to menu: NSMenu,
+    nests allowed: Bool,
     choose: @escaping (AgentModelOption) -> Void
   ) {
     var providers: [String] = []
@@ -87,7 +122,7 @@ enum ModelMenu {
       content.models.forEach { menu.addItem(row($0)) }
       return
     }
-    let nests = content.models.count > flatLimit
+    let nests = allowed && content.models.count > flatLimit
     for provider in providers {
       let models = content.models.filter { $0.selection.providerID == provider }
       if nests {
@@ -110,6 +145,33 @@ enum ModelMenu {
     let item = WorkingDirectoryMenuItem(title: title, handler: handler)
     item.state = isOn ? .on : .off
     return item
+  }
+}
+
+@MainActor
+enum EffortMeter {
+  static func image(level: Int, of count: Int, side: CGFloat) -> NSImage {
+    let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+      let segments = max(count, 1)
+      let gap = 0.5
+      let line: CGFloat = side * 0.1
+      let radius = side / 2 - line / 2 - side * 0.06
+      let centre = CGPoint(x: rect.midX, y: rect.midY)
+      let sweep = 360.0 / Double(segments)
+      for index in 0..<segments {
+        let start = 90 - Double(index) * sweep - gap * 10
+        let end = 90 - Double(index + 1) * sweep + gap * 10
+        let arc = NSBezierPath()
+        arc.appendArc(withCenter: centre, radius: radius, startAngle: start, endAngle: end, clockwise: true)
+        arc.lineWidth = line
+        arc.lineCapStyle = .round
+        (index < level ? NSColor.labelColor : NSColor.tertiaryLabelColor).setStroke()
+        arc.stroke()
+      }
+      return true
+    }
+    image.isTemplate = false
+    return image
   }
 }
 

@@ -89,12 +89,6 @@ final class BolttyAIPreviewCard: NSView {
     diameter: AgentPaletteMetrics.previewCloseDiameter,
     size: AgentPaletteMetrics.discArrowGlyphPointSize
   )
-  private let repeatButton = GlassCircleButton(
-    icon: .clock,
-    accessibilityDescription: AutomationWords.repeatTitle,
-    diameter: AgentPaletteMetrics.previewCloseDiameter,
-    size: AgentPaletteMetrics.discArrowGlyphPointSize
-  )
   private let minimalCloseButton = GlassCircleButton(
     icon: .xmark,
     accessibilityDescription: String(localized: "Close"),
@@ -116,9 +110,8 @@ final class BolttyAIPreviewCard: NSView {
       expandButton.isHidden = !isMinimal
       if isMinimal, statusLabel.stringValue == Self.noOutput { statusLabel.isHidden = true }
       headerTitle.isHidden = isMinimal
+      headerMenuButton.isHidden = isMinimal
       headerFace?.isHidden = isMinimal
-      headerCaption.isHidden = isMinimal || headerCaption.stringValue.isEmpty
-      repeatButton.isHidden = isMinimal || displayedPreview?.repetition == nil
       updateScrollEdge()
       needsLayout = true
     }
@@ -128,8 +121,10 @@ final class BolttyAIPreviewCard: NSView {
   private lazy var renamingWidth = headerTitle.widthAnchor.constraint(
     equalTo: widthAnchor,
     constant: -2 * (AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter))
+  var onRename: ((UUID, String) -> Void)?
+  var chatMenu: ((UUID) -> NSMenu?)?
+  private let headerMenuButton = HeaderMenuButton()
   var onRenameEnded: (() -> Void)?
-  private let headerCaption = NSTextField(labelWithString: "")
   var isCloseVisibleForTesting: Bool { !closeButton.isHidden }
   private var messageRows: [String: PaletteChatMessageView] = [:]
   private var turnHeaders: [String: PaletteTurnHeaderView] = [:]
@@ -347,11 +342,6 @@ final class BolttyAIPreviewCard: NSView {
     closeButton.button.action = #selector(closeChat)
     closeButton.button.setAccessibilityIdentifier("boltty.ask.chat.close")
     addSubview(closeButton)
-    repeatButton.button.toolTip = AutomationWords.repeatTitle
-    repeatButton.button.target = self
-    repeatButton.button.action = #selector(showRepeatMenu)
-    repeatButton.isHidden = true
-    addSubview(repeatButton)
     for (disc, tip, key, action) in [
       (minimalCloseButton, String(localized: "Close"), "Esc", #selector(closeChat)),
       (expandButton, String(localized: "Expand"), "", #selector(expandChat)),
@@ -376,32 +366,36 @@ final class BolttyAIPreviewCard: NSView {
     headerTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     headerTitle.focusRingType = .none
     headerTitle.delegate = self
-    headerTitle.onDoubleClick = { [weak self] in self?.beginRenaming() }
+    headerMenuButton.target = self
+    headerMenuButton.action = #selector(showChatMenu)
+    headerMenuButton.cornerRadius = AgentPaletteMetrics.headerMenuHeight / 2
+    headerMenuButton.setAccessibilityLabel(String(localized: "Chat Menu"))
+    headerMenuButton.setContentHuggingPriority(.init(1), for: .horizontal)
+    headerMenuButton.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+    addSubview(headerMenuButton)
     addSubview(headerTitle)
-    headerCaption.font = roundedAppFont(size: AgentPaletteMetrics.previewTurnHeaderFontSize, weight: .regular)
-    headerCaption.textColor = PaletteInk.secondary
-    headerCaption.alignment = .center
-    headerCaption.lineBreakMode = .byTruncatingTail
-    headerCaption.maximumNumberOfLines = 1
-    headerCaption.isSelectable = false
-    headerCaption.isHidden = true
-    headerCaption.translatesAutoresizingMaskIntoConstraints = false
-    headerCaption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    headerCaption.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(showRepeatMenu)))
-    addSubview(headerCaption)
     let titleRoom = AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter
       + AgentPaletteMetrics.previewHeaderTitleGap
     NSLayoutConstraint.activate([
       headerTitle.centerXAnchor.constraint(
         equalTo: centerXAnchor,
-        constant: (AgentPaletteMetrics.headerFaceSize + AgentPaletteMetrics.headerFaceGap) / 2),
+        constant: (AgentPaletteMetrics.headerFaceSize + AgentPaletteMetrics.headerFaceGap
+          - AgentPaletteMetrics.headerMenuChevronGap - AgentPaletteMetrics.headerMenuChevronSide) / 2),
       headerTitle.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
-      headerTitle.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: titleRoom),
+      headerTitle.leadingAnchor.constraint(
+        greaterThanOrEqualTo: leadingAnchor,
+        constant: titleRoom + AgentPaletteMetrics.headerFaceSize + AgentPaletteMetrics.headerFaceGap
+          + AgentPaletteMetrics.headerMenuPadding),
       headerTitle.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -titleRoom),
-      headerCaption.centerXAnchor.constraint(equalTo: centerXAnchor),
-      headerCaption.topAnchor.constraint(equalTo: headerTitle.bottomAnchor, constant: 1),
-      headerCaption.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: titleRoom),
-      headerCaption.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -titleRoom),
+      headerMenuButton.leadingAnchor.constraint(
+        equalTo: headerTitle.leadingAnchor,
+        constant: -AgentPaletteMetrics.headerMenuPadding),
+      headerMenuButton.trailingAnchor.constraint(
+        equalTo: headerTitle.trailingAnchor,
+        constant: AgentPaletteMetrics.headerMenuChevronGap + AgentPaletteMetrics.headerMenuChevronSide
+          + AgentPaletteMetrics.headerMenuPadding),
+      headerMenuButton.centerYAnchor.constraint(equalTo: headerTitle.centerYAnchor),
+      headerMenuButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.headerMenuHeight),
       closeButton.leadingAnchor.constraint(
         equalTo: leadingAnchor,
         constant: AgentPaletteMetrics.previewCloseInset
@@ -410,11 +404,6 @@ final class BolttyAIPreviewCard: NSView {
         equalTo: topAnchor,
         constant: AgentPaletteMetrics.previewCloseInset
       ),
-      repeatButton.trailingAnchor.constraint(
-        equalTo: trailingAnchor,
-        constant: -AgentPaletteMetrics.previewCloseInset
-      ),
-      repeatButton.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
       minimalCloseButton.trailingAnchor.constraint(
         equalTo: trailingAnchor,
         constant: -AgentPaletteMetrics.previewCloseInset
@@ -1225,6 +1214,7 @@ final class BolttyAIPreviewCard: NSView {
     backgroundLine.isHidden = background.isEmpty
     backgroundLine.apply(background, canStop: preview.canStopBackgroundWork && onAction != nil)
     guard !workingLine.isHidden else { return }
+    workingLine.wear(preview.agent)
     workingLine.showPlan(timeline.planProgress)
     workingLine.say(timeline.workingWords)
   }
@@ -1291,11 +1281,13 @@ final class BolttyAIPreviewCard: NSView {
     scrollEdge.endPoint = CGPoint(x: 0.5, y: flipped ? 1 : 0)
   }
 
-  @objc private func showRepeatMenu() {
-    guard let menu = repeatMenu?(nil)?.submenu else { return }
+  @objc private func showChatMenu() {
+    guard !renaming, let id = displayedPreview?.id, let menu = chatMenu?(id) else { return }
     menu.appearance = NSAppearance(named: .darkAqua)
-    let anchor: NSView = repeatButton.isHidden ? headerCaption : repeatButton
+    headerMenuButton.isMenuOpen = true
+    let anchor = headerMenuButton
     menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.height + 4 : -4), in: anchor)
+    headerMenuButton.isMenuOpen = false
   }
 
   private func updateScrollEdge() {
@@ -1371,8 +1363,8 @@ final class BolttyAIPreviewCard: NSView {
       NSLayoutConstraint.activate([
         face.widthAnchor.constraint(equalToConstant: side),
         face.heightAnchor.constraint(equalToConstant: side),
-        face.trailingAnchor.constraint(equalTo: headerTitle.leadingAnchor, constant: -AgentPaletteMetrics.headerFaceGap),
-        face.centerYAnchor.constraint(equalTo: headerTitle.centerYAnchor),
+        face.trailingAnchor.constraint(equalTo: headerMenuButton.leadingAnchor, constant: -AgentPaletteMetrics.headerFaceGap),
+        face.centerYAnchor.constraint(equalTo: headerMenuButton.centerYAnchor),
       ])
       headerFace = face
       headerFaceOwner = (preview.id, preview.agent)
@@ -1510,12 +1502,6 @@ final class BolttyAIPreviewCard: NSView {
       headerTitle.stringValue = preview.title
       updateScrollEdge()
     }
-    let caption = preview.repetition.flatMap { AutomationWords.caption(for: $0) } ?? ""
-    if headerCaption.stringValue != caption {
-      headerCaption.stringValue = caption
-      headerCaption.isHidden = caption.isEmpty || isMinimal
-    }
-    repeatButton.isHidden = preview.repetition == nil || isMinimal
   }
 
   private static func spacing(
@@ -1559,7 +1545,6 @@ final class BolttyAIPreviewCard: NSView {
     var running = false
     let column = messages.bounds.width > 0 ? messages.bounds.width : contentLayoutWidth
     let arriving = revealsArrivals && preview.isBusy ? timeline.streamedRowID : nil
-    let light = MascotLook.face(for: preview.agent).palette.arrivalLight
     let present = Set(timeline.drawn.map(\.id))
     let replacing = messageRows.keys.contains { id in
       !present.contains(id) && !id.hasPrefix("pending-") && !id.hasPrefix("body-")
@@ -1591,7 +1576,7 @@ final class BolttyAIPreviewCard: NSView {
         view.setExpandedActivities(expandedActivities)
         view.agent = preview.agent
         view.folder = preview.folder
-        view.arrivalLight = message.id == arriving ? light : nil
+        view.arrives = message.id == arriving
         view.apply(message, folded: folded, offersCopy: copies.contains(message.id), changes: changes[message.id])
         view.isSpeaking = message.id == speakingMessageID
         view.isAnswered = answered.contains(message.id)
@@ -2176,11 +2161,49 @@ private final class PaletteBackgroundTaskRow: NSView {
 }
 
 final class PaletteHeaderTitleField: NSTextField {
-  var onDoubleClick: (() -> Void)?
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    isEditable ? super.hitTest(point) : nil
+  }
+}
 
-  override func mouseDown(with event: NSEvent) {
-    guard !isEditable else { return super.mouseDown(with: event) }
-    if event.clickCount == 2 { onDoubleClick?() }
+final class HeaderMenuButton: PaletteIconButton {
+  private let chevron = NSImageView()
+
+  var isMenuOpen = false {
+    didSet { applyTint() }
+  }
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    translatesAutoresizingMaskIntoConstraints = false
+    isBordered = false
+    bezelStyle = .regularSquare
+    imagePosition = .noImage
+    title = ""
+    opensMenuOnPress = true
+    restingTint = PaletteInk.secondary
+    hoverTint = PaletteInk.primary
+    hoverBackground = PaletteInk.fill
+    chevron.image = BolttyIcon.chevronDown.image(size: AgentPaletteMetrics.headerMenuChevronSide)
+    chevron.imageScaling = .scaleNone
+    addSubview(chevron)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func applyTint() {
+    super.applyTint()
+    if isMenuOpen { contentTintColor = hoverTint }
+    chevron.contentTintColor = contentTintColor
+  }
+
+  override func layout() {
+    super.layout()
+    let side = AgentPaletteMetrics.headerMenuChevronSide
+    chevron.frame = NSRect(
+      x: bounds.maxX - AgentPaletteMetrics.headerMenuPadding - side,
+      y: ((bounds.height - side) / 2).rounded(), width: side, height: side)
   }
 }
 
@@ -2316,6 +2339,7 @@ final class PaletteTurnHeaderView: NSView {
 final class PaletteWorkingLineView: NSView {
   private let label = NSTextField(labelWithString: String(localized: "Thinking"))
   private let planMeter = SegmentedUsageMeter()
+  private let eyes = ThinkingEyesView()
   private var planWidth: NSLayoutConstraint?
   private var planGap: NSLayoutConstraint?
   private(set) var plan: PlanProgress?
@@ -2325,7 +2349,7 @@ final class PaletteWorkingLineView: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    for view in [planMeter, label] as [NSView] {
+    for view in [planMeter, label, eyes] as [NSView] {
       view.translatesAutoresizingMaskIntoConstraints = false
       addSubview(view)
     }
@@ -2344,8 +2368,14 @@ final class PaletteWorkingLineView: NSView {
       planMeter.centerYAnchor.constraint(equalTo: centerYAnchor),
       planMeter.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.workingLinePlanHeight),
       planWidth, planGap,
-      label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
       label.centerYAnchor.constraint(equalTo: centerYAnchor),
+      label.trailingAnchor.constraint(
+        lessThanOrEqualTo: trailingAnchor,
+        constant: -(AgentPaletteMetrics.workingEyesBox.width + AgentPaletteMetrics.workingEyesGap)),
+      eyes.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: AgentPaletteMetrics.workingEyesGap),
+      eyes.centerYAnchor.constraint(equalTo: label.centerYAnchor),
+      eyes.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.workingEyesBox.width),
+      eyes.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.workingEyesBox.height),
     ])
     label.lineBreakMode = .byTruncatingTail
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -2356,6 +2386,10 @@ final class PaletteWorkingLineView: NSView {
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func wear(_ agent: AgentId) {
+    eyes.colours = MascotLook.face(for: agent).palette.arrivalLight
+  }
 
   private var announcedKind = ""
   private var announcedAt: CFTimeInterval = 0
@@ -2394,6 +2428,106 @@ final class PaletteWorkingLineView: NSView {
       userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.low.rawValue])
   }
 
+}
+
+final class ThinkingEyesView: NSView {
+  private let eyeLayers = [CAGradientLayer(), CAGradientLayer()]
+  private var link: CADisplayLink?
+  private var started = Motion.now
+  var colours: [NSColor] = [] {
+    didSet { if colours != oldValue { paint() } }
+  }
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    wantsLayer = true
+    for eye in eyeLayers {
+      eye.bounds = CGRect(origin: .zero, size: AgentPaletteMetrics.workingEyeSize)
+      eye.cornerRadius = AgentPaletteMetrics.workingEyeSize.width / 2
+      eye.cornerCurve = .continuous
+      layer?.addSublayer(eye)
+    }
+    setAccessibilityElement(false)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func layout() {
+    super.layout()
+    place(at: Motion.now)
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    resume()
+  }
+
+  override func viewDidHide() {
+    super.viewDidHide()
+    resume()
+  }
+
+  override func viewDidUnhide() {
+    super.viewDidUnhide()
+    resume()
+  }
+
+  private func resume() {
+    let moves = window != nil && !isHiddenOrHasHiddenAncestor && !MotionPreferences.reduceMotion
+    guard moves else {
+      link?.invalidate()
+      link = nil
+      place(at: started)
+      return
+    }
+    guard link == nil else { return }
+    started = Motion.now
+    let link = displayLink(target: self, selector: #selector(tick))
+    link.add(to: .main, forMode: .common)
+    self.link = link
+  }
+
+  @objc private func tick() {
+    guard window != nil else {
+      link?.invalidate()
+      link = nil
+      return
+    }
+    place(at: Motion.now)
+  }
+
+  private func paint() {
+    let shown = colours.isEmpty ? [PaletteInk.secondary, PaletteInk.secondary] : [colours[0], colours[colours.count - 1]]
+    for eye in eyeLayers {
+      eye.colors = OklabGradient.cgColors(shown)
+      eye.startPoint = CGPoint(x: 0.5, y: 1)
+      eye.endPoint = CGPoint(x: 0.5, y: 0)
+    }
+  }
+
+  private func place(at now: CFTimeInterval) {
+    let loop = AgentPaletteMetrics.workingEyesLoop
+    let t = ((now - started) / loop).truncatingRemainder(dividingBy: 1)
+    let angle = t * 2 * .pi + .pi / 4
+    let reach = AgentPaletteMetrics.workingEyesOrbit
+    let sphere = AgentPaletteMetrics.workingEyesSphere
+    let gaze = CGPoint(x: reach * cos(angle), y: reach * sin(angle))
+    let squeeze = 1 - 0.12 * abs(gaze.x) / reach
+    let half = (AgentPaletteMetrics.workingEyeSize.width + AgentPaletteMetrics.workingEyeSpacing) / 2 * squeeze
+    let lean = 0.5 * gaze.x * gaze.y / (sphere * sphere)
+    let blink = abs(t - 0.5) < 0.035 ? 0.15 + 0.85 * abs(t - 0.5) / 0.035 : 1
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    for (index, eye) in eyeLayers.enumerated() {
+      let side: CGFloat = index == 0 ? -1 : 1
+      eye.position = CGPoint(
+        x: bounds.midX + gaze.x + side * half * cos(lean),
+        y: bounds.midY + gaze.y + side * half * sin(lean))
+      eye.setAffineTransform(CGAffineTransform(rotationAngle: lean).scaledBy(x: squeeze, y: blink))
+    }
+    CATransaction.commit()
+  }
 }
 
 final class MessageBubbleView: NSView {

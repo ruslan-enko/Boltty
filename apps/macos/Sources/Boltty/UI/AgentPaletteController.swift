@@ -77,6 +77,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   var onVisibilityChange: ((_ visible: Bool, _ screen: NSScreen?, _ conversationID: UUID?) -> Void)?
   private var observingPreviewID: UUID?
   private var newPromptDraft = PromptDraft()
+  private var startingAutomation: (name: String?, schedule: AutomationSchedule, chat: UUID?)? {
+    didSet { showStartingAutomation() }
+  }
   private var pendingWorkingDirectory: String?
   private var finderFolder: String?
   var directoryPicker: (@MainActor (_ current: String) -> String?)?
@@ -171,6 +174,14 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.onSessionContextMenu = { [weak self] sessionID, event, row in
       self?.showSessionMenu(for: sessionID, with: event, from: row)
     }
+    panelView.onSessionMoreMenu = { [weak self] sessionID, button in
+      guard let self, let menu = self.sessionMenu(for: sessionID) else { return }
+      PaletteHelpPresenter.shared.dismiss()
+      self.suppressResignHideWorkItem?.cancel()
+      self.suppressResignHide = true
+      self.panelView.showMenu(menu, under: button)
+      self.suppressResignHide = false
+    }
     panelView.onContentSizeChange = { [weak self] in
       self?.panelView.layoutSubtreeIfNeeded()
     }
@@ -194,7 +205,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       self?.voiceDictation.cancel()
       self?.panelView.setVoiceGlowPhase(.cancelled)
     }
-    panelView.onDraftChange = { [weak self] in self?.saveCurrentDraft() }
+    panelView.onDraftChange = { [weak self] in
+      self?.saveCurrentDraft()
+      self?.letStartingAutomationGoIfEmptied()
+    }
     panelView.commandSource = { [weak self] folder in
       guard let self, let conversations = self.conversations,
             let providerID = self.panelView.addressedSessionID
@@ -207,12 +221,21 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       return commands.isEmpty ? nil : (agent, commands)
     }
     panelView.onChatAction = { [weak self] in self?.perform($0) }
+    panelView.chatMenu = { [weak self] id in self?.sessionMenu(for: id, inChat: true) }
+    panelView.onChatChord = { [weak self] chord, id in self?.pressChatChord(chord, on: id) ?? false }
     panelView.chatHistory = { [weak self] id in
       guard let preview = self?.conversations?.preview(for: id),
             let history = CarriedHistory.reference(to: preview.messages, titled: preview.title)
       else { return nil }
       return (preview.title, history)
     }
+    panelView.offersRepeat = { [weak self] in
+      guard let self else { return false }
+      guard let id = self.panelView.addressedSessionID else { return true }
+      return self.regionChat?.sessionID != id && self.conversations?.repetition(of: id) != nil
+    }
+    panelView.onRepeatChosen = { [weak self] schedule in self?.chooseRepeat(schedule) }
+    panelView.onRepeatChip = { [weak self] source in self?.showRepeatMenu(under: source) }
     panelView.repeatMenu = { [weak self] question in
       guard let self, let id = self.panelView.addressedSessionID else { return nil }
       return self.repeatItem(for: id, question: question)
@@ -228,6 +251,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.onLeaveAddressing = { [weak self] left in
       if let self { self.conversations?.saveDraft(self.panelView.currentDraft, for: left) }
       self?.panelView.setChatDraft(self?.newPromptDraft ?? PromptDraft())
+      self?.showStartingAutomation()
       self?.conversations?.setAddressedConversation(nil)
       self?.stopObservingPreview()
       self?.answerTask?.cancel()
@@ -259,6 +283,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     panelView.onChooseAttachments = { [weak self] in
       self?.chooseAttachments()
+    }
+    panelView.onAttachMenu = { [weak self] in
+      self?.showAttachList()
     }
     panelView.onRegionEvent = { [weak self] in self?.regionEvent($0) }
     panelView.onSurfaceSizesChange = { sizes in
@@ -507,6 +534,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     conversations?.refreshUsage()
     conversations?.refreshModelsIfStale()
     panelView.hideRoutingFallback()
+    showStartingAutomation()
     startVoiceScreenshotPreviewIfRequested()
     let resumed = resumableChat()
     panelView.prepareForPresentation(resumingChat: resumed != nil)
@@ -1060,48 +1088,244 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     suppressResignHide = false
   }
 
-  func sessionMenu(for id: UUID) -> NSMenu? {
+  static let markUnreadTitle = String(localized: "Mark as Unread")
+  static let copyChatTitle = String(localized: "Copy Chat")
+
+  func sessionMenu(for id: UUID, inChat: Bool = false) -> NSMenu? {
     guard let conversations else { return nil }
     let menu = NSMenu(title: "Chat")
     menu.autoenablesItems = false
     let offers = conversations.offers(id)
-    menu.addItem(WorkingDirectoryMenuItem(title: Self.openChatTitle) { [weak self] in
-      self?.panelView.openResult(withID: id)
-    })
-    if offers.deletes {
-      menu.addItem(WorkingDirectoryMenuItem(title: Self.renameChatTitle) { [weak self] in
-        self?.panelView.renameResult(withID: id)
-      })
+    var group: [NSMenuItem] = []
+    func close() {
+      guard !group.isEmpty else { return }
+      if !menu.items.isEmpty { menu.addItem(.separator()) }
+      group.forEach(menu.addItem)
+      group = []
     }
+    if !inChat {
+      group.append(WorkingDirectoryMenuItem(title: Self.openChatTitle) { [weak self] in
+        self?.panelView.openResult(withID: id)
+      })
+      close()
+    }
+    if offers.deletes {
+      group.append(Self.keyed(WorkingDirectoryMenuItem(title: Self.renameChatTitle) { [weak self] in
+        self?.perform(.rename, on: id)
+      }, ChatChord.rename))
+    }
+    if offers.isPinned {
+      group.append(Self.keyed(WorkingDirectoryMenuItem(title: Self.unpinChatTitle) { [weak self] in
+        self?.perform(.pin, on: id)
+      }, ChatChord.pin))
+    } else if offers.pins {
+      group.append(Self.keyed(WorkingDirectoryMenuItem(title: Self.pinChatTitle) { [weak self] in
+        self?.perform(.pin, on: id)
+      }, ChatChord.pin))
+    }
+    close()
     if offers.forks {
-      menu.addItem(WorkingDirectoryMenuItem(title: Self.forkChatTitle) { [weak self] in
+      group.append(WorkingDirectoryMenuItem(title: Self.forkChatTitle) { [weak self] in
         self?.fork(id, after: nil)
       })
     }
     if let forkIn = ForkInMenu.item(fromHere: false, agents: offers.forkAgents, choose: {
       [weak self] agent in self?.fork(id, after: nil, into: agent)
     }) {
-      menu.addItem(forkIn)
-    }
-    if offers.isPinned {
-      menu.addItem(WorkingDirectoryMenuItem(title: Self.unpinChatTitle) { [weak conversations] in
-        conversations?.setPinned(false, id)
-      })
-    } else if offers.pins {
-      menu.addItem(WorkingDirectoryMenuItem(title: Self.pinChatTitle) { [weak conversations] in
-        conversations?.setPinned(true, id)
-      })
+      group.append(forkIn)
     }
     if let repeatItem = repeatItem(for: id, question: nil) {
-      menu.addItem(repeatItem)
+      group.append(repeatItem)
     }
+    close()
+    if conversations.conversation(id: id)?.hasUnread == false {
+      group.append(Self.keyed(WorkingDirectoryMenuItem(title: Self.markUnreadTitle) { [weak self] in
+        self?.perform(.markUnread, on: id)
+      }, ChatChord.markUnread))
+    }
+    group.append(Self.keyed(WorkingDirectoryMenuItem(title: Self.copyChatTitle) { [weak self] in
+      self?.perform(.copyChat, on: id)
+    }, ChatChord.copyChat))
+    close()
     if offers.deletes {
-      menu.addItem(.separator())
-      menu.addItem(WorkingDirectoryMenuItem(title: Self.deleteChatTitle) { [weak self] in
-        self?.deleteChat(id)
+      group.append(WorkingDirectoryMenuItem(title: Self.deleteChatTitle) { [weak self] in
+        self?.perform(.delete, on: id)
       })
+      close()
     }
     return menu
+  }
+
+  private func pressChatChord(_ chord: ChatChord, on id: UUID?) -> Bool {
+    if chord == .actions { return showActions(for: id) }
+    guard let id, let conversations, conversations.conversation(id: id) != nil else { return false }
+    switch chord {
+    case .rename: perform(.rename, on: id)
+    case .pin: perform(.pin, on: id)
+    case .markUnread: perform(.markUnread, on: id)
+    case .copyChat: perform(.copyChat, on: id)
+    case .actions: break
+    }
+    return true
+  }
+
+  func showActions(for id: UUID?) -> Bool {
+    guard let conversations else { return false }
+    if panelView.isActionPaletteOpen {
+      panelView.closeActionPalette()
+      return true
+    }
+    let inChat = id != nil && id == panelView.addressedSessionID
+    var actions: [PaletteAction] = []
+    if let id, conversations.conversation(id: id) != nil, let menu = sessionMenu(for: id, inChat: inChat) {
+      actions += MenuActions.actions(from: menu, section: Self.thisChatSection, icon: Self.icon(of:))
+    }
+    if !panelView.isShowingList { actions += composerActions() }
+    actions += panelActions()
+    panelView.showActionPalette(actions, placeholder: Self.actionsPlaceholder)
+    return true
+  }
+
+  static let thisChatSection = String(localized: "actions.thisChat", defaultValue: "This Chat", comment: "Heading over a chat's own actions in the ⌘K list")
+  static let composerSection = String(localized: "actions.composer", defaultValue: "Composer", comment: "Heading over the composer's actions in the ⌘K list")
+  static let panelSection = String(localized: "actions.panel", defaultValue: "Boltty AI", comment: "Heading over the panel's own actions in the ⌘K list")
+  static let actionsPlaceholder = String(localized: "Search for actions…")
+
+  private static func icon(of item: NSMenuItem) -> BolttyIcon {
+    switch item.title {
+    case openChatTitle: .chevronRight
+    case renameChatTitle: .pencil
+    case pinChatTitle, unpinChatTitle: .bellBadge
+    case forkChatTitle, ForkInMenu.chatTitle: .gitBranch
+    case markUnreadTitle: .circle
+    case copyChatTitle: .copy
+    case deleteChatTitle: .xmark
+    case AutomationWords.repeatTitle: .clock
+    case ModelMenu.continueInTitle: .sync
+    default: item.submenu == nil ? .circleDotted : .chevronRight
+    }
+  }
+
+  private func composerActions() -> [PaletteAction] {
+    let offers = panelView.composerOffers
+    let section = Self.composerSection
+    var actions: [PaletteAction] = []
+    if offers.contains(.attach) {
+      actions.append(PaletteAction(
+        String(localized: "Choose Files…"), icon: .plus, section: section, keys: ComposerChord.attach.display
+      ) { [weak self] in self?.chooseAttachments() })
+    }
+    if offers.contains(.model), let menu = modelMenu(nestsModels: false) {
+      actions.append(PaletteAction(
+        String(localized: "Change Model…"), icon: .sparkles, section: section, keys: ComposerChord.model.display,
+        page: { MenuActions.actions(from: menu, section: String(localized: "Model"), icon: Self.icon(of:)) }))
+    }
+    if offers.contains(.folder), let menu = workingDirectoryMenu() {
+      actions.append(PaletteAction(
+        String(localized: "Choose Folder…"), icon: .folder, section: section, keys: ComposerChord.folder.display,
+        page: { MenuActions.actions(from: menu, section: String(localized: "Folder"), icon: { _ in .folder }) }))
+    }
+    if let menu = branchMenu() {
+      actions.append(PaletteAction(
+        String(localized: "Branch…"), icon: .gitBranch, section: section,
+        page: { MenuActions.actions(from: menu, section: String(localized: "Branch"), icon: { _ in .gitBranch }) }))
+    }
+    if offers.contains(.dictate) {
+      actions.append(PaletteAction(
+        String(localized: "Dictate"), icon: .mic, section: section, keys: ComposerChord.dictate.display
+      ) { [weak self] in _ = self?.panelView.press(.dictate) })
+    }
+    if panelView.addressedSessionID != nil {
+      actions.append(PaletteAction(
+        String(localized: "Find in Chat"), icon: .magnifier, section: section, keys: PanelChord.find.display
+      ) { [weak self] in _ = self?.panelView.findFromActions() })
+    }
+    return actions
+  }
+
+  private func panelActions() -> [PaletteAction] {
+    let section = Self.panelSection
+    return [
+      PaletteAction(String(localized: "New Chat"), icon: .plus, section: section, keys: PanelChord.newChat.display) { [weak self] in
+        self?.panelView.newChatFromActions()
+      },
+      PaletteAction(String(localized: "Settings…"), icon: .settings, section: section, keys: "⌘,") { [weak self] in
+        self?.onOpenSettings?()
+      },
+    ]
+  }
+
+  private func showAttachList() {
+    var actions = [
+      PaletteAction(
+        String(localized: "Choose Files…"), icon: .doc, section: Self.attachSection, keys: ComposerChord.attach.display
+      ) { [weak self] in self?.chooseAttachments() },
+    ]
+    do {
+      actions.append(PaletteAction(
+        String(localized: "attach.screenArea", defaultValue: "Area of the Screen", comment: "In the + list: drag across the screen to add a region"),
+        icon: .region, section: Self.attachSection,
+        detail: String(localized: "attach.screenArea.detail", defaultValue: "Drag across the screen", comment: "How an area of the screen is added, after its row in the + list")
+      ) { [weak self] in self?.panelView.showAreaHint() })
+    }
+    actions.append(PaletteAction(
+      String(localized: "attach.mention", defaultValue: "Files and Chats", comment: "In the + list: opens the @ list in the composer"),
+      icon: .link, section: Self.attachSection, keys: "@"
+    ) { [weak self] in self?.panelView.beginMention() })
+    if model.settings.attachesFinderSelection {
+      actions.append(PaletteAction(
+        String(localized: "attach.finder", defaultValue: "Selected in Finder", comment: "In the + list: adds the files selected in Finder"),
+        icon: .folder, section: Self.attachSection
+      ) { [weak self] in self?.attachFinderSelection() })
+    }
+    panelView.showActionPalette(actions, placeholder: Self.actionsPlaceholder, fromAttach: true)
+  }
+
+  static let attachSection = String(localized: "attach.section", defaultValue: "Add to Message", comment: "Heading of the list the + button opens")
+
+  private func attachFinderSelection() {
+    let service = finderSelection
+    Task { @MainActor [weak self] in
+      let urls = await service.selection()
+      guard let self, self.isShowing else { return }
+      guard !urls.isEmpty else { return NSSound.beep() }
+      self.panelView.appendAttachments(urls)
+      _ = self.panelView.focusField()
+    }
+  }
+
+  private static func keyed(_ item: NSMenuItem, _ chord: ChatChord) -> NSMenuItem {
+    item.keyEquivalent = chord.key
+    item.keyEquivalentModifierMask = chord.modifiers
+    return item
+  }
+
+  enum ChatCommand { case rename, pin, markUnread, copyChat, delete }
+
+  func perform(_ action: ChatCommand, on id: UUID) {
+    guard let conversations else { return }
+    switch action {
+    case .rename:
+      panelView.renameResult(withID: id)
+    case .pin:
+      let offers = conversations.offers(id)
+      if offers.isPinned {
+        conversations.setPinned(false, id)
+      } else if offers.pins {
+        conversations.setPinned(true, id)
+      }
+    case .markUnread:
+      if panelView.addressedSessionID == id { panelView.leaveChatForList() }
+      conversations.markUnread(id)
+    case .copyChat:
+      guard let words = conversations.chatMarkdown(id) else { return }
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(words, forType: .string)
+    case .delete:
+      guard conversations.offers(id).deletes else { return }
+      if panelView.addressedSessionID == id { panelView.leaveChatForList() }
+      deleteChat(id)
+    }
   }
 
   func repeatItem(for id: UUID, question messageID: String?) -> NSMenuItem? {
@@ -1341,6 +1565,15 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func showModelMenu() {
+    if let id = panelView.addressedSessionID,
+       let models = conversations?.modelMenu(for: id)?.models, models.count > ModelMenu.flatLimit,
+       let flat = modelMenu(nestsModels: false) {
+      conversations?.refreshModelsIfStale()
+      panelView.showActionPalette(
+        MenuActions.actions(from: flat, section: String(localized: "Model"), icon: { _ in .sparkles }),
+        placeholder: String(localized: "Search models…"))
+      return
+    }
     guard let menu = modelMenu() else { return }
     conversations?.refreshModelsIfStale()
     PaletteHelpPresenter.shared.dismiss()
@@ -1363,7 +1596,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     suppressResignHide = false
   }
 
-  func modelMenu() -> NSMenu? {
+  func modelMenu(nestsModels: Bool = true) -> NSMenu? {
     guard let conversations, let id = panelView.addressedSessionID,
           let content = conversations.modelMenu(for: id)
     else { return nil }
@@ -1374,7 +1607,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       setPermissionMode: { [weak self] mode in self?.conversations?.setPermissionMode(mode, for: id) },
       continueIn: conversations.conversation(id: id)?.lastKnownState.blocksSending == false
         ? conversations.offers(id).forkAgents : [],
-      choose: { [weak self] agent in self?.continueIn(id, with: agent) }
+      choose: { [weak self] agent in self?.continueIn(id, with: agent) },
+      nestsModels: nestsModels
     )
   }
 
@@ -1767,6 +2001,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       }
       conversations.recordSentFiles(files.map(\.file), in: conversationID)
       conversations.rememberSentRequest(sendingDraft.separated.words)
+      if let starting = startingAutomation, starting.chat == nil {
+        conversations.repeatSentRequest(conversationID, named: starting.name, request: prompt, on: starting.schedule)
+        startingAutomation = nil
+      }
       promptSent(to: conversationID)
       newPromptDraft = PromptDraft()
       panelView.setChatDraft(PromptDraft())
@@ -1785,6 +2023,54 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       panelView.layoutSubtreeIfNeeded()
       _ = panelView.focusField()
     }
+  }
+
+  func startAutomation(named name: String, request: String, repeating schedule: AutomationSchedule) {
+    startingAutomation = (name, schedule, nil)
+    newPromptDraft = PromptDraft(request)
+    if !isShowing { show() }
+    if panelView.addressedSessionID != nil { panelView.leaveAddressing(animated: true) }
+    panelView.setChatDraft(newPromptDraft)
+    _ = panelView.focusField(caretAtEnd: true)
+  }
+
+  private func chooseRepeat(_ schedule: AutomationSchedule) {
+    startingAutomation = (nil, schedule, panelView.addressedSessionID)
+  }
+
+  private func showRepeatMenu(under source: NSView) {
+    let here = panelView.addressedSessionID
+    let menu: NSMenu?
+    if let starting = startingAutomation, starting.chat == here {
+      let repetition = AutomationRepetition(schedule: starting.schedule, anchor: Date(), pausedBecause: nil)
+      menu = RepeatMenu.menu(repetition, choose: { [weak self] schedule in
+        self?.startingAutomation = schedule.map { (starting.name, $0, starting.chat) }
+      }, runNow: nil)
+    } else if let here {
+      menu = repeatItem(for: here, question: nil)?.submenu
+    } else {
+      menu = nil
+    }
+    guard let menu else { return }
+    panelView.showMenu(menu, under: source)
+  }
+
+  private func repeatIfChosen(_ prompt: String, in sessionID: UUID) {
+    guard let starting = startingAutomation, starting.chat == sessionID else { return }
+    startingAutomation = nil
+    conversations?.repeatSentRequest(sessionID, named: nil, request: prompt, on: starting.schedule)
+  }
+
+  private func showStartingAutomation() {
+    let starting = startingAutomation.flatMap { $0.chat == panelView.addressedSessionID ? $0 : nil }
+    panelView.pendingRepeat = starting?.schedule
+  }
+
+  private func letStartingAutomationGoIfEmptied() {
+    guard let starting = startingAutomation, panelView.addressedSessionID == starting.chat,
+          panelView.currentDraft.isEffectivelyEmpty
+    else { return }
+    startingAutomation = nil
   }
 
   func addressConversation(_ sessionID: UUID) {
@@ -1809,6 +2095,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     stopObservingPreview()
     observingPreviewID = sessionID
     panelView.enterAddressing(preview)
+    showStartingAutomation()
     syncWorkingDirectoryToPanel()
     conversations?.refreshContext(for: sessionID)
     observePreviewChanges(of: sessionID)
@@ -1881,6 +2168,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       let outcome = steering
         ? conversations.steerFollowUp(prompt, pictures: pictures, draft: draft, to: sessionID)
         : conversations.queueFollowUp(prompt, pictures: pictures, draft: draft, to: sessionID)
+      repeatIfChosen(prompt, in: sessionID)
       promptSent(to: sessionID)
       conversations.saveDraft(PromptDraft(), for: sessionID)
       panelView.setChatDraft(PromptDraft())
@@ -1897,6 +2185,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       panelView.showError(String(localized: "Couldn't send to this chat. Your message is still here."))
       return
     }
+    repeatIfChosen(prompt, in: sessionID)
     promptSent(to: sessionID)
     conversations?.saveDraft(PromptDraft(), for: sessionID)
     panelView.setChatDraft(PromptDraft())

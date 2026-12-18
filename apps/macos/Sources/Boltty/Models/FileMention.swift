@@ -8,12 +8,17 @@ enum FileMention {
     let modified: Date?
   }
 
+  static let folderPenalty: Double = 250
+
   static func rank(_ candidates: [Candidate], query: String, limit: Int) -> [Candidate] {
     let needle = query.lowercased()
     guard !needle.isEmpty else {
       return Array(
         candidates
-          .sorted { ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast) }
+          .sorted { lhs, rhs in
+            if lhs.isDirectory != rhs.isDirectory { return !lhs.isDirectory }
+            return (lhs.modified ?? .distantPast) > (rhs.modified ?? .distantPast)
+          }
           .prefix(limit))
     }
     var scored: [(Candidate, Double)] = []
@@ -49,7 +54,7 @@ enum FileMention {
       return nil
     }
     let depth = Double(path.reduce(0) { $1 == "/" ? $0 + 1 : $0 })
-    return base - depth * 8 - Double(path.count) * 0.2
+    return base - depth * 8 - Double(path.count) * 0.2 - (candidate.isDirectory ? folderPenalty : 0)
   }
 
   static func isSubsequence(_ needle: String, of haystack: String) -> Bool {

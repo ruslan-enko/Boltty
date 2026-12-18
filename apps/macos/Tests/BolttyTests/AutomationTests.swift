@@ -17,6 +17,13 @@ final class AutomationTests: XCTestCase {
     Automation(name: "Brief", request: "What changed?", workingDirectory: "/tmp", schedule: schedule, createdAt: created)
   }
 
+  func testRepeatInTheAtListComesFromTwoLettersOfItsWords() {
+    XCTAssertTrue(RepeatMention.matching("r").isEmpty)
+    XCTAssertEqual(RepeatMention.matching("rep").count, 4)
+    XCTAssertEqual(RepeatMention.matching("hour").map(\.schedule), [AutomationSchedule.hourly])
+    XCTAssertTrue(RepeatMention.matching("readme").isEmpty)
+  }
+
   func testDailyRunsNextAtItsTimeOnAChosenDay() {
     let weekdays = AutomationSchedule.daily(hour: 9, minute: 0, weekdays: AutomationSchedule.weekdays)
     XCTAssertEqual(weekdays.next(after: date(2026, 12, 9, 8), calendar: calendar), date(2026, 12, 9, 9))
@@ -105,7 +112,10 @@ final class AutomationTests: XCTestCase {
 }
 
 extension FakeBolttyAIConversations {
-  func repetition(of id: UUID) -> AutomationRepetition? { nil }
+  func repetition(of id: UUID) -> AutomationRepetition? {
+    AutomationRepetition(schedule: nil, anchor: Date(), pausedBecause: nil)
+  }
   func setRepeat(_ id: UUID, question messageID: String?, to schedule: AutomationSchedule?) {}
+  func repeatSentRequest(_ id: UUID, named name: String?, request: String, on schedule: AutomationSchedule) {}
   func runAutomationNow(chat id: UUID) {}
 }

@@ -59,6 +59,8 @@ struct PermissionMode: Equatable, Sendable, Identifiable {
   let summary: String
   var isAuto = false
 
+  var asksNothing: Bool { ["bypassPermissions", "fullAccess", "alwaysApprove", "skip"].contains(id) }
+
   static let legacyAuto = "auto"
 
   static func ladder(for agent: AgentId?) -> [PermissionMode] {

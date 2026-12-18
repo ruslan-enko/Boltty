@@ -162,7 +162,7 @@ final class ForkInAnotherAgentTests: XCTestCase {
   }
 
   func testAChatGoesOnInAnotherAgentWithWhatWasSaid() async throws {
-    chat.defaultPermissionMode = { $0 == AgentId.codex.rawValue ? "fullAccess" : nil }
+    chat.agentPreferences = { AgentPreferences(permissionMode: $0 == AgentId.codex.rawValue ? "fullAccess" : nil) }
     let source = claudeChat([
       said("q1", .user, "Fix the parser", at: 1), said("a1", .agent, "Fixed it in Parser.swift", at: 2),
     ])

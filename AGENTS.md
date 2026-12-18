@@ -91,8 +91,8 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Adapters | `Chat/OpenCode/`, `Chat/ClaudeCode/` (live and record read one frame alike: `ClaudeCodeFrames`), `Chat/Codex/`, `Chat/Grok/`, `Chat/Antigravity/` |
 | CLI records, transcript readers, usage stats | `Chat/Native/` |
 | Agents' installers | `Services/AgentInstaller.swift`, `UI/Settings/AgentInstallButton.swift` |
-| Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops; what a chat can do now is one `ChatOffers`); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
-| Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`, what the shell is, the chat beside a region (`RegionChat`, one value the controller owns and the view draws) and what Escape does in `UI/PaletteSurface.swift` |
+| Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops; a seam with two adapters, the coordinator and the tests' fake, kept whole; what a chat can do now is one `ChatOffers`); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
+| Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`; what the shell is, the chat beside a region (`RegionChat`, one value the controller owns and the view draws), what the field is for (`ComposerUse`) and what every key does in `UI/PaletteSurface.swift` (`PaletteSurface.steps(for:in:)`: the view turns a selector into a `PaletteKey` and carries out the `PaletteKeyStep`s, a rule of keys is added there); every chord in `Models/PanelChord.swift`; a dictation take's words in the field: `Models/DictationTake.swift` |
 | Chat list: which rows, which tab, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); the view only draws it |
 | Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what the open chat asks for, one `ChatAction` (a message's `ChatMessageAction` among them) up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
@@ -107,7 +107,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | First run | `UI/FirstRunShowController.swift`, `UI/Settings/SetupWindow.swift` |
 | Permissions window | `Services/AccessPermissions.swift`, `UI/Settings/AccessPermissionsWindow.swift` |
 | Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `ChatWorkspaceCoordinator.routingOrder`, `ChatOutbox` (`AgentHandOver.decide`) |
-| Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift` |
+| Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort, mode and hidden models as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyMarks.swift` (the pointer, drawings and step hints on the screen), `UI/AskBolttyDrawingLayer.swift`; the region is the panel's, its frozen screen and readings `Services/ScreenGrab.swift`, and the panel hands the question over through one seam, `RegionAsking` |
 | Automations | `Chat/Automations/` (`Automation`, `AutomationSchedule`, `AutomationStore`, `AutomationScheduler`, `AutomationWords`, the coordinator's `startAutomationRun`), `UI/RepeatMenu.swift`, `UI/Settings/AutomationsSettings.swift` |
 | Dictation, speech, sounds | `Services/` (`BilingualDictationEngine`, `SpeechOutput`, `InterfaceSounds`), sounds rendered by `scripts/render-sounds.py` |
@@ -451,7 +451,19 @@ The loop that must keep working:
 - **A composer button has its own key**, shown as keycaps on its help tag:
   ⌘D the microphone, ⌘O the folder, ⇧⌘A attach, ⇧⌘M the model (`ComposerChord`, through
   the field's `performKeyEquivalent`). A hidden or disabled button's key does
-  nothing.
+  nothing. ⇧⌘A goes straight to the file picker; a press on + opens **Add to Message**
+  (`showAttachList`): Choose Files…, Area of the Screen (shows the drag hint), Files and
+  Chats (starts an `@`), Selected in Finder where the Finder switch is on. The + turns
+  into × while it is open.
+- **⌘K lists what can be done here** (`ActionPalette`, `PaletteAction`, `MenuActions`),
+  as Raycast's ⌘K does: the `@` list's glass and rows, with a search line at its foot,
+  in sections: This Chat (the chat's menu, or the chosen row's in the list), Composer
+  (Choose Files…, Change Model…, Choose Folder…, Branch…, Dictate, Find in Chat), and
+  Boltty AI (New Chat, Settings…), each with its keys. A row that opens more (Change
+  Model…, Repeat, Fork Chat In) opens a page of its own with its own search; Escape or
+  Backspace on an empty search goes back a page. The rows are made from the same
+  `NSMenu`s the right click and the chips open, so the two never disagree. A chat's own
+  keys: ⌥⌘R Rename, ⇧⌘P Pin, ⌥⌘U Mark as Unread, ⌥⇧⌘C Copy Chat (`ChatChord`).
 - **A chat's composer foot is two groups.** Left, what shapes the request:
   + (attach), the folder, the model.
   Right, what is read and pressed: the usage ring, the microphone, Send. Send
@@ -474,9 +486,13 @@ The loop that must keep working:
   group's inks; a long name gives way at its end, never the effort after it,
   and the padding in its pill holds. It gives way only where the composer runs out of
   room: capped at 260, a name beside "Approve for Me" was cut in the widest chat. Its menu (`ModelMenu`) is the
-  models (under their providers when there are several, in submenus past 14), the
-  chosen model's efforts, and the agent's modes, Plan among them, with its CLI's words
-  for each. A mode other than the first is a word on the chip ("Opus · High · Plan"), as
+  models (under their providers when there are several), the
+  chosen model's efforts, each on a meter of as many arcs as there are efforts
+  (`EffortMeter`), and the agent's modes, Plan among them, with its CLI's words
+  for each and an icon (lock, pencil, bolt for the CLI's own judge, brain for Plan); the
+  mode that asks nothing (`PermissionMode.asksNothing`) wears a warning in Waiting's
+  orange. Past 14 models the chip opens the ⌘K list's model page, searchable, in place of
+  submenus. A mode other than the first is a word on the chip ("Opus · High · Plan"), as
   the CLIs say theirs; ⇧Tab in an open chat walks them. A choice waits for the
   next message, whatever is running. Last, **Continue In** lists the other agents
   (`forkAgents`) while no turn runs and **switches the chat itself** to the one chosen
@@ -517,17 +533,17 @@ The loop that must keep working:
   the words became its path in words.
 - **`@` brings a file** (`ComposerSuggestionPicker`, `ComposerToken`, `FileMention`, `FileMentionSearch`),
   the same for every agent, since no CLI offers a search all five share: an `@`
-  at the start of a word (never inside one, `me@site.com`) opens a list of up to
-  eight at the `@`, above the line where there is room inside the shell (a
-  chat's composer), else under the shell (the first screen, whose line is at its
-  top: a one-row list fitted above stood over its edge),
-  on the panel's frosted glass. What follows the `@` filters it; ↑ ↓ choose, Return
+  at the start of a word (never inside one, `me@site.com`) opens a list as wide as
+  the composer, standing over it in a chat, else as wide as the shell under it (the
+  first screen, whose line is at its top), on the panel's frosted glass: up to 30, eight
+  rows seen and the rest scrolled, Chats and Files under headings, a chat with its
+  agent's face. What follows the `@` filters it; ↑ ↓ choose, Return
   or Tab adds the file as a card and the `@word` goes, Escape lets that `@` be.
   The chat's folder is walked (hidden files, `skippedNames` and the plain lines
   of its `.gitignore` left out; 40 000 entries or 2 s); where a file is gives way
   at whole folders from the front ("…/Screenshots", `SuggestionPlace`), or not at all; home, the default, and
   any folder holding it are Spotlight's, Library and dot-folders left out. A
-  bare `@` lists the newest: modified there, or used in the last 14 days. Not in
+  bare `@` lists the newest: modified there, or used in the last 14 days, files before folders (a typed search puts a folder `FileMention.folderPenalty` lower, so a file named so comes first). A file or folder chosen for 0.4 s is previewed over its row (`MentionPreview`, on the list's own glass, 220 wide and only as tall as what it shows: a picture, PDF or video at its own shape up to 120 high, four lines of a text file or a folder's names, else the file's icon beside its name), its name and kind, size and pixels under it; on a help tag's grey with a fixed well it stood too large; it follows the choice at once after that, and stands under the row where above it would cover the shell. Chats have none. Not in
   the list's search, while listening, or over a region. From two letters it also
   lists up to three of Boltty's chats whose name holds them, first
   (`ChatMention`, the open chat left out): chosen, the chat is a card tagged Chat
@@ -621,15 +637,18 @@ The loop that must keep working:
   that holds a match is open while the find stands (`ChatTimeline.turns(mentioning:)`).
   Work rows and outputs are not searched.
   The open chat's header names it, centred between the back disc and its mirror
-  (`headerTitle`, 15 semibold: at 13 it read as a caption over the answer's 15); a double-click edits the name there, Return keeps it,
-  Escape puts it back, and a click elsewhere keeps it (`beginRenaming`). A name the
+  (`headerTitle`, 15 semibold: at 13 it read as a caption over the answer's 15); the face and name are one
+  button with a chevron (`HeaderMenuButton`), lit by a pill under the pointer, opening the
+  chat's menu (the list row's, without Open Chat). Rename there edits the name in place,
+  Return keeps it, Escape puts it back, and a click elsewhere keeps it (`beginRenaming`). A name the
   person gave is the chat's own (`Conversation.hasOwnName`), so no naming replaces it.
   ⌥↑ and ⌥↓ on an empty composer go to the question before or after, the chat gliding
   there (`jumpToQuestion`); past the last one, to the end.
-  The agent's face (24, `headerFace`) stands before the name, the two centred together,
+  The agent's face (36, `headerFace`; at 24 it was too small) stands before the name, outside the pill that
+  lights under the pointer (round the name and chevron alone: at 48 inside it the face outgrew the pill), the
+  two centred together,
   awake to the chat's state; not in the chat beside a region, which wears its face on its
-  corner. The working line has no face of its own: a second face under the header's was
-  one too many.
+  corner.
   Over a question that comes an hour or more after what stood before it, or on
   another day, its time stands centred as a caption, as Messages puts it ("Yesterday
   at 18:40", a weekday within the week; `PaletteTimeCaption`).
@@ -638,7 +657,9 @@ The loop that must keep working:
   with no answer, and a time or agent caption, stand a turn's gap below what is over
   them, since each opens the next turn. An open
   chat's empty composer says "Reply…"; the first screen's names who answers
-  ("Ask OpenCode"; "Describe a task or ask" only with no agent).
+  ("Ask OpenCode"; "Describe a task or ask" only with no agent). Until an `@` or `/` list
+  has been chosen from three times (`boltty.composer.listsUsed`), both add "@ for files,
+  / for skills", as Raycast's placeholder teaches its lists.
 - **Selecting never takes the keyboard from the composer.** A press in an
   answer gives focus back as it ends, the words staying selected
   (`returnFocusAfterReadingPress`), and ⌘C copies them while the composer has
@@ -650,7 +671,11 @@ The loop that must keep working:
   from that answer with the words as a quote card in the new chat's composer
   (`sideChat(_:after:quoting:)`; an agent without `.forking` carries the messages
   to a new chat of its own), **Quote** adds them to this composer as a quote card,
-  and the microphone does that and starts dictating. A `>` written into the words
+  and the microphone does that and starts dictating. Before them stands **Ask about
+  this…**, a field of the bar's own, as Raycast's comment on a selection: Return puts the
+  words as a quote card and the question in the composer and sends them (into a composer
+  that already holds a draft, they are added and not sent); Escape takes the bar away.
+  A `>` written into the words
   read as markup left half done. It follows its words as the
   transcript moves under them. A press elsewhere, a scroll or a key typed takes the
   bar away, and Escape takes only the bar; the selection stays for ⌘C.
@@ -703,7 +728,14 @@ The loop that must keep working:
   is said there**, not as a line of its own above it ("Reading config.ts",
   "Running npm test", else "Thinking"; `liveWork`, `liveWords`), and joins the
   transcript as its folded line once the agent speaks again or the turn ends:
-  a line of work over a "Thinking" line read as two statuses. Its words, the running
+  a line of work over a "Thinking" line read as two statuses. The agent's eyes stand after its words, the eyes alone
+  (`ThinkingEyesView`, in its light, `arrivalLight`, top to foot): they look round
+  an unseen ball once every 3 s at an even pace, as one pair, leaning a little with its
+  curve and drawing a little together toward its sides, and blink halfway; still under
+  Reduce Motion. A pair sliding flat round a circle read as two dots, not as looking;
+  each eye leaning on its own, eased at every quarter, they drifted apart.
+  The line alone, still, read as nothing happening; a blinking caret said nothing of
+  who worked, and the whole face there was a second face under the header's. Its words, the running
   command's output under it and a queued request are in secondary ink: in primary they
   stood level with the answer streaming above. **While the agent writes words it stands
   aside** (`isWriting`: the live reply ends in text), keeping its room, and fades back in
@@ -728,10 +760,10 @@ The loop that must keep working:
   table's first rows, a fence, a lone `1.` or `#`), and a cut inside `**` or a backtick
   is closed for the moment (`closingOpenMarks`), so words do not flip from marks to
   style. Words are shown as they come, no pacing: each delta's new words fade in where
-  they stand through the agent's light (`MascotPalette.arrivalLight`,
-  `PaletteChatMessageView.arrive`), a burst spread over at most 0.1 s, each word fading
-  in over 0.16 s on Codex's curve (0.37, 0.55, 0.86, 0.88) while its colour runs from
-  the light to ink in 0.28 s. It always ends in ink by a timer too (`WordArrival.endByTimer`), and a render
+  they stand, in ink (`PaletteChatMessageView.arrive`), a burst spread over at most
+  0.06 s, each word in 0.12 s on an ease-out; none under Reduce Motion. A light of the
+  agent's colours running to ink was there and was removed: it was slow and loud. It
+  always ends by a timer too (`WordArrival.endByTimer`), and a render
   clears from the first word it ever lit: a display link that stopped with the panel or a
   word dropped from the list left words in the light for good. **While a turn runs the chat stands at its end at once**
   (`TranscriptFollow.contentChanged` answers `.jump`): eased after on a spring, every new
@@ -739,11 +771,13 @@ The loop that must keep working:
   and rose with each line. The turn's last change eases (`followLatest`, 0.32 s); a
   scroll of the person's own lets go of the end (any wheel event upward, `TranscriptScrollView`: a slow trackpad moves under a point an event, and each streamed word pulled it back), and only the end itself or a move down into the last 40 takes it back, and the Latest pill's trip is the same
   spring at 0.4 s (`glideToLatest`). A row is sized as it takes new words
-  (`PaletteChatMessageView.fit`), not only in its layout. The light is
+  (`PaletteChatMessageView.fit`), not only in its layout. The fade is
   the layout manager's temporary colour (`WordArrival`): the text is set once
-  per change, not once a frame. A face of one hue (Ember, Mist, Lilac)
-  has its light fanned 80° round that hue: lifted as it was, it was one
-  pastel and read as no light at all.
+  per change, not once a frame. The chat list's shimmer still wears the agent's light
+  (`MascotPalette.arrivalLight`): a face of one hue (Ember, Mist, Lilac) has it fanned
+  80° round that hue, since lifted as it was it read as no light at all.
+  A bare link to a GitHub pull request, issue or commit reads as "boltty#5" or
+  "boltty@1a2b3c4" (`GitHubLink`), still the link.
   A single newline in an answer is a line, as in Messages: plain markdown read
   it as a space and one-item-a-line answers ran together
   (`PaletteAnswerText.keepingLineBreaks`). Inline code keeps a closing mark (". , ) »")
@@ -801,8 +835,13 @@ The loop that must keep working:
   Open in <the file's app> and Show in Finder, glass pills, and its right click is the
   file's menu (`FileActions`: Quick Look, Open in…, Open With, Show in Finder, Copy
   Path), as is a file link's, a file row's and a sent card's: a file the panel could
-  only preview could not be got at. A press outside
-  it, Escape, Space or Return puts it back. It is a window of its own over the
+  only preview could not be got at. Over it the name, size and "2 of 5" stand as a
+  caption; Copy and Share… stand beside the pills for a picture. ← and → walk the
+  pictures that stand beside the one pressed (the chat's, or the composer's cards),
+  crossfading. A picture zooms by pinch, ⌘= and ⌘−, ⌘0 back; a double-click goes to its
+  own pixels at the point and back; zoomed, a drag or a scroll moves it and the caption
+  and pills fade. ⌘C copies it. A press outside the picture, Escape, Space or Return puts
+  it back. It is a window of its own over the
   panel's, which keeps the key: drawn inside the panel, the chat's content stood
   over it and the controls under it still lit and opened. Every key is its while
   it is up, and nothing else opens over it. Its closing ends by a timer too
@@ -837,9 +876,11 @@ The loop that must keep working:
   `AgentActivity.State.interrupted`: no warning and none of "Tool execution
   interrupted", since the turn's "Stopped" says it.
 - A failure card stands as a Mac's alert now does, every part on one leading edge: its mark
-  on top (24, 12 above the title), the sentence under it as the title, at 16 medium, an answer's H3 (`failureSentenceFontSize`;
+  on top (24, 20 above the title, a used-up plan's the dashed circle in Waiting's orange), inside 20
+  of padding (16 read as cramped), the sentence under it as the title, at 16 medium, an answer's H3 (`failureSentenceFontSize`;
   at the answer's 15 it read as one more line of prose, at 18 it shouted), the CLI's own words under it
-  (`AgentFailureReport.details`, mono in secondary ink, three lines at most, the whole on the
+  (`AgentFailureReport.details`, 8 under it in the answer's rounded face, not mono, in secondary
+  ink, wrapping to three lines at most, the whole on the
   help tag, Copy on the card's right click), then the buttons. A Details disclosure was there,
   first in the buttons' row and then under them, and was removed: a click to read one line.
   The mark beside the sentence read as four cards built differently. The queued message stands the same way: its eyebrow, the
@@ -859,7 +900,7 @@ The loop that must keep working:
   own words stay under the sentence. A used-up plan offers no Retry until its reset (it would
   fail again, `retryReturns`). Any failure offers **Ask <agent>** where another is ready
   with plan left (`nextAgent`), beside Retry but for a used-up plan: the chat switches to
-  that agent as Continue In does, its unanswered request sent at once. **Choose Agent…** beside it lists every other
+  that agent as Continue In does, its unanswered request sent at once. **Choose Agent** beside it lists every other
   agent there is (`otherAgents`), so the person picks where the chat goes on.
   A used-up plan with a known reset offers **Continue at 14:30** (`AgentFailureReport.resumesAt`):
   pressed, the chat goes on by itself then (`Conversation.resumesAt`, stored, so a relaunch keeps
@@ -1029,8 +1070,10 @@ The loop that must keep working:
   the corner resize grips, which give way on a disc; the rows dissolve under
   them, gone by the discs' middle (faded only to the foot, a day's heading read
   beside a disc, cut by it).
-- Right click: Open Chat, Rename (the chat opens with its name being edited), Fork Chat,
-  Fork Chat In, Pin Chat or Unpin Chat, Delete Chat
+- Right click (and ⌘K on the chosen row): Open Chat · Rename ⌥⌘R (the chat opens with its
+  name being edited), Pin Chat or Unpin Chat ⇧⌘P · Fork Chat, Fork Chat In, Repeat · Mark
+  as Unread ⌥⌘U (back to the list with its dot), Copy Chat ⌥⇧⌘C (its questions and
+  answers as Markdown, `ChatMarkdown`) · Delete Chat
   (Boltty's own, to the Trash). It asks nothing: the row goes at once and an Undo
   Delete pill stands in the limits capsule's place for 6 s (`undoDeleteDelay`),
   the two crossfading as it comes and as it times out (pressed, it goes at once); the
@@ -1041,6 +1084,8 @@ The loop that must keep working:
   order pinned (`Conversation.pinnedAt`, `AgentHistory.pinnedID`); a new message does not
   move it. At most five (`pinLimit`): past that it is a second list. No mark on the row,
   the group says it. Keep chats never moves one to the Trash (`ConversationStore.chats(untouchedSince:)`).
+- A row under the pointer, or chosen, has a ⋯ at its end (`BolttyAISessionRowView.onMore`)
+  where its region or clock stands, opening the row's menu: the right click, found.
 - Typing after ↓ searches. `/` and `@` are plain text there, with no list of their own.
 
 ### Selecting the screen
@@ -1336,16 +1381,30 @@ is recognised.
 A chat can repeat: its request runs again by itself on a schedule (`Automation`,
 `AutomationSchedule`: daily at a time on chosen weekdays, or every hour). One menu does it all,
 the system's, as Boltty's menus are (`RepeatMenu`): **Repeat ▸** on a chat row's right click, on
-a question's (that question is what repeats; from the row, the chat's last), and under the open
-chat's name, where the schedule stands ("Every day at 9:12 · Next tomorrow at 9:12") and a click
-opens it, as does a clock disc at the open chat's top right, the back disc's mirror. It offers
+a question's (that question is what repeats; from the row, the chat's last), and in ⌘K. **The schedule is a
+chip in the composer** (`RepeatChipButton`: Boltty's clock and "Weekdays 9:00", "Fri 15:47", "Hourly",
+`AutomationWords.chip`, on the model chip's fill): in a chat after the model chip, on the first
+screen before the ring; a press opens the Repeat menu. It stands while a chat repeats, or while a
+schedule waits for the next send. A clock disc at the open chat's top right, the schedule under its
+name, and a "Repeats · …" line under the panel were each there and were removed. **`@` repeats what is sent**
+(`RepeatMention`): from two letters of "repeat", "every", "daily", "hourly" or a row's own words, the
+`@` list leads with Repeat's rows (Every Day, Every Weekday, Every Week on <today>, Every Hour, at
+the time it is chosen); chosen, the `@word` goes, the chip shows the schedule, and the
+words sent next, on the first screen or in that open chat, are what repeats (`repeatSentRequest`; a
+chat that already repeats takes the new schedule). Not in a region's chat or Ask Boltty's. It offers
 Every Day, Every Weekday, Every Week on <the request's weekday>, Every Hour, the chosen one
 checked, then Time, a time field in the menu itself (`RepeatTimeView`, an `NSDatePicker`): a
 list of hours there was refused. The time first offered is when the question was asked. Once a
 chat repeats: Run Now and Don't Repeat. Settings › Automations lists the same, one row each:
 name and schedule (a press opens its latest chat), the frequency menu with Don't Repeat, and the
 time. A form per automation, with request, agent, folder and access, was built and refused as too
-much.
+much. Under them, **Suggestions** (`AutomationSuggestion`): ready-made requests (Unfinished
+Work, Downloads Clean-Up, Disk Space). **A suggestion starts a chat**, as Raycast Agents' do: a
+press opens the panel's first screen with its request in the composer and the Repeat chip
+"Weekdays 18:00" in it (`AgentPaletteController.startAutomation`), and only the send makes it repeat
+(`repeatNewChat`), with the words as sent, the suggestion's name and the chat's own agent, folder
+and mode; emptied, the field lets the schedule go. Added by a press, it ran words the person never
+read. Gone from the list once a chat repeats its request.
 
 - **A run is a new chat** (`ChatWorkspaceCoordinator.startAutomationRun`), as its chat was: the
   same agent, model, effort, mode, read-only and folder, sent through `ChatOutbox.start`, so
@@ -1417,7 +1476,8 @@ Codex's own is still never offered (*Adapter facts*).
   page. Every segmented choice is `GlassSegments` (one glass thumb on a grey
   track); a yellow one was drawn beside it on Usage and was retired. The sidebar
   takes the focus as it appears, so the arrows walk the pages and no control opens
-  wearing a ring. Bare faces with the chosen one on a soft grey
+  wearing a ring. A search field heads it, filtering the pages by their titles and
+  words of their own (`SettingsPage.searchTerms`, translated); Return opens the first. Bare faces with the chosen one on a soft grey
   tile were tried and removed: every choice of a thing seen is a tile. The selected page is
   `boltty.settings.page` (`-boltty.settings.page agents` opens a page). The window
   opens at 760 × 560 (`BolttySettings` keeps its frame; the older
@@ -1530,7 +1590,9 @@ Codex's own is still never offered (*Adapter facts*).
   one line of what a new chat would use (or why it can't), its switch.
   A row opens the agent's own page (`SettingsLocation`, in the back/forward
   history; only the page is stored): the agent and its switch,
-  model, reasoning, permissions (the chosen mode's words when it is not the first), its
+  model, **Models in the Menu** (a switch per model: which ones a chat's model menu lists,
+  `boltty.hiddenModelsByProvider`; the chat's own model always stays), reasoning,
+  permissions (the chosen mode's words when it is not the first), its
   limits (*Limits in Settings*), and the face's shape, gradient and finish, each a strip
   of named tiles (`MascotChoiceRows`, `RingedChoice`); a grey square round the chosen
   face, unnamed, was there and was retired. Never expand every agent on
@@ -1814,10 +1876,12 @@ Codex's own is still never offered (*Adapter facts*).
   A glass host's corner must be set again whenever its size changes.
 - **A word button is drawn here** (`GlassPillLabelButton` in the panel,
   `BolttyWordButtonStyle` in Settings, setup and the permissions window):
-  32 high, corner 10, 14 of inset, rounded 13 medium; in a row of a Settings page 24
+  32 high, corner 10, 14 of inset, rounded 13 medium; in the panel 28 high, corner 8, 10 of
+  inset and no hairline (`paletteWordButton*`: framed and wider, a card's answers outweighed its
+  sentence); in a row of a Settings page 24
   high, 10 of inset, 12 (`settingsWordButtonsInRows`): at 32 the rows grew and their
-  titles stood above the buttons. Quiet is a faint fill
-  and a half-point hairline (`wordButtonHairline`): at 1 pt it read as a frame. The primary is white with black words
+  titles stood above the buttons. Quiet is a faint fill,
+  in Settings with a half-point hairline (`wordButtonHairline`): at 1 pt it read as a frame. The primary is white with black words
   (`.bolttyProminentButton()`): Let's Go, Allow All, the lit permission
   answer, and Install once an update is ready. On a light page it is near-black
   with white words, no hairline: white with a hairline stood weaker than the grey quiet
@@ -1867,6 +1931,13 @@ Codex's own is still never offered (*Adapter facts*).
   Oklab**: a gradient of hues goes through `OklabGradient`, since Core Animation and
   Core Graphics mix stops in RGB and two far hues met in grey, and a shader mixes
   through `UI/Effects/OklabShading.h` (`srgbMix`, `oklabToSRGB`, `oklabCeiling`).
+  **A solid colour is a step of a scale** (`ColorScale`: neutral, yellow, orange, red, green,
+  blue, each 50 to 950, written by `scripts/render-color-scales.py`): a step's lightness is the
+  same in every hue, its chroma peaks at 400–500 within Display P3, and Boltty's own colours are
+  steps where they stood (the accent yellow 300, Waiting orange 400, a failure and a removed line
+  red 400, an added line green 300, unread blue 500). A new solid colour takes a step; one that
+  must sit between steps is anchored in the script. Fills over glass stay white at an alpha,
+  since what is under them varies; the faces, the backdrops and code's colours are their own.
 - **The accent is Boltty's, not the system's** (`BolttyBrand`, off the app icon;
   [BRAND.md](BRAND.md) says where it goes). `controlAccentColor` and
   `Color.accentColor` are not used: an `NSAccentColorName` counts only while the
@@ -1881,7 +1952,7 @@ Codex's own is still never offered (*Adapter facts*).
   glass's own edge is the system's. Left on purpose: table rules, a quote's bar, the
   rule between Boltty's icon and the agents' in Settings, a keycap's hairline wherever a key is drawn,
   the work thread, the screen selection's edge, the Ask pointer's white edge
-  (it stands on any screen), `RingedChoice`'s ring, a quiet word button's hairline, a help tag's,
+  (it stands on any screen), `RingedChoice`'s ring, a quiet word button's hairline in Settings, a help tag's,
   and the shell's light rim (`rimLight`), which is the glass's edge lit, not a frame.
 - **Spacing**: numbers read off a mock go through `fromMock` / `fromHistoryMock`,
   snapped to the half-point grid. The shell's inset is 12, and nested corners are
@@ -1897,7 +1968,9 @@ Codex's own is still never offered (*Adapter facts*).
   `-boltty.slowMotion N` slows them.
 - **Buttons**: every control has hover, press and disabled states; a `PaletteIconButton` is
   hovered where a click would press it (`reaches`, the window's hit test), not by its tracking
-  rectangle: the lower part of a message's Copy lit nothing;
+  rectangle: the lower part of a message's Copy lit nothing; the pointer is the pointing hand there
+  (`wearHand`, through `BackgroundCursor`), on every button, disc, chip and word button: the arrow
+  alone, as a Mac's own buttons keep it, left the panel's controls reading as not pressable;
   `PaletteIconButton`, glass discs, word buttons (`GlassPillLabelButton`,
   `BolttyWordButtonStyle`), or rows. Presses scale about the
   centre (`MotionPreferences.springScale`), by at most 4 pt of width
@@ -1921,9 +1994,10 @@ Codex's own is still never offered (*Adapter facts*).
   `PaletteIconButton` does, or the system's shows too) are drawn like a menu row inside the panel, above the control,
   450 ms delay, instant when moving between controls. A cold one fades in and grows
   from 0.97 (`MotionPreferences.popIn`), as the selection bar does from 0.96. They stand on a dark
-  grey with a light hairline round it (`helpSurface`, OKLCH 0.145 with no chroma, neutral-950, and
+  grey with a light hairline round it (`helpSurface`, neutral 800, and
   `helpEdge`, white at 16%; `PaletteHelpBackdrop`): solid black with no edge was too
-  heavy. The system's glass with black density over it was there before. A tag names the action in a word or two, title case, with its key
+  heavy, and neutral 950 read as a hole in the card under it. The system's glass with black
+  density over it was there before. A tag names the action in a word or two, title case, with its key
   ("Attach ⇧⌘A"), never a sentence about it; a line under it only where something
   is lost or refused. More than one action is a row each, its keys on the right
   (`PaletteHelpRow`): Send over a running turn is Queue ↵, Send Now ⌘↵ (where the
@@ -1931,7 +2005,7 @@ Codex's own is still never offered (*Adapter facts*).
   system's.
 - **A key is drawn one way** (`PaletteKeycapView`, `Keycap` in SwiftUI, `KeyCaps`
   in Settings — one shape): a squircle whose corner is 30% of the cap's height, a
-  hairline of secondary ink (`keycapEdge`), a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ sized by its own ink to
+  hairline of white at 16% (`keycapEdge`) round a mark of white at 40% (`keycapInk`; in secondary ink the keys outshone the action they named), a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ sized by its own ink to
   weigh as a letter's capitals (by the box, ⇧ stood taller than ⌥ and ↩ beside it;
   full-height icons stood larger than the O), at any size —
   help tags, the key hints pill and the first run's keys alike. A lit cap in the filling

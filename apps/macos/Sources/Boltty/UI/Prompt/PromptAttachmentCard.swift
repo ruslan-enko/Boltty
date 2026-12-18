@@ -193,6 +193,11 @@ final class PromptAttachmentCard: NSView {
   let look: Look
   private(set) var attachmentID: UUID?
   private let sentURL: URL?
+  private var heldFile: URL?
+  var lightboxFile: URL? {
+    get { sentURL ?? heldFile }
+    set { heldFile = newValue }
+  }
 
   var onOpen: (() -> Void)?
   var onRemove: (() -> Void)? {

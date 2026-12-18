@@ -34,7 +34,7 @@ final class PaletteChatMessageView: NSView {
   private var groupViews: [PaletteActivityGroupView] = []
   private var shownKeys: [String] = []
   var revealsNewContent = false
-  var arrivalLight: [NSColor]?
+  var arrives = false
   private var userMaxWidth: NSLayoutConstraint?
   private var copyConstraints: [NSLayoutConstraint] = []
   private(set) var isFolded = false
@@ -730,7 +730,7 @@ final class PaletteChatMessageView: NSView {
         guard let text = view as? PaletteAnswerTextView else { break }
         let before = text.string
         text.attributedStringValue = Self.attributed(blocks: blocks, of: value)
-        if let arrivalLight { Self.arrive(in: text, after: before, light: arrivalLight) }
+        if arrives, !MotionPreferences.reduceMotion { Self.arrive(in: text, after: before) }
       case let .code(code):
         (view as? PaletteCodeBlockView)?.apply(code)
       case let .activity(activity):
@@ -765,7 +765,7 @@ final class PaletteChatMessageView: NSView {
     }
   }
 
-  private static func arrive(in text: PaletteAnswerTextView, after before: String, light: [NSColor]) {
+  private static func arrive(in text: PaletteAnswerTextView, after before: String) {
     let now = text.string as NSString
     let old = before as NSString
     var same = 0
@@ -775,7 +775,6 @@ final class PaletteChatMessageView: NSView {
     guard !fresh.isEmpty else { return }
     let start = Motion.now
     let step = min(AgentPaletteMetrics.previewArrivalStep, AgentPaletteMetrics.previewArrivalSpread / Double(fresh.count))
-    text.arrival.light = light
     text.arrival.add(fresh.enumerated().map { WordArrival.Word(range: $1, born: start + step * Double($0)) })
   }
 

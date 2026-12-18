@@ -95,9 +95,13 @@ final class SettingsWindowController: NSWindowController {
     window?.isKeyWindow == true
   }
 
-  func attach(automations: AutomationStore, open: @escaping (UUID) -> Void) {
+  func attach(
+    automations: AutomationStore, open: @escaping (UUID) -> Void,
+    start: @escaping (AutomationSuggestion) -> Void
+  ) {
     formModel.automations = automations
     formModel.openAutomation = open
+    formModel.startSuggestion = start
   }
 
   var onReviewAccess: (() -> Void)? {

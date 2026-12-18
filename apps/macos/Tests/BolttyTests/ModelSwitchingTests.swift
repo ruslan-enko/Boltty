@@ -44,7 +44,7 @@ final class ModelSwitchingTests: XCTestCase {
   func testAChoiceBeforeTheListHasComeKeepsItsProvider() {
     let (store, engine, _) = makeEngine()
     let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
-    coordinator.defaultModelID = { _ in "strata/qwen" }
+    coordinator.agentPreferences = { _ in AgentPreferences(model: "strata/qwen") }
     XCTAssertEqual(
       coordinator.resolvedDefaultModel(for: "opencode"),
       ModelSelection(providerID: "strata", modelID: "qwen"))
@@ -53,7 +53,7 @@ final class ModelSwitchingTests: XCTestCase {
   func testOpenCodeWithNoProviderToNameStartsOnItsDefault() {
     let (store, engine, _) = makeEngine()
     let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
-    coordinator.defaultModelID = { _ in "qwen" }
+    coordinator.agentPreferences = { _ in AgentPreferences(model: "qwen") }
     XCTAssertNil(coordinator.resolvedDefaultModel(for: "opencode"), "`opencode/qwen` would not run")
     XCTAssertEqual(coordinator.resolvedDefaultModel(for: "claude")?.modelID, "qwen")
   }

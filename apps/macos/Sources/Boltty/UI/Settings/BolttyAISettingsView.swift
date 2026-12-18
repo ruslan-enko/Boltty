@@ -5,6 +5,10 @@ struct BolttyAISettingsView: View {
   @ObservedObject var model: BolttyAISettingsModel
   @ObservedObject var navigation: SettingsNavigation
   @FocusState private var sidebarHasFocus: Bool
+  @FocusState private var searchHasFocus: Bool
+  @State private var search = ""
+
+  private var shownPages: [SettingsPage] { SettingsPage.allCases.filter { $0.matches(search) } }
 
   var body: some View {
     NavigationSplitView(columnVisibility: .constant(.all)) {
@@ -29,7 +33,9 @@ struct BolttyAISettingsView: View {
   private var sidebar: some View {
     ScrollView {
       VStack(spacing: 2) {
-        ForEach(SettingsPage.allCases) { page in
+        searchField
+          .padding(.bottom, 8)
+        ForEach(shownPages) { page in
           SettingsSidebarRow(page: page, isSelected: navigation.current == page) {
             select(page)
           }
@@ -45,7 +51,7 @@ struct BolttyAISettingsView: View {
     .focusEffectDisabled()
     .onAppear { sidebarHasFocus = true }
     .onMoveCommand { direction in
-      let pages = SettingsPage.allCases
+      let pages = shownPages
       guard let index = pages.firstIndex(of: navigation.current) else { return }
       switch direction {
       case .up where index > pages.startIndex:
@@ -58,6 +64,40 @@ struct BolttyAISettingsView: View {
     }
     .toolbar(removing: .sidebarToggle)
     .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
+  }
+
+  private var searchField: some View {
+    HStack(spacing: 6) {
+      BolttyIconView(icon: .magnifier, size: 13)
+        .foregroundStyle(.secondary)
+      TextField(String(localized: "settings.search", defaultValue: "Search", comment: "Settings' sidebar search field"), text: $search)
+        .textFieldStyle(.plain)
+        .focused($searchHasFocus)
+        .onSubmit {
+          if let first = shownPages.first { select(first) }
+        }
+        .onKeyPress(.escape) {
+          guard !search.isEmpty else { return .ignored }
+          search = ""
+          return .handled
+        }
+      if !search.isEmpty {
+        Button {
+          search = ""
+        } label: {
+          BolttyIconView(icon: .xmark, size: 11)
+            .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "Clear the filter"))
+      }
+    }
+    .padding(.horizontal, 9)
+    .frame(height: 28)
+    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .onChange(of: search) {
+      if let first = shownPages.first, !shownPages.contains(navigation.current) { select(first) }
+    }
   }
 
   private func select(_ page: SettingsPage) {

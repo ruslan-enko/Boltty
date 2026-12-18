@@ -421,6 +421,21 @@ final class FileThumbnails {
 }
 
 @MainActor
+protocol LightboxSource: NSView {
+  var lightboxFile: URL? { get }
+}
+
+extension PaletteFileRowView: LightboxSource {
+  var lightboxFile: URL? { url }
+}
+
+extension PromptAttachmentCard: LightboxSource {}
+
+extension PaletteAskedRegionView: LightboxSource {
+  var lightboxFile: URL? { URL(fileURLWithPath: regionPath) }
+}
+
+@MainActor
 protocol LightboxHosting: AnyObject {
   func showLightbox(
     _ content: PaletteLightboxView.Content, named name: String, file: URL?, from source: NSView, crop: CGRect?
@@ -433,15 +448,28 @@ final class PaletteLightboxView: NSView {
     case document(URL)
   }
 
+  struct GalleryItem {
+    let file: URL
+    weak var source: NSView?
+  }
+
   private let backdrop = NSView()
   private var document: QLPreviewView?
   private let picture = NSView()
-  private let file: URL?
+  private var file: URL?
+  private var name: String
+  private let caption = NSTextField(labelWithString: "")
   private let actions = NSStackView()
   private weak var source: NSView?
   private let room: CGRect
-  private let natural: CGSize
-  private let crop: CGRect
+  private let scale: CGFloat
+  private var natural: CGSize
+  private var crop: CGRect
+  private var gallery: [GalleryItem] = []
+  private var index = 0
+  private var zoom: CGFloat = 1
+  private var pan = CGPoint.zero
+  private var dragStart: (point: CGPoint, pan: CGPoint)?
   private(set) var isClosing = false
   var onClosed: (() -> Void)?
 
@@ -456,12 +484,18 @@ final class PaletteLightboxView: NSView {
     return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   }
 
+  static func isPicture(_ url: URL) -> Bool {
+    UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+  }
+
   init(
     content: Content, named name: String, file: URL? = nil, source: NSView, room: CGRect, scale: CGFloat,
     crop: CGRect? = nil
   ) {
     self.source = source
     self.file = file
+    self.name = name
+    self.scale = scale
     let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
     let part = crop?.intersection(whole) ?? whole
     self.crop = part.width > 0 && part.height > 0
@@ -499,21 +533,22 @@ final class PaletteLightboxView: NSView {
     picture.layer?.cornerRadius = AgentPaletteMetrics.lightboxCorner
     picture.layer?.masksToBounds = true
     addSubview(picture)
-    if let file {
-      let open = GlassPillButton.titled(FileActions.openTitle(for: file))
-      open.button.target = self
-      open.button.action = #selector(openFile)
-      open.button.setAccessibilityIdentifier("boltty.ask.chat.lightbox.open")
-      let reveal = GlassPillButton.titled(WorkingDirectoryMenu.showInFinderTitle)
-      reveal.button.target = self
-      reveal.button.action = #selector(revealFile)
-      reveal.button.setAccessibilityIdentifier("boltty.ask.chat.lightbox.reveal")
-      actions.setViews([open, reveal], in: .center)
+    caption.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .medium)
+    caption.textColor = PaletteInk.secondary
+    caption.alignment = .center
+    caption.lineBreakMode = .byTruncatingMiddle
+    caption.maximumNumberOfLines = 1
+    caption.isSelectable = false
+    caption.alphaValue = 0
+    addSubview(caption)
+    if file != nil {
       actions.orientation = .horizontal
       actions.spacing = AgentPaletteMetrics.lightboxActionSpacing
       actions.alphaValue = 0
       addSubview(actions)
+      buildActions()
     }
+    syncCaption()
     setAccessibilityElement(true)
     setAccessibilityRole(document == nil ? .image : .group)
     setAccessibilityLabel(name)
@@ -522,6 +557,52 @@ final class PaletteLightboxView: NSView {
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func showGallery(_ items: [GalleryItem]) {
+    guard document == nil, let file, items.count > 1,
+          let at = items.firstIndex(where: { $0.file.standardizedFileURL == file.standardizedFileURL })
+    else { return }
+    gallery = items
+    index = at
+    syncCaption()
+  }
+
+  private func buildActions() {
+    guard let file else { return }
+    var views: [NSView] = []
+    let open = GlassPillButton.titled(FileActions.openTitle(for: file))
+    open.button.target = self
+    open.button.action = #selector(openFile)
+    open.button.setAccessibilityIdentifier("boltty.ask.chat.lightbox.open")
+    views.append(open)
+    let reveal = GlassPillButton.titled(WorkingDirectoryMenu.showInFinderTitle)
+    reveal.button.target = self
+    reveal.button.action = #selector(revealFile)
+    reveal.button.setAccessibilityIdentifier("boltty.ask.chat.lightbox.reveal")
+    views.append(reveal)
+    if document == nil {
+      let copy = GlassPillButton.titled(String(
+        localized: "lightbox.copy", defaultValue: "Copy", comment: "Copies the picture shown over the panel"))
+      copy.button.target = self
+      copy.button.action = #selector(copyPicture)
+      views.append(copy)
+    }
+    let share = GlassPillButton.titled(String(localized: "Share…"))
+    share.button.target = self
+    share.button.action = #selector(shareFile(_:))
+    views.append(share)
+    actions.setViews(views, in: .center)
+  }
+
+  private func syncCaption() {
+    var parts = [name]
+    if let file { parts.append(PaletteFileRowView.detail(ofPath: file.path)) }
+    if gallery.count > 1 {
+      parts.append(String(
+        localized: "\(index + 1) of \(gallery.count)", comment: "Which picture of how many, over the picture shown"))
+    }
+    caption.stringValue = parts.filter { !$0.isEmpty }.joined(separator: " · ")
+  }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
     let inside = convert(point, from: superview)
@@ -546,6 +627,17 @@ final class PaletteLightboxView: NSView {
     close()
   }
 
+  @objc func copyPicture() {
+    guard let file, document == nil, let image = NSImage(contentsOf: file) else { return }
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.writeObjects([image, file as NSURL])
+  }
+
+  @objc private func shareFile(_ sender: NSButton) {
+    guard let file else { return }
+    NSSharingServicePicker(items: [file]).show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+  }
+
   private static func documentSize(of url: URL) -> CGSize {
     let type = UTType(filenameExtension: url.pathExtension)
     if type?.conforms(to: .pdf) == true,
@@ -565,16 +657,48 @@ final class PaletteLightboxView: NSView {
     }
     return AgentPaletteMetrics.lightboxDocumentSize
   }
+
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
   override func mouseDown(with event: NSEvent) {
-    if event.clickCount < 2 { close() }
+    let point = convert(event.locationInWindow, from: nil)
+    guard document == nil, !isClosing, picture.frame.contains(point) else {
+      if event.clickCount < 2 { close() }
+      return
+    }
+    if event.clickCount == 2 {
+      toggleActualSize(at: point)
+      return
+    }
+    dragStart = (point, pan)
   }
+
+  override func mouseDragged(with event: NSEvent) {
+    guard let dragStart, zoom > 1 else { return }
+    let point = convert(event.locationInWindow, from: nil)
+    pan = CGPoint(x: dragStart.pan.x + point.x - dragStart.point.x, y: dragStart.pan.y + point.y - dragStart.point.y)
+    applyZoom(animated: false)
+  }
+
+  override func mouseUp(with event: NSEvent) { dragStart = nil }
+
   override func rightMouseDown(with event: NSEvent) {
     guard let file, !isClosing else { return close() }
     NSMenu.popUpContextMenu(FileActions.menu(for: file), with: event, for: self)
   }
+
   override func otherMouseDown(with event: NSEvent) { close() }
-  override func scrollWheel(with event: NSEvent) {}
+
+  override func scrollWheel(with event: NSEvent) {
+    guard zoom > 1, !isClosing else { return }
+    pan = CGPoint(x: pan.x + event.scrollingDeltaX, y: pan.y - event.scrollingDeltaY)
+    applyZoom(animated: false)
+  }
+
+  override func magnify(with event: NSEvent) {
+    zoom(by: 1 + event.magnification, animated: false)
+  }
+
   override func accessibilityPerformPress() -> Bool {
     close()
     return true
@@ -586,8 +710,9 @@ final class PaletteLightboxView: NSView {
 
   private var fitted: CGRect {
     var space = room.insetBy(dx: AgentPaletteMetrics.lightboxMargin, dy: AgentPaletteMetrics.lightboxMargin)
+    space.size.height -= AgentPaletteMetrics.lightboxCaptionHeight + AgentPaletteMetrics.lightboxActionGap
     if file != nil {
-      let bar = AgentPaletteMetrics.glassButtonHeight + AgentPaletteMetrics.lightboxActionGap
+      let bar = AgentPaletteMetrics.paletteWordButtonHeight + AgentPaletteMetrics.lightboxActionGap
       space.origin.y += bar
       space.size.height -= bar
     }
@@ -597,6 +722,124 @@ final class PaletteLightboxView: NSView {
     let size = CGSize(width: max(1, (natural.width * s).rounded()), height: max(1, (natural.height * s).rounded()))
     return CGRect(x: (space.midX - size.width / 2).rounded(), y: (space.midY - size.height / 2).rounded(),
                   width: size.width, height: size.height)
+  }
+
+  private var actualZoom: CGFloat {
+    let fit = fitted
+    guard fit.width > 0 else { return 1 }
+    return max(1, natural.width / fit.width)
+  }
+
+  private func zoomedFrame() -> CGRect {
+    let fit = fitted
+    guard zoom > 1 else { return fit }
+    let size = CGSize(width: fit.width * zoom, height: fit.height * zoom)
+    let slackX = max(0, (size.width - fit.width) / 2)
+    let slackY = max(0, (size.height - fit.height) / 2)
+    pan = CGPoint(x: min(slackX, max(-slackX, pan.x)), y: min(slackY, max(-slackY, pan.y)))
+    return CGRect(
+      x: (fit.midX - size.width / 2 + pan.x).rounded(), y: (fit.midY - size.height / 2 + pan.y).rounded(),
+      width: size.width.rounded(), height: size.height.rounded())
+  }
+
+  func zoom(by factor: CGFloat, animated: Bool = true) {
+    guard document == nil, !isClosing else { return }
+    zoom = min(AgentPaletteMetrics.lightboxMaxZoom * actualZoom, max(1, zoom * factor))
+    if zoom == 1 { pan = .zero }
+    applyZoom(animated: animated)
+  }
+
+  func resetZoom() {
+    guard zoom != 1 else { return }
+    zoom = 1
+    pan = .zero
+    applyZoom(animated: true)
+  }
+
+  private func toggleActualSize(at point: CGPoint) {
+    if zoom > 1 { return resetZoom() }
+    let target = max(actualZoom, AgentPaletteMetrics.lightboxDoubleClickZoom)
+    let fit = fitted
+    pan = CGPoint(x: (fit.midX - point.x) * (target - 1), y: (fit.midY - point.y) * (target - 1))
+    zoom = target
+    applyZoom(animated: true)
+  }
+
+  private func applyZoom(animated: Bool) {
+    let target = zoomedFrame()
+    let chrome: CGFloat = zoom > 1 ? 0 : 1
+    guard animated, !MotionPreferences.reduceMotion else {
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      picture.frame = target
+      caption.alphaValue = chrome
+      actions.alphaValue = chrome
+      CATransaction.commit()
+      return
+    }
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Motion.scaled(AgentPaletteMetrics.lightboxDuration)
+      context.timingFunction = Motion.emphasizedCurve
+      context.allowsImplicitAnimation = true
+      picture.animator().frame = target
+      caption.animator().alphaValue = chrome
+      actions.animator().alphaValue = chrome
+    }
+  }
+
+  @discardableResult
+  func step(_ delta: Int) -> Bool {
+    guard !isClosing, gallery.count > 1 else { return false }
+    let next = (index + delta + gallery.count) % gallery.count
+    let item = gallery[next]
+    guard let image = Self.picture(at: item.file) else { return false }
+    index = next
+    file = item.file
+    name = item.file.lastPathComponent
+    source = item.source
+    crop = Self.whole
+    natural = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+    zoom = 1
+    pan = .zero
+    if let layer = picture.layer {
+      layer.removeAnimation(forKey: "contentsRect")
+      layer.contentsRect = Self.whole
+      if !MotionPreferences.reduceMotion {
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = Motion.scaled(AgentPaletteMetrics.lightboxStepDuration)
+        layer.add(fade, forKey: "step")
+      }
+      layer.contents = image
+    }
+    syncCaption()
+    setAccessibilityLabel(name)
+    buildActions()
+    let target = fitted
+    placeChrome(around: target)
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Motion.scaled(MotionPreferences.reduceMotion ? 0 : AgentPaletteMetrics.lightboxDuration)
+      context.timingFunction = Motion.emphasizedCurve
+      context.allowsImplicitAnimation = true
+      picture.animator().frame = target
+      caption.animator().alphaValue = 1
+      actions.animator().alphaValue = 1
+    }
+    return true
+  }
+
+  private func placeChrome(around target: CGRect) {
+    caption.frame = CGRect(
+      x: room.minX + AgentPaletteMetrics.lightboxMargin,
+      y: (target.maxY + AgentPaletteMetrics.lightboxActionGap).rounded(),
+      width: room.width - AgentPaletteMetrics.lightboxMargin * 2, height: AgentPaletteMetrics.lightboxCaptionHeight)
+    if file != nil {
+      let size = actions.fittingSize
+      actions.frame = CGRect(
+        x: (target.midX - size.width / 2).rounded(),
+        y: (target.minY - AgentPaletteMetrics.lightboxActionGap - size.height).rounded(),
+        width: size.width, height: size.height)
+    }
   }
 
   private var sourceFrame: CGRect? {
@@ -618,13 +861,7 @@ final class PaletteLightboxView: NSView {
     let start = zooms ? sourceFrame : nil
     picture.frame = start ?? target
     picture.alphaValue = start == nil ? 0 : 1
-    if file != nil {
-      let size = actions.fittingSize
-      actions.frame = CGRect(
-        x: (target.midX - size.width / 2).rounded(),
-        y: (target.minY - AgentPaletteMetrics.lightboxActionGap - size.height).rounded(),
-        width: size.width, height: size.height)
-    }
+    placeChrome(around: target)
     if start != nil { uncrop(from: crop, to: Self.whole, duration: AgentPaletteMetrics.lightboxDuration) }
     NSAnimationContext.runAnimationGroup { context in
       context.duration = Motion.scaled(AgentPaletteMetrics.lightboxDuration)
@@ -632,6 +869,7 @@ final class PaletteLightboxView: NSView {
       context.allowsImplicitAnimation = true
       backdrop.animator().alphaValue = 1
       actions.animator().alphaValue = 1
+      caption.animator().alphaValue = 1
       picture.animator().alphaValue = 1
       picture.animator().frame = target
     }
@@ -654,6 +892,7 @@ final class PaletteLightboxView: NSView {
       context.allowsImplicitAnimation = true
       backdrop.animator().alphaValue = 0
       actions.animator().alphaValue = 0
+      caption.animator().alphaValue = 0
       if let back { picture.animator().frame = back } else { picture.animator().alphaValue = 0 }
     } completionHandler: { [weak self] in
       MainActor.assumeIsolated { self?.finish() }

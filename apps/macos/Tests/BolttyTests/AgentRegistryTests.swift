@@ -159,7 +159,7 @@ final class AgentRegistryTests: XCTestCase {
 
   func testAChosenModelTheListNoLongerHasGivesWayToTheDefault() async {
     let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
-    coordinator.defaultModelID = { _ in "retired" }
+    coordinator.agentPreferences = { _ in AgentPreferences(model: "retired") }
     XCTAssertEqual(
       coordinator.resolvedDefaultModel(for: "claude")?.modelID, "retired",
       "with no list yet, nothing says it has gone")
