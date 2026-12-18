@@ -188,11 +188,8 @@ enum AgentPaletteMetrics {
   static let minimalChatDiscGlyphPointSize: CGFloat = 12
   static let regionSeedSide: CGFloat = 12
   static let regionChatSeedScale: CGFloat = 0.6
-  static let regionMicrophoneWait: TimeInterval = 0.8
   static let regionWordsWait: TimeInterval = 0.6
   static let regionCardWordsWait: TimeInterval = 1.5
-  static let regionMicrophoneRetry: TimeInterval = 0.6
-  static let regionHandOverDuration: CFTimeInterval = 0.26
 
   static let keyHintDelay: TimeInterval = 1
 
@@ -844,7 +841,6 @@ enum AgentPaletteMetrics {
   static var keycapFill: NSColor { PaletteInk.secondaryFill }
   static var keycapCornerRatio: CGFloat { 0.3 }
   static let helpKeyWordsGap: CGFloat = 6
-  static let regionKeyHintsGap: CGFloat = 10
   static var keyHintsCapInset: CGFloat { 6 }
   static var keyHintsWordsInset: CGFloat { 14 }
   static let keyHintsFillInset: CGFloat = 2.5
@@ -854,8 +850,6 @@ enum AgentPaletteMetrics {
   static let keyHintsFilledInk = NSColor.black
   static let keyHintsFilledCap = NSColor.black.withAlphaComponent(0.14)
   static let keyHintsFilledEdge = NSColor.black.withAlphaComponent(0.25)
-  static let regionSilentMicrophone: TimeInterval = 5
-  static let regionSoundFloor: CGFloat = 0.00005
   static let helpKeycapInset: CGFloat = 7
   static let helpActionSpacing: CGFloat = 8
   static let helpActionHeight: CGFloat = 26

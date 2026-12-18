@@ -27,7 +27,7 @@ final class BolttyAIPreviewCard: NSView {
   var onClose: (() -> Void)?
   var onRecover: ((String) -> Void)?
   var onUseFile: ((URL) -> Void)?
-  var onMessageAction: ((ChatMessageAction) -> Void)?
+  var onAction: ((ChatAction) -> Void)?
   var repeatMenu: ((String?) -> NSMenuItem?)?
   private var canFork = false
   private var forkAgents: [AgentId] = []
@@ -38,12 +38,6 @@ final class BolttyAIPreviewCard: NSView {
       for (id, row) in messageRows { row.isSpeaking = id == speakingMessageID }
     }
   }
-  var onRetry: ((String) -> Void)?
-  var onChooseModel: (() -> Void)?
-  var onChooseAgent: ((NSView) -> Void)?
-  var onResume: ((Date?) -> Void)?
-  var onChooseFolder: (() -> Void)?
-  var onHandOver: ((AgentId) -> Void)?
   private var retriedReport: AgentFailureReport?
   private var failureWatch: DispatchWorkItem?
   private let recoverButton: PaletteIconButton = {
@@ -113,7 +107,6 @@ final class BolttyAIPreviewCard: NSView {
     diameter: AgentPaletteMetrics.minimalChatDiscDiameter,
     size: AgentPaletteMetrics.minimalChatDiscGlyphPointSize
   )
-  var onExpand: (() -> Void)?
 
   var isMinimal = false {
     didSet {
@@ -135,7 +128,6 @@ final class BolttyAIPreviewCard: NSView {
   private lazy var renamingWidth = headerTitle.widthAnchor.constraint(
     equalTo: widthAnchor,
     constant: -2 * (AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter))
-  var onRename: ((UUID, String) -> Void)?
   var onRenameEnded: (() -> Void)?
   private let headerCaption = NSTextField(labelWithString: "")
   var isCloseVisibleForTesting: Bool { !closeButton.isHidden }
@@ -185,7 +177,6 @@ final class BolttyAIPreviewCard: NSView {
   }
   private let workingLine = PaletteWorkingLineView()
   private let backgroundLine = PaletteBackgroundWorkView()
-  var onStopBackgroundWork: (([String]) -> Void)?
   private let workingOutput = NSTextField(wrappingLabelWithString: "")
   private let workingOutputBox = NSView()
   var workingLineForTesting: PaletteWorkingLineView { workingLine }
@@ -318,7 +309,7 @@ final class BolttyAIPreviewCard: NSView {
     workingOutputBox.translatesAutoresizingMaskIntoConstraints = false
     workingOutputBox.isHidden = true
     backgroundLine.isHidden = true
-    backgroundLine.onStop = { [weak self] in self?.onStopBackgroundWork?($0) }
+    backgroundLine.onStop = { [weak self] in self?.onAction?(.stopBackgroundWork($0)) }
     workingOutput.translatesAutoresizingMaskIntoConstraints = false
     workingOutput.font = NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular)
     workingOutput.textColor = PaletteInk.secondary
@@ -336,12 +327,9 @@ final class BolttyAIPreviewCard: NSView {
     recoverButton.action = #selector(recoverPrompt)
     recoverButton.isHidden = true
     failureCard.isHidden = true
-    failureCard.onRetry = { [weak self] prompt in self?.retry(prompt) }
-    failureCard.onHandOver = { [weak self] agent in self?.onHandOver?(agent) }
-    failureCard.onChooseModel = { [weak self] in self?.onChooseModel?() }
-    failureCard.onChooseAgent = { [weak self] source in self?.onChooseAgent?(source) }
-    failureCard.onResume = { [weak self] at in self?.onResume?(at) }
-    failureCard.onChooseFolder = { [weak self] in self?.onChooseFolder?() }
+    failureCard.onAction = { [weak self] action in
+      if case let .retry(prompt) = action { self?.retry(prompt) } else { self?.onAction?(action) }
+    }
     scroll.documentView = content
     scroll.contentView.scroll(to: restingScrollOrigin)
     scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -802,7 +790,7 @@ final class BolttyAIPreviewCard: NSView {
     leaveFading(failureCard)
     failureCard.isHidden = true
     layoutSubtreeIfNeeded()
-    onRetry?(prompt)
+    onAction?(.retry(prompt))
     watchFailure(retriedReport, within: Self.retryStartGrace)
   }
 
@@ -1069,9 +1057,9 @@ final class BolttyAIPreviewCard: NSView {
   private func relay(_ action: ChatMessageAction) {
     if case let .regenerate(answer) = action {
       guard let question = timeline?.question(before: answer.id) else { return }
-      onMessageAction?(.regenerate(question))
+      onAction?(.message(.regenerate(question)))
     } else {
-      onMessageAction?(action)
+      onAction?(.message(action))
     }
   }
 
@@ -1235,7 +1223,7 @@ final class BolttyAIPreviewCard: NSView {
     workingOutputBox.isHidden = output == nil
     let background = preview.isBusy || preview.question != nil ? [] : preview.backgroundWork
     backgroundLine.isHidden = background.isEmpty
-    backgroundLine.apply(background, canStop: preview.canStopBackgroundWork && onStopBackgroundWork != nil)
+    backgroundLine.apply(background, canStop: preview.canStopBackgroundWork && onAction != nil)
     guard !workingLine.isHidden else { return }
     workingLine.showPlan(timeline.planProgress)
     workingLine.say(timeline.workingWords)
@@ -1246,7 +1234,7 @@ final class BolttyAIPreviewCard: NSView {
 
   @objc private func closeChat() { onClose?() }
 
-  @objc private func expandChat() { onExpand?() }
+  @objc private func expandChat() { onAction?(.expand) }
 
   private static let noOutput = String(localized: "No output yet.")
 
@@ -1560,7 +1548,7 @@ final class BolttyAIPreviewCard: NSView {
     let preview = timeline.preview
     let items = timeline.items(expandedTurns: expandedTurns.union(findTurns).union(heldTurns))
     let copies = ChatTimeline.copyOffers(in: items, isBusy: preview.isBusy)
-    let changes = timeline.changes(in: items, undoes: canUndo && onMessageAction != nil)
+    let changes = timeline.changes(in: items, undoes: canUndo && onAction != nil)
     let changedTurns = Set(changes.values.map(\.id))
     let answered = ChatTimeline.answeredQuestions(in: items)
     var arrived: [PaletteChatMessageView] = []
@@ -1590,9 +1578,9 @@ final class BolttyAIPreviewCard: NSView {
           made.onUseFile = { [weak self] in self?.onUseFile?($0) }
           made.onToggleActivity = { [weak self] in self?.toggleActivity($0) }
           made.onAction = { [weak self] in self?.relay($0) }
-          made.forks = { [weak self] in self?.canFork == true && self?.onMessageAction != nil }
-          made.forkAgents = { [weak self] in self?.onMessageAction == nil ? [] : self?.forkAgents ?? [] }
-          made.undoes = { [weak self] in self?.canUndo == true && self?.onMessageAction != nil }
+          made.forks = { [weak self] in self?.canFork == true && self?.onAction != nil }
+          made.forkAgents = { [weak self] in self?.onAction == nil ? [] : self?.forkAgents ?? [] }
+          made.undoes = { [weak self] in self?.canUndo == true && self?.onAction != nil }
           made.repeats = { [weak self] in self?.repeatMenu?($0) }
           if revealsArrivals, !replacing, message.id != sentID, message.id != streamedMessageID { arrived.append(made) }
           made.fit(width: column)
@@ -1607,10 +1595,10 @@ final class BolttyAIPreviewCard: NSView {
         view.apply(message, folded: folded, offersCopy: copies.contains(message.id), changes: changes[message.id])
         view.isSpeaking = message.id == speakingMessageID
         view.isAnswered = answered.contains(message.id)
-        view.offersEdit = onMessageAction != nil && timeline.edits(message)
-        view.offersRestore = canUndo && onMessageAction != nil && message.carriedFrom == nil
+        view.offersEdit = onAction != nil && timeline.edits(message)
+        view.offersRestore = canUndo && onAction != nil && message.carriedFrom == nil
           && changedTurns.contains(message.id)
-        view.offersRegenerate = onMessageAction != nil
+        view.offersRegenerate = onAction != nil
           && timeline.regenerates(message, offersCopy: copies.contains(message.id))
         view.revealsNewContent = message.id != streamedMessageID
         wanted.append(view)
@@ -2004,7 +1992,7 @@ final class BolttyAIPreviewCard: NSView {
 extension BolttyAIPreviewCard: NSTextFieldDelegate {
   @discardableResult
   func beginRenaming() -> Bool {
-    guard onRename != nil, !renaming, displayedPreview != nil, !headerTitle.isHidden else { return false }
+    guard onAction != nil, !renaming, displayedPreview != nil, !headerTitle.isHidden else { return false }
     renaming = true
     headerTitle.isEditable = true
     headerTitle.cell?.isScrollable = true
@@ -2048,7 +2036,7 @@ extension BolttyAIPreviewCard: NSTextFieldDelegate {
     renamingWidth.isActive = false
     if keeping, let preview, !words.isEmpty, words != preview.title {
       headerTitle.stringValue = words
-      onRename?(preview.id, words)
+      onAction?(.rename(preview.id, to: words))
     } else {
       headerTitle.stringValue = preview?.title ?? ""
     }

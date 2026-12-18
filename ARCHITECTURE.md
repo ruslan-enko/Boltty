@@ -113,9 +113,9 @@ is drawn, a small chat opens beside it and the agent's session warms up. The wor
 the region and a picture of the screen (only the window under the region and the menu
 bar left in) go to `AskBolttySession` as a normal conversation, marked as an Ask
 Boltty chat. The answer streams in the chat; small tags in it (`<point>`, `<circle>`,
-`<arrow>`, …) make the face fly to a spot or draw on the screen. These chats use the
-agent's own permission mode, and are forgotten ten minutes after the last answer
-unless you go on with them in the panel.
+`<arrow>`, `<step>`, …) put a pointer, drawings or steps on the screen itself
+(`AskBolttyMarks`). While the chat stands, every question goes on in it; closed, the
+next region starts a new one. These chats use the agent's own permission mode.
 
 ## Rules that hold it together
 
@@ -159,7 +159,7 @@ unless you go on with them in the panel.
 | One agent's behaviour | `Chat/<Agent>/` |
 | Reading a CLI's history | `Chat/Native/` |
 | Settings | `UI/Settings/` |
-| Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/`, `UI/AskBolttyOverlayController.swift` |
+| Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/`, `UI/AskBolttyMarks.swift` |
 | The mascot | `Chat/UI/ConversationAvatar.swift`, `MascotRenderer.swift`, `MascotShaders.metal` |
 | Releases and updates | `scripts/release.sh`, `Services/AppUpdater.swift` |
 | Local voice models | `Services/LocalVoice/LocalModelStore.swift`, `scripts/pin-local-model.py` |

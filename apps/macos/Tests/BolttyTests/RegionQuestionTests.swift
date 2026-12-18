@@ -49,27 +49,9 @@ final class RegionQuestionTests: XCTestCase {
     XCTAssertEqual(question.frame, area.offsetBy(dx: 10, dy: 10))
   }
 
-  func testNothingIsAskedTwiceWhileTheQuestionIsOnItsWay() {
-    var question = drawn()
-    question.isAsking = true
-    XCTAssertEqual(question.hints(draftIsEmpty: true, isListening: true), [.asking])
-  }
-
-  func testHintsSayWhatTheKeysDo() {
-    let spoken = drawn()
-    XCTAssertEqual(spoken.hints(draftIsEmpty: true, isListening: false), [.cancel])
-    XCTAssertEqual(spoken.hints(draftIsEmpty: true, isListening: true), [.speakYourQuestion, .cancel])
-    XCTAssertEqual(spoken.hints(draftIsEmpty: false, isListening: true), [.ask, .cancel])
-    var deaf = spoken
-    deaf.hearsNothing = true
-    XCTAssertEqual(deaf.hints(draftIsEmpty: true, isListening: true), [.cancel], "only Cancel while no sound comes")
-  }
-
-  func testAQuestionHandedOverCannotBeCancelled() {
+  func testAnEndedQuestionHoldsNoRegion() {
     var question = drawn()
     XCTAssertTrue(question.canCancel)
-    question.isHandingOver = true
-    XCTAssertFalse(question.canCancel)
     question.end()
     XCTAssertFalse(question.isActive)
     XCTAssertNil(question.region)

@@ -134,11 +134,6 @@ final class ScreenSelectionOverlay: NSView {
   }
 
   var drawnRectsForTesting: [CGRect] { outlines + (selection.map { [$0] } ?? []) }
-  var handleCountForTesting: Int { handleLayers.filter { !$0.isHidden }.count }
-  var isFrozenForTesting: Bool { !frozenView.isHidden }
-  var glowRegionsForTesting: [CGRect] {
-    glows.map { $0.region.offsetBy(dx: $0.frame.minX, dy: $0.frame.minY) }
-  }
 
   private func redrawFrozen() {
     frozenView.layer?.contents = frozen?.image

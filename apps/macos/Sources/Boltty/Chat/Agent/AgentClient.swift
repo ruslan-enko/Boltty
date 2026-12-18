@@ -263,7 +263,42 @@ struct RemoteSessionInfo: Equatable, Sendable {
   var model: ModelSelection?
 }
 
-struct OpenAsks: Sendable {
+struct AskLedger<Pending> {
+  private var waiting: [String: (sessionID: String, pending: Pending)] = [:]
+  private var shown = OpenAsks()
+
+  var isEmpty: Bool { waiting.isEmpty }
+
+  var all: [Pending] { waiting.values.map(\.pending) }
+
+  subscript(requestID: String) -> Pending? { waiting[requestID]?.pending }
+
+  func isWaiting(in sessionID: String) -> Bool { waiting.values.contains { $0.sessionID == sessionID } }
+
+  func firstID(where match: (Pending) -> Bool) -> String? {
+    waiting.first { match($0.value.pending) }?.key
+  }
+
+  mutating func wait(_ requestID: String, in sessionID: String, _ pending: Pending) {
+    waiting[requestID] = (sessionID, pending)
+  }
+
+  mutating func take(_ requestID: String) -> Pending? { waiting.removeValue(forKey: requestID)?.pending }
+
+  mutating func expire(where match: (Pending) -> Bool = { _ in true }) -> [AgentEvent] {
+    let gone = waiting.filter { match($0.value.pending) }
+    for id in gone.keys { waiting[id] = nil }
+    return gone.map { .interactionResolved(sessionID: $0.value.sessionID, requestID: $0.key, resolution: .expired) }
+  }
+
+  mutating func note(_ event: AgentEvent) { shown.note(event) }
+
+  mutating func forgetAnsweredByMessage(in sessionID: String) { shown.forgetAnsweredByMessage(in: sessionID) }
+
+  func open(in sessionID: String) -> [PendingInteraction] { shown.open(in: sessionID) { waiting[$0] != nil } }
+}
+
+private struct OpenAsks: Sendable {
   private var shown: [String: PendingInteraction] = [:]
 
   mutating func note(_ event: AgentEvent) {

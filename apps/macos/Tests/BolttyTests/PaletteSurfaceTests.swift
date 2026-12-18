@@ -43,4 +43,22 @@ final class PaletteSurfaceTests: XCTestCase {
     XCTAssertEqual(surface.shape, .listening)
     XCTAssertTrue(surface.asksAboutRegion)
   }
+
+  func testTheChatBesideARegionIsItsOwnShapeAndEscapeClosesIt() {
+    let surface = PaletteSurface(hasChat: true, hasRegionChat: true)
+    XCTAssertEqual(surface.shape, .regionChat)
+    XCTAssertEqual(surface.escape, .closeRegionChat)
+    XCTAssertEqual(PaletteSurface(hasChat: true, isListening: true, hasRegionChat: true).escape, .endDictation)
+  }
+
+  func testStepsFreeTheWholeScreenAndLiftTheDim() {
+    let region = CGRect(x: 10, y: 10, width: 100, height: 100)
+    let screens = CGRect(x: 0, y: 0, width: 2000, height: 1000)
+    var chat = RegionChat(region: region, sessionID: UUID())
+    XCTAssertEqual(chat.screenZone(allScreens: screens), region)
+    XCTAssertTrue(chat.dimsScreen)
+    chat.isGuiding = true
+    XCTAssertEqual(chat.screenZone(allScreens: screens), screens)
+    XCTAssertFalse(chat.dimsScreen)
+  }
 }

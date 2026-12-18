@@ -97,26 +97,56 @@ final class ChatOutboxTests: XCTestCase {
     XCTAssertTrue(codex.createdSessions.isEmpty)
   }
 
+  func testEditMessageGivesBackEveryQueuedDraftAsItWasTyped() throws {
+    let id = try start("tidy my downloads")
+    var first = PromptDraft("run the build")
+    first.append(.file(URL(fileURLWithPath: "/tmp/work/a.png"), label: "a.png"))
+    XCTAssertEqual(chat.outbox.queue("run the build /tmp/work/a.png", draft: first, to: id), .queued)
+    XCTAssertEqual(chat.outbox.queue("and the tests", to: id), .added)
+    var both = first
+    both.append(PromptDraft("and the tests"))
+    XCTAssertEqual(chat.outbox.cancelQueued(id), both)
+    XCTAssertNil(chat.outbox.queuedPrompt(id))
+  }
+
   func testWordsQueuedTwiceStandABlankLineApart() {
     XCTAssertEqual(QueuedWords.adding("and the tests", to: "run the build"), "run the build\n\nand the tests")
     XCTAssertEqual(QueuedWords.adding("run the build", to: nil), "run the build")
   }
 
-  func testTheVerdictNamesASpentPlanAndItsReset() {
+  func testASpentPlanIsMarkedAndTheNextAgentAnswers() {
     let reset = Date(timeIntervalSince1970: 1_000)
     let hit = MessageFailure(name: "limit", message: "used up", rateLimit: RateLimitHit(resetsAt: reset))
+    var spent: [Date?] = []
+    let decision = AgentHandOver.decide(
+      state: .failed, failure: hit, turn: [], readOnly: false,
+      markSpent: { spent.append($0) }, next: { "codex" })
+    XCTAssertEqual(decision, .moves(to: "codex", AgentHandOver.Verdict(reason: .spent, resetsAt: reset)))
+    XCTAssertEqual(spent, [reset])
     XCTAssertEqual(
-      AgentHandOver.verdict(state: .failed, failure: hit),
-      AgentHandOver.Verdict(reason: .spent, resetsAt: reset))
-    XCTAssertEqual(AgentHandOver.verdict(state: .rateLimited, failure: nil), AgentHandOver.Verdict(reason: .spent))
-    XCTAssertEqual(AgentHandOver.verdict(state: .failed, failure: nil), AgentHandOver.Verdict(reason: .failed))
+      decide(state: .rateLimited).verdict, AgentHandOver.Verdict(reason: .spent))
+    XCTAssertEqual(decide(state: .failed), .moves(to: "codex", AgentHandOver.Verdict(reason: .failed)))
   }
 
-  func testWorkInAReadOnlyAskDoesNotCountAsActing() {
+  func testWhatTheAgentSaidOrDidKeepsTheTurnWhereItIs() {
     let read = ConversationMessage(
       id: "a", role: .agent, createdAt: Date(),
       parts: [.activity(AgentActivity(id: "t", name: "Read", state: .completed))])
-    XCTAssertFalse(AgentHandOver.agentHasActed(in: [read], countingWords: false, countingWork: false))
-    XCTAssertTrue(AgentHandOver.agentHasActed(in: [read], countingWords: true, countingWork: true))
+    let said = ConversationMessage(id: "b", role: .agent, createdAt: Date(), parts: [.text(TextPart(id: "t", kind: .text, text: "Half an answer"))])
+    XCTAssertEqual(decide(turn: [read]), .stays(AgentHandOver.Verdict(reason: .failed)))
+    XCTAssertEqual(decide(turn: [read], readOnly: true), .moves(to: "codex", AgentHandOver.Verdict(reason: .failed)))
+    XCTAssertEqual(decide(turn: [said], readOnly: true), .stays(AgentHandOver.Verdict(reason: .failed)))
+  }
+
+  func testNoAgentLeftKeepsTheFailure() {
+    XCTAssertEqual(decide(next: nil), .stays(AgentHandOver.Verdict(reason: .failed)))
+  }
+
+  private func decide(
+    state: ConversationExecutionState = .failed, turn: [ConversationMessage] = [], readOnly: Bool = false,
+    next: String? = "codex"
+  ) -> AgentHandOver.Decision {
+    AgentHandOver.decide(
+      state: state, failure: nil, turn: turn, readOnly: readOnly, markSpent: { _ in }, next: { next })
   }
 }

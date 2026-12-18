@@ -96,10 +96,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   private var commandsBySession: [String: [AgentCommand]] = [:]
   private var personalCommands: [AgentCommand] = []
   private var wantedOptions: [String: AgentSessionOptions] = [:]
-  private var permissions: [String: PendingPermission] = [:]
-  private var plans: [String: PendingPlan] = [:]
-  private var asks: [String: PendingAsk] = [:]
-  private var openAsks = OpenAsks()
+  private var ledger = AskLedger<Waiting>()
   private var conversationResolver: (@Sendable (String) -> UUID?)?
   private let executableOverride: String?
   var idleExitDelay: TimeInterval = 600
@@ -154,6 +151,28 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     let rpcID: JSONRPCID
     let sessionID: String
     let parts: [(question: String, labels: [String], previews: [String: String], multiple: Bool)]
+  }
+
+  private enum Waiting {
+    case permission(PendingPermission)
+    case plan(PendingPlan)
+    case ask(PendingAsk)
+
+    var permission: PendingPermission? { if case let .permission(found) = self { found } else { nil } }
+    var plan: PendingPlan? { if case let .plan(found) = self { found } else { nil } }
+    var ask: PendingAsk? { if case let .ask(found) = self { found } else { nil } }
+  }
+
+  private func waiting<Found>(_ requestID: String, _ kind: (Waiting) -> Found?) -> Found? {
+    lock.withLock { ledger[requestID].flatMap(kind) }
+  }
+
+  private func take<Found>(_ requestID: String, _ kind: (Waiting) -> Found?) -> Found? {
+    lock.withLock {
+      guard let found = ledger[requestID].flatMap(kind) else { return nil }
+      _ = ledger.take(requestID)
+      return found
+    }
   }
 
   func probe() async -> AgentAvailability {
@@ -459,7 +478,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     }
 
     lock.withLock {
-      openAsks.forgetAnsweredByMessage(in: sessionID)
+      ledger.forgetAnsweredByMessage(in: sessionID)
       sessions[sessionID]?.pendingMessageID = messageID
       sessions[sessionID]?.textSegment = 0
       sessions[sessionID]?.messages.append(
@@ -536,14 +555,14 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func answerQuestion(requestID: String, sessionID: String, answers: [[String]]) async throws {
-    guard let ask = lock.withLock({ asks.removeValue(forKey: requestID) }) else {
+    guard let ask = take(requestID, \.ask) else {
       throw AgentClientError.requestGone
     }
     respond(to: ask.rpcID, result: Self.askResult(ask.parts, answers: answers))
   }
 
   func rejectQuestion(requestID: String, sessionID: String) async throws {
-    guard let ask = lock.withLock({ asks.removeValue(forKey: requestID) }) else {
+    guard let ask = take(requestID, \.ask) else {
       throw AgentClientError.requestGone
     }
     respond(to: ask.rpcID, result: ["outcome": "cancelled"])
@@ -578,14 +597,14 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     decision: PermissionDecision,
     message: String?
   ) async throws {
-    guard let waiting = lock.withLock({ permissions[requestID] }) else {
+    guard let waiting = waiting(requestID, \.permission) else {
       throw AgentClientError.requestGone
     }
     let option = waiting.isElicitation ? nil : Self.option(for: decision, among: waiting.optionsByDecision)
     guard waiting.isElicitation || option != nil else {
       throw AgentClientError.transport("\(agent.displayName) offered no option for that answer.")
     }
-    guard lock.withLock({ permissions.removeValue(forKey: requestID) }) != nil else {
+    guard take(requestID, \.permission) != nil else {
       throw AgentClientError.requestGone
     }
     if waiting.isElicitation {
@@ -610,11 +629,11 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     decision: PlanDecision,
     feedback: String?
   ) async throws {
-    guard let waiting = lock.withLock({ plans[requestID] }) else {
+    guard let waiting = waiting(requestID, \.plan) else {
       throw AgentClientError.requestGone
     }
     try deliver(to: waiting.rpcID, result: Self.planResult(decision, feedback: feedback))
-    lock.withLock { _ = plans.removeValue(forKey: requestID) }
+    _ = take(requestID, \.plan)
     if decision == .approved, var options = lock.withLock({ wantedOptions[sessionID] }),
        lock.withLock({ sessions[sessionID]?.planning ?? false }) {
       options.planMode = false
@@ -661,8 +680,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       self.peer = nil
       self.startTask = nil
       sessions.removeAll()
-      permissions.removeAll()
-      plans.removeAll()
+      _ = ledger.expire { $0.ask == nil }
     }
   }
 
@@ -740,8 +758,8 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   private func restIfUnused() async {
     let unused = lock.withLock {
-      process != nil && peer?.isAwaitingAnswers != true && permissions.isEmpty
-        && plans.isEmpty && asks.isEmpty && !sessions.values.contains { $0.pendingMessageID != nil }
+      process != nil && peer?.isAwaitingAnswers != true && ledger.isEmpty
+        && !sessions.values.contains { $0.pendingMessageID != nil }
     }
     guard unused else { return }
     log.debug("letting the idle \(self.provider.rawValue, privacy: .public) process go")
@@ -749,21 +767,13 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   private func ended(_ process: JSONLineProcess) {
-    let asked = lock.withLock { () -> [(sessionID: String, requestID: String)]? in
+    let asked = lock.withLock { () -> [AgentEvent]? in
       guard self.process == nil || self.process === process else { return nil }
-      let asked = permissions.map { ($0.value.sessionID, $0.key) }
-        + plans.map { ($0.value.sessionID, $0.key) }
-        + asks.map { ($0.value.sessionID, $0.key) }
-      permissions.removeAll()
-      plans.removeAll()
-      asks.removeAll()
       sessions.removeAll()
-      return asked
+      return ledger.expire()
     }
     guard let asked else { return }
-    for ask in asked {
-      emit(.interactionResolved(sessionID: ask.sessionID, requestID: ask.requestID, resolution: .expired))
-    }
+    for event in asked { emit(event) }
     emit(.connection(.offline))
   }
 
@@ -808,18 +818,18 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
     let requestID = params.object("toolCall")?.string("toolCallId") ?? UUID().uuidString
     lock.withLock {
-      permissions[requestID] = PendingPermission(
+      ledger.wait(requestID, in: sessionID, .permission(PendingPermission(
         rpcID: id,
         sessionID: sessionID,
         optionsByDecision: byDecision,
         rejectOptionID: reject,
         isPicture: isPicture
-      )
+      )))
     }
 
     guard let conversationID = lock.withLock({ conversationResolver })?(sessionID) else {
       if let reject { respond(to: id, result: ["outcome": ["outcome": "selected", "optionId": reject]]) }
-      lock.withLock { _ = permissions.removeValue(forKey: requestID) }
+      lock.withLock { _ = ledger.take(requestID) }
       return
     }
     let tool = params.object("toolCall")
@@ -900,7 +910,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       ))
     }
     let requestID = params.string("toolCallId") ?? UUID().uuidString
-    lock.withLock { asks[requestID] = PendingAsk(rpcID: id, sessionID: sessionID, parts: parts) }
+    lock.withLock { ledger.wait(requestID, in: sessionID, .ask(PendingAsk(rpcID: id, sessionID: sessionID, parts: parts))) }
     emit(.interactionAsked(PendingInteraction(
       id: requestID,
       conversationID: conversationID,
@@ -919,8 +929,8 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     else { return respond(to: id, result: ["outcome": "decline"]) }
     let requestID = toolCallID ?? UUID().uuidString
     lock.withLock {
-      permissions[requestID] = PendingPermission(
-        rpcID: id, sessionID: sessionID, optionsByDecision: [:], rejectOptionID: nil, isElicitation: true)
+      ledger.wait(requestID, in: sessionID, .permission(PendingPermission(
+        rpcID: id, sessionID: sessionID, optionsByDecision: [:], rejectOptionID: nil, isElicitation: true)))
     }
     emit(.interactionAsked(PendingInteraction(
       id: requestID, conversationID: conversationID, remoteSessionID: sessionID, kind: .permission(prompt)
@@ -937,7 +947,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       return respond(to: id, result: Self.planResult(.abandoned, feedback: nil))
     }
     let requestID = toolCallID ?? UUID().uuidString
-    lock.withLock { plans[requestID] = PendingPlan(rpcID: id, sessionID: sessionID) }
+    lock.withLock { ledger.wait(requestID, in: sessionID, .plan(PendingPlan(rpcID: id, sessionID: sessionID))) }
     writePlan(markdown, toolCallID: toolCallID, in: sessionID)
     emit(.interactionAsked(PendingInteraction(
       id: requestID,
@@ -1206,13 +1216,13 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   private func openInteractions(in sessionID: String) -> [PendingInteraction] {
     lock.withLock {
-      openAsks.open(in: sessionID) { permissions[$0] != nil || plans[$0] != nil || asks[$0] != nil }
+      ledger.open(in: sessionID)
     }
   }
 
   private func emit(_ event: AgentEvent) {
     let continuation = lock.withLock {
-      openAsks.note(event)
+      ledger.note(event)
       return eventContinuation
     }
     continuation?.yield(

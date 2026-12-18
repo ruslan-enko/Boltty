@@ -35,8 +35,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     var run = SubagentRun()
     var state: AgentActivity.State = .running
   }
-  private var approvals: [String: PendingApproval] = [:]
-  private var openAsks = OpenAsks()
+  private var approvals = AskLedger<PendingApproval>()
   private var unloadTokens: [String: UUID] = [:]
   private var skillsByFolder: [String: (read: Date, skills: [Skill])] = [:]
   var idleUnloadDelay: TimeInterval = 600
@@ -374,7 +373,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     let server: JSONRPCPeer? = lock.withLock {
       guard unloadTokens[threadID] == token,
             let thread = threads[threadID], thread.currentTurnID == nil, backgroundTerminals[threadID] == nil,
-            !approvals.values.contains(where: { $0.threadID == threadID })
+            !approvals.isWaiting(in: threadID)
       else { return nil }
       return thread.loadedOn
     }
@@ -489,7 +488,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       "clientUserMessageId": messageID
     ]
     lock.withLock {
-      openAsks.forgetAnsweredByMessage(in: sessionID)
+      approvals.forgetAnsweredByMessage(in: sessionID)
       let thread = threads[sessionID]
       if let directory = thread?.directory { params["cwd"] = directory }
       if let model = thread?.model { params["model"] = model.modelID }
@@ -833,13 +832,12 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   private func serverExited(_ server: JSONRPCPeer, status: Int32, stderr: String) {
-    let (cutOff, unanswered, stopped) = lock.withLock { () -> ([String], [(String, String)], [String]) in
+    let (cutOff, unanswered, stopped) = lock.withLock { () -> ([String], [AgentEvent], [String]) in
       if process === server {
         process = nil
         startTask = nil
       }
-      let asked = approvals.filter { $0.value.server === server }
-      for id in asked.keys { approvals.removeValue(forKey: id) }
+      let asked = approvals.expire { $0.server === server }
       var cutOff: [String] = []
       var stopped: [String] = []
       for thread in threads.values where thread.loadedOn === server || thread.loadedOn == nil {
@@ -850,14 +848,12 @@ final class CodexClient: AgentClient, @unchecked Sendable {
         thread.executionState = .failed
         cutOff.append(thread.id)
       }
-      return (cutOff, asked.map { ($0.value.threadID, $0.key) }, stopped)
+      return (cutOff, asked, stopped)
     }
     let detail = stderr.isEmpty ? String(localized: "Codex exited (status \(status)).") : stderr
     server.failCalls(with: AgentClientError.serverStartFailed(detail))
     for threadID in stopped { emit(.backgroundWork(sessionID: threadID, tasks: [])) }
-    for (threadID, requestID) in unanswered {
-      emit(.interactionResolved(sessionID: threadID, requestID: requestID, resolution: .expired))
-    }
+    for event in unanswered { emit(event) }
     for threadID in cutOff {
       emit(.sessionFailed(
         sessionID: threadID,
@@ -1250,7 +1246,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
 
   private func rememberApproval(_ id: String, _ approval: PendingApproval) {
     lock.withLock {
-      approvals[id] = approval
+      approvals.wait(id, in: approval.threadID, approval)
       threads[approval.threadID]?.executionState = .waiting
     }
   }
@@ -1258,10 +1254,9 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private func requestResolved(_ params: JSONObject, on server: JSONRPCPeer) {
     guard let rpcID = JSONRPCID(params["requestId"]), let threadID = params.string("threadId") else { return }
     let gone = lock.withLock {
-      approvals.first {
-        $0.value.rpcID == rpcID && $0.value.server === server
-          && $0.value.method == "mcpServer/elicitation/request"
-      }?.key
+      approvals.firstID {
+        $0.rpcID == rpcID && $0.server === server && $0.method == "mcpServer/elicitation/request"
+      }
     }
     guard let gone, takeApproval(gone) != nil else { return }
     emit(.interactionResolved(sessionID: threadID, requestID: gone, resolution: .expired))
@@ -1269,8 +1264,8 @@ final class CodexClient: AgentClient, @unchecked Sendable {
 
   private func takeApproval(_ id: String) -> PendingApproval? {
     lock.withLock {
-      guard let taken = approvals.removeValue(forKey: id) else { return nil }
-      let stillAsking = approvals.values.contains { $0.threadID == taken.threadID }
+      guard let taken = approvals.take(id) else { return nil }
+      let stillAsking = approvals.isWaiting(in: taken.threadID)
       if !stillAsking, threads[taken.threadID]?.executionState == .waiting {
         threads[taken.threadID]?.executionState = .working
       }
@@ -1279,12 +1274,12 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   }
 
   private func openInteractions(in threadID: String) -> [PendingInteraction] {
-    lock.withLock { openAsks.open(in: threadID) { approvals[$0] != nil } }
+    lock.withLock { approvals.open(in: threadID) }
   }
 
   private func emit(_ event: AgentEvent) {
     let continuation = lock.withLock {
-      openAsks.note(event)
+      approvals.note(event)
       return eventContinuation
     }
     continuation?.yield(AgentEventEnvelope(providerID: provider.rawValue, event: event))

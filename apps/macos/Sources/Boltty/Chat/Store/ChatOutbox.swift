@@ -23,6 +23,7 @@ final class ChatOutbox {
   private struct Queued {
     var words: String
     var pictures: [ConversationAttachment]
+    var draft: PromptDraft
   }
 
   private struct AutomaticRoute {
@@ -74,11 +75,14 @@ final class ChatOutbox {
   }
 
   @discardableResult
-  func queue(_ prompt: String, pictures: [ConversationAttachment] = [], to id: UUID) -> BolttyAIFollowUp.QueuedSend {
+  func queue(
+    _ prompt: String, pictures: [ConversationAttachment] = [], draft: PromptDraft? = nil, to id: UUID
+  ) -> BolttyAIFollowUp.QueuedSend {
     let outcome: BolttyAIFollowUp.QueuedSend = queued[id] == nil ? .queued : .added
-    var waiting = queued[id] ?? Queued(words: "", pictures: [])
+    var waiting = queued[id] ?? Queued(words: "", pictures: [], draft: PromptDraft())
     waiting.words = QueuedWords.adding(prompt, to: queued[id]?.words)
     waiting.pictures += pictures
+    waiting.draft.append(draft ?? PromptDraft(prompt))
     queued[id] = waiting
     store.objectWillChange.send()
     flush()
@@ -86,11 +90,15 @@ final class ChatOutbox {
   }
 
   @discardableResult
-  func steer(_ prompt: String, pictures: [ConversationAttachment] = [], to id: UUID) -> BolttyAIFollowUp.QueuedSend {
-    guard pictures.isEmpty, engine.canSteer(id) else { return queue(prompt, pictures: pictures, to: id) }
+  func steer(
+    _ prompt: String, pictures: [ConversationAttachment] = [], draft: PromptDraft? = nil, to id: UUID
+  ) -> BolttyAIFollowUp.QueuedSend {
+    guard pictures.isEmpty, engine.canSteer(id) else {
+      return queue(prompt, pictures: pictures, draft: draft, to: id)
+    }
     Task { @MainActor [weak self] in
       guard let self, await !self.engine.steer(text: prompt, in: id) else { return }
-      self.queue(prompt, to: id)
+      self.queue(prompt, draft: draft, to: id)
     }
     return .steered
   }
@@ -100,10 +108,12 @@ final class ChatOutbox {
   }
 
   @discardableResult
-  func cancelQueued(_ id: UUID) -> String? {
+  func cancelQueued(_ id: UUID) -> PromptDraft? { takeQueued(id)?.draft }
+
+  private func takeQueued(_ id: UUID) -> Queued? {
     guard let waiting = queued.removeValue(forKey: id) else { return nil }
     store.objectWillChange.send()
-    return waiting.words
+    return waiting
   }
 
   @discardableResult
@@ -122,7 +132,7 @@ final class ChatOutbox {
   }
 
   func stop(_ id: UUID) {
-    if let words = cancelQueued(id) { failed[id] = words }
+    if let waiting = takeQueued(id) { failed[id] = waiting.words }
     abandon(id)
   }
 
@@ -200,14 +210,12 @@ final class ChatOutbox {
     let neverSent = failed[id] != nil && !state.blocksSending
     guard state == .failed || state == .rateLimited || neverSent else { return false }
     let messages = store.transcript(id: id).messages
-    let failure = messages.last { $0.failure != nil }?.failure
-    guard !AgentHandOver.agentHasActed(in: messages, countingWords: true, countingWork: true), failure?.isAbort != true else {
-      automatic[id] = nil
-      return false
-    }
-    let verdict = AgentHandOver.verdict(state: state, failure: failure)
-    if verdict.reason == .spent { routing.markSpent(conversation.providerID, verdict.resetsAt) }
-    guard let next = routing.next(route.tried, !route.pictures.isEmpty),
+    let decision = AgentHandOver.decide(
+      state: state, failure: messages.last { $0.failure != nil }?.failure,
+      turn: messages, readOnly: conversation.readOnly,
+      markSpent: { routing.markSpent(conversation.providerID, $0) },
+      next: { routing.next(route.tried, !route.pictures.isEmpty) })
+    guard case let .moves(next, verdict) = decision,
           let from = AgentId(rawValue: conversation.providerID),
           let to = AgentId(rawValue: next)
     else {

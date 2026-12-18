@@ -346,22 +346,22 @@ final class ChatWorkspaceCoordinator {
 
   @discardableResult
   func queueFollowUp(
-    _ prompt: String, pictures: [ConversationAttachment] = [], to id: UUID
+    _ prompt: String, pictures: [ConversationAttachment] = [], draft: PromptDraft? = nil, to id: UUID
   ) -> BolttyAIFollowUp.QueuedSend {
-    outbox.queue(prompt, pictures: pictures, to: id)
+    outbox.queue(prompt, pictures: pictures, draft: draft, to: id)
   }
 
   @discardableResult
   func steerFollowUp(
-    _ prompt: String, pictures: [ConversationAttachment] = [], to id: UUID
+    _ prompt: String, pictures: [ConversationAttachment] = [], draft: PromptDraft? = nil, to id: UUID
   ) -> BolttyAIFollowUp.QueuedSend {
-    outbox.steer(prompt, pictures: pictures, to: id)
+    outbox.steer(prompt, pictures: pictures, draft: draft, to: id)
   }
 
   func canSteer(_ id: UUID) -> Bool { engine.canSteer(id) }
 
   @discardableResult
-  func cancelQueuedFollowUp(for id: UUID) -> String? { outbox.cancelQueued(id) }
+  func cancelQueuedFollowUp(for id: UUID) -> PromptDraft? { outbox.cancelQueued(id) }
 
   @discardableResult
   func refuse(permissionID: String, in id: UUID, saying words: String) async -> Bool {

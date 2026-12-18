@@ -168,7 +168,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       appModel?.settings ?? AppSettings()
     }
     askBoltty.onNeedsYou = { [weak self] id in self?.requirePalette()?.addressConversation(id) }
-    askBoltty.launchKeyName = { [weak self] in self?.appliedHotkey?.displayName }
     askBoltty.onAsked = { [weak self] in
       guard let self else { return }
       self.sounds?.playSend()
@@ -179,9 +178,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if CGPreflightScreenCaptureAccess() {
       DispatchQueue.main.asyncAfter(deadline: .now() + 4) { ScreenTextReader.warmUp() }
     }
-    model?.$settings
-      .sink { [weak askBoltty] in askBoltty?.apply($0) }
-      .store(in: &cancellables)
 
     engine.start()
     let scheduler = AutomationScheduler(automations: coordinator.automations, coordinator: coordinator)
@@ -199,11 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func launchKeyPressed() {
     guard let palette = requirePalette() else { return }
-    if !palette.isShowing, let question = askBoltty?.questionToContinue {
-      palette.askAgain(about: question.region, agent: question.agent)
-    } else {
-      palette.toggle()
-    }
+    palette.toggle()
   }
 
   static let uiTestingFlag = "--ui-testing"
@@ -283,9 +275,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
       }
       .store(in: &cancellables)
-    palette.onVisibilityChange = { [weak notch, weak self] visible, screen, conversationID in
+    palette.onVisibilityChange = { [weak notch] visible, screen, conversationID in
       notch?.setPanelVisible(visible, screen: screen, conversationID: conversationID)
-      self?.askBoltty?.setPanelVisible(visible)
     }
     notchMascot = notch
     palette.onOpenSettings = { [weak self] in self?.showSettings(page: .agents) }

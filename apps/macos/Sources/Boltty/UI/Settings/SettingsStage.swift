@@ -484,83 +484,11 @@ final class DictationSampleView: NSView {
 enum SampleText {
   static let placeholder = String(localized: "Describe a task or ask", comment: "The first screen's placeholder, in a Settings sample")
   static let spoken = String(localized: "Rename the photos on my desktop by date", comment: "Words being dictated, in a Settings sample")
-  static let lookedAndAnswered = String(localized: "Export is in the File menu, third from the bottom.", comment: "Ask Boltty's answer when it only looks, in a Settings sample")
-  static let didIt = String(localized: "Renamed 24 photos by the day they were taken.", comment: "Ask Boltty's answer when it can make changes, in a Settings sample")
 
   static let selectedFiles = [
     String(localized: "Report.pdf", comment: "A file selected in Finder, on a Settings sample card"),
     String(localized: "Trip.mp4", comment: "A file selected in Finder, on a Settings sample card"),
   ]
-}
-
-struct AskAnswerSample: NSViewRepresentable {
-  let canMakeChanges: Bool
-  let look: MascotLook
-
-  func makeNSView(context: Context) -> AskAnswerSampleView { AskAnswerSampleView(look: look) }
-
-  func updateNSView(_ view: AskAnswerSampleView, context: Context) {
-    view.show(canMakeChanges: canMakeChanges, look: look)
-  }
-}
-
-final class AskAnswerSampleView: NSView {
-  static let size = CGSize(width: 356, height: 120)
-  private static let faceSide = AskBolttyOverlayController.faceSide
-  private static let gap = AskBolttyOverlayController.bubbleGap
-  private static var textWidth: CGFloat {
-    size.width - faceSide - gap - AskBolttyOverlayController.bubblePadding.width * 2
-  }
-
-  private let bubble: PaletteGlassHost
-  private let face: MascotNSView
-  private let words = ArrivingWordsSampleView()
-  private let measure = ListeningWordsView()
-
-  init(look: MascotLook) {
-    face = MascotNSView(conversationID: UUID(), look: look)
-    face.reduceMotion = MotionPreferences.reduceMotion
-    bubble = PaletteGlassHost(content: NSView(), cornerRadius: 0, style: .askBolttyBubble(clearGlass: true))
-    bubble.shadesRim = false
-    super.init(frame: CGRect(origin: .zero, size: Self.size))
-    appearance = NSAppearance(named: .darkAqua)
-    for view in [face, bubble, words] {
-      view.translatesAutoresizingMaskIntoConstraints = true
-      addSubview(view)
-    }
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-  func show(canMakeChanges: Bool, look: MascotLook) {
-    face.apply(look: look)
-    let answer = canMakeChanges ? SampleText.didIt : SampleText.lookedAndAnswered
-    lay(answer)
-    words.configure(
-      phrase: answer, colors: VoiceEdgeGlowLayout.rayColors(from: look.palette),
-      centred: false, width: Self.textWidth)
-  }
-
-  private func lay(_ answer: String) {
-    let measured = measure.measure(answer, width: Self.textWidth)
-    let size = AskBolttyOverlayController.bubbleSize(
-      lines: measured.lines, widest: measured.widest, lineHeight: measure.lineHeight)
-    let left = ((Self.size.width - Self.faceSide - Self.gap - size.width) / 2).rounded()
-    let top = ((Self.size.height + size.height) / 2).rounded()
-    face.frame = CGRect(
-      x: left, y: top - AskBolttyOverlayController.bubbleFirstLineHeight / 2 - Self.faceSide / 2,
-      width: Self.faceSide, height: Self.faceSide)
-    bubble.frame = CGRect(
-      x: face.frame.maxX + Self.gap, y: top - size.height, width: size.width, height: size.height)
-    bubble.cornerRadius = AskBolttyOverlayController.bubbleCorner(height: size.height)
-    let padding = AskBolttyOverlayController.bubblePadding
-    let blur = AgentPaletteMetrics.listeningWordBlur
-    words.frame = bubble.frame
-      .insetBy(dx: padding.width - blur, dy: padding.height - blur)
-  }
 }
 
 struct StageWallpaper: @unchecked Sendable {

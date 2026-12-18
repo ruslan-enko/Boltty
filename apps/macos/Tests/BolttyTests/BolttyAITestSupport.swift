@@ -21,6 +21,7 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   var plannedProvider: String? = AgentId.opencode.rawValue
   private(set) var queued: [UUID: String] = [:]
   private(set) var queuedPictures: [UUID: [ConversationAttachment]] = [:]
+  private var queuedDrafts: [UUID: PromptDraft] = [:]
   private(set) var sentRequests: [String] = []
   private(set) var renamed: [(id: UUID, title: String)] = []
   private(set) var stoppedBackgroundWork: [UUID] = []
@@ -57,13 +58,10 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
 
   var pinnedChats: [UUID] = []
   var deletableChats: Set<UUID> = []
-  func isPinned(_ id: UUID) -> Bool { pinnedChats.contains(id) }
-  func canPin(_ id: UUID) -> Bool { deletableChats.contains(id) && pinnedChats.count < AgentHistory.pinLimit }
   func setPinned(_ pinned: Bool, _ id: UUID) {
     pinnedChats.removeAll { $0 == id }
     if pinned { pinnedChats.append(id) }
   }
-  func canDeleteChat(_ id: UUID) -> Bool { deletableChats.contains(id) }
   func rename(_ id: UUID, to title: String) { renamed.append((id, title)) }
   func stopBackgroundWork(_ id: UUID, tasks: [String]) async -> Bool { stoppedBackgroundWork.append(id); return true }
 
@@ -106,10 +104,11 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
 
   @discardableResult
   func queueFollowUp(
-    _ prompt: String, pictures: [ConversationAttachment], to id: UUID
+    _ prompt: String, pictures: [ConversationAttachment], draft: PromptDraft? = nil, to id: UUID
   ) -> BolttyAIFollowUp.QueuedSend {
     let outcome: BolttyAIFollowUp.QueuedSend = queued[id] == nil ? .queued : .added
     queued[id] = QueuedWords.adding(prompt, to: queued[id])
+    queuedDrafts[id, default: PromptDraft()].append(draft ?? PromptDraft(prompt))
     queuedPictures[id, default: []] += pictures
     previews[id]?.queuedPrompt = queued[id]
     changes.send()
@@ -117,12 +116,12 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   }
 
   @discardableResult
-  func cancelQueuedFollowUp(for id: UUID) -> String? {
-    guard let prompt = queued.removeValue(forKey: id) else { return nil }
+  func cancelQueuedFollowUp(for id: UUID) -> PromptDraft? {
+    guard queued.removeValue(forKey: id) != nil else { return nil }
     queuedPictures[id] = nil
     previews[id]?.queuedPrompt = nil
     changes.send()
-    return prompt
+    return queuedDrafts.removeValue(forKey: id)
   }
 
   var modelMenus: [UUID: BolttyAIModelMenu] = [:]
@@ -145,8 +144,12 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
     conversationsByID[id]?.workingDirectory = path
   }
 
-  func canChangeWorkingDirectory(of id: UUID) -> Bool {
-    conversationsByID[id]?.canChangeWorkingDirectory ?? false
+  func offers(_ id: UUID) -> ChatOffers {
+    ChatOffers(
+      isPinned: pinnedChats.contains(id),
+      pins: deletableChats.contains(id) && pinnedChats.count < AgentHistory.pinLimit,
+      deletes: deletableChats.contains(id),
+      movesFolder: conversationsByID[id]?.canChangeWorkingDirectory ?? false)
   }
 
   var agentsAcceptingAttachments: Set<String> = [AgentId.opencode.rawValue]
@@ -267,14 +270,10 @@ extension FakeBolttyAIConversations {
   func deleteChat(id: UUID) async {}
   func awaitsUsage(providerID: String) -> Bool { false }
   func commands(providerID: String, folder: String) async -> [AgentCommand] { [] }
-  func canFork(_ id: UUID) -> Bool { false }
   func fork(_ id: UUID, after messageID: String?) -> UUID? { nil }
-  func forkAgents(for id: UUID) -> [AgentId] { [] }
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID? { nil }
   func switchAgent(_ id: UUID, to providerID: String) -> PromptDraft? { nil }
   func resume(_ id: UUID, at date: Date?) {}
-  func canSideChat(_ id: UUID) -> Bool { false }
-  func canBranch(_ id: UUID) -> Bool { false }
   func fullOutput(of activityID: String, in id: UUID) async -> String? { nil }
   func branch(_ id: UUID, before questionID: String) -> UUID? { nil }
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? { nil }
@@ -283,7 +282,6 @@ extension FakeBolttyAIConversations {
   }
   func undoChanges(_ id: UUID, from questionID: String) async -> String? { nil }
   func contextUsage(for id: UUID) -> AgentContextUsage? { nil }
-  func canCompact(_ id: UUID) -> Bool { false }
   func refreshContext(for id: UUID) {}
   func compact(_ id: UUID) {}
   func refreshUsage() {}
@@ -296,11 +294,10 @@ extension FakeBolttyAIConversations {
   func keepChat(_ id: UUID) {}
   @discardableResult
   func steerFollowUp(
-    _ prompt: String, pictures: [ConversationAttachment], to id: UUID
+    _ prompt: String, pictures: [ConversationAttachment], draft: PromptDraft? = nil, to id: UUID
   ) -> BolttyAIFollowUp.QueuedSend {
-    queueFollowUp(prompt, pictures: pictures, to: id)
+    queueFollowUp(prompt, pictures: pictures, draft: draft, to: id)
   }
-  func canSteer(_ id: UUID) -> Bool { false }
   func cyclePermissionMode(for id: UUID) {}
   func chooseModel(_ option: AgentModelOption, for id: UUID) {}
   func chooseEffort(_ effort: String?, for id: UUID) {}

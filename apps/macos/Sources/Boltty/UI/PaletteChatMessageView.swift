@@ -11,6 +11,19 @@ enum ChatMessageAction {
   case showAllOutput(AgentActivity, from: NSView, done: () -> Void)
 }
 
+enum ChatAction {
+  case message(ChatMessageAction)
+  case retry(String)
+  case resume(at: Date?)
+  case handOver(to: AgentId)
+  case chooseModel
+  case chooseAgent(from: NSView)
+  case chooseFolder
+  case rename(UUID, to: String)
+  case stopBackgroundWork([String])
+  case expand
+}
+
 final class PaletteChatMessageView: NSView {
   private let bubble = MessageBubbleView()
   private let bodyStack = NSStackView()

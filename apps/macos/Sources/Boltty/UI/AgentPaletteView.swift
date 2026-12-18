@@ -27,9 +27,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let draft: PromptDraft
   }
   var onStop: (() -> Void)?
-  var onMessageAction: ((ChatMessageAction) -> Void)?
-  var onRename: ((UUID, String) -> Void)?
-  var onStopBackgroundWork: ((UUID, [String]) -> Void)?
+  var onChatAction: ((ChatAction) -> Void)?
   var repeatMenu: ((String?) -> NSMenuItem?)?
   var offersSideChat: (() -> Bool)?
 
@@ -70,15 +68,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onAnswerQuestion: ((UUID, AgentQuestion, CardAnswer) -> Void)?
   var onRefused: (() -> Void)?
   private var noticeQuestion: String?
-  var onRetryPrompt: ((UUID, String) -> Void)?
-  var onHandOverChat: ((UUID, AgentId) -> Void)?
   var onCancelQueuedPrompt: ((UUID) -> PromptDraft?)?
   var onOpenSettings: (() -> Void)?
   var onChooseAttachments: (() -> Void)?
   var onRegionEvent: ((RegionQuestion.Event) -> Void)?
   private let screenOutlines = ScreenSelectionOverlay()
   private let selectionPointerHint = ScreenSelectionPointerHint()
-  private let regionKeyHints = PaletteKeyHints()
   private let hearingEnvelope = VoiceLevelEnvelope()
   private var selectionPointerHintTimer: Timer?
   var onWillShowSessions: (() -> Void)?
@@ -131,7 +126,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private var shownModelChip: BolttyAIModelChip?
   var onModelMenu: (() -> Void)?
   var onAgentMenu: ((NSView) -> Void)?
-  var onResume: ((UUID, Date?) -> Void)?
   var onCyclePermissionMode: (() -> Void)?
   private lazy var latestPillConstraints: [NSLayoutConstraint] = [
     latestPill.centerXAnchor.constraint(equalTo: promptCapsule.centerXAnchor),
@@ -357,10 +351,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     didSet { if opensRegionChat != oldValue { needsLayout = true } }
   }
 
-  var regionChat: CGRect? {
+  var regionChat: RegionChat? {
     didSet {
       if regionChat != nil { opensRegionChat = false }
       guard regionChat != oldValue else { return }
+      screenOutlines.isDimmed = regionChat?.dimsScreen == true
+      guard regionChat?.region != oldValue?.region else { return }
       if regionChat != nil { placedPhase = .idle }
       if oldValue == nil, regionChat != nil { growsRegionChat = true }
       if regionChat == nil { growsRegionChat = false }
@@ -369,7 +365,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       }
       previewCard.isMinimal = regionChat != nil
       screenOutlines.showsHandles = regionChat != nil
-      screenOutlines.isDimmed = regionChat != nil
       applyAttachPlacement()
       syncDirectoryChipVisibility()
       syncSelectionOverlay()
@@ -377,11 +372,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
   }
 
-  private var showsRegionChat: Bool { regionChat != nil && addressedPreview != nil }
+  private var showsRegionChat: Bool { surfaceState.shape == .regionChat }
   private var growsRegionChat = false
   private var isResizingRegionChat = false
   var onRegionChatResize: ((CGRect) -> Void)?
-  var onExpandRegionChat: (() -> Void)?
   var onRegionChatAgent: ((AgentId) -> Void)?
 
   private func fadeInChatContent() {
@@ -453,14 +447,13 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       isListening: isVoiceListening,
       isProcessingVoice: isVoiceProcessing,
       glowFillsShell: voiceGlow.fillsShell,
-      isHandingOver: regionQuestion.isHandingOver,
-      holdsQuestionWords: regionQuestion.holdsWords,
       asksByVoice: asksByVoice,
       hasRegion: regionQuestion.isActive,
       isRecalling: recall != nil,
       isFinding: finding != nil,
       showsNoAgents: showsNoAgentsState,
-      takesRegions: onRegionEvent != nil)
+      takesRegions: onRegionEvent != nil,
+      hasRegionChat: regionChat != nil)
   }
 
   private var showsCompactListening: Bool { surfaceState.showsCompactListening }
@@ -516,11 +509,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     didSet { if regionQuestion != oldValue { needsLayout = true } }
   }
 
-  func holdWordsForQuestion() { regionQuestion.holdsWords = showsCompactListening }
-  func releaseQuestionWords() {
-    regionQuestion.holdsWords = false
-    regionQuestion.isAsking = false
-  }
   var isCompactListeningForTesting: Bool { showsCompactListening }
   var unifiedSurfaceFrameForTesting: CGRect { surfaceFrame }
   var surfaceFrameInView: CGRect { surfaceFrame }
@@ -823,7 +811,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     refreshMascotEmotion()
     syncVoiceGlowPalette()
     if listening {
-      regionQuestion.hearsNothing = false
       placeVoiceGlow()
       voiceGlow.fillsShell = showsCompactListening
       setListeningWords("")
@@ -934,75 +921,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if listeningWords.wordCount > before { listeningFace.nod() }
   }
 
-  private func layoutRegionKeyHints(under shell: CGRect) {
-    guard asksInRegion, !regionQuestion.isHandingOver, !opensRegionChat, regionChat == nil,
-          window?.isVisible == true
-    else {
-      regionKeyHints.hide()
-      return
-    }
-    regionKeyHints.setHints(regionHints)
-    if !regionHints.contains(where: { $0.key == "⏎" }) { regionKeyHints.progress = 0 }
-    let size = regionKeyHints.size
-    let gap = AgentPaletteMetrics.regionKeyHintsGap
-    var origin = CGPoint(x: shell.midX - size.width / 2, y: shell.minY - gap - size.height)
-    if origin.y < bounds.minY + gap { origin.y = shell.maxY + gap }
-    origin.x = min(max(origin.x, bounds.minX + gap), bounds.maxX - gap - size.width)
-    let scale = window?.backingScaleFactor ?? 2
-    regionKeyHints.frame = CGRect(
-      x: (origin.x * scale).rounded() / scale, y: (origin.y * scale).rounded() / scale,
-      width: size.width, height: size.height)
-    if subviews.last !== regionKeyHints { addSubview(regionKeyHints, positioned: .above, relativeTo: nil) }
-    regionKeyHints.show()
-  }
-
-  private var regionHints: [PaletteKeyHints.Hint] {
-    regionQuestion.hints(draftIsEmpty: field.draft.isEffectivelyEmpty, isListening: isVoiceListening)
-      .map(Self.keyHint)
-  }
-
-  private static func keyHint(_ hint: RegionQuestion.Hint) -> PaletteKeyHints.Hint {
-    switch hint {
-    case .asking: PaletteKeyHints.Hint(key: nil, words: String(localized: "Asking…"))
-    case .ask: PaletteKeyHints.Hint(key: "⏎", words: String(localized: "Ask"))
-    case .cancel: PaletteKeyHints.Hint(key: "esc", words: String(localized: "Cancel"))
-    case .speakYourQuestion: PaletteKeyHints.Hint(key: nil, words: String(localized: "Speak your question"))
-    }
-  }
-
-  func setRegionSilence(_ progress: CGFloat) {
-    guard asksInRegion, isVoiceListening else { return }
-    let shown = regionHints.contains(where: { $0.key == "⏎" }) ? progress : 0
-    regionKeyHints.progress = shown
-    let counting = shown > AgentPaletteMetrics.keyHintsIgnoredPause
-    if counting, !announcedSilence, NSWorkspace.shared.isVoiceOverEnabled {
-      NSAccessibility.post(
-        element: NSApp as Any, notification: .announcementRequested,
-        userInfo: [.announcement: String(localized: "Asking in a moment"),
-                   .priority: NSAccessibilityPriorityLevel.high.rawValue])
-    }
-    announcedSilence = counting
-  }
-
-  private var announcedSilence = false
-
-  func setRegionAsking(_ asking: Bool) {
-    regionQuestion.isAsking = asking
-  }
-
-  func showRegionVoiceStatus(_ status: String?, whileListening: Bool = false) {
-    guard asksByVoice, whileListening || !isVoiceListening, field.draft.isEffectivelyEmpty else { return }
-    regionQuestion.hearsNothing = whileListening && status?.isEmpty == false
-    listeningWords.setText(
-      status ?? "", animated: window?.isVisible == true, ink: PaletteInk.secondary)
-    needsLayout = true
-  }
-
-  var asksAboutRegionByVoice: Bool { asksByVoice && !regionQuestion.isHandingOver }
-
   private func listeningShellSize() -> CGSize {
     let orb = AgentPaletteMetrics.listeningOrbDiameter
-    guard !listeningWords.text.isEmpty, !regionQuestion.isHandingOver else { return CGSize(width: orb, height: orb) }
+    guard !listeningWords.text.isEmpty else { return CGSize(width: orb, height: orb) }
     let inset = AgentPaletteMetrics.listeningWordsInset
     let room = AgentPaletteMetrics.listeningMaxWidth - inset * 2
     let measured = listeningWords.measure(width: room)
@@ -1180,7 +1101,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     guard !words.isEmpty else { return }
     switch action {
     case .sideChat:
-      onMessageAction?(.sideChat(after: selected.message, quoting: words))
+      onChatAction?(.message(.sideChat(after: selected.message, quoting: words)))
     case .quote, .dictate:
       applyIngest(.attachments([
         PromptAttachment.quote(words, label: currentDraft.nextGeneratedLabel(for: .quote)),
@@ -1661,7 +1582,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     voiceGlow.apply(palette: palette)
     if let look = selectedAgentImage.mascotLook { listeningFace.apply(look: look) }
     listeningWords.colors = VoiceEdgeGlowLayout.rayColors(from: palette)
-    regionKeyHints.colours = palette.arrivalLight
   }
 
   /// `CADisplayLink` retains its target, so a spring in flight when the view is
@@ -1929,13 +1849,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
     if previewCard.superview == nil {
       previewCard.onClose = { [weak self] in self?.goBack() }
-      previewCard.onExpand = { [weak self] in self?.onExpandRegionChat?() }
-      previewCard.onMessageAction = { [weak self] in self?.onMessageAction?($0) }
-      previewCard.onRename = { [weak self] id, title in self?.onRename?(id, title) }
-      previewCard.onStopBackgroundWork = { [weak self] tasks in
-        guard let self, let id = self.addressedSessionID else { return }
-        self.onStopBackgroundWork?(id, tasks)
-      }
+      previewCard.onAction = { [weak self] in self?.onChatAction?($0) }
       previewCard.onRenameEnded = { [weak self] in _ = self?.focusField() }
       previewCard.repeatMenu = { [weak self] in self?.repeatMenu?($0) }
       previewCard.onOffersLatestChange = { [weak self] offers in
@@ -1962,21 +1876,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         self.onDraftChange?()
         _ = self.focusField()
       }
-      previewCard.onRetry = { [weak self] prompt in
-        guard let self, let id = self.addressedPreview?.id else { return }
-        self.onRetryPrompt?(id, prompt)
-      }
-      previewCard.onChooseModel = { [weak self] in self?.onModelMenu?() }
-      previewCard.onChooseAgent = { [weak self] source in self?.onAgentMenu?(source) }
-      previewCard.onResume = { [weak self] at in
-        guard let self, let id = self.addressedSessionID else { return }
-        self.onResume?(id, at)
-      }
-      previewCard.onHandOver = { [weak self] agent in
-        guard let self, let id = self.addressedSessionID else { return }
-        self.onHandOverChat?(id, agent)
-      }
-      previewCard.onChooseFolder = { [weak self] in self?.onChooseWorkingDirectory?() }
       previewCard.onCancelQueued = { [weak self] prompt in
         guard let self, let id = self.addressedPreview?.id else { return }
         var draft = self.currentDraft
@@ -3417,7 +3316,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     scrollIndicator.frame = bounds
     addSubview(scrollIndicator)
     addSubview(selectionPointerHint)
-    addSubview(regionKeyHints)
   }
 
   override func setFrameSize(_ newSize: NSSize) {
@@ -3604,7 +3502,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     )
     promptHost.isHidden = !chat || listening
     listeningWordsWidth = width
-    let saysWords = listening && !listeningWords.text.isEmpty && !regionQuestion.isHandingOver
+    let saysWords = listening && !listeningWords.text.isEmpty
     let fades: [(NSView, Bool)] = [(listeningWordsHost, listening), (listeningWords, saysWords)]
     if listening { listeningFace.isHidden = false }
     for (view, shown) in fades where shown != (view.alphaValue > 0) {
@@ -3624,7 +3522,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       }
     }
     listeningFace.reduceMotion = MotionPreferences.reduceMotion
-    if !regionQuestion.isHandingOver { promptCapsule.alphaValue = (list && !searching) || listening ? 0 : 1 }
+    promptCapsule.alphaValue = (list && !searching) || listening ? 0 : 1
     previewCapsule.alphaValue = listening ? 0 : 1
     resultsCapsule.alphaValue = 1
     syncDirectoryChipVisibility()
@@ -3728,7 +3626,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
     layoutListeningWords(in: rect, corner: corner, curve: curve)
     layoutRegionChatFace(at: rect)
-    layoutRegionKeyHints(under: rect)
     layoutResizeGrabber(in: rect, corner: corner)
     scrollIndicatorShell = (rect, corner)
     syncScrollIndicator()
@@ -4211,7 +4108,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       return
     }
     if isNearShellEdge(point) { return }
-    if regionQuestion.isHandingOver { return }
     if showsRegionChat, !regionChatFace.isHidden, regionChatFace.frame.contains(point) { return }
     if showsRegionChat, let handle = screenOutlines.handle(at: point) {
       resizeRegionChat(by: handle)
@@ -4322,7 +4218,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func resizeRegionChat(by handle: ScreenSelectionOverlay.Handle) {
-    guard let window, var region = regionChat else { return }
+    guard let window, var region = regionChat?.region else { return }
     let minimum = AgentPaletteMetrics.screenSelectionMinimumSide
     isResizingRegionChat = true
     heldCursor = NSCursor.frameResize(position: handle.resizePosition, directions: .all)
@@ -4335,7 +4231,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let start = region
     while let event = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
       region = clampedToScreen(handle.resizing(start, to: NSEvent.mouseLocation, minimum: minimum))
-      regionChat = region
+      regionChat?.region = region
       if event.type == .leftMouseUp { break }
     }
     if region != start { onRegionChatResize?(region) }
@@ -4424,17 +4320,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     onRegionEvent?(.cancelled)
   }
 
-  var promptFaceOnScreen: CGPoint? {
-    guard let window else { return nil }
-    let face: NSView = showsCompactListening ? listeningFace : selectedAgentImage
-    guard !face.isHidden, face.window != nil else { return nil }
-    let centre = CGPoint(x: face.bounds.midX, y: face.bounds.midY)
-    return window.convertPoint(toScreen: face.convert(centre, to: nil))
-  }
-
   func endScreenSelection() {
     regionQuestion.end()
-    regionKeyHints.progress = 0
     screenOutlines.alphaValue = 1
     frozenScreenGlobal = nil
     screenOutlines.showsHandles = false
@@ -4455,21 +4342,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     guard let window else { return }
     func local(_ rect: CGRect) -> CGRect { convert(window.convertFromScreen(rect), from: nil) }
     screenOutlines.palette = selectionPalette
-    screenOutlines.selection = (regionQuestion.region ?? regionChat).map(local)
+    screenOutlines.selection = (regionQuestion.region ?? regionChat?.region).map(local)
     screenOutlines.frozen = frozenScreenGlobal.map { (image: $0.image, frame: local($0.frame)) }
-  }
-
-  func holdRegion(_ region: CGRect) {
-    PaletteHelpPresenter.shared.dismiss()
-    hideNotice()
-    regionQuestion.hold(region)
-    screenOutlines.showsHandles = false
-    screenOutlines.isDimmed = true
-    syncSelectionOverlay()
-  }
-
-  func finishHeldRegion() {
-    finishScreenDrawing()
   }
 
   private func regionSeed(for rect: CGRect) -> CGRect {
@@ -4487,30 +4361,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let scale = AgentPaletteMetrics.regionChatSeedScale
     let size = CGSize(width: rect.width * scale, height: rect.height * scale)
     var facesRegionOnRight = true
-    if let window, let global = regionChat {
+    if let window, let global = regionChat?.region {
       facesRegionOnRight = rect.midX < convert(window.convertFromScreen(global), from: nil).midX
     }
     let x = facesRegionOnRight ? rect.maxX - size.width : rect.minX
     return CGRect(x: x, y: rect.maxY - size.height, width: size.width, height: size.height)
-  }
-
-  func collapseToFace(then done: @escaping () -> Void) {
-    guard window?.isVisible == true, !MotionPreferences.reduceMotion else {
-      done()
-      return
-    }
-    regionQuestion.isHandingOver = true
-    regionQuestion.holdsWords = false
-    screenOutlines.showsHandles = false
-    needsLayout = true
-    let duration = Motion.scaled(AgentPaletteMetrics.regionHandOverDuration)
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = duration
-      context.timingFunction = Motion.standardCurve
-      screenOutlines.animator().alphaValue = 0
-      promptCapsule.animator().alphaValue = 0
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: done)
   }
 
   private func layoutRegionChatFace(at rect: CGRect) {
@@ -4552,7 +4407,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private var shellAnchor: (top: CGFloat, offset: CGFloat)? {
-    if let global = regionChat, addressedPreview != nil, let window {
+    if let global = regionChat?.region, addressedPreview != nil, let window {
       return regionChatAnchor(beside: convert(window.convertFromScreen(global), from: nil))
     }
     switch screenSelectionPhase {
@@ -4607,11 +4462,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private var outlinedWindowFrame: CGRect?
 
   var screenOutlinesForTesting: [CGRect] { screenOutlines.drawnRectsForTesting }
-  var screenGlowRegionsForTesting: [CGRect] { screenOutlines.glowRegionsForTesting }
-  var screenSelectionPaletteForTesting: [NSColor] { screenOutlines.palette }
-  var screenSelectionHandleCountForTesting: Int { screenOutlines.handleCountForTesting }
-  var isScreenFrozenForTesting: Bool { screenOutlines.isFrozenForTesting }
-  var shellFrameForTesting: CGRect { surfaceFrame }
 
   func screenChromeFrames() -> [CGRect] {
     guard let window else { return [] }
@@ -4619,7 +4469,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if !regionChatFace.isHidden {
       frames.append(window.convertToScreen(convert(regionChatFace.frame, to: nil)))
     }
-    if let region = regionChat {
+    if let region = regionChat?.region {
       let reach = AgentPaletteMetrics.screenSelectionHandleReach
       for handle in ScreenSelectionOverlay.Handle.allCases where handle.isShown(on: region) {
         let spot = handle.point(on: region)
@@ -5466,6 +5316,7 @@ extension AgentPaletteView: NSTextViewDelegate {
       case .letGoOfRegion: letGoOfRegion()
       case .letRecallGo: letRecallGo()
       case .endFind: endFind()
+      case .closeRegionChat: onCancel?()
       case .leaveChat: goBack()
       case .closeList: closeSwitcher()
       case .hide: onCancel?()
@@ -5491,7 +5342,6 @@ extension AgentPaletteView: NSTextViewDelegate {
     let editsHeardWords = !voiceTranscriptWasInterrupted && !isApplyingVoiceTranscript
       && voiceExpectedText.map { field.string != $0 } == true
     if editsHeardWords {
-      regionKeyHints.progress = 0
       voiceTranscriptWasInterrupted = true
       onVoiceEditingInterrupted?()
       setVoiceListening(false)

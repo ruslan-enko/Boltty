@@ -150,16 +150,11 @@ final class AskBolttyConfigurationTests: XCTestCase {
     XCTAssertFalse(AskBolttyPrompt.bracket(region: region()).contains("rather than guess"))
   }
 
-  func testAChangeStaysInsideTheSelectedArea() {
-    let changing = AskBolttyPrompt.bracket(region: region())
-    XCTAssertTrue(changing.contains("only inside that area"))
-    XCTAssertTrue(changing.contains("The rest of the screen is locked"))
-    XCTAssertFalse(AskBolttyPrompt.bracket(region: region(wholeScreen: true)).contains("only inside that area"))
-  }
-
-  @MainActor
-  func testTheFaceAtRestNamesTheKeyThatGoesOn() {
-    XCTAssertEqual(AskBolttyController.restHints(launchKey: "⌥Space").map(\.key), ["⌥Space", "esc"])
-    XCTAssertEqual(AskBolttyController.restHints(launchKey: nil).map(\.key), ["esc"])
+  func testThePromptSaysTheAnswerIsAChatAndLocksNothingForTheAgent() {
+    let bracket = AskBolttyPrompt.bracket(region: region())
+    XCTAssertTrue(bracket.hasPrefix("[Ask Boltty:"))
+    XCTAssertTrue(bracket.contains("small chat beside the area"))
+    XCTAssertFalse(bracket.contains("locked"))
+    XCTAssertFalse(bracket.contains("no lists"))
   }
 }

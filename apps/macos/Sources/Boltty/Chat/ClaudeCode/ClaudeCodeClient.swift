@@ -276,9 +276,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
   func stop(sessionID: String) async throws {
     guard let session = lock.withLock({ sessions[sessionID] }) else { return }
     _ = try? await session.sendControl(["subtype": "interrupt"], timeout: 5)
-    for requestID in session.takeAllPermissions() {
-      emit(.interactionResolved(sessionID: sessionID, requestID: requestID, resolution: .expired))
-    }
+    for event in session.expirePermissions() { emit(event) }
     session.executionState = .idle
     emit(.executionStateChanged(sessionID: sessionID, state: .idle))
   }

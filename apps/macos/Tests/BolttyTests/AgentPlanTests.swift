@@ -184,7 +184,7 @@ final class SteeringTests: XCTestCase {
     XCTAssertEqual(coordinator.queueFollowUp("first", to: id), .queued)
     XCTAssertEqual(coordinator.queueFollowUp("second", to: id), .added)
     XCTAssertEqual(coordinator.preview(for: id)?.queuedPrompt, "first\n\nsecond")
-    XCTAssertEqual(coordinator.cancelQueuedFollowUp(for: id), "first\n\nsecond")
+    XCTAssertEqual(coordinator.cancelQueuedFollowUp(for: id)?.typedText, "first\n\nsecond")
     XCTAssertNil(coordinator.preview(for: id)?.queuedPrompt)
     XCTAssertTrue(client.steered.isEmpty)
   }

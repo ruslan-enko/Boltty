@@ -95,22 +95,47 @@ struct AgentHandOver: Equatable, Sendable {
     var resetsAt: Date? = nil
   }
 
-  static func verdict(state: ConversationExecutionState, failure: MessageFailure?) -> Verdict {
+  enum Decision: Equatable {
+    case stays(Verdict)
+    case moves(to: String, Verdict)
+
+    var verdict: Verdict {
+      switch self {
+      case let .stays(verdict), let .moves(_, verdict): verdict
+      }
+    }
+  }
+
+  static func decide(
+    state: ConversationExecutionState, failure: MessageFailure?,
+    turn messages: some Sequence<ConversationMessage>, readOnly: Bool,
+    markSpent: (Date?) -> Void, next: () -> String?
+  ) -> Decision {
+    let verdict = verdict(state: state, failure: failure)
+    if verdict.reason == .spent { markSpent(verdict.resetsAt) }
+    guard failure?.isAbort != true,
+          !agentHasActed(in: messages, countingWork: !readOnly),
+          let next = next()
+    else { return .stays(verdict) }
+    return .moves(to: next, verdict)
+  }
+
+  private static func verdict(state: ConversationExecutionState, failure: MessageFailure?) -> Verdict {
     if let hit = failure?.rateLimit { return Verdict(reason: .spent, resetsAt: hit.resetsAt) }
     if state == .rateLimited { return Verdict(reason: .spent) }
     if failure.map(AgentFailureReport.saysModelIsGone) == true { return Verdict(reason: .modelGone) }
     return Verdict(reason: .failed)
   }
 
-  static func agentHasActed(
-    in messages: some Sequence<ConversationMessage>, countingWords: Bool, countingWork: Bool
+  private static func agentHasActed(
+    in messages: some Sequence<ConversationMessage>, countingWork: Bool
   ) -> Bool {
     messages.contains { message in
       message.role == .agent && message.parts.contains { part in
         switch part {
         case .reasoning: false
         case .activity: countingWork
-        case .text, .attachment: countingWords && !part.isEmpty
+        case .text, .attachment: !part.isEmpty
         }
       }
     }

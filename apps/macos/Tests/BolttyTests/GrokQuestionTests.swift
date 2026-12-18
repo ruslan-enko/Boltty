@@ -89,7 +89,7 @@ final class JSONRPCIDTests: XCTestCase {
   }
 }
 
-final class OpenAsksTests: XCTestCase {
+final class AskLedgerTests: XCTestCase {
   private let chat = UUID()
 
   private func asked(_ id: String, in session: String, plan: Bool = false) -> PendingInteraction {
@@ -102,20 +102,35 @@ final class OpenAsksTests: XCTestCase {
   }
 
   func testAnAskStillWaitedOnOutlivesAReRead() {
-    var asks = OpenAsks()
+    var asks = AskLedger<Int>()
+    asks.wait("p1", in: "s", 1)
     asks.note(.interactionAsked(asked("p1", in: "s")))
     asks.note(.interactionAsked(asked("p2", in: "other")))
-    XCTAssertEqual(asks.open(in: "s") { _ in true }.map(\.id), ["p1"])
-    XCTAssertEqual(asks.open(in: "s") { _ in false }.map(\.id), [], "answered here, it is gone")
-    asks.note(.interactionResolved(sessionID: "s", requestID: "p1", resolution: .expired))
-    XCTAssertEqual(asks.open(in: "s") { _ in true }.map(\.id), [])
+    XCTAssertEqual(asks.open(in: "s").map(\.id), ["p1"])
+    XCTAssertEqual(asks.take("p1"), 1)
+    XCTAssertEqual(asks.open(in: "s").map(\.id), [], "answered here, it is gone")
   }
 
   func testAPlanThatEndedItsTurnStaysUntilTheNextMessage() {
-    var asks = OpenAsks()
+    var asks = AskLedger<Int>()
     asks.note(.interactionAsked(asked("plan", in: "s", plan: true)))
-    XCTAssertEqual(asks.open(in: "s") { _ in false }.map(\.id), ["plan"])
+    XCTAssertEqual(asks.open(in: "s").map(\.id), ["plan"])
     asks.forgetAnsweredByMessage(in: "s")
-    XCTAssertEqual(asks.open(in: "s") { _ in false }.map(\.id), [])
+    XCTAssertEqual(asks.open(in: "s").map(\.id), [])
+  }
+
+  func testAProcessThatDiesExpiresEveryAskItHeld() {
+    var asks = AskLedger<String>()
+    asks.wait("p1", in: "s", "first")
+    asks.wait("p2", in: "t", "second")
+    asks.wait("p3", in: "t", "kept")
+    let expired = asks.expire { $0 != "kept" }
+    XCTAssertEqual(Set(expired.compactMap { event -> String? in
+      guard case let .interactionResolved(session, request, .expired) = event else { return nil }
+      return "\(session)/\(request)"
+    }), ["s/p1", "t/p2"])
+    XCTAssertFalse(asks.isWaiting(in: "s"))
+    XCTAssertTrue(asks.isWaiting(in: "t"))
+    XCTAssertEqual(asks.all, ["kept"])
   }
 }

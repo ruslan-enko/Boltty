@@ -27,7 +27,7 @@ extension ClaudeCodeClient {
     private var storedState: ConversationExecutionState = .idle
     private var storedRateLimit: RateLimitHit?
     private var sent: Set<String> = []
-    private var permissions: [String: PendingPermission] = [:]
+    private var permissions = AskLedger<PendingPermission>()
     private var toolHome: [String: String] = [:]
     private var subagents: [String: SubagentRun] = [:]
     private var endedSubagents: [String: AgentActivity.State] = [:]
@@ -83,23 +83,19 @@ extension ClaudeCodeClient {
     }
 
     func rememberPermission(_ pending: PendingPermission) {
-      lock.withLock { permissions[pending.controlRequestID] = pending }
+      lock.withLock { permissions.wait(pending.controlRequestID, in: id, pending) }
     }
 
     func takePermission(_ requestID: String) -> PendingPermission? {
       lock.withLock {
-        let taken = permissions.removeValue(forKey: requestID)
+        let taken = permissions.take(requestID)
         if taken != nil, permissions.isEmpty, storedState == .waiting { storedState = .working }
         return taken
       }
     }
 
-    func takeAllPermissions() -> [String] {
-      lock.withLock {
-        let ids = Array(permissions.keys)
-        permissions.removeAll()
-        return ids
-      }
+    func expirePermissions() -> [AgentEvent] {
+      lock.withLock { permissions.expire() }
     }
 
     func rememberTool(_ toolID: String, in messageID: String) {
@@ -128,7 +124,7 @@ extension ClaudeCodeClient {
     }
 
     var openInteractions: [PendingInteraction] {
-      lock.withLock { permissions.values }.map { pending in
+      lock.withLock { permissions.all }.map { pending in
         PendingInteraction(
           id: pending.controlRequestID,
           conversationID: UUID(),

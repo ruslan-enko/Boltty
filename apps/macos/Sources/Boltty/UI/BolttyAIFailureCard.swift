@@ -1,12 +1,7 @@
 import AppKit
 
 final class BolttyAIFailureCard: NSView {
-  var onRetry: ((String) -> Void)?
-  var onChooseModel: (() -> Void)?
-  var onChooseFolder: (() -> Void)?
-  var onHandOver: ((AgentId) -> Void)?
-  var onChooseAgent: ((NSView) -> Void)?
-  var onResume: ((Date?) -> Void)?
+  var onAction: ((ChatAction) -> Void)?
 
   private let symbol = NSImageView()
   private let sentence = NSTextField(wrappingLabelWithString: "")
@@ -193,26 +188,26 @@ final class BolttyAIFailureCard: NSView {
   @objc private func retry(_ sender: NSButton) {
     guard retryButton.button.isEnabled, let prompt = report?.retryPrompt else { return }
     retryButton.button.isEnabled = false
-    onRetry?(prompt)
+    onAction?(.retry(prompt))
   }
 
-  @objc private func chooseModel(_ sender: NSButton) { onChooseModel?() }
-  @objc private func chooseFolder(_ sender: NSButton) { onChooseFolder?() }
+  @objc private func chooseModel(_ sender: NSButton) { onAction?(.chooseModel) }
+  @objc private func chooseFolder(_ sender: NSButton) { onAction?(.chooseFolder) }
   @objc private func copySignIn(_ sender: NSButton) {
     guard let command = report?.signInCommand else { return }
     signInCopying.copy(command)
   }
 
-  @objc private func chooseAgent(_ sender: NSButton) { onChooseAgent?(chooseAgentButton) }
+  @objc private func chooseAgent(_ sender: NSButton) { onAction?(.chooseAgent(from: chooseAgentButton)) }
 
   @objc private func resume(_ sender: NSButton) {
     guard let report, let at = report.resumesAt else { return }
-    onResume?(report.resumes ? nil : at)
+    onAction?(.resume(at: report.resumes ? nil : at))
   }
 
   @objc private func handOver(_ sender: NSButton) {
     guard let agent = report?.handOver else { return }
-    onHandOver?(agent)
+    onAction?(.handOver(to: agent))
   }
 
   @objc private func copyDetails(_ sender: Any?) {

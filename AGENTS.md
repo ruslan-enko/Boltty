@@ -13,9 +13,9 @@ Two features:
   conversation in the background; the same panel is the chat list and the
   open chat.
 - **Ask Boltty** — select an area of the screen and ask about it out loud:
-  open the panel with its usual key, drag a region, speak; the
-  agent's face answers beside the pointer, in typed words and blips, and can
-  point and draw.
+  open the panel with its usual key, drag a region, speak; a small chat beside
+  the region answers, and the agent can point, draw and walk through steps on
+  the screen itself.
 
 Settings and a small permissions window are the only windows. There is a menu
 bar item and a face beside the notch.
@@ -91,10 +91,10 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Adapters | `Chat/OpenCode/`, `Chat/ClaudeCode/` (live and record read one frame alike: `ClaudeCodeFrames`), `Chat/Codex/`, `Chat/Grok/`, `Chat/Antigravity/` |
 | CLI records, transcript readers, usage stats | `Chat/Native/` |
 | Agents' installers | `Services/AgentInstaller.swift`, `UI/Settings/AgentInstallButton.swift` |
-| Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
-| Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`, what the shell is and what Escape does in `UI/PaletteSurface.swift` |
+| Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops; what a chat can do now is one `ChatOffers`); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
+| Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`, what the shell is, the chat beside a region (`RegionChat`, one value the controller owns and the view draws) and what Escape does in `UI/PaletteSurface.swift` |
 | Chat list: which rows, which tab, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); the view only draws it |
-| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what it asks of the chat, one `ChatMessageAction` up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
+| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what the open chat asks for, one `ChatAction` (a message's `ChatMessageAction` among them) up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
 | Notch face | `UI/NotchMascotController.swift` |
 | What is told to the person (banner, unread, read aloud, the words for a state) | `Models/Attention.swift` (`Attention`, `Attention.Notice`) |
@@ -106,9 +106,9 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Backdrops | `UI/Backdrop/`, `Models/ChatBackdrop.swift`, chosen under the panel's glass in `UI/Settings/ChatBackdropPicker.swift` (`AppearancePicker`) |
 | First run | `UI/FirstRunShowController.swift`, `UI/Settings/SetupWindow.swift` |
 | Permissions window | `Services/AccessPermissions.swift`, `UI/Settings/AccessPermissionsWindow.swift` |
-| Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `ChatWorkspaceCoordinator.routingOrder`, `ChatOutbox` (`AgentHandOver.verdict`) |
+| Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `ChatWorkspaceCoordinator.routingOrder`, `ChatOutbox` (`AgentHandOver.decide`) |
 | Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift` |
-| Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyOverlayController.swift`, `UI/AskBolttyDrawingLayer.swift`; the region is the panel's, its frozen screen and readings `Services/ScreenGrab.swift`, and the panel hands the question over through one seam, `RegionAsking` |
+| Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyMarks.swift` (the pointer, drawings and step hints on the screen), `UI/AskBolttyDrawingLayer.swift`; the region is the panel's, its frozen screen and readings `Services/ScreenGrab.swift`, and the panel hands the question over through one seam, `RegionAsking` |
 | Automations | `Chat/Automations/` (`Automation`, `AutomationSchedule`, `AutomationStore`, `AutomationScheduler`, `AutomationWords`, the coordinator's `startAutomationRun`), `UI/RepeatMenu.swift`, `UI/Settings/AutomationsSettings.swift` |
 | Dictation, speech, sounds | `Services/` (`BilingualDictationEngine`, `SpeechOutput`, `InterfaceSounds`), sounds rendered by `scripts/render-sounds.py` |
 | Local voice models | `Services/LocalVoice/` (`LocalModelStore`, `LocalVoiceModel`, `LocalVoiceCatalog` written by `scripts/pin-local-model.py`); Supertonic in `Supertonic/` (`SupertonicText`, `SupertonicSynthesizer`, `SupertonicSpeaker`) |
@@ -200,7 +200,7 @@ do, a spent one last (soonest back first). A request with pictures goes only
 among agents that take them. The first screen wears the face of who would get
 it, and ⇧Tab still fixes one agent for one chat.
 **A first turn that fails before the agent says or does anything is handed
-over** (`ChatOutbox.handOverIfDue`, its reason `AgentHandOver.verdict`, shared with Ask Boltty): the same words and files go
+over** (`ChatOutbox.handOverIfDue`; whether and to whom `AgentHandOver.decide`, shared with Ask Boltty): the same words and files go
 to the next agent in that order, each once, in the same chat — its dead session
 is released, its transcript cleared, its name and sent files kept
 (`ConversationEngine.handOver`, `ConversationStore.moveToProvider`). One line
@@ -293,8 +293,9 @@ a directory they guard is missing or a rule's regex does not compile.
   exits; `createSession` throws `serverStartFailed` with that line.
 - An exit handler checks it is still current before clearing state.
 - Codex and ACP talk through one `JSONRPCPeer` per process: it holds the calls and their
-  deadlines, and fails every call when its lines end or the process exits; each adapter keeps
-  its own cards and turns.
+  deadlines, and fails every call when its lines end or the process exits. The asks a CLI
+  waits on are an `AskLedger` (Codex, ACP, Claude Code's live session): it lists them for a
+  re-read and expires them when the process goes; each adapter keeps its own turns.
 - A process kept for many chats (Codex, Grok) that dies ends every turn it was
   running with a failure, takes its open cards away, and forgets which sessions
   it had loaded; nothing else would say the turn ended.
@@ -931,8 +932,8 @@ The loop that must keep working:
   field shakes); the line goes with its question, with a choice made or a
   key typed.
 - A re-read closes every open card its snapshot leaves out, so each adapter lists the
-  asks its CLI still waits on (`OpenAsks` in ACP and Codex, the live session in Claude
-  Code, the server in OpenCode). Left out, a connection anywhere (OpenCode's stream
+  asks its CLI still waits on (`AskLedger` in ACP, Codex and Claude Code's live session,
+  the server in OpenCode). Left out, a connection anywhere (OpenCode's stream
   reconnecting re-reads every chat) took the card away while the CLI waited for good.
 - An ask that is gone (`requestGone`) takes its card away, raises no notice and
   re-reads the conversation. **A question is the exception: it outlives its
@@ -1059,49 +1060,30 @@ following it until it reaches the shell or presses. Three regions drawn
 (`boltty.selection.regionsDrawn`) and it has done its work: shown for good, it
 stood over the page each time the panel opened.
 
-Once a region is drawn the shell is the face, the words and the microphone:
-no folder chip or usage ring, and ↓ ↑ Tab do nothing (↓ used to open the
-list over the region), but for ↑ ↓ in a question being typed (below). **The region is asked of the panel's own
-agent**, the one the first screen wears (chosen with ⇧Tab, else the one a new chat
-would go to). ⇧Tab in the chat beside the region walks the same agents
-(`onRegionChatAgent` → `switchRegionChat`): the next one gets a chat of its own for the
-region, warmed as the first was, and the chat beside it changes to that one (not while a
-turn runs). The region's outline wears the face of the agent that answers. **Escape or a click off the region lets
-go of the whole question** (`letGoOfRegion`): the microphone stops first (left
-running, its silence sent the words as a chat with the first screen's agent),
-what was said goes, the prompt is as it was before the region, and the panel
-closes. Where the orb stands (no chat could be warmed for the region, *below*), the
-microphone opens by itself and the question is spoken (`asksByVoice`): keys that would
-type or paste do nothing, only words are sent,
-and ⌘D is the one composer chord left (`boltty.talk.takesTyping`, the switch that let it be
-typed, is retired, inert on disk). Return, ✓, a
-silence after speech sends; Return or ✓ with nothing said is the system alert and
-the listening goes on, and the take's × lets go of the question as Escape
-does. So the orb is never left with a microphone that is not listening
-(`listenForRegion`): a redrawn region listens again, an engine that ends its
-take with nothing heard is started again, a microphone slow to start says
-"Getting the microphone ready…" in the orb in secondary ink
-(`showRegionVoiceStatus`), and one that fails is tried once more
-("Trying the microphone again…"); a second failure lets go of the region and
-the first screen says why (`regionMicrophoneFailed`). Words already heard
-when it fails stay in the orb, for Return. The region is cut off the main thread (the
-region at display pixels, the whole screen at 1568 with the region outlined,
-the app and window under it, Vision's text) and goes with the words to
-`AskBolttySession.ask`.
+Once a region is drawn **it is asked of the panel's own agent**, the one the first
+screen wears (chosen with ⇧Tab, else the one a new chat would go to). ⇧Tab in the chat
+beside the region walks the same agents (`onRegionChatAgent` → `switchRegionChat`): the
+next one gets a chat of its own for the region, warmed as the first was, and the chat
+beside it changes to that one (not while a turn runs). The region's outline wears the face
+of the agent that answers. **There is one surface for the answer: the chat beside the
+region.** A face that flew from the orb to the pointer and answered in a bubble there, an
+orb that listened by itself when no chat could be warmed, and ⌥Space going on with a
+question while that face was up, were there and were removed: two answers in two places
+were two products. With no agent that can see the screen, the region is let go and the
+first screen says so (`regionReady`). The region is cut off the main thread (the region
+at display pixels, the whole screen at 1568 with the region outlined, the app and window
+under it, Vision's text) and goes with the words to `AskBolttySession.ask`.
 
 **It is one movement.** The shell stands at the corner of the region where the
 drag ended, on that side if the prompt fits there (`shellAnchor`), and is the
 orb from the first frame, growing out of a speck on the region's edge on the shell's spring
-(`regionSeed`); the face does not fly in, since the prompt it would come from
-was never seen. The edge by the region and the shell's top hold as it grows
-with the words. **Drawn, the region gets a small chat beside it at once**
-(`regionReady` → `openRegionChat`, `AgentPaletteView.regionChat`), nothing listening by
-itself: the chat Ask Boltty warmed for the region, empty, its composer taking keys and
-its microphone a press away. The orb's key hints stay hidden on the turn the chat
-opens (`opensRegionChat`): opened a run-loop turn later, "esc Cancel" flashed for a
-frame. The first question and every one after it are typed or said
-there. The orb and its listening are left only for a region no
-chat could be warmed for (no agent ready). The chat is 360 × 440
+(`regionSeed`); the orb's key hints stay hidden on the turn the chat opens
+(`opensRegionChat`). **Drawn, the region gets a small chat beside it at once, already
+listening** (`regionReady` → `openRegionChat`, `listenInRegionChat`,
+`AgentPaletteView.regionChat`): select, then speak. The chat's composer takes the take as
+any chat's does (*Listening*), but a silence after speech sends, as the orb did; a key
+typed over the heard words ends the take and leaves them to edit, and Escape is × first.
+The chat is 360 × 440
 (`regionChatSize`), beside the region where it fits (left first), with the agent's face
 on its top-left corner (`regionChatFace`) and the region's outline on the live screen
 (the frozen screen goes; the dim stays round the region, 40%, the live screen under it).
@@ -1116,17 +1098,27 @@ handles: dragged, it changes what the next question is about and the chat follow
 (`resizeRegionChat`), moving 1:1 with the hand: on the shell's spring the glass trailed
 the words and the composer, which go to their place at once. Top right stand two small glass
 discs (28, `minimalChatDiscDiameter`; the back disc's 36 stood too large on the small chat), Expand and Close (✕, Escape). Expand turns it into the
-open chat it is, at the top centre (`expandRegionChat`), the region let go; entering or
+open chat it is, at the top centre (`expandRegionChat`, `RegionAsking.regionExpanded`), the region and its marks let go; entering or
 leaving, its words and composer fade in on the shell's way (`fadeInChatContent`), never a
-swap. It holds still until Escape, Close or the launch key, and losing the key does not hide it. While the region chat is up the rest of the screen is locked (`ScreenEventTap`, `ScreenGatePolicy`): swipes, scrolls and clicks outside the region are dropped; a click, drag or scroll inside goes through to the app under it (`ignoresMouseEvents` only while the pointer is in the region and clear of the chat, its face and the handles); a drag that starts on the chat or a handle keeps passing until the mouse comes up. A follow-up typed or said there is another Ask Boltty question
+swap. It holds still until Escape, Close or the launch key, and losing the key does not hide it.
+**While the region chat is up the rest of the screen is locked** (`ScreenEventTap`, `ScreenGatePolicy`): swipes, scrolls and clicks outside the region are dropped; a click, drag or scroll inside goes through to the app under it (`ignoresMouseEvents` only while the pointer is in the region and clear of the chat, its face and the handles); a drag that starts on the chat or a handle keeps passing until the mouse comes up.
+**Steps free it** (`regionGuiding`, `isGuidingInRegion`): while the agent walks through
+steps the hole is every screen and the dim goes (`regionChatIsGuiding`), since a step is
+a click on the menu bar or another window; the lock and the dim come back as the walk
+ends. Locked through the steps, a step's click never reached the app nor moved the walk on.
+A follow-up typed or said there is another Ask Boltty question
 about the same region, its screen taken afresh (`askAgainInRegionChat`), not a message
-that makes the chat the person's own. Closed before anything was asked, the
-warmed chat goes (`regionDropped`). Nothing shows beside the pointer for it: the face
-there waits for a hand-over that does not come. The face flying from the orb to the
-pointer (`handRegionOver`) is left only for a question with no chat to show.
+that makes the chat the person's own. **One rule for going on**: while the chat beside the
+region stands, every question goes on in it however long it was open; once it is closed,
+expanded or the panel hides, the next region starts a chat of its own (`RegionAsking.regionDropped`,
+`AskBolttySession.letGo`). Ten minutes since the last answer, a window of time, used to
+decide it and could not be seen. Closed before anything was asked, the warmed chat goes.
+Closing stops the voice and takes the marks away but not a running turn: the chat goes on
+working in the list. A hand-over to another agent and a question that could not go are
+said on the notice under the chat (`RegionAsking.onNotice`).
 
 What the prompt held, words and files, waits out the question: taken out as the
-region begins, so the microphone opens, and back in the prompt afterwards. Over an open chat a dragged
+region begins, and back in the prompt afterwards. Over an open chat a dragged
 region is a card in its composer; a click outside still hides. Screen
 Recording is asked the first time; refusals are said in the panel.
 
@@ -1195,25 +1187,24 @@ prompt) in one move while the orb fades on the shell's spring
 read as a dark rim round it. A long silence sends, but only after speech was
 heard. The face in the orb hears: it swells a little and widens its eyes with
 the voice's level (`MascotMotion.hear`), so it is seen to listen before a word
-is recognised. A region's microphone that has given no sound at all (only zeros: a quiet room
-reads as `VoiceDictationService.quietRoom`, not 0) 5 s after its first take says
-so in the orb ("No sound is reaching the microphone…",
-`watchForSilentMicrophone`): a muted or wrong input otherwise waited in silence.
+is recognised.
 
 ## Ask Boltty
 
 - **One gesture: select, then speak.** The region, the listening and the
-  words are the panel's (*Selecting the screen*); Ask Boltty is the session
-  and the answer. The freehand trail and the ring at the pointer
+  chat beside it are the panel's (*Selecting the screen*); Ask Boltty is the session,
+  and the marks it leaves on the screen. The freehand trail and the ring at the pointer
   were removed: a region says what is meant exactly.
 - A region drawn warms up the chat and its session (`RegionAsking.regionReady`); let go of
-  unasked, a chat made for it goes (`cancel`).
+  unasked, a chat made for it goes (`letGo`).
 - Sent: the screen at 1568 px with the region outlined (what 0–1000 measures
   across) and the region up close, the window under the region, Vision's text
-  in `<screen-text>`, and `AskBolttyPrompt.bracket` (answer in one or two
-  sentences, in the asker's language, a link as it is, point and draw with
-  tags; a region that is not the whole screen says the rest of it is locked).
-  Nothing said is nothing sent.
+  in `<screen-text>`, and `AskBolttyPrompt.bracket`, headed `[Ask Boltty:` (the answer
+  is shown in a small chat beside the area and its first sentences may be read aloud:
+  the answer first, more only when asked for, markdown but no headings, in the asker's
+  language; point, draw and give steps with tags). It says nothing of the lock: the lock
+  is the person's, the agent has no hands on the screen, and "do it only inside that
+  area" read as a limit or a licence that did not exist. Nothing said is nothing sent.
 - **The picture holds only what the question is about** (`FrozenScreen.layers`):
   the windows the region shows, what they have open over them (a menu, a
   popover: the same owner above layer 0), the menu bar ("where is Export?") and
@@ -1234,12 +1225,14 @@ so in the orb ("No sound is reaching the microphone…",
   folder, gives way to one started there (`reopen`).
 - Tags: `<point x y label/>`, `<circle>`, `<box>`, `<arrow>`, `<line>`,
   `<path d>`, `<label>`, `<board>…</board>`, coordinates 0–1000 of the picture.
-  Each is shown when the reading reaches its sentence; drawings stay until the
-  next question, a click or Escape. The chat card strips the tags. A `<point>`
-  is shown by the face flying beside the spot with a small pointer of its own
-  (`AskBolttyPointerMark`, the face's colours under a white edge; a ring was
-  tried and refused): its tip lands on the spot, its tail lies toward the face
-  (`pointerTurn`), and it travels with the face.
+  **They are drawn on the screen itself** (`AskBolttyMarks`, one `PassivePanel` over
+  the screen that takes no clicks, frames snapped to pixels): said aloud, each when the
+  voice reaches its sentence; else as it arrives. The chat strips the tags, and its
+  region card shows them again (*The transcript*). A `<point>` is a pointer of its own
+  (`AskBolttyPointerMark`, the face's colours under a white edge, tip on the spot; a
+  ring was tried and refused) that grows in and taps as it moves. Marks stay until the
+  next question or the chat beside the region goes. Before, they waited for a face to
+  land that, in the chat beside the region, never came: nothing was drawn at all.
 - **Nothing waits for the words.** A new build's first accurate Vision reading takes
   about 70 s (macOS compiles the model for the Neural Engine; 0.2 s after, 27.2), and
   the face waited on it. So the region is read from the moment it is drawn
@@ -1256,98 +1249,50 @@ so in the orb ("No sound is reaching the microphone…",
   a question). A `<point>` with `text="…"` lands on those words, matched whole
   (`AskBolttyPoint.placed`, `ScreenText.find`: "Save" never in "Saved"), the
   nearest within 250 of where the agent put it; else where it put it.
-- **Steps.** Three steps or more come as one sentence each after its own
-  `<step text x y/>`, shown one at a time, numbered (`AskBolttySession.isGuiding`);
-  a click anywhere (`leftMouseUp`, a global monitor that takes nothing from the
-  app) moves on after 0.45 s. Each step after the first is found by its words on
+- **Steps.** Three steps or more come as one sentence each on a line of its own after its
+  own `<step text x y/>`, pointed at one at a time (`AskBolttySession.isGuiding`,
+  `stepNumber`); a click anywhere (`leftMouseUp`, a global monitor that takes nothing from
+  the app) moves on after 0.45 s, and the screen is free while it walks (*Selecting the
+  screen*). Each step after the first is found by its words on
   the screen as it is then (`look`: a fresh capture read locally, nothing sent),
   so a menu's item the agent never saw is still pointed at; looked for twice,
-  else the face goes where the agent put the step, or back to the pointer; a
-  step whose words are still streaming waits for them. Escape ends the walk, and so does a
-  minute with no click (`guideIdleLimit`): the face holds Escape while it is up.
-- **What the keys do is said where they act** (`PaletteKeyHints`, glass of
-  the shell and ramp, always frosted, corner 30% of its height, its keycaps concentric in it): under the region's orb "esc Cancel" while the
-  microphone starts, "Speak your question · esc Cancel" while it listens, "⏎ Ask · esc Cancel" once something was said, Ask alone filling from the left in the face's light as a pill of its own with a corner of
-  front (`PaletteKeyHints.pill`; run across Cancel too, the fill said "ask" and "cancel" at once), each keycap and word turning
-  black whole once the fill passes its middle (faded, the words went grey), its first fifth shown as nothing and what is
-  drawn easing after it, VoiceOver told "Asking in a moment" as it starts (`PaletteKeyHints.follow`: levels come in steps and fall at every word), as a pause runs
-  toward sending by itself (`setRegionSilence`, the silence watcher's progress;
-  speech empties it), and "Asking…" from Return or that pause until the face
-  takes over (`regionHints`, `layoutRegionKeyHints`, riding the shell's spring,
-  above it near the foot of the screen); under the face "esc Stop" while it thinks, and "Click to go on ·
-  esc Stop" through steps (`AskBolttyController.keyHints`). At rest "⌥Space
-  Ask more · esc Close" stands in the words' place. While no sound comes the
-  orb says so and the tag keeps only Cancel.
-- At most two sentences of an answer are said, one at a time: a new sentence
-  takes the last one's place (`captionSentences`, `answerSentences`). The answer
+  else the pointer goes where the agent put the step, or away; a
+  step whose words are still streaming waits for them. Under the pointer stands
+  "Step 2 · Click to go on · esc Stop" (`AskBolttyController.stepHints`, `PaletteKeyHints`).
+  Escape ends the walk, and so does a minute with no click (`guideIdleLimit`): Escape is a
+  Carbon hotkey (`AskBolttyController.escapeKey`) held only while it walks, since the
+  click that moves it on may leave another app in front.
+- At most two sentences of an answer are said (`answerSentences`); the chat shows it all,
+  so every mark of a later sentence is drawn as it arrives. The answer
   ends when the voice falls silent; `$speakingID` tells before the value changes,
   so it is read on the next turn of the run loop (asked at once, the voice was
   still saying it, and nothing ended the answer until the store moved).
-- The answer comes beside the face word by word, each arriving as
-  the listening words do (`ListeningWordsView`, `isCentred` off; "Thinking…", a step, an ask and a failure arrive so too, all at
-  once), the bubble
-  growing to fit what has come (`revealWords`, `growBubble`); a new sentence
-  starts it afresh. **The words hold still**: the bubble's top stays and lines
-  are added below, only the face bobs, and the side stays while the widest
-  bubble fits, gliding across when it does not. On the left it stands at its
-  whole sentence's width (the words hang from its left edge). The bubble is
-  the shell's glass under a ramp of its own, black at 94% to 84% (`askBolttyBubble`):
-  at the shell's 50% foot it went grey over a white page and the words fell under
-  AA. Its padding is 18 by 12, which reads even round a line's leading, and its corner
-  18 (`bubbleCorner`): the worded orb's padding and corner share made a pill of it. Its
-  window is never key, so the glass lights no rim and the rim shade, a black line
-  there, is off (`shadesRim`). The bubble changes side rather than
-  stand on the region or a drawing, where the other side is free (`bubbleSide`).
-  **Drawings are a marker's** (`AskBolttyDrawingLayer`, `MarkerLine`): one colour,
+- **Drawings are a marker's** (`AskBolttyDrawingLayer`, `MarkerLine`): one colour,
   the face's strongest, with no gradient and no edge, a faint shadow of the same
   colour; the line sways, changes width with the hand and the direction, overshoots
   where it closes, and is the same each time it is drawn. A glow, a white edge and a
   gradient were tried and refused. A board is the marker's too, straight on the screen
-  beside the bubble: on glass and on a sheet of paper it was refused. Labels are white
-  pills with black words. It draws quickly, stroke after stroke, as a hand does. With blips
-  (`AskBolttyBlips`, rendered on Core Audio's thread — its block is made
-  `nonisolated`). Saying it aloud
+  beside the region: on glass and on a sheet of paper it was refused. Labels are white
+  pills with black words. It draws quickly, stroke after stroke, as a hand does. Saying it aloud
   (`SpeechOutput`: Supertonic's 31 languages, once it is downloaded) follows
-  Settings › Voice › "Read answers aloud" (`AnswerReading`, by voice meaning the
-  orb or a dictated question), read into `AskBolttySession.speaksAloud` as a
-  question is sent; a region drawn warms the voice unless that is Never. Said aloud,
-  the words still type out, without blips over the voice. A voice still loading
-  (a new build compiles Supertonic for 47 s) is not waited for: that answer is typed
-  (`AskBolttySpeaking.isReady`; a region drawn loads it), and a piece the voice could not
-  say is shown all the same.
-- **The face waits after the answer** (`AskBolttyOverlayController.rest`): its
-  words go once said, key hints say what can be done (`restHints`, gone after 5 s, since a bubble riding with the pointer gets
-  in the way), and it goes by itself after 12 s. It returns to the pointer unless
-  it pointed at something: then the place is the answer and it stays on it.
-  **While it is there the launch key goes on with the question**
-  (`AskBolttyController.questionToContinue` → `AgentPaletteController.askAgain`):
-  no panel to pass through, the same region, the same agent, listening; the
-  screen is taken afresh. A question within ten minutes, by either way, continues
-  the same chat (`choosePlace`); one that cuts off a first answer still running
-  starts a new chat, since that turn has not stopped yet.
-  A click or Escape takes it sooner; the panel opening does too. What it drew
-  outlasts it, until a click or Escape.
-- While it works the words beside the face say what it does, as the chat's working
-  line does (`BolttyAISessionList.liveStep`), read-only or not: its reasoning's title
-  while it thinks, a tool's file, else the tool's own words ("Editing…" only when it
-  gives none). Under them, in the same bubble, the turn's last two steps done stand
-  with a check, newest first (`liveTrail`, `AskBolttyStepTrail`), so the work is seen
-  to move. They are plain: the chat list's shimmer across them was tried and removed.
-- The overlay is one `PassivePanel`; frames are snapped to pixels so the face's
-  drawable never reallocates.
+  Settings › Voice › "Read answers aloud" (`AnswerReading`, by voice meaning a dictated
+  question), read into `AskBolttySession.speaksAloud` as a
+  question is sent; a region drawn warms the voice unless that is Never. A voice still loading
+  (a new build compiles Supertonic for 47 s) is not waited for: that answer is not said
+  (`AskBolttySpeaking.isReady`; a region drawn loads it). Typed words with blips and a
+  bubble that grew round them were the face's, and went with it.
 - Ask Boltty chats raise no banner, unread mark or notch line. They are kept, as
   any chat is (Settings › Privacy › Keep chats), with the region and the whole
   screen each question was about (`AskedRegion`, on its `SentFile`; both counted
   in `filesInUse`), and are listed with the rest, marked by their region (*The chat list*). Ten minutes after the last answer, unless working, waiting or open in
   the panel, the chat's session is let go (`settleAskBolttyChats`,
-  `ConversationEngine.releaseSession`) and the next region starts a new chat; a
-  question within those ten minutes continues it. A chat nothing was asked in,
+  `ConversationEngine.releaseSession`, `AskBolttySession.releaseAfter`): that saves the
+  process, and decides nothing about which chat a question goes to. A chat nothing was asked in,
   and one from before Ask Boltty chats were marked, is forgotten. Gone on with in
   the panel it is the person's own chat
   (`keepChat`): no longer read-only, its process let go before the next send, and
   a new region starts a chat of its own. A chat waiting on the person opens the
-  panel on it, every time it waits; while it is open there, nothing about it shows
-  beside the pointer.
+  panel on it, every time it waits.
 - **It works as the agent's chats do**: not read-only, in the agent's own permission
   mode from Settings › Agents (`defaultPermissionMode`), so it
   asks where that mode asks. It does what it is clearly asked, told not to narrate.
@@ -1362,10 +1307,10 @@ so in the orb ("No sound is reaching the microphone…",
   plan does not refuse a question**: unlike the panel, Ask Boltty passes over an
   agent, chosen or not (`AskBolttyConfiguration.lineup`, in `AgentRouting`'s order or
   `AskBolttyConfiguration.ranked`'s), whose plan window is exhausted or that hit its
-  limit here (until the reset, else 15 minutes), and says so beside the face
+  limit here (until the reset, else 15 minutes), and says so under the chat
   ("Claude Code's limit is used up · Codex answers"). A turn that fails before
   any word — a limit, a model gone, any failure — gives the same question to the
-  next agent, each once (`AskBolttySession.handOver`), but not after an agent that can make changes ran anything; with none left the face
+  next agent, each once (`AskBolttySession.handOver`), but not after an agent that can make changes ran anything; with none left the notice
   says why, with the reset time for a limit. Spent agents are tried last, not
   never, since the usage read may be stale. No model is
   hunted for by name: an "Automatic" that meant Claude Code on Haiku was tried and
@@ -1380,15 +1325,11 @@ so in the orb ("No sound is reaching the microphone…",
   a CLI's own default is its highest, and Antigravity's Flash took 14 s at
   high, 7 s at low (1.4.12). Antigravity still spends ~3 s on a turn that
   only opens the screenshot; `content` is text, and `@path` does not inline it.
-- A new region while an answer runs stops the voice **and the agent's
+- A question asked while an answer runs stops the voice **and the agent's
   turn** (`stopTurn`), so the old turn doesn't keep spending the plan.
-- **Escape calls an answer off** while it thinks or answers: it stops the turn
-  (`ConversationEngine.stop`) and takes the face, its words and its drawings
-  away. It is a Carbon hotkey (`AskBolttyController.escapeKey`), so it needs no
-  permission, held **only while the face or a drawing is on the screen and the
-  panel is not up**: for that time Escape does not reach other apps, which is
-  why the face does not stay for good. Before sending, Escape is the panel's: it
-  closes the question (*Selecting the screen*).
+- **Escape is the chat's**: it ends a take first, then closes the chat beside the region
+  (*Selecting the screen*). Only while steps walk is Escape held for Ask Boltty, and then it
+  stops the walk and the turn (`AskBolttySession.stop`).
 
 ## Automations
 

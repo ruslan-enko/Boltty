@@ -5,8 +5,7 @@ import Combine
 @MainActor
 final class AskBolttyController: RegionAsking {
   let session: AskBolttySession
-  private let overlay = AskBolttyOverlayController()
-  var overlayForTesting: AskBolttyOverlayController { overlay }
+  private let marks = AskBolttyMarks()
   private let coordinator: ChatWorkspaceCoordinator
   private let settings: () -> AppSettings
   private var cancellables = Set<AnyCancellable>()
@@ -14,15 +13,14 @@ final class AskBolttyController: RegionAsking {
     MainActor.assumeIsolated { self?.escapePressed() }
   }
   private var holdsEscape = false
-  private var lastRegion: CGRect?
-  private var panelIsUp = false
   private var stepClicks: Any?
 
   var onNeedsYou: ((UUID) -> Void)?
   var onAskedConversationChange: ((UUID?) -> Void)?
+  var onNotice: ((_ message: String, _ isFailure: Bool) -> Void)?
+  var onGuiding: ((Bool) -> Void)?
   var askedConversationID: UUID? { session.conversationID }
   var onAsked: (() -> Void)?
-  var launchKeyName: (() -> String?)?
   var finderSelection = FinderSelectionService()
 
   init(
@@ -34,8 +32,6 @@ final class AskBolttyController: RegionAsking {
     self.settings = settings
     session = AskBolttySession(coordinator: coordinator, speech: speech)
 
-    overlay.onVisibleChange = { [weak self] in self?.syncEscapeKey() }
-    overlay.restHints = { [weak self] in Self.restHints(launchKey: self?.launchKeyName?()) }
     session.onSpent = { [weak self] providerID, resetsAt in
       self?.coordinator.markSpent(providerID, until: resetsAt)
     }
@@ -46,36 +42,24 @@ final class AskBolttyController: RegionAsking {
       let reading = Task { await ScreenRegionCapture.labels(onDisplay: display) }
       return await Deadline.value(of: reading, within: AskBolttySession.lookDeadline) ?? nil
     }
-    session.$isGuiding
-      .removeDuplicates()
-      .receive(on: RunLoop.main)
-      .sink { [weak self] guiding in self?.listenForStepClicks(guiding) }
-      .store(in: &cancellables)
-    Publishers.CombineLatest(session.$phase, session.$isGuiding)
-      .receive(on: RunLoop.main)
-      .sink { [weak self] phase, guiding in
-        self?.overlay.setKeyHints(Self.keyHints(phase: phase, guiding: guiding))
-      }
-      .store(in: &cancellables)
     session.findPlace = { [weak self] spot in
       guard let self, settings().attachesFinderSelection else { return nil }
       return await self.finderSelection.place(of: spot)
     }
-
-    Publishers.CombineLatest4(session.$phase, session.$caption, session.$step, session.$trail)
+    session.$isGuiding
+      .removeDuplicates()
       .receive(on: RunLoop.main)
-      .sink { [weak self] phase, caption, step, trail in
+      .sink { [weak self] guiding in
         guard let self else { return }
-        if phase == .thinking || phase == .speaking || self.panelIsUp, let id = self.session.conversationID,
-           self.coordinator.store.selectedConversationID == id {
-          self.overlay.hide()
-          return
-        }
-        self.overlay.isSaidAloud = self.session.readsAloud
-        self.overlay.show(
-          phase, caption: caption,
-          agent: self.session.providerID.flatMap(AgentId.init(rawValue:)),
-          step: step, trail: trail)
+        self.listenForStepClicks(guiding)
+        self.syncEscapeKey()
+        self.onGuiding?(guiding)
+      }
+      .store(in: &cancellables)
+    Publishers.CombineLatest(session.$isGuiding, session.$stepNumber)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] guiding, number in
+        self?.marks.setHints(Self.stepHints(guiding: guiding, number: number))
       }
       .store(in: &cancellables)
     session.$conversationID
@@ -84,25 +68,42 @@ final class AskBolttyController: RegionAsking {
       .receive(on: RunLoop.main)
       .sink { [weak self] id in self?.onAskedConversationChange?(id) }
       .store(in: &cancellables)
+    session.$providerID
+      .removeDuplicates()
+      .receive(on: RunLoop.main)
+      .sink { [weak self] id in self?.marks.wear(id.flatMap(AgentId.init(rawValue:))) }
+      .store(in: &cancellables)
     session.$pointing
       .removeDuplicates()
       .receive(on: RunLoop.main)
       .sink { [weak self] pointing in
         guard let self else { return }
-        if let pointing { self.overlay.point(at: pointing.location) } else { self.overlay.release() }
+        if let pointing { self.marks.point(at: pointing.location) } else { self.marks.release() }
       }
       .store(in: &cancellables)
     session.$drawn
       .removeDuplicates()
       .receive(on: RunLoop.main)
-      .sink { [weak self] strokes in self?.overlay.draw(strokes) }
+      .sink { [weak self] strokes in self?.marks.draw(strokes) }
+      .store(in: &cancellables)
+    session.$handOver
+      .compactMap { $0 }
+      .receive(on: RunLoop.main)
+      .sink { [weak self] note in self?.onNotice?(note, false) }
       .store(in: &cancellables)
     session.$phase
       .removeDuplicates()
       .receive(on: RunLoop.main)
       .sink { [weak self] phase in
-        guard let self, case .needsYou = phase, let id = self.session.conversationID else { return }
-        self.onNeedsYou?(id)
+        guard let self else { return }
+        switch phase {
+        case .needsYou:
+          if let id = self.session.conversationID { self.onNeedsYou?(id) }
+        case let .failed(message):
+          self.onNotice?(message, true)
+        default:
+          break
+        }
       }
       .store(in: &cancellables)
     coordinator.settleAskBolttyChats()
@@ -114,16 +115,12 @@ final class AskBolttyController: RegionAsking {
       .store(in: &cancellables)
   }
 
-  static func keyHints(phase: AskBolttySession.Phase, guiding: Bool) -> [PaletteKeyHints.Hint] {
+  static func stepHints(guiding: Bool, number: Int?) -> [PaletteKeyHints.Hint] {
+    guard guiding else { return [] }
     let stop = PaletteKeyHints.Hint(key: "esc", words: String(localized: "Stop"))
-    if guiding { return [PaletteKeyHints.Hint(key: nil, words: String(localized: "Click to go on")), stop] }
-    return phase == .thinking ? [stop] : []
-  }
-
-  static func restHints(launchKey: String?) -> [PaletteKeyHints.Hint] {
-    let close = PaletteKeyHints.Hint(key: "esc", words: String(localized: "Close"))
-    guard let launchKey else { return [close] }
-    return [PaletteKeyHints.Hint(key: launchKey, words: String(localized: "Ask more")), close]
+    let go = PaletteKeyHints.Hint(key: nil, words: String(localized: "Click to go on"))
+    guard let number else { return [go, stop] }
+    return [PaletteKeyHints.Hint(key: nil, words: String(localized: "Step \(number)")), go, stop]
   }
 
   var answeringAgent: AgentId? {
@@ -132,21 +129,7 @@ final class AskBolttyController: RegionAsking {
 
   func regionReady(agent: AgentId?) {
     guard let target = lineup(for: agent).targets.first else { return }
-    overlay.hide()
     session.warmUp(target, speaksAloud: reading != .off)
-  }
-
-  var questionToContinue: (region: CGRect, agent: AgentId?)? {
-    guard overlay.isFaceUp, let lastRegion else { return nil }
-    switch session.phase {
-    case .idle, .thinking, .speaking: break
-    case .needsYou, .failed: return nil
-    }
-    let middle = CGPoint(x: lastRegion.midX, y: lastRegion.midY)
-    guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }),
-          screen.frame.contains(middle)
-    else { return nil }
-    return (lastRegion, session.providerID.flatMap(AgentId.init(rawValue:)))
   }
 
   private var reading: AnswerReading { AnswerReading(rawValue: settings().speechReadAnswers) ?? .off }
@@ -156,9 +139,7 @@ final class AskBolttyController: RegionAsking {
   ) -> Bool {
     let lineup = lineup(for: agent)
     guard !lineup.targets.isEmpty else { return false }
-    lastRegion = selection.frame
-    overlay.region = selection.frame
-    overlay.holdForArrival()
+    marks.region = selection.frame
     session.ask(
       words, about: selection, on: displayFrame, targets: lineup.targets, note: lineup.note,
       speaksAloud: reading.reads(askedByVoice: byVoice))
@@ -166,12 +147,14 @@ final class AskBolttyController: RegionAsking {
     return true
   }
 
-  func faceLeft(from point: CGPoint?) {
-    overlay.arrive(from: point)
+  func regionDropped() {
+    session.letGo()
+    marks.clear()
   }
 
-  func regionDropped() {
-    session.cancel()
+  func regionExpanded() {
+    session.letGo(keepingChat: true)
+    marks.clear()
   }
 
   private func lineup(for agent: AgentId?) -> AskBolttyLineup {
@@ -191,19 +174,8 @@ final class AskBolttyController: RegionAsking {
       isSpent: { [coordinator] in coordinator.isSpent($0) })
   }
 
-  func apply(_ settings: AppSettings) {
-    overlay.makesSounds = settings.playsSounds
-    overlay.usesClearGlass = settings.panelClearGlass
-  }
-
-  func setPanelVisible(_ visible: Bool) {
-    panelIsUp = visible
-    if visible, session.phase == .idle { overlay.giveWay() }
-    syncEscapeKey()
-  }
-
   private func syncEscapeKey() {
-    let wanted = overlay.isVisible && !panelIsUp
+    let wanted = session.isGuiding
     guard wanted != holdsEscape else { return }
     if wanted {
       holdsEscape = escapeKey.register(
@@ -226,7 +198,7 @@ final class AskBolttyController: RegionAsking {
 
   private func escapePressed() {
     session.stop()
-    overlay.hide()
+    marks.release()
   }
 
   func shutDown() {
@@ -234,6 +206,6 @@ final class AskBolttyController: RegionAsking {
     escapeKey.stop()
     holdsEscape = false
     session.cancel()
-    overlay.hide()
+    marks.clear()
   }
 }

@@ -24,37 +24,20 @@ struct RegionQuestion: Equatable {
     case letGo
   }
 
-  enum Hint: Equatable {
-    case asking
-    case ask
-    case cancel
-    case speakYourQuestion
-  }
-
   private(set) var phase = Phase.idle
   private(set) var region: CGRect?
   private(set) var endedAtLeft = false
   private(set) var endedAtFoot = false
   private var isAnnounced = false
-  var isAsking = false
-  var hearsNothing = false
-  var isHandingOver = false
-  var holdsWords = false
 
   var frame: CGRect? { phase == .editing ? region : nil }
   var isActive: Bool { phase != .idle }
-  var canCancel: Bool { isActive && !isHandingOver }
-  var isWaitingToSend: Bool { isAsking || holdsWords }
+  var canCancel: Bool { isActive }
 
   func asks(inChat: Bool) -> Bool { phase == .editing && !inChat }
   func asksByVoice(inChat: Bool) -> Bool { asks(inChat: inChat) }
 
   mutating func beginDrawing() {
-    phase = .drawing
-  }
-
-  mutating func hold(_ region: CGRect) {
-    self.region = region
     phase = .drawing
   }
 
@@ -81,13 +64,6 @@ struct RegionQuestion: Equatable {
     isAnnounced = true
     phase = .editing
     return first ? .ready : .redrawn
-  }
-
-  func hints(draftIsEmpty: Bool, isListening: Bool) -> [Hint] {
-    if isWaitingToSend { return [.asking] }
-    guard draftIsEmpty else { return isListening ? [.ask, .cancel] : [.cancel] }
-    guard isListening, !hearsNothing else { return [.cancel] }
-    return [.speakYourQuestion, .cancel]
   }
 
   mutating func end() {

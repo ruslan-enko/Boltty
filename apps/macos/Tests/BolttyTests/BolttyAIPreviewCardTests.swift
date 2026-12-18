@@ -870,7 +870,7 @@ final class BolttyAIFailureCardTests: XCTestCase {
 
     let card = card(failedPreview(retryPrompt: "Check my SSD"))
     var sent: [String] = []
-    card.onRetry = { sent.append($0) }
+    card.onAction = { if case let .retry(prompt) = $0 { sent.append(prompt) } }
     XCTAssertTrue(card.failureCardForTesting.isRetryVisibleForTesting)
 
     card.failureCardForTesting.retryForTesting()
@@ -1335,8 +1335,8 @@ final class PaletteAnswerCopyTests: XCTestCase {
     let card = BolttyAIPreviewCard()
     card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 320)
     var spoken: [String] = []
-    card.onMessageAction = { action in
-      if case let .speak(message) = action { spoken.append(message.id) }
+    card.onAction = { action in
+      if case let .message(.speak(message)) = action { spoken.append(message.id) }
     }
     let answer = message("a", role: .agent, parts: [prose("t", "Two files changed.")])
     card.apply(BolttyAISessionPreview(

@@ -33,10 +33,6 @@ final class SiteFilmsOnScreen: XCTestCase {
     try await film("site-dictation", seconds: 10) { DictationFilm() }
   }
 
-  func testFilmAnswer() async throws {
-    try await film("site-answer", seconds: 10) { AnswerFilm() }
-  }
-
   func testFilmPanelFaces() async throws {
     let screen = try XCTUnwrap(NSScreen.main)
     let backdrop = try desktop(on: screen)
@@ -196,24 +192,14 @@ final class SiteFilmsOnScreen: XCTestCase {
     let size = Self.compactFilm
     let area = CGRect(x: (note.frame.midX + 110 - size.width / 2).rounded(),
                       y: (note.frame.midY - size.height / 2).rounded(), width: size.width, height: size.height)
-    let (controller, _) = makePanel()
+    let (controller, conversations) = makePanel()
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-    let regionEvents = view.onRegionEvent
-    view.onRegionEvent = { event in
-      if event != .ready { regionEvents?(event) }
-    }
-    let frozen = try frozenScene(on: screen)
-    controller.screenFreeze = { _ in frozen }
-    let overlay = AskBolttyOverlayController()
-    let pointer = CGPoint(x: heading.x + 90, y: heading.y - 90)
-    overlay.pointer = { pointer }
-    overlay.restHints = { AskBolttyController.restHints(launchKey: "⌥Space") }
-    let top = NSScreen.screens.first?.frame.maxY ?? pointer.y
-    CGWarpMouseCursorPosition(CGPoint(x: pointer.x, y: top - pointer.y))
-    let reel = try record(area, seconds: 14, to: "site-ask-screen.mov")
+    let reel = try record(area, seconds: 12, to: "site-ask-screen.mov")
+    controller.show()
+    defer { controller.hide() }
     try await Task.sleep(for: .seconds(0.8))
-    controller.askAgain(about: region, agent: .claude)
-    try await Task.sleep(for: .seconds(1))
+    let id = try await RegionChatStage.open(
+      controller, conversations, about: region, asker: SceneRegionAsker(), frozen: try frozenScene(on: screen))
     view.setVoiceListening(true)
     var said = ""
     for word in ["how", "do", "I", "make", "this", "heading", "bigger"] {
@@ -222,20 +208,16 @@ final class SiteFilmsOnScreen: XCTestCase {
       try await Task.sleep(for: .seconds(0.35))
     }
     try await Task.sleep(for: .seconds(1.2))
-    let closed = expectation(description: "the shell closed round the face")
-    view.collapseToFace { closed.fulfill() }
     view.setVoiceListening(false, ending: .cancelled)
-    await fulfillment(of: [closed], timeout: 2)
-    let face = view.promptFaceOnScreen
-    controller.hide()
-    overlay.show(.thinking, caption: "", agent: .claude)
-    overlay.arrive(from: face)
-    try await Task.sleep(for: .seconds(1.8))
-    overlay.show(.speaking, caption: "Select the heading, then press ⌘T and pick a bigger size.", agent: .claude)
-    overlay.point(at: CGPoint(x: note.frame.minX + 152, y: heading.y))
-    try await Task.sleep(for: .seconds(7))
+    RegionChatStage.answer(
+      id, question: "how do I make this heading bigger",
+      reply: "Select the heading, then press ⌘T and pick a bigger size.", in: controller, conversations)
+    let marks = AskBolttyMarks()
+    marks.region = region
+    marks.wear(.claude)
+    marks.point(at: CGPoint(x: note.frame.minX + 152, y: heading.y))
+    defer { marks.clear() }
     reel.waitUntilExit()
-    overlay.hide()
   }
 
   private func frozenScene(on screen: NSScreen) throws -> FrozenScreen {
@@ -465,16 +447,3 @@ private struct DictationFilm: View {
   }
 }
 
-private struct AnswerFilm: View {
-  @State private var canMakeChanges = false
-  var body: some View {
-    AskAnswerSample(canMakeChanges: canMakeChanges, look: look(.claude))
-      .frame(width: AskAnswerSampleView.size.width, height: AskAnswerSampleView.size.height)
-      .task {
-        while !Task.isCancelled {
-          try? await Task.sleep(for: .seconds(4.5))
-          canMakeChanges.toggle()
-        }
-      }
-  }
-}

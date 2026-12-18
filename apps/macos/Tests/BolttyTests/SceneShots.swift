@@ -54,6 +54,27 @@ struct Scene {
                  notice: "claude: API Error: 529 {\"type\":\"overloaded_error\"}",
                  retry: SceneText.request)
     },
+    Scene(name: "ask-region", summary: "a region drawn: its small chat beside it, listening") { stage in
+      _ = try await stage.askAbout()
+    },
+    Scene(name: "ask-answer", summary: "a region's chat answered, a pointer and a circle on the screen") { stage in
+      let id = try await stage.askAbout()
+      stage.answer(id, question: SceneText.askQuestion, reply: SceneText.askAnswer)
+      let region = stage.region
+      stage.marks.wear(.claude)
+      stage.marks.draw([AskBolttyStroke(
+        shape: AskBolttyShape(kind: .circle(center: CGPoint(x: 300, y: 500), radius: 120)),
+        frame: region)])
+      stage.marks.point(at: CGPoint(x: region.minX + region.width * 0.7, y: region.midY))
+    },
+    Scene(name: "ask-steps", summary: "steps: the screen freed, a pointer at step 2 and its hint") { stage in
+      let id = try await stage.askAbout()
+      stage.answer(id, question: SceneText.askHow, reply: SceneText.askSteps)
+      stage.asker.onGuiding?(true)
+      stage.marks.wear(.claude)
+      stage.marks.setHints(AskBolttyController.stepHints(guiding: true, number: 2))
+      stage.marks.point(at: CGPoint(x: stage.region.maxX + 120, y: stage.region.maxY + 40))
+    },
   ]
 
   static func named(_ name: String) -> Scene? { all.first { $0.name == name } }
@@ -64,11 +85,29 @@ final class SceneStage {
   let controller: AgentPaletteController
   let conversations: FakeBolttyAIConversations
   let view: AgentPaletteView
+  let asker = SceneRegionAsker()
+  let marks = AskBolttyMarks()
+  var shotArea: CGRect?
 
   init(controller: AgentPaletteController, conversations: FakeBolttyAIConversations, view: AgentPaletteView) {
     self.controller = controller
     self.conversations = conversations
     self.view = view
+  }
+
+  var region: CGRect {
+    let screen = NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+    return CGRect(x: screen.midX - 40, y: screen.midY - 60, width: 360, height: 220)
+  }
+
+  func askAbout() async throws -> UUID {
+    let id = try await RegionChatStage.open(controller, conversations, about: region, asker: asker)
+    shotArea = RegionChatStage.area(around: region, in: view)
+    return id
+  }
+
+  func answer(_ id: UUID, question: String, reply: String) {
+    RegionChatStage.answer(id, question: question, reply: reply, in: controller, conversations)
   }
 
   func chat(state: AgentReportedState, reply: String?, done: Bool) -> (UUID, [ConversationMessage], AgentReportedState) {
@@ -112,6 +151,94 @@ final class SceneStage {
   }
 }
 
+@MainActor
+enum RegionChatStage {
+  static func open(
+    _ controller: AgentPaletteController, _ conversations: FakeBolttyAIConversations,
+    about region: CGRect, asker: SceneRegionAsker, frozen: FrozenScreen? = nil
+  ) async throws -> UUID {
+    asker.makeChat = { [conversations] in
+      let id = UUID()
+      conversations.conversationsByID[id] = Conversation(
+        id: id, providerID: AgentId.claude.rawValue, title: SceneText.askQuestion,
+        workingDirectory: NSHomeDirectory())
+      conversations.previews[id] = BolttyAISessionPreview(
+        id: id, title: SceneText.askQuestion, agent: .claude, state: .finished, body: "")
+      return id
+    }
+    controller.regionAsker = asker
+    controller.screenRecordingAccess = { true }
+    let still = try frozen ?? SceneScreen.frozen()
+    controller.screenFreeze = { _ in still }
+    let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
+    let window = try XCTUnwrap(view.window)
+    view.selectScreenRegionForTesting(view.convert(window.convertFromScreen(region), from: nil))
+    for _ in 0..<100 where view.addressedSessionIDForTesting == nil {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    return try XCTUnwrap(view.addressedSessionIDForTesting)
+  }
+
+  static func area(around region: CGRect, in view: AgentPaletteView) -> CGRect? {
+    guard let window = view.window else { return nil }
+    view.layoutSubtreeIfNeeded()
+    return region.union(window.convertToScreen(view.convert(view.unifiedSurfaceFrameForTesting, to: nil)))
+      .insetBy(dx: -160, dy: -80)
+  }
+
+  static func answer(
+    _ id: UUID, question: String, reply: String,
+    in controller: AgentPaletteController, _ conversations: FakeBolttyAIConversations
+  ) {
+    let at = Date().addingTimeInterval(-12)
+    let messages = [
+      ConversationMessage(
+        id: "u1", role: .user, createdAt: at,
+        parts: [.text(TextPart(id: "u1-text", kind: .text, text: question))]),
+      ConversationMessage(
+        id: "a1", role: .agent, createdAt: at, completedAt: at.addingTimeInterval(6),
+        parts: [.text(TextPart(id: "a1-text", kind: .text, text: reply))]),
+    ]
+    conversations.previews[id] = BolttyAISessionPreview(
+      id: id, title: question, agent: .claude, state: .finished, body: "", messages: messages)
+    controller.addressConversation(id)
+  }
+}
+
+@MainActor
+final class SceneRegionAsker: RegionAsking {
+  var makeChat: (() -> UUID)?
+  private var chat: UUID?
+  var answeringAgent: AgentId? { .claude }
+  func regionReady(agent: AgentId?) { if chat == nil { chat = makeChat?() } }
+  func regionDropped() { chat = nil }
+  func regionExpanded() { chat = nil }
+  func ask(
+    _ words: String, about selection: ScreenSelection, on displayFrame: CGRect, agent: AgentId?, byVoice: Bool
+  ) -> Bool { true }
+  var askedConversationID: UUID? { chat }
+  var onAskedConversationChange: ((UUID?) -> Void)?
+  var onNotice: ((_ message: String, _ isFailure: Bool) -> Void)?
+  var onGuiding: ((Bool) -> Void)?
+}
+
+@MainActor
+enum SceneScreen {
+  static func frozen() throws -> FrozenScreen {
+    let screen = try XCTUnwrap(NSScreen.main)
+    let file = NSTemporaryDirectory() + "boltty-scene-\(UUID().uuidString).png"
+    defer { try? FileManager.default.removeItem(atPath: file) }
+    let shot = Process()
+    shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+    shot.arguments = ["-x", "-m", file]
+    try shot.run()
+    shot.waitUntilExit()
+    let source = try XCTUnwrap(CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil))
+    let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    return FrozenScreen(image: image, displayFrame: CGRect(origin: .zero, size: screen.frame.size), windows: [])
+  }
+}
+
 enum SceneText {
   static let request = "Rename the screenshots on my Desktop by the date they were taken"
   static let answer = """
@@ -122,6 +249,18 @@ enum SceneText {
   - Nothing else on the Desktop was touched.
 
   Want me to move them into a `Screenshots` folder as well?
+  """
+  static let askQuestion = "What is this chart showing?"
+  static let askAnswer = """
+  Monthly sign-ups for **2026**: the dip in March is the pricing change, \
+  and the climb after it is the new free plan.
+  """
+  static let askHow = "How do I export this as a PDF?"
+  static let askSteps = """
+  Three clicks:
+  1. Open the **File** menu.
+  2. Choose **Export as PDF…**.
+  3. Click **Save**.
   """
   static let partial = "Done. I renamed **14 screenshots** to `2026-10-24 18.02.11.png` and so on, using the date"
   static let plan = """
@@ -196,9 +335,10 @@ final class SceneShots: XCTestCase {
       try await Task.sleep(for: .seconds(1))
       try await scene.stage(stage)
       try await Task.sleep(for: .seconds(2))
-      try photograph(stage.view, to: "\(directory)/\(scene.name).png")
+      try photograph(stage.view, area: stage.shotArea, to: "\(directory)/\(scene.name).png")
       try SceneReading.lines(of: stage.view).map { $0 + "\n" }.joined()
         .write(toFile: "\(directory)/\(scene.name).txt", atomically: true, encoding: .utf8)
+      stage.marks.clear()
       stage.controller.hide()
       try await Task.sleep(for: .seconds(0.8))
     }
@@ -239,11 +379,11 @@ final class SceneShots: XCTestCase {
     return SceneStage(controller: controller, conversations: conversations, view: view)
   }
 
-  private func photograph(_ view: AgentPaletteView, to path: String) throws {
+  private func photograph(_ view: AgentPaletteView, area wanted: CGRect?, to path: String) throws {
     let window = try XCTUnwrap(view.window)
     view.layoutSubtreeIfNeeded()
     let surface = window.convertToScreen(view.convert(view.unifiedSurfaceFrameForTesting, to: nil))
-    let area = surface.insetBy(dx: -40, dy: -40)
+    let area = wanted ?? surface.insetBy(dx: -40, dy: -40)
     let top = NSScreen.screens.first?.frame.maxY ?? area.maxY
     let clipped = area.intersection(NSScreen.main?.frame ?? area)
     let rect = "\(Int(clipped.minX)),\(Int(top - clipped.maxY)),\(Int(clipped.width)),\(Int(clipped.height))"

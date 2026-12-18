@@ -29,21 +29,18 @@ final class AskBolttySession: ObservableObject {
   }
 
   @Published private(set) var phase: Phase = .idle
-  @Published private(set) var caption = ""
-  @Published private(set) var step: String?
-  @Published private(set) var trail: [String] = []
+  @Published private(set) var handOver: String?
+  @Published private(set) var stepNumber: Int?
   @Published private(set) var providerID: String?
   @Published private(set) var conversationID: UUID?
   @Published private(set) var pointing: AskBolttyPointing?
   @Published private(set) var drawn: [AskBolttyStroke] = []
   @Published private(set) var readsAloud = true
   @Published private(set) var isGuiding = false
-  let reader = AskBolttyReader()
   var speaksAloud = false
-  static let captionSentences = 1
   static let answerSentences = 2
 
-  static let followUpWindow: TimeInterval = 600
+  static let releaseAfter: TimeInterval = 600
 
   private let coordinator: ChatWorkspaceCoordinator
   private let speech: AskBolttySpeaking
@@ -54,13 +51,11 @@ final class AskBolttySession: ObservableObject {
   private var marks: [AskBolttyMark] = []
   private var isNewConversation = false
   private var placedModel: ModelSelection?
-  private var lastAnsweredAt: Date?
   private var baseline = 0
   private var turnBegan = false
   private var feed = AskBolttySpokenFeed()
   private var sentencesSaid = 0
   private var language: String?
-  private var captioned: [String] = []
   private var decidedVoice = false
   private var sendTask: Task<Void, Never>?
   private var storeWatch: AnyCancellable?
@@ -96,7 +91,6 @@ final class AskBolttySession: ObservableObject {
   ) {
     self.coordinator = coordinator
     self.speech = speech
-    reader.onIdle = { [weak self] in self?.speechFinished() }
   }
 
   var speechID: String? { conversationID.map { "talk-\($0.uuidString)" } }
@@ -113,6 +107,19 @@ final class AskBolttySession: ObservableObject {
   func cancel() {
     guard phase == .idle else { return }
     discardIfNew()
+  }
+
+  func letGo(keepingChat: Bool = false) {
+    interruptAnswer()
+    if !keepingChat { discardIfNew() }
+    expiry?.invalidate()
+    expiry = nil
+    conversationID = nil
+    drawn = []
+    handOver = nil
+    stepNumber = nil
+    phase = .idle
+    coordinator.settleAskBolttyChats()
   }
 
   func ask(_ words: String, about selection: ScreenSelection, on displayFrame: CGRect,
@@ -133,9 +140,8 @@ final class AskBolttySession: ObservableObject {
     choosePlace(for: target)
     pointing = nil
     drawn = []
-    caption = ""
-    step = note
-    trail = []
+    handOver = note
+    stepNumber = nil
     readsAloud = true
     phase = .thinking
     sendTask = Task { [weak self] in
@@ -171,9 +177,7 @@ final class AskBolttySession: ObservableObject {
        conversation.providerID == target.providerID,
        !conversation.readOnly,
        placedModel == target.model,
-       !conversation.lastKnownState.blocksSending,
-       isNewConversation
-        || lastAnsweredAt.map({ now().timeIntervalSince($0) < Self.followUpWindow }) == true {
+       !conversation.lastKnownState.blocksSending {
       providerID = conversation.providerID
       return
     }
@@ -236,7 +240,6 @@ final class AskBolttySession: ObservableObject {
     answerFrame = displayFrame
     labels = selection.labels ?? []
     marks = []
-    captioned = []
     language = SpeechOutput.language(of: words)
     decidedVoice = false
     baseline = coordinator.store.transcript(id: id).messages.count
@@ -297,7 +300,6 @@ final class AskBolttySession: ObservableObject {
       marks = AskBolttyMark.all(in: read.text)
       let pieces = feed.take(read.text)
       if !pieces.isEmpty {
-        note = nil
         for piece in pieces { say(piece, id: speechID) }
         phase = .speaking
       }
@@ -317,16 +319,10 @@ final class AskBolttySession: ObservableObject {
     case .working:
       if case .needsYou = phase { phase = .thinking }
       let live = BolttyAISessionList.liveStep(in: coordinator.store.transcript(id: id))
-      if phase == .speaking, !isGuiding, live != nil, !voice.isSaying(speechID) {
+      if phase == .speaking, !isGuiding, live != nil, !isSaying(speechID) {
         phase = .thinking
-        caption = ""
         sentencesSaid = 0
       }
-      let transcript = coordinator.store.transcript(id: id)
-      let shown = (phase == .thinking ? live : nil) ?? note
-      let done = phase == .thinking && live != nil ? BolttyAISessionList.liveTrail(in: transcript) : []
-      if shown != step { step = shown }
-      if done != trail { trail = done }
       return
     case .waiting:
       if conversation.readOnly,
@@ -339,13 +335,12 @@ final class AskBolttySession: ObservableObject {
       break
     }
     for piece in feed.finish() { say(piece, id: speechID) }
-    lastAnsweredAt = now()
     scheduleExpiry()
     guard steps.turnEnded() else {
       phase = .speaking
       return
     }
-    if voice.isSaying(speechID) {
+    if isSaying(speechID) {
       phase = .speaking
       return
     }
@@ -354,10 +349,14 @@ final class AskBolttySession: ObservableObject {
 
   private func handOver(from conversation: Conversation, failure: MessageFailure?) {
     let who = name(of: conversation)
-    let verdict = AgentHandOver.verdict(state: conversation.lastKnownState, failure: failure)
-    let why = verdict.reason
-    if why == .spent { onSpent?(conversation.providerID, verdict.resetsAt) }
-    guard let asked, !fallbacks.isEmpty, !hasActed(conversation) else {
+    let decision = AgentHandOver.decide(
+      state: conversation.lastKnownState, failure: failure,
+      turn: coordinator.store.transcript(id: conversation.id).messages.dropFirst(baseline),
+      readOnly: conversation.readOnly,
+      markSpent: { [weak self] in self?.onSpent?(conversation.providerID, $0) },
+      next: { [weak self] in self?.fallbacks.first?.providerID })
+    let why = decision.verdict.reason
+    guard let asked, case .moves = decision else {
       switch why {
       case .spent:
         let reset = failure?.rateLimit?.resetsAt.flatMap { $0 > now() ? $0 : nil }
@@ -377,17 +376,10 @@ final class AskBolttySession: ObservableObject {
     note = AgentId(rawValue: next.providerID).map {
       Self.handOverNote(skipped: who, why: why, next: $0.displayName)
     }
-    step = note
-    trail = []
+    handOver = note
     sendTask = Task { [weak self] in
       await self?.send(asked.words, about: asked.selection, on: asked.displayFrame)
     }
-  }
-
-  private func hasActed(_ conversation: Conversation) -> Bool {
-    AgentHandOver.agentHasActed(
-      in: coordinator.store.transcript(id: conversation.id).messages.dropFirst(baseline),
-      countingWords: false, countingWork: !conversation.readOnly)
   }
 
   private func decideVoice(for text: String) {
@@ -416,16 +408,19 @@ final class AskBolttySession: ObservableObject {
       show(carried)
       return
     }
-    guard sentencesSaid < Self.answerSentences else { return }
-    sentencesSaid += 1
     decideVoice(for: text)
-    voice.say(text, id: id, language: language) { [weak self] in
+    guard readsAloud, sentencesSaid < Self.answerSentences else {
+      show(carried)
+      return
+    }
+    sentencesSaid += 1
+    speech.say(text, id: id, language: language) { [weak self] in
       guard let self, self.speechID == id else { return }
-      self.captioned.append(text)
-      self.caption = self.captioned.suffix(Self.captionSentences).joined(separator: " ")
       self.show(carried)
     }
   }
+
+  private func isSaying(_ id: String) -> Bool { readsAloud && speech.isSaying(id) }
 
   private func show(_ carried: [AskBolttyMark]) {
     var flewTo = false
@@ -444,8 +439,6 @@ final class AskBolttySession: ObservableObject {
       }
     }
   }
-
-  private var voice: AskBolttySpeaking { readsAloud ? speech : reader }
 
   private func point(at target: AskBolttyPoint) {
     guard let answerFrame, let target = target.placed(among: labels) else { return }
@@ -487,13 +480,10 @@ final class AskBolttySession: ObservableObject {
   private func presentStep(_ index: Int) {
     guard let speechID, let step = steps.show(index) else { return }
     restartGuideIdle()
-    let numbered = "\(index + 1). \(step.words)"
+    stepNumber = index + 1
     decideVoice(for: step.words)
     phase = .speaking
-    voice.say(step.words, id: speechID, language: language) { [weak self] in
-      guard let self, self.speechID == speechID, self.steps.isShowing(index) else { return }
-      self.caption = numbered
-    }
+    if readsAloud { speech.say(step.words, id: speechID, language: language, onStart: nil) }
     if index == 0, let target = step.target.placed(among: labels) {
       return point(at: target)
     }
@@ -549,6 +539,7 @@ final class AskBolttySession: ObservableObject {
     lookTask?.cancel()
     lookTask = nil
     steps.end()
+    stepNumber = nil
     if let id = conversationID { follow(id) }
   }
 
@@ -558,10 +549,9 @@ final class AskBolttySession: ObservableObject {
     lookTask?.cancel()
     lookTask = nil
     steps.clear()
+    stepNumber = nil
   }
 
-  /// Looks again rather than ending: the voice can fall silent before Ask Boltty hears the turn
-  /// ended.
   func speechFinished() {
     guard phase == .speaking, let id = conversationID else { return }
     follow(id)
@@ -570,14 +560,12 @@ final class AskBolttySession: ObservableObject {
   private func finish() {
     storeWatch = nil
     note = nil
-    step = nil
-    trail = []
     phase = .idle
   }
 
   private func scheduleExpiry() {
     expiry?.invalidate()
-    expiry = Timer.scheduledTimer(withTimeInterval: Self.followUpWindow, repeats: false) {
+    expiry = Timer.scheduledTimer(withTimeInterval: Self.releaseAfter, repeats: false) {
       [weak self] _ in
       MainActor.assumeIsolated { self?.expire() }
     }
@@ -595,13 +583,11 @@ final class AskBolttySession: ObservableObject {
     }
     coordinator.settleAskBolttyChats()
     conversationID = nil
-    lastAnsweredAt = nil
   }
 
   private func interruptAnswer() {
     clearGuide()
     speech.stop()
-    reader.stop()
     pointing = nil
     storeWatch = nil
     sendTask?.cancel()
@@ -618,8 +604,6 @@ final class AskBolttySession: ObservableObject {
     discardIfNew()
     storeWatch = nil
     note = nil
-    step = nil
-    trail = []
     fallbacks = []
     phase = .failed(message)
     scheduleExpiry()
@@ -627,59 +611,6 @@ final class AskBolttySession: ObservableObject {
 
   private func name(of conversation: Conversation) -> String {
     AgentId(rawValue: conversation.providerID)?.displayName ?? String(localized: "The agent")
-  }
-}
-
-@MainActor
-final class AskBolttyReader: AskBolttySpeaking {
-  static func readingTime(of text: String) -> TimeInterval {
-    max(1.4, 0.6 + 0.055 * Double(text.count))
-  }
-
-  var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, work in
-    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated(work) }
-  }
-  var onIdle: (() -> Void)?
-
-  private var queue: [(text: String, onStart: (() -> Void)?)] = []
-  private var reading = false
-  private var id: String?
-  private var generation = 0
-
-  func canSpeak(_ language: String?) -> Bool { true }
-
-  func say(_ piece: String, id: String, language: String?, onStart: (() -> Void)?) {
-    if self.id != id {
-      stop()
-      self.id = id
-    }
-    queue.append((piece, onStart))
-    if !reading { next() }
-  }
-
-  func isSaying(_ id: String) -> Bool { self.id == id && (reading || !queue.isEmpty) }
-
-  func stop() {
-    generation += 1
-    queue.removeAll()
-    reading = false
-    id = nil
-  }
-
-  private func next() {
-    guard !queue.isEmpty else {
-      reading = false
-      onIdle?()
-      return
-    }
-    let (text, onStart) = queue.removeFirst()
-    reading = true
-    onStart?()
-    let generation = self.generation
-    schedule(Self.readingTime(of: text)) { [weak self] in
-      guard let self, self.generation == generation else { return }
-      self.next()
-    }
   }
 }
 

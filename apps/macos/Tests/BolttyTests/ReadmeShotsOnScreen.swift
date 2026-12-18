@@ -176,28 +176,16 @@ final class ReadmeShotsOnScreen: XCTestCase {
     let note = makeNote(on: screen)
     defer { note.orderOut(nil) }
     let heading = CGPoint(x: note.frame.minX + 92, y: note.frame.maxY - 80)
-
-    let area = CGRect(x: note.frame.minX - 140, y: note.frame.minY - 60,
-                      width: note.frame.width + 280, height: note.frame.height + 120)
     let region = CGRect(x: heading.x - 70, y: heading.y - 30, width: 300, height: 60)
-    let (controller, _) = makePanel()
+    let (controller, conversations) = makePanel()
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-    let regionEvents = view.onRegionEvent
-    view.onRegionEvent = { event in
-      if event != .ready { regionEvents?(event) }
-    }
-    let frozen = try frozenScene(on: screen)
-    controller.screenFreeze = { _ in frozen }
-
-    let overlay = AskBolttyOverlayController()
-    let pointer = CGPoint(x: heading.x + 90, y: heading.y - 90)
-    overlay.pointer = { pointer }
-    overlay.restHints = { AskBolttyController.restHints(launchKey: "⌥Space") }
-    let top = NSScreen.screens.first?.frame.maxY ?? pointer.y
-    CGWarpMouseCursorPosition(CGPoint(x: pointer.x, y: top - pointer.y))
+    controller.show()
+    defer { controller.hide() }
     try await Task.sleep(for: .seconds(0.8))
-    controller.askAgain(about: region, agent: .claude)
-    try await Task.sleep(for: .seconds(1))
+    let asker = SceneRegionAsker()
+    let id = try await RegionChatStage.open(
+      controller, conversations, about: region, asker: asker, frozen: try frozenScene(on: screen))
+    let area = try XCTUnwrap(RegionChatStage.area(around: region, in: view))
     view.setVoiceListening(true)
     var said = ""
     for word in ["how", "do", "I", "make", "this", "heading", "bigger"] {
@@ -208,21 +196,17 @@ final class ReadmeShotsOnScreen: XCTestCase {
     try await Task.sleep(for: .seconds(1.2))
     try photograph(area, to: "ask-listening.png")
 
-    let closed = expectation(description: "the shell closed round the face")
-    view.collapseToFace { closed.fulfill() }
     view.setVoiceListening(false, ending: .cancelled)
-    await fulfillment(of: [closed], timeout: 2)
-    let face = view.promptFaceOnScreen
-    controller.hide()
-    overlay.show(.thinking, caption: "", agent: .claude)
-    overlay.arrive(from: face)
-    try await Task.sleep(for: .seconds(1.8))
-    overlay.show(.speaking,
-                 caption: "Select the heading, then press ⌘T and pick a bigger size.", agent: .claude)
-    overlay.point(at: CGPoint(x: note.frame.minX + 152, y: heading.y))
-    try await Task.sleep(for: .seconds(5))
+    RegionChatStage.answer(
+      id, question: "how do I make this heading bigger",
+      reply: "Select the heading, then press ⌘T and pick a bigger size.", in: controller, conversations)
+    let marks = AskBolttyMarks()
+    marks.region = region
+    marks.wear(.claude)
+    marks.point(at: CGPoint(x: note.frame.minX + 152, y: heading.y))
+    defer { marks.clear() }
+    try await Task.sleep(for: .seconds(2))
     try photograph(area, to: "ask-boltty.png")
-    overlay.hide()
   }
 
   private func frozenScene(on screen: NSScreen) throws -> FrozenScreen {

@@ -1489,6 +1489,7 @@
       }
     },
     "%@ is no longer offered, so the default answers." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6134,6 +6135,7 @@
       }
     },
     "Access" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6394,6 +6396,7 @@
       }
     },
     "Agent" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6498,6 +6501,7 @@
       }
     },
     "Agent default (%@)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7852,6 +7856,7 @@
       }
     },
     "Answers" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8997,6 +9002,7 @@
       }
     },
     "Asking in a moment" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9049,6 +9055,7 @@
       }
     },
     "Asking…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12340,6 +12347,7 @@
       }
     },
     "Can make changes" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19390,6 +19398,7 @@
       }
     },
     "Edits files and runs commands when you ask, asking first as a chat does. Off, it only looks and answers." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20327,6 +20336,7 @@
     },
     "Export is in the File menu, third from the bottom." : {
       "comment" : "Ask Boltty's answer when it only looks, in a Settings sample",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22460,6 +22470,7 @@
       }
     },
     "Getting the microphone ready…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -27152,6 +27163,7 @@
       }
     },
     "Needs Supertonic, a voice that runs on this Mac. Until then the face answers in blips." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -29025,6 +29037,7 @@
       }
     },
     "No sound is reaching the microphone. Check the input in System Settings › Sound." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -29337,6 +29350,7 @@
       }
     },
     "None ready that can see the screen" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30279,6 +30293,7 @@
       }
     },
     "Only the windows in the area and the menu bar are sent." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -36405,6 +36420,7 @@
     },
     "Renamed 24 photos by the day they were taken." : {
       "comment" : "Ask Boltty's answer when it can make changes, in a Settings sample",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -37917,6 +37933,7 @@
       }
     },
     "Say answers aloud" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -41410,6 +41427,7 @@
       }
     },
     "Speak your question" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -42133,6 +42151,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "启动"
+          }
+        }
+      }
+    },
+    "Step %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritt %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paso %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étape %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステップ %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld단계"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passo %lld"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Крок %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 步"
           }
         }
       }
@@ -46728,6 +46798,7 @@
       }
     },
     "Trying the microphone again…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -49553,6 +49624,7 @@
       }
     },
     "Who answers" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

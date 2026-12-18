@@ -48,7 +48,6 @@ final class AskBolttySessionTests: XCTestCase {
     voice = Voice()
     askBoltty = AskBolttySession(coordinator: coordinator, speech: voice)
     askBoltty.pictureDirectory = directory.appendingPathComponent("pictures")
-    askBoltty.reader.schedule = { _, work in DispatchQueue.main.async { MainActor.assumeIsolated(work) } }
   }
 
   override func tearDown() async throws {
@@ -164,17 +163,23 @@ final class AskBolttySessionTests: XCTestCase {
     XCTAssertTrue(client.sentMessages.isEmpty)
   }
 
-  func testAQuestionSoonAfterTheAnswerContinuesTheSameChat() async throws {
+  func testTheChatBesideTheRegionGoesOnUntilItIsLetGo() async throws {
     try ask("what is this?")
     try await waitFor("the question") { !self.client.sentMessages.isEmpty }
     let first = try XCTUnwrap(askBoltty.conversationID)
     let remote = try XCTUnwrap(client.sentMessages.first?.sessionID)
     client.streamReply(sessionID: remote, messageID: "a1", chunks: ["A deltoid."])
-    try await waitFor("the answer") { !self.voice.said.isEmpty }
+    try await waitFor("the answer") { self.store.conversation(id: first)?.lastKnownState == .idle }
 
+    askBoltty.now = { Date().addingTimeInterval(3_600) }
+    askBoltty.ask("and this?", about: try selection(), on: displayFrame, target: target, speaksAloud: true)
+    XCTAssertEqual(askBoltty.conversationID, first, "however long it was open")
+
+    askBoltty.letGo()
+    XCTAssertNil(askBoltty.conversationID)
+    XCTAssertNotNil(store.conversation(id: first), "what was asked stays in the list")
     askBoltty.warmUp(target)
-    XCTAssertEqual(askBoltty.conversationID, first)
-    XCTAssertNil(voice.saying, "drawing again stops the voice")
+    XCTAssertNotEqual(askBoltty.conversationID, first, "the next region starts a chat of its own")
   }
 
   func testANewRegionBargesInOnTheVoice() async throws {
@@ -202,7 +207,6 @@ final class AskBolttySessionTests: XCTestCase {
     XCTAssertNil(askBoltty.pointing, "nothing is pointed at before the voice gets there")
 
     voice.held[0]()
-    XCTAssertEqual(askBoltty.caption, "It is open.", "the caption is what is being heard")
     XCTAssertNil(askBoltty.pointing)
     voice.held[1]()
     let pointing = try XCTUnwrap(askBoltty.pointing)
@@ -260,7 +264,6 @@ final class AskBolttySessionTests: XCTestCase {
     try await waitFor("the answer to settle") { self.askBoltty.phase == .idle }
     XCTAssertTrue(voice.said.isEmpty, "nothing is said")
     XCTAssertFalse(askBoltty.readsAloud)
-    XCTAssertEqual(askBoltty.caption, "Натисни її.", "it is read, a sentence at a time")
     XCTAssertNotNil(askBoltty.pointing, "it still points")
   }
 
@@ -270,7 +273,7 @@ final class AskBolttySessionTests: XCTestCase {
     try await waitFor("the question") { !self.client.sentMessages.isEmpty }
     let remote = try XCTUnwrap(client.sentMessages.first?.sessionID)
     client.streamReply(sessionID: remote, messageID: "a1", chunks: ["A deltoid."])
-    try await waitFor("the words") { self.askBoltty.caption == "A deltoid." }
+    try await waitFor("the answer to settle") { self.askBoltty.phase == .idle }
     XCTAssertTrue(voice.said.isEmpty)
     XCTAssertFalse(askBoltty.readsAloud)
   }
@@ -309,7 +312,7 @@ final class AskBolttySessionTests: XCTestCase {
     XCTAssertEqual(rows.map(\.id), [first], "what it said can be read again while it lives")
     XCTAssertEqual(rows.first?.subtitle, "A deltoid.")
 
-    askBoltty.now = { Date().addingTimeInterval(AskBolttySession.followUpWindow + 1) }
+    askBoltty.letGo()
     askBoltty.warmUp(target)
     XCTAssertNotEqual(askBoltty.conversationID, first)
     XCTAssertNotNil(store.conversation(id: first), "it stays, in the Ask Boltty list")
@@ -329,19 +332,17 @@ final class AskBolttySessionTests: XCTestCase {
     XCTAssertNotNil(store.conversation(id: kept.id))
   }
 
-  func testTheCaptionIsTheSentenceBeingSaidAndTheAnswerStopsAtTwo() async throws {
+  func testTwoSentencesAreSaidAtMostAndALaterPointIsStillShown() async throws {
     voice.holds = true
     try ask("how do I share this?")
     try await waitFor("the question") { !self.client.sentMessages.isEmpty }
     let remote = try XCTUnwrap(client.sentMessages.first?.sessionID)
     client.streamReply(
       sessionID: remote, messageID: "a1",
-      chunks: ["Open the file. Click Share in the top right. Then pick Mail."])
+      chunks: [#"Open the file. Click Share in the top right. <point x="500" y="250"/>Then pick Mail."#])
     try await waitFor("two sentences") { self.voice.said.count == 2 }
-    voice.held[0]()
-    XCTAssertEqual(askBoltty.caption, "Open the file.")
-    voice.held[1]()
-    XCTAssertEqual(askBoltty.caption, "Click Share in the top right.", "one at a time")
+    XCTAssertEqual(voice.said, ["Open the file.", "Click Share in the top right."])
+    XCTAssertNotNil(askBoltty.pointing, "the chat shows every sentence, so every mark is shown")
     try await waitFor("the answer to settle") {
       self.store.conversation(id: self.askBoltty.conversationID!)?.lastKnownState == .idle
     }
@@ -392,7 +393,6 @@ final class AskBolttySessionTests: XCTestCase {
     let controller = AskBolttyController(coordinator: coordinator, speech: speech, settings: { current })
     defer { controller.shutDown() }
     controller.session.pictureDirectory = directory.appendingPathComponent("pictures")
-    controller.overlayForTesting.pointer = { CGPoint(x: 400, y: 400) }
     controller.regionReady(agent: .claude)
     XCTAssertTrue(controller.ask("what is this?", about: try selection(), on: displayFrame, agent: .claude, byVoice: false))
     try await waitFor("the question") { !self.client.sentMessages.isEmpty }

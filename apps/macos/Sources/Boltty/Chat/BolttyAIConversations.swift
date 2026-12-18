@@ -1,6 +1,18 @@
 import Combine
 import Foundation
 
+struct ChatOffers: Equatable {
+  var forks = false
+  var forkAgents: [AgentId] = []
+  var branches = false
+  var steers = false
+  var isPinned = false
+  var pins = false
+  var deletes = false
+  var compacts = false
+  var movesFolder = false
+}
+
 @MainActor
 protocol BolttyAIConversations: AnyObject {
   func switcherItems() -> [BolttyAISessionItem]
@@ -17,6 +29,7 @@ protocol BolttyAIConversations: AnyObject {
   var conversationsChanged: AnyPublisher<Void, Never> { get }
 
   func conversation(id: UUID) -> Conversation?
+  func offers(_ id: UUID) -> ChatOffers
 
   func startConversation(
     prompt: String, id: UUID, workingDirectory: String, providerID: String?,
@@ -31,7 +44,6 @@ protocol BolttyAIConversations: AnyObject {
 
   func setWorkingDirectory(_ path: String, for id: UUID)
 
-  func canChangeWorkingDirectory(of id: UUID) -> Bool
 
   func recentWorkingDirectories() -> [String]
 
@@ -46,14 +58,10 @@ protocol BolttyAIConversations: AnyObject {
 
   func commands(providerID: String, folder: String) async -> [AgentCommand]
 
-  func canFork(_ id: UUID) -> Bool
   func fork(_ id: UUID, after messageID: String?) -> UUID?
-  func forkAgents(for id: UUID) -> [AgentId]
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID?
   func switchAgent(_ id: UUID, to providerID: String) -> PromptDraft?
   func resume(_ id: UUID, at date: Date?)
-  func canSideChat(_ id: UUID) -> Bool
-  func canBranch(_ id: UUID) -> Bool
   func branch(_ id: UUID, before questionID: String) -> UUID?
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID?
 
@@ -67,15 +75,14 @@ protocol BolttyAIConversations: AnyObject {
 
   @discardableResult
   func queueFollowUp(
-    _ prompt: String, pictures: [ConversationAttachment], to id: UUID
+    _ prompt: String, pictures: [ConversationAttachment], draft: PromptDraft?, to id: UUID
   ) -> BolttyAIFollowUp.QueuedSend
 
   @discardableResult
   func steerFollowUp(
-    _ prompt: String, pictures: [ConversationAttachment], to id: UUID
+    _ prompt: String, pictures: [ConversationAttachment], draft: PromptDraft?, to id: UUID
   ) -> BolttyAIFollowUp.QueuedSend
 
-  func canSteer(_ id: UUID) -> Bool
 
   func setPermissionMode(_ mode: String?, for id: UUID)
 
@@ -88,13 +95,10 @@ protocol BolttyAIConversations: AnyObject {
   func chooseEffort(_ effort: String?, for id: UUID)
 
   @discardableResult
-  func cancelQueuedFollowUp(for id: UUID) -> String?
+  func cancelQueuedFollowUp(for id: UUID) -> PromptDraft?
 
-  func isPinned(_ id: UUID) -> Bool
-  func canPin(_ id: UUID) -> Bool
   func setPinned(_ pinned: Bool, _ id: UUID)
 
-  func canDeleteChat(_ id: UUID) -> Bool
   func rename(_ id: UUID, to title: String)
   func stopBackgroundWork(_ id: UUID, tasks: [String]) async -> Bool
 
@@ -122,7 +126,6 @@ protocol BolttyAIConversations: AnyObject {
   func refreshUsage()
   func refreshModelsIfStale()
   func contextUsage(for id: UUID) -> AgentContextUsage?
-  func canCompact(_ id: UUID) -> Bool
   func refreshContext(for id: UUID)
   func compact(_ id: UUID)
   var usageChanged: AnyPublisher<Void, Never> { get }
@@ -140,6 +143,14 @@ extension BolttyAIConversations {
 }
 
 extension ChatWorkspaceCoordinator: BolttyAIConversations {
+  func offers(_ id: UUID) -> ChatOffers {
+    guard store.conversation(id: id) != nil else { return ChatOffers() }
+    return ChatOffers(
+      forks: canFork(id), forkAgents: forkAgents(for: id), branches: engine.canBranch(id),
+      steers: canSteer(id), isPinned: isPinned(id), pins: canPin(id), deletes: true,
+      compacts: canCompact(id), movesFolder: canChangeWorkingDirectory(of: id))
+  }
+
   var conversationsChanged: AnyPublisher<Void, Never> {
     store.objectWillChange
       .merge(with: automations.objectWillChange)
@@ -174,8 +185,6 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     guard !store.isReadOnly else { return }
     store.setPinned(pinned, id)
   }
-
-  func canDeleteChat(_ id: UUID) -> Bool { store.conversation(id: id) != nil }
 
   func stopBackgroundWork(_ id: UUID, tasks: [String]) async -> Bool {
     await engine.stopBackgroundWork(id, tasks: tasks)
@@ -522,10 +531,6 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   func fork(_ id: UUID, after messageID: String?) -> UUID? {
     engine.canFork(id) ? engine.fork(id, after: messageID) : engine.carry(id, after: messageID)
   }
-
-  func canSideChat(_ id: UUID) -> Bool { canFork(id) }
-
-  func canBranch(_ id: UUID) -> Bool { engine.canBranch(id) }
 
   func fullOutput(of activityID: String, in id: UUID) async -> String? {
     await engine.fullOutput(of: activityID, in: id)

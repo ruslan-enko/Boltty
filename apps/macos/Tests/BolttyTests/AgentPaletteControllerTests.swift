@@ -469,7 +469,13 @@ final class AgentPaletteControllerTests: XCTestCase {
   private func makeSelectingController(
     configure: (FakeBolttyAIConversations) -> Void = { _ in }
   ) throws -> (AgentPaletteController, FakeBolttyAIConversations, AgentPaletteView) {
-    let (_, controller, conversations) = makeController()
+    let model = AppModel(settings: AppSettings(bolttyAIHotkey: .optionSpace))
+    let conversations = FakeBolttyAIConversations()
+    let quietMicrophone = VoiceDictationService(
+      usageDescription: { _ in "Testing" }, requestSpeechAuthorization: { _ in })
+    let controller = AgentPaletteController(
+      model: model, conversations: conversations, voiceDictation: quietMicrophone)
+    retainedConversations.append(conversations)
     configure(conversations)
     let store = PromptAttachmentStore(directory: URL(fileURLWithPath: NSTemporaryDirectory())
       .appendingPathComponent("boltty-selection-\(UUID().uuidString)"))
@@ -483,68 +489,101 @@ final class AgentPaletteControllerTests: XCTestCase {
     return (controller, conversations, try XCTUnwrap(controller.window?.contentView as? AgentPaletteView))
   }
 
-  func testARegionOnTheFirstScreenPutsTheShellBesideItAndIsAskedAbout() throws {
-    let (controller, conversations, view) = try makeSelectingController()
-    let asker = FakeRegionAsker()
-    controller.regionAsker = asker
-    let region = CGRect(x: 120, y: 200, width: 300, height: 180)
-
-    view.selectScreenRegionForTesting(region)
-    XCTAssertEqual(view.screenSelectionPhase, .editing)
-    XCTAssertEqual(view.screenSelectionHandleCountForTesting, 8)
-    if PaletteEffects.shared != nil {
-      XCTAssertEqual(view.screenGlowRegionsForTesting, [region], "the border is the glow's")
-    }
-    let frozen = expectation(for: NSPredicate { _, _ in view.isScreenFrozenForTesting }, evaluatedWith: nil)
-    wait(for: [frozen], timeout: 5)
-    view.layoutSubtreeIfNeeded()
-    XCTAssertGreaterThanOrEqual(view.shellFrameForTesting.minX, region.maxX, "the shell stands to the region's right")
-
-    view.field.setDraft(PromptDraft("What is this? "))
-    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
-    let sent = expectation(for: NSPredicate { _, _ in asker.asked != nil }, evaluatedWith: nil)
-    let closed = expectation(for: NSPredicate { _, _ in view.screenSelectionPhase == .idle }, evaluatedWith: nil)
-    wait(for: [sent, closed], timeout: 5)
-
-    XCTAssertEqual(asker.asked?.words, "What is this?")
-    XCTAssertTrue(conversations.startedPrompts.isEmpty, "Ask Boltty's, not a chat of the panel's")
-    XCTAssertEqual(view.screenOutlinesForTesting, [])
-    XCTAssertFalse(view.isScreenFrozenForTesting)
-  }
-
   func testThePanelTakesPressesOnItsTransparentPixels() throws {
     let (controller, _, _) = try makeSelectingController()
 
     XCTAssertEqual(controller.window?.ignoresMouseEvents, false)
   }
 
-  func testARegionIsOfferedToAnAgentThatTakesNoFiles() throws {
-    let (_, _, view) = try makeSelectingController { $0.agentsAcceptingAttachments = [] }
-
-    view.selectScreenRegionForTesting(CGRect(x: 120, y: 200, width: 300, height: 180))
-
-    XCTAssertEqual(view.screenSelectionPhase, .editing)
+  private func chatMaking(_ conversations: FakeBolttyAIConversations) -> FakeRegionAsker {
+    let asker = FakeRegionAsker()
+    asker.makeChat = {
+      let chat = conversations.addConversation(title: "Region")
+      conversations.previews[chat.id] = .init(
+        id: chat.id, title: chat.title, agent: .claude, state: .finished, body: "")
+      return chat.id
+    }
+    return asker
   }
 
-  func testEscapeLetsTheRegionGoAndClosesThePanel() throws {
+  private func openRegionChat(
+    _ controller: AgentPaletteController, _ view: AgentPaletteView, asker: FakeRegionAsker
+  ) throws -> UUID {
+    controller.regionAsker = asker
+    view.selectScreenRegionForTesting(CGRect(x: 120, y: 200, width: 300, height: 180))
+    let opened = expectation(
+      for: NSPredicate { _, _ in asker.chat != nil && view.addressedSessionIDForTesting == asker.chat },
+      evaluatedWith: nil)
+    wait(for: [opened], timeout: 5)
+    return try XCTUnwrap(asker.chat)
+  }
+
+  func testARegionOpensAChatBesideItAndItsQuestionsAreAskBolttys() throws {
     let (controller, conversations, view) = try makeSelectingController()
+    let asker = chatMaking(conversations)
+    let chat = try openRegionChat(controller, view, asker: asker)
+    XCTAssertEqual(view.screenSelectionPhase, .idle, "the region now belongs to the chat")
+
+    view.field.setDraft(PromptDraft("What is this?"))
+    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+    let sent = expectation(for: NSPredicate { _, _ in asker.asked != nil }, evaluatedWith: nil)
+    wait(for: [sent], timeout: 5)
+
+    XCTAssertEqual(asker.asked?.words.trimmingCharacters(in: .whitespacesAndNewlines), "What is this?")
+    XCTAssertTrue(conversations.startedPrompts.isEmpty, "Ask Boltty's, not a chat of the panel's")
+    XCTAssertEqual(view.addressedSessionIDForTesting, chat, "the chat stays beside the region")
+  }
+
+  func testARegionNoAgentCanAnswerSaysSoAndLetsGo() throws {
+    let (controller, conversations, view) = try makeSelectingController()
+    controller.regionAsker = FakeRegionAsker()
 
     view.selectScreenRegionForTesting(CGRect(x: 120, y: 200, width: 300, height: 180))
-    view.pressEscapeForTesting()
-    RunLoop.current.run(until: Date().addingTimeInterval(AgentPaletteMetrics.regionHandOverDuration + 0.2))
 
     XCTAssertEqual(view.screenSelectionPhase, .idle)
-    XCTAssertEqual(view.screenOutlinesForTesting, [])
-    XCTAssertFalse(controller.isShowing)
-    XCTAssertTrue(conversations.startedPrompts.isEmpty, "what was said goes with the region")
+    XCTAssertNil(view.addressedSessionIDForTesting)
+    XCTAssertNotNil(view.visibleErrorForTesting)
+    XCTAssertTrue(conversations.startedPrompts.isEmpty)
   }
 
-  func testARegionsQuestionIsSpokenNotTyped() throws {
-    let (_, _, view) = try makeSelectingController()
-    view.selectScreenRegionForTesting(CGRect(x: 120, y: 200, width: 300, height: 180))
-    view.field.insertText("W", replacementRange: NSRange(location: NSNotFound, length: 0))
-    XCTAssertEqual(view.field.string, "")
-    XCTAssertTrue(view.isCompactListeningForTesting)
+  func testARegionIsOfferedToAnAgentThatTakesNoFiles() throws {
+    let (controller, conversations, view) = try makeSelectingController { $0.agentsAcceptingAttachments = [] }
+    _ = try openRegionChat(controller, view, asker: chatMaking(conversations))
+  }
+
+  func testEscapeClosesTheRegionChatAndLetsTheRegionGo() throws {
+    let (controller, conversations, view) = try makeSelectingController()
+    let asker = chatMaking(conversations)
+    _ = try openRegionChat(controller, view, asker: asker)
+
+    view.pressEscapeForTesting()
+    let closed = expectation(for: NSPredicate { _, _ in !controller.isShowing }, evaluatedWith: nil)
+    wait(for: [closed], timeout: 5)
+
+    XCTAssertEqual(asker.dropped, 1)
+    XCTAssertEqual(view.screenOutlinesForTesting, [])
+    XCTAssertTrue(conversations.startedPrompts.isEmpty)
+  }
+
+  func testStepsFreeTheScreenAndTheirEndLocksItAgain() throws {
+    let (controller, conversations, view) = try makeSelectingController()
+    let asker = chatMaking(conversations)
+    _ = try openRegionChat(controller, view, asker: asker)
+
+    asker.onGuiding?(true)
+    XCTAssertEqual(view.regionChat?.isGuiding, true)
+    asker.onGuiding?(false)
+    XCTAssertEqual(view.regionChat?.isGuiding, false)
+  }
+
+  func testAHandOverIsSaidUnderTheRegionChat() throws {
+    let (controller, conversations, view) = try makeSelectingController()
+    let asker = chatMaking(conversations)
+    _ = try openRegionChat(controller, view, asker: asker)
+
+    asker.onNotice?("Claude Code's limit is used up · Codex answers", false)
+
+    XCTAssertEqual(view.visibleErrorForTesting, "Claude Code's limit is used up · Codex answers")
   }
 
   func testARegionOverAnOpenChatIsACardInItsComposer() throws {
@@ -567,22 +606,6 @@ final class AgentPaletteControllerTests: XCTestCase {
       view.screenOutlinesForTesting,
       [CGRect(x: 40, y: 60, width: 200, height: 120).offsetBy(dx: -origin.x, dy: -origin.y)],
       "its place stays outlined as long as the card is there")
-  }
-
-  func testChoosingAnotherAgentRecoloursADrawnRegion() throws {
-    let (_, conversations, view) = try makeSelectingController {
-      $0.launchable = [AgentId.claude.rawValue, AgentId.codex.rawValue]
-      $0.plannedProvider = AgentId.claude.rawValue
-    }
-    view.selectScreenRegionForTesting(CGRect(x: 120, y: 200, width: 300, height: 180))
-    let before = view.screenSelectionPaletteForTesting
-
-    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:))))
-
-    XCTAssertEqual(view.agentForNewPrompt, .codex)
-    XCTAssertEqual(view.screenSelectionPhase, .editing)
-    XCTAssertNotEqual(view.screenSelectionPaletteForTesting, before)
-    _ = conversations
   }
 
   func testARegionWithoutScreenRecordingSaysWhereToAllowIt() throws {
@@ -1663,16 +1686,26 @@ final class BolttyAISessionManagementTests: XCTestCase {
 @MainActor
 private final class FakeRegionAsker: RegionAsking {
   var asked: (words: String, selection: ScreenSelection)?
+  var makeChat: (() -> UUID)?
+  private(set) var chat: UUID?
+  private(set) var dropped = 0
   var answeringAgent: AgentId? { nil }
-  func regionReady(agent: AgentId?) {}
-  func regionDropped() {}
+  func regionReady(agent: AgentId?) {
+    if chat == nil { chat = makeChat?() }
+  }
+  func regionDropped() {
+    dropped += 1
+    chat = nil
+  }
+  func regionExpanded() { chat = nil }
   func ask(
     _ words: String, about selection: ScreenSelection, on displayFrame: CGRect, agent: AgentId?, byVoice: Bool
   ) -> Bool {
     asked = (words, selection)
     return true
   }
-  func faceLeft(from point: CGPoint?) {}
-  var askedConversationID: UUID? { nil }
+  var askedConversationID: UUID? { chat }
   var onAskedConversationChange: ((UUID?) -> Void)?
+  var onNotice: ((_ message: String, _ isFailure: Bool) -> Void)?
+  var onGuiding: ((Bool) -> Void)?
 }
