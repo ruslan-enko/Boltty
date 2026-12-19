@@ -293,21 +293,6 @@ final class AgentAdapterLiveTests: XCTestCase {
                   "the reply after the steer goes below it; got: \(textAfter.suffix(200))")
   }
 
-  func testCodexAndOpenCodeReportTheirDays() async throws {
-    let codex = CodexClient()
-    if await codex.probe().isAvailable {
-      let history = await codex.activityHistory()
-      XCTAssertEqual(history?.days.count, AgentActivityHistory.window, "account/usage/read")
-      await codex.shutdown()
-    }
-    let openCode = OpenCodeClient()
-    if await openCode.probe().isAvailable {
-      let history = await openCode.activityHistory()
-      XCTAssertEqual(history?.unit, .steps, "/api/experimental/session/stats")
-      await openCode.shutdown()
-    }
-  }
-
   func testCodexReportsItselfInstalledAndSignedIn() async throws {
     let client = CodexClient()
     let availability = await client.probe()

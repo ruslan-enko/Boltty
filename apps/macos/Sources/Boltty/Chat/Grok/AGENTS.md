@@ -25,7 +25,10 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   without `rewind_points.jsonl` does not load in 2.0 ("Path not found"), so its chat goes
   on in a new session.
 - Grok mints session ids (`session/new`). `session/load` replays history as
-  notifications into the asking process and is **not** a read; read the record
+  notifications into the asking process and is **not** a read. 2.0.25 offers `resume`,
+  `close` and `list` in `initialize`'s `sessionCapabilities`: `session/resume` loads with no
+  replay, and `session/close` lets a session go without the process; Boltty takes each
+  where offered (`sessionOffers`), for Antigravity alike; read the record
   (`GrokChatHistoryTranscript`, Grok 2's first). `send` loads a session it
   has not seen (`ensureLoaded`). **`session/load` requires `cwd`** (1.0.77: "missing
   field `cwd`"); without it every chat after a relaunch read as forgotten and went on
@@ -49,8 +52,9 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
 - `session/prompt` returns only when the turn ends; streaming is
   `session/update`. `session/cancel` is a notification, not a request.
 - The model catalogue is in `initialize`'s `_meta.modelState` (1.0.52); a throwaway
-  `session/new` is the fallback only, because it starts MCP servers. 2.0.15 lists one
-  model, `grok-4.7`, with no efforts, and `session/set_config_option reasoning_effort`
+  `session/new` is the fallback only, because it starts MCP servers. 2.0.25 lists there one
+  model, `default` named "Auto" (`acceptsUnlistedModelIds: true`; `session/new` says it runs
+  `grok-4.7`), so the menu reads "Default"; 2.0.15 listed `grok-4.7` with no efforts, and `session/set_config_option reasoning_effort`
   answers "unknown config option" (its only option is `model`): the effort is the
   model's (the record says `grok-4.7-medium`) or `grok agent --reasoning-effort` for a
   whole process. So Grok declares no `.reasoningEffort` and sends no effort
@@ -72,7 +76,8 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   "Always Allow" was, and three pictures were denied.
 - `session/set_mode` takes `ask`, `default` and `plan` only (1.0.92). Auto-review is
   the launch flag `--permission-mode auto`, for the whole process, so its chats run
-  in a second process (`ModeSplitClient`, moved by `session/load` before a send);
+  in a second process, the same `ACPClient`'s apart lane (`ACPAgent.apart`; a chat whose
+  mode changes is let go on one lane and loaded on the other before its next send);
   `/auto-review` sent over ACP is words to the model. Always Approve is the text
   `/always-approve on|off` as a `session/prompt`: no model turn, that session only,
   not written to `chat_history.jsonl`.
@@ -99,3 +104,9 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   list is the one a chat's session sent (by folder, else the person's own
   skills): none until a Grok chat has run. `/name args` as text runs the skill;
   `chat_history.jsonl` keeps it inside `<user_query>`.
+- A spent plan is no stop reason (2.0.25, measured): `session/prompt` answers JSON-RPC
+  `-32003` "Rate limited", `data: {failure: "rate_limited_changeable", message: "You've hit
+  your usage limit: …"}`, with no reset, while `grok usage --json` said 50.5 %. The peer keeps
+  `data` (`JSONRPCPeer.Failure.reason`, `detail`) and `RateLimitHit.acp` reads it, so the turn
+  fails as a limit and the agent counts as spent; read as a transport error, the chat was a
+  plain failure and an `.idle` after it hid even that.

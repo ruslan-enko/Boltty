@@ -87,6 +87,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | A chat's outbox: send, queue, retry, hand over | `Chat/Store/ChatOutbox.swift` (`ChatOutbox`, `QueuedWords`) |
 | Engine — the one seam between store and adapters | `Chat/Store/ConversationEngine.swift` |
 | Adapter protocol, capabilities, registry | `Chat/Agent/AgentClient.swift`, `AgentCapabilities.swift`, `AgentRegistry.swift` (`FakeAgentClient` drives tests) |
+| A spent plan, recognised from each CLI's own evidence | `Chat/Agent/RateLimitHit.swift` (Claude Code's `rate_limit_event`, Codex's `codexErrorInfo`, ACP's refusal code and `data`, Antigravity's record); an adapter hands it what it read and marks the failure, so routing, the card and hand-over see one `.rateLimited` |
 | Line-protocol plumbing | `Chat/Agent/JSONLineProcess.swift`, `JSONRPCPeer.swift` (calls, deadlines, requests and `IdleReaper` for Codex and ACP), `OneShotCommand.swift`, `JSONObject.swift` |
 | Adapters | `Chat/OpenCode/`, `Chat/ClaudeCode/` (live and record read one frame alike: `ClaudeCodeFrames`), `Chat/Codex/`, `Chat/Grok/`, `Chat/Antigravity/` |
 | CLI records, transcript readers, usage stats | `Chat/Native/` |
@@ -107,7 +108,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | First run | `UI/FirstRunShowController.swift`, `UI/Settings/SetupWindow.swift` |
 | Permissions window | `Services/AccessPermissions.swift`, `UI/Settings/AccessPermissionsWindow.swift` |
 | Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `ChatWorkspaceCoordinator.routingOrder`, `ChatOutbox` (`AgentHandOver.decide`) |
-| Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort, mode and hidden models as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
+| Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort and mode as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyMarks.swift` (the pointer, drawings and step hints on the screen), `UI/AskBolttyDrawingLayer.swift`; the region is the panel's, its frozen screen and readings `Services/ScreenGrab.swift`, and the panel hands the question over through one seam, `RegionAsking` |
 | Automations | `Chat/Automations/` (`Automation`, `AutomationSchedule`, `AutomationStore`, `AutomationScheduler`, `AutomationWords`, the coordinator's `startAutomationRun`), `UI/RepeatMenu.swift`, `UI/Settings/AutomationsSettings.swift` |
 | Dictation, speech, sounds | `Services/` (`BilingualDictationEngine`, `SpeechOutput`, `InterfaceSounds`), sounds rendered by `scripts/render-sounds.py` |
@@ -143,12 +144,14 @@ chosen as in its TUI. An approval turns plan mode off; nothing else does.
 
 **Forks.** Fork from Here (an answer's right click) and Fork Chat (a list row's)
 make a new chat that goes on from the end of that turn: a fork of the CLI's session where
-the agent declares `.forking` (Claude Code, Codex, OpenCode), else its messages carried
-as under *Fork Chat In* (Grok, Antigravity). A native fork opens
+the agent declares `.forking` (Claude Code, Codex, OpenCode), or `.forkingAtEnd` and the
+turn is the chat's last (Antigravity: `session/fork` copies a whole session), else its
+messages carried as under *Fork Chat In* (Grok). A native fork opens
 at once with the messages it goes on from, copied in Boltty
 (`ConversationEngine.fork`); its session is made from `Conversation.forkedFrom` by
 its first message (`AgentSessionOptions.forkFrom`), so a fork never written to
-leaves nothing in the CLI's history.
+leaves nothing in the CLI's history. A `.forkingAtEnd` fork is made at once: its copy is the
+source's whole session, and made later it took in what the source said meanwhile.
 
 **Fork Chat In** and **Fork from Here In** go on in another agent: each ready,
 enabled agent but the chat's own, for any agent's chat (`forkAgents`, `ForkInMenu`:
@@ -329,6 +332,14 @@ inherited whole (filtering breaks `gh` and `git push` and removes no
 capability); what Boltty generates stays its own — `OPENCODE_SERVER_PASSWORD`
 goes to its own server's process only. Boltty controls what the agent *does*
 (approvals, working folder, permission mode), not what it can reach.
+
+macOS counts every CLI Boltty starts, and all it runs, as Boltty (its responsible
+process: a plain `Process`), so they use Boltty's privacy grants — Screen Recording,
+the microphone, Finder automation, folders — without a prompt of their own. A
+terminal does the same with its grants, and so do Codex's and Claude's apps, T3 Code
+and the editors. Kept on purpose: disclaiming the children
+(`responsibility_spawnattrs_setdisclaim`) would have macOS ask "node" or "claude" for
+each folder, again after every CLI update. README and SECURITY.md say so.
 
 ## Adapter facts
 
@@ -543,7 +554,7 @@ The loop that must keep working:
   of its `.gitignore` left out; 40 000 entries or 2 s); where a file is gives way
   at whole folders from the front ("…/Screenshots", `SuggestionPlace`), or not at all; home, the default, and
   any folder holding it are Spotlight's, Library and dot-folders left out. A
-  bare `@` lists the newest: modified there, or used in the last 14 days, files before folders (a typed search puts a folder `FileMention.folderPenalty` lower, so a file named so comes first). A file or folder chosen for 0.4 s is previewed over its row (`MentionPreview`, on the list's own glass, 220 wide and only as tall as what it shows: a picture, PDF or video at its own shape up to 120 high, four lines of a text file or a folder's names, else the file's icon beside its name), its name and kind, size and pixels under it; on a help tag's grey with a fixed well it stood too large; it follows the choice at once after that, and stands under the row where above it would cover the shell. Chats have none. Not in
+  bare `@` lists the newest: modified there, or used in the last 14 days, files before folders (a typed search puts a folder `FileMention.folderPenalty` lower, so a file named so comes first). A file or folder chosen for 0.9 s is previewed over its row (`MentionPreview`, on the list's own glass, 220 wide and only as tall as what it shows: a picture, PDF or video whole, at its own shape up to 120 high, its reveal in the same frame (at 0.4 s it flashed up as the arrows passed, and the reveal's centred crop gave way to a crop from the top), four lines of a text file or a folder's names, else the file's icon beside its name), its name and kind, size and pixels under it; on a help tag's grey with a fixed well it stood too large; it follows the choice at once after that, and stands under the row where above it would cover the shell. Chats have none. Not in
   the list's search, while listening, or over a region. From two letters it also
   lists up to three of Boltty's chats whose name holds them, first
   (`ChatMention`, the open chat left out): chosen, the chat is a card tagged Chat
@@ -728,12 +739,21 @@ The loop that must keep working:
   is said there**, not as a line of its own above it ("Reading config.ts",
   "Running npm test", else "Thinking"; `liveWork`, `liveWords`), and joins the
   transcript as its folded line once the agent speaks again or the turn ends:
-  a line of work over a "Thinking" line read as two statuses. The agent's eyes stand after its words, the eyes alone
+  a line of work over a "Thinking" line read as two statuses. **A press opens it**, as
+  Claude Code's ctrl+o does: a chevron after the eyes, and under the line hang that work's
+  rows, the thought, every command and the one running, on the work thread with no heading
+  of their own (`PaletteActivityGroupView(showsHead: false)`, `liveWorkOpen`); the
+  three-line output under it goes, since the running row holds it. It stays open for the
+  turn, and the run it showed joins the transcript open (its group id is kept in
+  `expandedActivities`). The agent's eyes stand after its words, the eyes alone
   (`ThinkingEyesView`, in its light, `arrivalLight`, top to foot): they look round
   an unseen ball once every 3 s at an even pace, as one pair, leaning a little with its
   curve and drawing a little together toward its sides, and blink halfway; still under
   Reduce Motion. A pair sliding flat round a circle read as two dots, not as looking;
   each eye leaning on its own, eased at every quarter, they drifted apart.
+  Its words wear the agent's light sweeping across them, as a working row's title does
+  (`ShimmerBand`, still under Reduce Motion): grey words and small eyes alone did not read
+  as work going on.
   The line alone, still, read as nothing happening; a blinking caret said nothing of
   who worked, and the whole face there was a second face under the header's. Its words, the running
   command's output under it and a queued request are in secondary ink: in primary they
@@ -1028,10 +1048,11 @@ The loop that must keep working:
   `AgentClient.chatTitle`, `ChatNaming`, `Conversation.hasOwnName`), fades in on
   the row, keeps the row's place and stays when the talk moves on. OpenCode,
   Grok and Codex name their sessions themselves, so it is read off their records
-  (waited for over 22 s). Claude Code's print mode and Antigravity name nothing,
-  so it is asked of the smallest model they list, in a folder of its own, at a
-  small cost to the plan (5.5 s; `--no-session-persistence`, nothing left on
-  disk). `agy` cannot keep no record: each name leaves one conversation, which is
+  (waited for over 22 s). Claude Code names a chat on request: its control channel's
+  `generate_session_title` answers from the chat's request in its language (2.4 s), in
+  the chat's own process or a throwaway one. Antigravity names nothing, so it is asked
+  of the smallest model it lists, in a folder of its own, at a small cost to the plan.
+  `agy` cannot keep no record: each name leaves one conversation, which is
   left alone. No name is no failure: the request stays, and
   the next turn tries again. Ask Boltty chats are not named, and what the
   person typed is still found by search, off the transcript. A row's title is regular and rests in a quieter ink (`historyRowRestingInk`, label at 62%, made by `labelInk` to resolve in the panel's dark appearance: a system colour given an alpha is resolved where it is made, and on a light Mac the titles were black), as the tabs' names do; the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. A tab's badge is that blue, counting its chats unread or waiting (`setBadge`); a white dot there for work was removed: a white dot, a blue number and a blue row dot were three marks to learn, and work shows on its row. **A row is
@@ -1590,12 +1611,13 @@ Codex's own is still never offered (*Adapter facts*).
   one line of what a new chat would use (or why it can't), its switch.
   A row opens the agent's own page (`SettingsLocation`, in the back/forward
   history; only the page is stored): the agent and its switch,
-  model, **Models in the Menu** (a switch per model: which ones a chat's model menu lists,
-  `boltty.hiddenModelsByProvider`; the chat's own model always stays), reasoning,
+  model, reasoning,
   permissions (the chosen mode's words when it is not the first), its
   limits (*Limits in Settings*), and the face's shape, gradient and finish, each a strip
   of named tiles (`MascotChoiceRows`, `RingedChoice`); a grey square round the chosen
-  face, unnamed, was there and was retired. Never expand every agent on
+  face, unnamed, was there and was retired. Models in the Menu, a switch per model
+  hiding it from a chat's model menu, was there and was removed: a list of switches to
+  find a model in; `boltty.hiddenModelsByProvider` is inert on disk. Never expand every agent on
   the list again. `-boltty.settings.agent claude` opens an agent's page.
 - **Installing an agent** (`AgentInstaller`): one not here has Install in place of
   its switch (setup's first step, Settings › Agents). A press downloads the maker's
@@ -2111,7 +2133,9 @@ Codex's own is still never offered (*Adapter facts*).
   `BOLTTY_NOTARY_PROFILE`, hardened runtime, notarized, stapled — written,
   never yet run. Otherwise the self-signed "Boltty Development" identity
   (`setup-local-signing.sh`), else ad hoc; not notarized, so the first open needs
-  Open Anyway. A stable identity keeps microphone, Input Monitoring and
+  Open Anyway. Every release has the hardened runtime, whichever identity signs
+  it, and `release.sh` refuses one without: without it `DYLD_INSERT_LIBRARIES`
+  could load code into Boltty and use its microphone, screen and Automation grants. A stable identity keeps microphone, Input Monitoring and
   Automation grants across versions. Debug builds sign with the same identity
   (`Config/Signing.local.xcconfig`) with hardened runtime off (library
   validation refuses the debug dylib). A grant pinned to an ad hoc build needs

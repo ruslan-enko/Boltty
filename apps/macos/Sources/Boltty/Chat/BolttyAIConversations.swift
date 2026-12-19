@@ -366,10 +366,9 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     let models = capabilities.contains(.modelSwitching) ? engine.models(for: id) : []
     let isGone = engine.modelIsGone(for: id)
     let current = isGone ? nil : models.option(for: conversation.model) ?? models.agentDefault
-    let hidden = agentPreferences(agent.rawValue).hiddenModels
     return BolttyAIModelMenu(
       agent: agent,
-      models: models.filter { !hidden.contains($0.id) || $0 == current },
+      models: models,
       current: current,
       goneName: isGone ? conversation.model?.displayName : nil,
       efforts: capabilities.contains(.modelSwitching) ? engine.effortOptions(for: id) : [],

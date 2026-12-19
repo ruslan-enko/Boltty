@@ -6,18 +6,12 @@ struct AgentCapabilities: OptionSet, Sendable, Hashable {
   init(rawValue: Int) { self.rawValue = rawValue }
 
   static let modelSelection = AgentCapabilities(rawValue: 1 << 0)
-  static let permissions = AgentCapabilities(rawValue: 1 << 1)
-  static let questions = AgentCapabilities(rawValue: 1 << 2)
   static let attachments = AgentCapabilities(rawValue: 1 << 3)
   static let images = AgentCapabilities(rawValue: 1 << 4)
   static let interrupt = AgentCapabilities(rawValue: 1 << 5)
-  static let resumeSession = AgentCapabilities(rawValue: 1 << 6)
   static let workingDirectory = AgentCapabilities(rawValue: 1 << 7)
   static let reasoningEffort = AgentCapabilities(rawValue: 1 << 8)
-  static let usageReporting = AgentCapabilities(rawValue: 1 << 10)
   static let terminableTurn = AgentCapabilities(rawValue: 1 << 11)
-
-  static let rereadableTranscript = AgentCapabilities(rawValue: 1 << 12)
 
   static let usageLimits = AgentCapabilities(rawValue: 1 << 13)
 
@@ -26,8 +20,6 @@ struct AgentCapabilities: OptionSet, Sendable, Hashable {
   static let compaction = AgentCapabilities(rawValue: 1 << 15)
 
   static let steering = AgentCapabilities(rawValue: 1 << 16)
-
-  static let activityHistory = AgentCapabilities(rawValue: 1 << 17)
 
   static let permissionMessage = AgentCapabilities(rawValue: 1 << 18)
 
@@ -42,6 +34,8 @@ struct AgentCapabilities: OptionSet, Sendable, Hashable {
   static let planMode = AgentCapabilities(rawValue: 1 << 23)
 
   static let forking = AgentCapabilities(rawValue: 1 << 25)
+
+  static let forkingAtEnd = AgentCapabilities(rawValue: 1 << 29)
 
   static let fileUndo = AgentCapabilities(rawValue: 1 << 26)
 

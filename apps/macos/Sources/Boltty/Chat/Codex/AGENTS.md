@@ -44,6 +44,13 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   `permissions` back; an empty object grants nothing. The card shows them.
 - `item/tool/requestUserInput` is a real multiple-choice question; the answer
   maps question id to the option's `label`.
+- `request_user_input_async` (0.178, offered on gpt-6-luna, not on gpt-5.6-luna) asks
+  without waiting: no server request, an `agentMessage` with `delivery: "async"` and
+  `questions [{title, options?: [String]}]` whose `text` lists them as markdown; the rollout
+  files the same item (`AgentMessage`) under `item_completed`. The turn goes on and the
+  answer is the next user message, so it is a late question card from the start
+  (`CodexMapper.asyncQuestions`, `askWithoutWaiting`): words always count as an answer
+  (0.179, measured).
 - A turn is the message: one bubble per turn.
 - `thread/resume` writes to the rollout, so threads are **read** off the rollout
   (`CodexRolloutTranscript`) and resumed only to send, with `excludeTurns: true`.
@@ -68,6 +75,9 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
 - A `reasoning` item's `summary` and `content` are arrays of strings (0.172); the
   rollout keeps the summary as `summary_text` parts, empty unless summaries were asked
   for. Read as one string, a finished thought wiped the words it had streamed.
+  `turn/start` asks for them with `summary: "auto"` (0.179's `ReasoningSummary`: `auto`,
+  `concise`, `detailed`, `none`): without it a thought came empty and the working line
+  said only "Thinking".
 - The rollout files each finished item as `event_msg` `item_completed` in the
   app-server's shape, but PascalCase (`CommandExecution`, `McpToolCall`); read
   through `CodexMapper.rolloutItem`, a command keeps its command line, exit code
@@ -119,3 +129,13 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   shows each (0.167). Neither has a "none": a level stays until another is sent,
   so Codex and Grok do not declare `.effortReset` and their menu offers no way back
   to Default.
+- 0.179's schema (`--experimental`) has an `imageGeneration` item (`savedPath`,
+  `revisedPrompt`, `status`, `failure`; `image_generation` is stable and on): the live chat
+  shows it as a row whose picture is a file card (`AgentActivity.made`). Its rollout form is
+  not measured: asked for a picture on a free plan, Codex went to its `imagegen` skill and
+  Runway instead, so the rollout reader takes an `ImageGeneration` item with either spelling
+  (`savedPath` or `saved_path`) until a recorded one says which. Also in 0.179, unused:
+  `thread/name/updated`, `model/rerouted` (`highRiskCyberActivity`),
+  `thread/approveGuardianDeniedAction` and `guardianWarning`, `thread/goal/*`,
+  `thread/queue/*`, `thread/settings/update`, `turn/settings/update`, `account/rateLimits/read`'s
+  `rateLimitsByLimitId` and `rateLimitResetCredits`; `serviceTiers` is empty on a free plan.

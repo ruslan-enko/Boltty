@@ -172,8 +172,8 @@ final class PaletteChangeSummaryView: NSView {
       x: width - inset + Self.undoOverhang - undoWidth, y: ((header - undoHeight) / 2).rounded(),
       width: undoWidth, height: undoHeight)
     let room = max(0, width - inset * 2 - (undoWidth > 0 ? undoWidth + inset : 0))
-    let totalsWidth = min(ceil(totals.intrinsicContentSize.width), room)
-    let titleWidth = min(ceil(title.intrinsicContentSize.width), max(0, room - totalsWidth - Self.titleGap))
+    let totalsWidth = min(Self.fullWidth(of: totals), room)
+    let titleWidth = min(Self.fullWidth(of: title), max(0, room - totalsWidth - Self.titleGap))
     title.frame = Self.centred(title, x: inset, width: titleWidth, in: 0, height: header)
     totals.frame = Self.centred(totals, x: inset + titleWidth + Self.titleGap, width: totalsWidth, in: 0, height: header)
     var y = header
@@ -195,6 +195,11 @@ final class PaletteChangeSummaryView: NSView {
   private static func centred(_ field: NSTextField, x: CGFloat, width: CGFloat, in top: CGFloat, height: CGFloat) -> NSRect {
     let lineHeight = ceil(field.intrinsicContentSize.height)
     return NSRect(x: x, y: (top + (height - lineHeight) / 2).rounded(), width: width, height: lineHeight)
+  }
+
+  // A label measures a fraction short of what it draws, and a field that short truncates or wraps.
+  static func fullWidth(of field: NSTextField) -> CGFloat {
+    ceil(max(field.intrinsicContentSize.width, field.attributedStringValue.size().width + 4)) + 1
   }
 
   static let titleGap: CGFloat = 6
@@ -229,6 +234,8 @@ final class PaletteChangeSummaryView: NSView {
 
   static func counts(added: Int, removed: Int, size: CGFloat = AgentPaletteMetrics.typeMeta) -> NSAttributedString {
     let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .medium)
+    let line = NSMutableParagraphStyle()
+    line.lineBreakMode = .byClipping
     let words = NSMutableAttributedString()
     if added > 0 {
       words.append(NSAttributedString(
@@ -240,6 +247,7 @@ final class PaletteChangeSummaryView: NSView {
         string: "\u{2212}\(removed)",
         attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.previewDiffRemovedInk]))
     }
+    words.addAttribute(.paragraphStyle, value: line, range: NSRange(location: 0, length: words.length))
     return words
   }
 }
@@ -335,7 +343,7 @@ final class PaletteChangeRowView: NSView {
     let glyph = AgentPaletteMetrics.previewActivityGlyphSize
     let height = bounds.height
     chevron.frame = NSRect(x: inset, y: ((height - glyph) / 2).rounded(), width: glyph, height: glyph)
-    let countsWidth = ceil(counts.intrinsicContentSize.width)
+    let countsWidth = counts.attributedStringValue.length == 0 ? 0 : PaletteChangeSummaryView.fullWidth(of: counts)
     let lineHeight = ceil(path.intrinsicContentSize.height)
     let countsHeight = ceil(counts.intrinsicContentSize.height)
     counts.frame = NSRect(

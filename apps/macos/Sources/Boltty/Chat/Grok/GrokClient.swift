@@ -20,6 +20,12 @@ struct ACPAgent: Sendable {
   var planFile: (@Sendable (JSONObject) -> String?)? = nil
   var turnLimit: (@Sendable (String) -> MessageFailure?)? = nil
   var reads = Reads()
+  var apart: Apart? = nil
+
+  struct Apart: Sendable {
+    var arguments: [String]
+    var takes: @Sendable (_ permissionMode: String?) -> Bool
+  }
 
   enum LimitsRead: Sendable {
     case answered(AgentUsage?)
@@ -39,9 +45,8 @@ struct ACPAgent: Sendable {
     displayName: "Grok",
     arguments: ["--permission-mode", "default", "agent", "stdio"],
     capabilities: [
-      .modelSelection, .modelSwitching, .permissions, .attachments, .images, .interrupt, .resumeSession,
-      .workingDirectory, .usageReporting,
-      .rereadableTranscript, .usageLimits, .questions, .commands, .planMode,
+      .modelSelection, .modelSwitching, .attachments, .images, .interrupt, .workingDirectory,
+      .usageLimits, .commands, .planMode,
     ],
     history: { try GrokChatHistoryTranscript.transcript(sessionID: $0) },
     output: { GrokChatHistoryTranscript.output(sessionID: $0, toolID: $1) },
@@ -52,7 +57,8 @@ struct ACPAgent: Sendable {
     elicitMethods: ["x.ai/mcp/elicit", "_x.ai/mcp/elicit"],
     alwaysApproveCommand: true,
     effortConfigID: nil,
-    reads: Reads(limits: ACPAgent.grokLimits)
+    reads: Reads(limits: ACPAgent.grokLimits),
+    apart: Apart(arguments: ["--permission-mode", "auto", "agent", "stdio"], takes: { $0 == "auto" })
   )
 
   static func grokLimits(_ executable: String) async -> LimitsRead {
@@ -62,12 +68,6 @@ struct ACPAgent: Sendable {
     else { return .unsupported }
     return .answered(AgentUsage.grok(json))
   }
-
-  static let grokAutoReview: ACPAgent = {
-    var agent = ACPAgent.grok
-    agent.arguments = ["--permission-mode", "auto", "agent", "stdio"]
-    return agent
-  }()
 }
 
 final class ACPClient: AgentClient, @unchecked Sendable {
@@ -87,9 +87,18 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   private let log = Logger(subsystem: "com.boltty", category: "acp-client")
   private let lock = NSLock()
-  private var process: JSONLineProcess?
-  private var peer: JSONRPCPeer?
-  private var startTask: Task<JSONObject, Error>?
+  enum Lane: Hashable, Sendable { case usual, apart }
+
+  struct Asked: Hashable, Sendable {
+    let lane: Lane
+    let id: JSONRPCID
+  }
+
+  private var processes: [Lane: JSONLineProcess] = [:]
+  private var peers: [Lane: JSONRPCPeer] = [:]
+  private var startTasks: [Lane: Task<JSONObject, Error>] = [:]
+  private var sessionOffers: [Lane: Set<String>] = [:]
+  private var apartSessions: Set<String> = []
   private var eventContinuation: AsyncStream<AgentEventEnvelope>.Continuation?
   private var sessions: [String: LiveSession] = [:]
   private var commandsByFolder: [String: [AgentCommand]] = [:]
@@ -134,7 +143,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   private struct PendingPermission {
-    let rpcID: JSONRPCID
+    let rpcID: Asked
     let sessionID: String
     let optionsByDecision: [PermissionDecision: String]
     let rejectOptionID: String?
@@ -143,12 +152,12 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   private struct PendingPlan {
-    let rpcID: JSONRPCID
+    let rpcID: Asked
     let sessionID: String
   }
 
   private struct PendingAsk {
-    let rpcID: JSONRPCID
+    let rpcID: Asked
     let sessionID: String
     let parts: [(question: String, labels: [String], previews: [String: String], multiple: Bool)]
   }
@@ -161,6 +170,14 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     var permission: PendingPermission? { if case let .permission(found) = self { found } else { nil } }
     var plan: PendingPlan? { if case let .plan(found) = self { found } else { nil } }
     var ask: PendingAsk? { if case let .ask(found) = self { found } else { nil } }
+
+    var rpcID: Asked {
+      switch self {
+      case let .permission(found): found.rpcID
+      case let .plan(found): found.rpcID
+      case let .ask(found): found.rpcID
+      }
+    }
   }
 
   private func waiting<Found>(_ requestID: String, _ kind: (Waiting) -> Found?) -> Found? {
@@ -252,14 +269,16 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func createSession(id: String, options: AgentSessionOptions) async throws -> RemoteSessionInfo {
-    _ = try await connect()
-    let result = try await request("session/new", params: [
-      "cwd": options.directory,
-      "mcpServers": [Any]()
-    ])
+    let lane = lane(for: options)
+    _ = try await connect(lane)
+    var params: [String: Any] = ["cwd": options.directory, "mcpServers": [Any]()]
+    let forking = options.forkFrom != nil && offers("fork", on: lane)
+    if forking, let fork = options.forkFrom { params["sessionId"] = fork.sessionID }
+    let result = try await request(forking ? "session/fork" : "session/new", on: lane, params: params)
     guard let sessionID = result.string("sessionId") else {
       throw AgentClientError.transport("\(agent.displayName) did not return a session id.")
     }
+    place(sessionID, on: lane)
 
     let session = LiveSession(id: sessionID, directory: options.directory, model: options.model)
     session.effort = options.effort
@@ -329,8 +348,13 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func prepareSession(_ id: String, options: AgentSessionOptions) async throws {
+    let lane = lane(for: options)
+    if lane != self.lane(of: id) {
+      await letGo(id)
+      place(id, on: lane)
+    }
     lock.withLock { wantedOptions[id] = options }
-    _ = try await connect()
+    _ = try await connect(lane)
     try await ensureLoaded(id)
     let current = lock.withLock { () -> (model: ModelSelection?, effort: String?, mode: String) in
       let session = sessions[id]
@@ -426,7 +450,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     let wanted = lock.withLock { wantedOptions[id] }
     let directory = wanted?.directory ?? FileManager.default.currentDirectoryPath
     do {
-      _ = try await request("session/load", params: [
+      _ = try await request(offers("resume", on: lane(of: id)) ? "session/resume" : "session/load", params: [
         "sessionId": id, "cwd": directory, "mcpServers": [Any]()
       ])
     } catch {
@@ -471,7 +495,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     attachments: [OutgoingAttachment],
     to sessionID: String
   ) async throws {
-    _ = try await connect()
+    _ = try await connect(lane(of: sessionID))
     try await ensureLoaded(sessionID)
     guard lock.withLock({ sessions[sessionID] }) != nil else {
       throw AgentClientError.sessionNotFound
@@ -495,19 +519,25 @@ final class ACPClient: AgentClient, @unchecked Sendable {
         let result = try await self.request("session/prompt", params: [
           "sessionId": sessionID,
           "prompt": Self.promptBlocks(text: text, attachments: attachments)
-        ], deadline: nil)
+        ], deadline: nil, keepingRefusal: true)
         self.finishTurn(sessionID: sessionID, stopReason: result.string("stopReason"))
       } catch {
-        self.emit(.sessionFailed(sessionID: sessionID, failure: MessageFailure(
-          name: "\(agent.displayName)TurnError",
-          message: error.localizedDescription
-        )))
-        self.finishTurn(sessionID: sessionID, stopReason: nil)
+        self.finishTurn(sessionID: sessionID, stopReason: nil, failure: self.turnFailure(error))
       }
     }
   }
 
-  private func finishTurn(sessionID: String, stopReason: String?) {
+  private func turnFailure(_ error: Error) -> MessageFailure {
+    guard let refusal = error as? JSONRPCPeer.Failure else {
+      return MessageFailure(name: "\(agent.displayName)TurnError", message: error.localizedDescription)
+    }
+    return MessageFailure(
+      name: refusal.reason ?? "\(agent.displayName)TurnError",
+      message: refusal.detail ?? refusal.message,
+      rateLimit: RateLimitHit.acp(refusal))
+  }
+
+  private func finishTurn(sessionID: String, stopReason: String?, failure: MessageFailure? = nil) {
     let planFile = lock.withLock { () -> String? in
       defer { sessions[sessionID]?.planFile = nil }
       return sessions[sessionID]?.planning == true ? sessions[sessionID]?.planFile : nil
@@ -521,7 +551,8 @@ final class ACPClient: AgentClient, @unchecked Sendable {
         kind: .plan(PlanPrompt(markdown: markdown, toolCallID: nil, endedTurn: true, answers: [.proceed]))
       )))
     }
-    let limit = stopReason == "end_turn" ? agent.turnLimit?(sessionID) : nil
+    let recordedLimit = stopReason == "end_turn" ? agent.turnLimit?(sessionID) : nil
+    let limit = recordedLimit ?? failure
     let finished: (reply: ConversationMessage, wording: [String])? = lock.withLock {
       guard let session = sessions[sessionID], let messageID = session.pendingMessageID
       else { return nil }
@@ -530,7 +561,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       guard let index = session.messages.firstIndex(where: { $0.id == replyID }) else { return nil }
       session.messages[index].completedAt = Date()
       var wording: [String] = []
-      if limit != nil {
+      if recordedLimit != nil {
         wording = session.messages[index].parts.compactMap { if case .text = $0 { $0.id } else { nil } }
         session.messages[index].parts.removeAll { wording.contains($0.id) }
       }
@@ -544,7 +575,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     }
     if let limit {
       emit(.sessionFailed(sessionID: sessionID, failure: limit))
-      emit(.executionStateChanged(sessionID: sessionID, state: .rateLimited))
+      emit(.executionStateChanged(sessionID: sessionID, state: limit.rateLimit != nil ? .rateLimited : .failed))
     } else {
       emit(.executionStateChanged(sessionID: sessionID, state: .idle))
     }
@@ -671,66 +702,102 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   func shutdown() async {
-    let (peer, process) = lock.withLock { (self.peer, self.process) }
+    await shutdown(.usual)
+    await shutdown(.apart)
+  }
+
+  private func shutdown(_ lane: Lane) async {
+    let (peer, process) = lock.withLock { (peers[lane], processes[lane]) }
     peer?.stopListening()
     process?.closeInput()
     process?.terminate()
     lock.withLock {
-      self.process = nil
-      self.peer = nil
-      self.startTask = nil
-      sessions.removeAll()
-      _ = ledger.expire { $0.ask == nil }
+      processes[lane] = nil
+      peers[lane] = nil
+      startTasks[lane] = nil
+      sessions = sessions.filter { (apartSessions.contains($0.key) ? Lane.apart : .usual) != lane }
+      _ = ledger.expire { $0.ask == nil && $0.rpcID.lane == lane }
     }
   }
 
   func restartIdleProcess() async { await shutdown() }
 
   func release(sessionID: String) async {
-    lock.withLock {
-      sessions[sessionID] = nil
-      wantedOptions[sessionID] = nil
+    await letGo(sessionID)
+    place(sessionID, on: .usual)
+  }
+
+  private func letGo(_ sessionID: String) async {
+    let lane = lane(of: sessionID)
+    let loaded = lock.withLock {
+      defer {
+        sessions[sessionID] = nil
+        wantedOptions[sessionID] = nil
+      }
+      return sessions[sessionID] != nil && peers[lane]?.isRunning == true
+    }
+    if loaded, offers("close", on: lane) {
+      _ = try? await request("session/close", params: ["sessionId": sessionID])
     }
   }
 
+  private func offers(_ capability: String, on lane: Lane) -> Bool {
+    lock.withLock { sessionOffers[lane]?.contains(capability) == true }
+  }
+
+  private func lane(of sessionID: String) -> Lane {
+    lock.withLock { apartSessions.contains(sessionID) } ? .apart : .usual
+  }
+
+  private func lane(for options: AgentSessionOptions) -> Lane {
+    guard let apart = agent.apart, !options.readOnly, apart.takes(options.permissionMode) else { return .usual }
+    return .apart
+  }
+
+  private func place(_ sessionID: String, on lane: Lane) {
+    lock.withLock { apartSessions.toggle(sessionID, on: lane == .apart) }
+  }
+
   @discardableResult
-  private func connect() async throws -> JSONObject {
+  private func connect(_ lane: Lane = .usual) async throws -> JSONObject {
     let task = lock.withLock { () -> Task<JSONObject, Error> in
-      if let startTask { return startTask }
-      let task = Task { try await self.launch() }
-      startTask = task
+      if let started = startTasks[lane] { return started }
+      let task = Task { try await self.launch(lane) }
+      startTasks[lane] = task
       return task
     }
     do {
       return try await task.value
     } catch {
-      lock.withLock { startTask = nil }
+      lock.withLock { startTasks[lane] = nil }
       throw error
     }
   }
 
-  private func launch() async throws -> JSONObject {
+  private func launch(_ lane: Lane) async throws -> JSONObject {
     guard let executable = await locate() else { throw AgentClientError.notInstalled }
 
     let process = JSONLineProcess(
       executable: executable,
-      arguments: agent.arguments,
+      arguments: lane == .apart ? agent.apart?.arguments ?? agent.arguments : agent.arguments,
       category: agent.provider.rawValue
     )
     let peer = JSONRPCPeer(process, name: agent.displayName)
-    peer.onRequest = { [weak self] method, id, params in self?.handleRequest(method, id: id, params: params) }
+    peer.onRequest = { [weak self] method, id, params in
+      self?.handleRequest(method, id: Asked(lane: lane, id: id), params: params)
+    }
     peer.onNotification = { [weak self] method, params in self?.handleNotification(method, params: params) }
     peer.onEnd = { [weak self, weak process] in
       guard let self, let process else { return }
-      self.ended(process)
+      self.ended(process, on: lane)
     }
     process.onExit = { [weak self, weak process, weak peer] status, stderr in
       guard let self else { return }
       self.lock.withLock {
-        if let process, self.process === process {
-          self.process = nil
-          self.peer = nil
-          self.startTask = nil
+        if let process, self.processes[lane] === process {
+          self.processes[lane] = nil
+          self.peers[lane] = nil
+          self.startTasks[lane] = nil
         }
       }
       peer?.failCalls(with: AgentClientError.serverStartFailed(
@@ -739,15 +806,29 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     }
     try process.start()
     lock.withLock {
-      self.process = process
-      self.peer = peer
+      processes[lane] = process
+      peers[lane] = peer
     }
     peer.listen()
 
-    let answer = try await request("initialize", params: [
-      "protocolVersion": 1,
-      "clientCapabilities": ["fs": ["readTextFile": false, "writeTextFile": false]]
-    ])
+    let answer: JSONObject
+    do {
+      answer = try await request("initialize", on: lane, params: [
+        "protocolVersion": 1,
+        "clientCapabilities": ["fs": ["readTextFile": false, "writeTextFile": false]]
+      ])
+    } catch {
+      lock.withLock {
+        if processes[lane] === process {
+          processes[lane] = nil
+          peers[lane] = nil
+        }
+      }
+      peer.close()
+      throw error
+    }
+    let offered = answer.object("agentCapabilities")?.object("sessionCapabilities")?.raw.keys.map { $0 } ?? []
+    lock.withLock { sessionOffers[lane] = Set(offered) }
     scheduleRest()
     return answer
   }
@@ -757,27 +838,30 @@ final class ACPClient: AgentClient, @unchecked Sendable {
   }
 
   private func restIfUnused() async {
-    let unused = lock.withLock {
-      process != nil && peer?.isAwaitingAnswers != true && ledger.isEmpty
-        && !sessions.values.contains { $0.pendingMessageID != nil }
+    for lane in [Lane.usual, .apart] {
+      let unused = lock.withLock {
+        processes[lane] != nil && peers[lane]?.isAwaitingAnswers != true
+          && !ledger.all.contains { $0.rpcID.lane == lane }
+          && !sessions.values.contains { $0.pendingMessageID != nil && (apartSessions.contains($0.id) ? Lane.apart : .usual) == lane }
+      }
+      guard unused else { continue }
+      log.debug("letting the idle \(self.provider.rawValue, privacy: .public) process go")
+      await shutdown(lane)
     }
-    guard unused else { return }
-    log.debug("letting the idle \(self.provider.rawValue, privacy: .public) process go")
-    await shutdown()
   }
 
-  private func ended(_ process: JSONLineProcess) {
+  private func ended(_ process: JSONLineProcess, on lane: Lane) {
     let asked = lock.withLock { () -> [AgentEvent]? in
-      guard self.process == nil || self.process === process else { return nil }
-      sessions.removeAll()
-      return ledger.expire()
+      guard processes[lane] == nil || processes[lane] === process else { return nil }
+      sessions = sessions.filter { (apartSessions.contains($0.key) ? Lane.apart : .usual) != lane }
+      return ledger.expire { $0.rpcID.lane == lane }
     }
     guard let asked else { return }
     for event in asked { emit(event) }
-    emit(.connection(.offline))
+    if lock.withLock({ peers.values.allSatisfy { !$0.isRunning } }) { emit(.connection(.offline)) }
   }
 
-  private func handleRequest(_ method: String, id: JSONRPCID, params: JSONObject) {
+  private func handleRequest(_ method: String, id: Asked, params: JSONObject) {
     if let planMethod = agent.planMethod, method == planMethod || method == "_" + planMethod {
       return handlePlan(id: id, params: params)
     }
@@ -875,7 +959,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     return (action, [])
   }
 
-  private func handleAsk(id: JSONRPCID, params outer: JSONObject) {
+  private func handleAsk(id: Asked, params outer: JSONObject) {
     let params = outer.object("params").flatMap { $0.raw["questions"] != nil ? $0 : nil } ?? outer
     guard let sessionID = params.string("sessionId") else {
       return respond(to: id, errorCode: -32602, message: "A question names its session.")
@@ -919,7 +1003,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     )))
   }
 
-  private func handleElicitation(id: JSONRPCID, params: JSONObject) {
+  private func handleElicitation(id: Asked, params: JSONObject) {
     let toolCallID = params.string("toolCallId")
     guard let sessionID = params.string("sessionId"),
           let conversationID = lock.withLock({ conversationResolver })?(sessionID),
@@ -937,7 +1021,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     )))
   }
 
-  private func handlePlan(id: JSONRPCID, params: JSONObject) {
+  private func handlePlan(id: Asked, params: JSONObject) {
     guard let sessionID = params.string("sessionId") else {
       return respond(to: id, errorCode: -32602, message: "A plan names its session.")
     }
@@ -1178,36 +1262,40 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   private func request(
     _ method: String,
+    on chosen: Lane? = nil,
     params: [String: Any],
-    deadline: TimeInterval? = requestDeadline
+    deadline: TimeInterval? = requestDeadline,
+    keepingRefusal: Bool = false
   ) async throws -> JSONObject {
-    guard let peer = lock.withLock({ peer }) else {
+    let lane = chosen ?? (params["sessionId"] as? String).map(lane(of:)) ?? .usual
+    guard let peer = lock.withLock({ peers[lane] }) else {
       throw AgentClientError.transport("\(agent.displayName) is not running.")
     }
     do {
       return try await peer.call(method, params: params, deadline: deadline)
-    } catch let failure as JSONRPCPeer.Failure {
+    } catch let failure as JSONRPCPeer.Failure where !keepingRefusal {
       throw AgentClientError.transport(failure.message)
     }
   }
 
   private func notify(_ method: String, params: [String: Any]) {
-    lock.withLock({ peer })?.notify(method, params: params)
+    let lane = (params["sessionId"] as? String).map(lane(of:)) ?? .usual
+    lock.withLock({ peers[lane] })?.notify(method, params: params)
   }
 
-  private func respond(to id: JSONRPCID, result: [String: Any]) {
-    try? lock.withLock({ peer })?.respond(to: id, result: result)
+  private func respond(to id: Asked, result: [String: Any]) {
+    try? lock.withLock({ peers[id.lane] })?.respond(to: id.id, result: result)
   }
 
-  private func deliver(to id: JSONRPCID, result: [String: Any]) throws {
-    guard let peer = lock.withLock({ peer }) else {
+  private func deliver(to id: Asked, result: [String: Any]) throws {
+    guard let peer = lock.withLock({ peers[id.lane] }) else {
       throw AgentClientError.transport("\(agent.displayName) stopped responding.")
     }
-    try peer.respond(to: id, result: result)
+    try peer.respond(to: id.id, result: result)
   }
 
-  private func respond(to id: JSONRPCID, errorCode: Int, message: String) {
-    lock.withLock({ peer })?.respond(to: id, errorCode: errorCode, message: message)
+  private func respond(to id: Asked, errorCode: Int, message: String) {
+    lock.withLock({ peers[id.lane] })?.respond(to: id.id, errorCode: errorCode, message: message)
   }
 
   func contextUsage(sessionID: String) async -> AgentContextUsage? {
@@ -1245,153 +1333,6 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     return answer.output
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .components(separatedBy: .newlines).first
-  }
-}
-
-final class ModeSplitClient: AgentClient, @unchecked Sendable {
-  private let main: AgentClient
-  private let second: AgentClient
-  private let runsInSecond: @Sendable (String?) -> Bool
-  private let lock = NSLock()
-  private var placedInSecond: Set<String> = []
-
-  init(main: AgentClient, second: AgentClient, runsInSecond: @escaping @Sendable (String?) -> Bool) {
-    self.main = main
-    self.second = second
-    self.runsInSecond = runsInSecond
-  }
-
-  var provider: AgentId { main.provider }
-  var capabilities: AgentCapabilities { main.capabilities }
-  var modelListLifetime: TimeInterval { main.modelListLifetime }
-
-  private func wantsSecond(_ options: AgentSessionOptions) -> Bool {
-    !options.readOnly && runsInSecond(options.permissionMode)
-  }
-
-  private func client(for sessionID: String) -> AgentClient {
-    lock.withLock { placedInSecond.contains(sessionID) } ? second : main
-  }
-
-  func probe() async -> AgentAvailability { await main.probe() }
-  func availableModels() async throws -> [AgentModelOption] { try await main.availableModels() }
-  func makeSessionID() -> String { main.makeSessionID() }
-
-  func createSession(id: String, options: AgentSessionOptions) async throws -> RemoteSessionInfo {
-    let inSecond = wantsSecond(options)
-    let info = try await (inSecond ? second : main).createSession(id: id, options: options)
-    lock.withLock { placedInSecond.toggle(info.id, on: inSecond) }
-    return info
-  }
-
-  func prepareSession(_ id: String, options: AgentSessionOptions) async throws {
-    let inSecond = wantsSecond(options)
-    let wasInSecond = lock.withLock { placedInSecond.contains(id) }
-    if inSecond != wasInSecond {
-      await (wasInSecond ? second : main).release(sessionID: id)
-      lock.withLock { placedInSecond.toggle(id, on: inSecond) }
-    }
-    try await (inSecond ? second : main).prepareSession(id, options: options)
-  }
-
-  func loadSession(id: String) async throws -> RemoteSessionSnapshot {
-    try await client(for: id).loadSession(id: id)
-  }
-
-  func send(messageID: String, text: String, attachments: [OutgoingAttachment], to sessionID: String) async throws {
-    try await client(for: sessionID).send(messageID: messageID, text: text, attachments: attachments, to: sessionID)
-  }
-
-  func messageExists(id: String, in sessionID: String) async throws -> Bool {
-    try await client(for: sessionID).messageExists(id: id, in: sessionID)
-  }
-
-  func stop(sessionID: String) async throws { try await client(for: sessionID).stop(sessionID: sessionID) }
-
-  func answerQuestion(requestID: String, sessionID: String, answers: [[String]]) async throws {
-    try await client(for: sessionID).answerQuestion(requestID: requestID, sessionID: sessionID, answers: answers)
-  }
-
-  func rejectQuestion(requestID: String, sessionID: String) async throws {
-    try await client(for: sessionID).rejectQuestion(requestID: requestID, sessionID: sessionID)
-  }
-
-  func answerPermission(
-    requestID: String, sessionID: String, decision: PermissionDecision, message: String?
-  ) async throws {
-    try await client(for: sessionID).answerPermission(
-      requestID: requestID, sessionID: sessionID, decision: decision, message: message)
-  }
-
-  func answerPlan(requestID: String, sessionID: String, decision: PlanDecision, feedback: String?) async throws {
-    try await client(for: sessionID).answerPlan(
-      requestID: requestID, sessionID: sessionID, decision: decision, feedback: feedback)
-  }
-
-  func events() -> AsyncStream<AgentEventEnvelope> {
-    let streams = [main.events(), second.events()]
-    return AsyncStream { continuation in
-      let tasks = streams.map { stream in
-        Task {
-          for await event in stream { continuation.yield(event) }
-        }
-      }
-      continuation.onTermination = { _ in tasks.forEach { $0.cancel() } }
-    }
-  }
-
-  func setPermissionMode(_ mode: String?, sessionID: String) async throws {
-    try await client(for: sessionID).setPermissionMode(mode, sessionID: sessionID)
-  }
-
-  func missedAnything(sessionID: String) async -> Bool? { await client(for: sessionID).missedAnything(sessionID: sessionID) }
-  func usageLimits() async -> AgentUsage? { await main.usageLimits() }
-  func contextUsage(sessionID: String) async -> AgentContextUsage? {
-    await client(for: sessionID).contextUsage(sessionID: sessionID)
-  }
-  func compact(sessionID: String) async throws { try await client(for: sessionID).compact(sessionID: sessionID) }
-  func commands(folder: String) async -> [AgentCommand] { await main.commands(folder: folder) }
-
-  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
-    await main.fullOutput(ofTool: toolID, sessionID: sessionID)
-  }
-
-  func previewUndo(sessionID: String, question: Int, directory: String) async throws -> FileUndo {
-    try await client(for: sessionID).previewUndo(sessionID: sessionID, question: question, directory: directory)
-  }
-
-  func undo(sessionID: String, question: Int, directory: String) async throws -> FileUndo {
-    try await client(for: sessionID).undo(sessionID: sessionID, question: question, directory: directory)
-  }
-
-  func steer(messageID: String, text: String, to sessionID: String) async throws {
-    try await client(for: sessionID).steer(messageID: messageID, text: text, to: sessionID)
-  }
-
-  func activityHistory() async -> AgentActivityHistory? { await main.activityHistory() }
-
-  func shutdown() async {
-    await main.shutdown()
-    await second.shutdown()
-  }
-
-  func release(sessionID: String) async {
-    await client(for: sessionID).release(sessionID: sessionID)
-    lock.withLock { _ = placedInSecond.remove(sessionID) }
-  }
-
-  func restartIdleProcess() async {
-    await main.restartIdleProcess()
-    await second.restartIdleProcess()
-  }
-
-  func chatTitle(sessionID: String, material: ChatNaming.Material) async -> String? {
-    await client(for: sessionID).chatTitle(sessionID: sessionID, material: material)
-  }
-
-  func setConversationResolver(_ resolve: @escaping @Sendable (String) -> UUID?) {
-    main.setConversationResolver(resolve)
-    second.setConversationResolver(resolve)
   }
 }
 

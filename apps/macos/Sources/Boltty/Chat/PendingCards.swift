@@ -117,7 +117,9 @@ final class PendingCards {
       return AgentQuestion(
         kind: .question,
         requestID: interaction.id,
-        header: prompt.items.count > 1 ? "\(index + 1)/\(prompt.items.count) · \(item.header)" : item.header,
+        header: prompt.items.count > 1
+          ? ["\(index + 1)/\(prompt.items.count)", item.header].filter { !$0.isEmpty }.joined(separator: " · ")
+          : item.header,
         prompt: item.question,
         options: item.choices.map {
           AgentQuestion.Option(label: $0.label, detail: $0.detail, value: $0.value)

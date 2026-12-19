@@ -187,8 +187,8 @@ enum AgentPaletteMetrics {
   static let headerFaceGap: CGFloat = 6
   static let headerMenuHeight: CGFloat = 30
   static let headerMenuPadding: CGFloat = 11
-  static let headerMenuChevronSide: CGFloat = iconSide(typeSecondary)
-  static let headerMenuChevronGap: CGFloat = 3
+  static let headerMenuChevronSide: CGFloat = iconSide(12)
+  static let headerMenuChevronGap: CGFloat = 2
   static let minimalChatDiscDiameter: CGFloat = 28
   static let minimalChatDiscGlyphPointSize: CGFloat = 12
   static let regionSeedSide: CGFloat = 12
@@ -728,6 +728,7 @@ enum AgentPaletteMetrics {
   static var workingLinePlanGap: CGFloat { 8 }
   static var workingEyesBox: CGSize { CGSize(width: 22, height: 18) }
   static var workingEyesGap: CGFloat { 4 }
+  static let workingLineListTop: CGFloat = 4
   static var workingEyeSize: CGSize { CGSize(width: 3, height: 6) }
   static var workingEyeSpacing: CGFloat { 4 }
   static var workingEyesOrbit: CGFloat { 2.5 }
@@ -860,7 +861,7 @@ enum AgentPaletteMetrics {
   static let mentionPreviewIconSide: CGFloat = 28
   static let mentionPreviewLines = 4
   static let mentionPreviewGap: CGFloat = 6
-  static let mentionPreviewDelay: TimeInterval = 0.4
+  static let mentionPreviewDelay: TimeInterval = 0.9
   static let actionSearchHeight: CGFloat = 36
   static let resultsMoreSide: CGFloat = 26
   static let selectionBarAskWidth: CGFloat = 170

@@ -9,6 +9,12 @@ final class ScreenGateTests: XCTestCase {
     ScreenGatePolicy(zone: zone, chrome: [chrome], bolttyIsKey: key)
   }
 
+  func testEverythingPassesWhileSomethingOutsideTheAreaMustBeAnswered() {
+    let aside = ScreenGatePolicy(zone: zone, chrome: [chrome], bolttyIsKey: false, standsAside: true)
+    XCTAssertEqual(aside.decide(.pointer, at: CGPoint(x: 10, y: 10)), .pass(ignoresMouse: true))
+    XCTAssertEqual(aside.decide(.key, at: nil), .pass(ignoresMouse: true))
+  }
+
   func testAPointerOutsideTheAreaIsSwallowed() {
     let decision = policy().decide(.pointer, at: CGPoint(x: 10, y: 10))
     XCTAssertEqual(decision, .swallow)

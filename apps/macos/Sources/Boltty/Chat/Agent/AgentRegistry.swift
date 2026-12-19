@@ -29,11 +29,7 @@ final class AgentRegistry: ObservableObject {
       OpenCodeClient(),
       ClaudeCodeClient(),
       CodexClient(),
-      ModeSplitClient(
-        main: ACPClient(agent: .grok),
-        second: ACPClient(agent: .grokAutoReview),
-        runsInSecond: { $0 == "auto" }
-      ),
+      ACPClient(agent: .grok),
       AntigravityClient.make(),
     ])
   }

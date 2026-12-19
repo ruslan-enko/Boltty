@@ -30,6 +30,15 @@ enum OpenCodeMapper {
       }
       return message
 
+    case "compaction":
+      return ConversationMessage(
+        id: dto.id,
+        role: .agent,
+        createdAt: date(dto.time?.created),
+        completedAt: date(dto.time?.created),
+        parts: [.activity(AgentCompaction.activity(id: "\(dto.id)-compaction"))]
+      )
+
     case "assistant":
       var message = ConversationMessage(
         id: dto.id,
@@ -256,33 +265,6 @@ enum OpenCodeMapper {
   private static func date(_ milliseconds: Double?) -> Date {
     guard let milliseconds else { return Date() }
     return Date(timeIntervalSince1970: milliseconds / 1000)
-  }
-
-  static func interaction(
-    from dto: OpenCodeDTO.QuestionRequest,
-    conversationID: UUID
-  ) -> PendingInteraction {
-    PendingInteraction(
-      id: dto.id,
-      conversationID: conversationID,
-      remoteSessionID: dto.sessionID,
-      kind: .question(
-        QuestionPrompt(
-          items: dto.questions.map { item in
-            QuestionItem(
-              header: item.header,
-              question: item.question,
-              choices: item.options.map {
-                AgentChoice(value: $0.label, label: $0.label, detail: $0.description)
-              },
-              allowsMultiple: item.multiple ?? false,
-              allowsCustom: item.custom ?? false
-            )
-          },
-          toolCallID: dto.tool?.callID
-        )
-      )
-    )
   }
 
   static func interaction(

@@ -218,25 +218,18 @@ struct AgentContextUsage: Equatable, Sendable {
     return AgentContextUsage(usedTokens: used, limitTokens: limit)
   }
 
+  static func openCode(_ usage: JSONValue?) -> AgentContextUsage? {
+    guard let limit = usage?["window"]?["limit"]?.intValue, limit > 0 else { return nil }
+    let measured = usage?["window"]?["measured"]?.intValue ?? 0
+    let used = measured > 0 ? measured : usage?["estimatedTotal"]?.intValue ?? 0
+    return AgentContextUsage(usedTokens: used, limitTokens: limit)
+  }
+
   static func codexRollout(_ info: JSONObject) -> AgentContextUsage? {
     guard let used = info.object("last_token_usage")?.int("total_tokens"),
           let limit = info.int("model_context_window"), limit > 0
     else { return nil }
     return AgentContextUsage(usedTokens: used, limitTokens: limit)
-  }
-}
-
-struct RateLimitHit: Codable, Equatable, Sendable {
-  var resetsAt: Date?
-
-  static func isCodexLimit(_ errorInfo: Any?) -> Bool {
-    guard let code = errorInfo as? String else { return false }
-    return code == "usageLimitExceeded" || code == "rateLimitExceeded"
-  }
-
-  static func claudeCode(_ info: JSONObject) -> RateLimitHit? {
-    guard info.string("status") == "rejected" else { return nil }
-    return RateLimitHit(resetsAt: info.double("resetsAt").map { Date(timeIntervalSince1970: $0) })
   }
 }
 
@@ -255,91 +248,5 @@ enum AgentCompaction {
 
   static func tokens(_ count: Int) -> String {
     count < 1_000 ? "\(count)" : String(format: "%.1fk", Double(count) / 1_000)
-  }
-}
-
-struct AgentActivityHistory: Equatable, Sendable {
-  enum Unit: Equatable, Sendable {
-    case tokens, steps
-
-    var title: String {
-      switch self {
-      case .tokens: "tokens"
-      case .steps: "steps"
-      }
-    }
-  }
-
-  struct Day: Equatable, Sendable, Identifiable {
-    var date: Date
-    var value: Double
-    var id: Date { date }
-  }
-
-  var unit: Unit
-  var days: [Day]
-  var streakDays: Int?
-  var summary: String?
-
-  static let window = 14
-
-  static func lastDays(
-    _ values: [String: Double], today: Date = Date(), calendar: Calendar = .current
-  ) -> [Day] {
-    let formatter = DateFormatter()
-    formatter.calendar = calendar
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.dateFormat = "yyyy-MM-dd"
-    let start = calendar.startOfDay(for: today)
-    return (0..<window).reversed().compactMap { back in
-      guard let day = calendar.date(byAdding: .day, value: -back, to: start) else { return nil }
-      return Day(date: day, value: values[formatter.string(from: day)] ?? 0)
-    }
-  }
-
-  static func codex(_ result: JSONObject, today: Date = Date()) -> AgentActivityHistory? {
-    let buckets = result.array("dailyUsageBuckets")
-    guard !buckets.isEmpty || result.object("summary") != nil else { return nil }
-    var values: [String: Double] = [:]
-    for bucket in buckets {
-      guard let date = bucket.string("startDate"), let tokens = bucket.double("tokens") else { continue }
-      values[String(date.prefix(10)), default: 0] += tokens
-    }
-    let summary = result.object("summary")
-    return AgentActivityHistory(
-      unit: .tokens,
-      days: lastDays(values, today: today),
-      streakDays: summary?.int("currentStreakDays"),
-      summary: summary?.double("lifetimeTokens").map {
-        String(localized: "\(AgentActivityHistory.compact($0)) tokens all time")
-      })
-  }
-
-  static func openCode(_ data: JSONObject, today: Date = Date()) -> AgentActivityHistory? {
-    let activity = data.array("activity")
-    guard !activity.isEmpty || data.int("sessions") != nil else { return nil }
-    var values: [String: Double] = [:]
-    for day in activity {
-      guard let date = day.string("date"), let steps = day.double("steps") else { continue }
-      values[String(date.prefix(10)), default: 0] += steps
-    }
-    let sessions = data.int("sessions")
-    let prompts = data.int("prompts")
-    return AgentActivityHistory(
-      unit: .steps,
-      days: lastDays(values, today: today),
-      streakDays: data.int("streak"),
-      summary: sessions.map { sessions in
-        "\(sessions) sessions" + (prompts.map { ", \($0) prompts" } ?? "")
-      })
-  }
-
-  static func compact(_ value: Double) -> String {
-    switch value {
-    case 1e9...: String(format: "%.1fB", value / 1e9)
-    case 1e6...: String(format: "%.1fM", value / 1e6)
-    case 1e3...: String(format: "%.1fk", value / 1e3)
-    default: String(Int(value))
-    }
   }
 }

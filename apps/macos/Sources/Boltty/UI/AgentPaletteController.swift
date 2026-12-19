@@ -1831,7 +1831,12 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         MainActor.assumeIsolated { self?.panelView.screenChromeFrames() ?? [] }
       }
       tap.bolttyIsKey = { [weak self] in
-        MainActor.assumeIsolated { self?.window?.isKeyWindow == true }
+        MainActor.assumeIsolated { self?.window?.isKeyWindow == true || NSApp.keyWindow != nil }
+      }
+      tap.standsAside = { [weak self] in
+        MainActor.assumeIsolated {
+          NSApp.modalWindow != nil || self?.voiceDictation.state == .requestingPermission
+        }
       }
     }
     if let chat = regionChat {

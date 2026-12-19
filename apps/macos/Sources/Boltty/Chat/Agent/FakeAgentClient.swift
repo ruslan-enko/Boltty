@@ -17,8 +17,8 @@ final class Locked<Value>: @unchecked Sendable {
 final class FakeAgentClient: AgentClient, @unchecked Sendable {
   var provider = AgentId.opencode
   var capabilities: AgentCapabilities = [
-    .modelSelection, .modelSwitching, .effortReset, .permissions, .questions, .attachments, .images,
-    .interrupt, .resumeSession, .workingDirectory
+    .modelSelection, .modelSwitching, .effortReset, .attachments, .images,
+    .interrupt, .workingDirectory
   ]
 
   func usageLimits() async -> AgentUsage? { usage }
@@ -26,7 +26,6 @@ final class FakeAgentClient: AgentClient, @unchecked Sendable {
   func compact(sessionID: String) async throws {
     lock.withLock { compacted.append(sessionID) }
   }
-  func activityHistory() async -> AgentActivityHistory? { history }
   func carry(_ turns: [CarriedHistory.Turn], into sessionID: String) async throws -> Bool {
     guard takesCarriedHistory else { return false }
     lock.withLock { carried.append((turns, sessionID)) }
@@ -65,7 +64,6 @@ final class FakeAgentClient: AgentClient, @unchecked Sendable {
   var usage: AgentUsage?
   var context: AgentContextUsage?
   @Locked private(set) var compacted: [String] = []
-  var history: AgentActivityHistory?
   @Locked private(set) var steered: [(id: String, text: String, sessionID: String)] = []
   var takesCarriedHistory = false
   @Locked private(set) var carried: [(turns: [CarriedHistory.Turn], sessionID: String)] = []
@@ -84,7 +82,6 @@ final class FakeAgentClient: AgentClient, @unchecked Sendable {
   var questionError: AgentClientError?
   var snapshots: [String: RemoteSessionSnapshot] = [:]
   var loadSessionError: AgentClientError?
-  var missedAnythingAnswer: Bool?
 
   func probe() async -> AgentAvailability { availability }
 
@@ -138,7 +135,6 @@ final class FakeAgentClient: AgentClient, @unchecked Sendable {
     lock.withLock { permissionModeChanges.append((sessionID, mode)) }
   }
 
-  func missedAnything(sessionID: String) async -> Bool? { missedAnythingAnswer }
 
   func clearLoadedSessions() { lock.withLock { loadedSessions.removeAll() } }
 

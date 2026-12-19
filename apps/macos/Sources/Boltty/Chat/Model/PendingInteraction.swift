@@ -40,6 +40,11 @@ struct PendingInteraction: Identifiable, Codable, Equatable, Sendable {
     case question(QuestionPrompt)
     case permission(PermissionPrompt)
     case plan(PlanPrompt)
+
+    var isAnsweredByMessage: Bool {
+      if case let .plan(plan) = self { return plan.isAnsweredByMessage }
+      return false
+    }
   }
 
   enum Resolution: Codable, Equatable, Sendable {

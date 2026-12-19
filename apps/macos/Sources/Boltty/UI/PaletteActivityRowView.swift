@@ -533,14 +533,17 @@ final class PaletteActivityGroupView: NSView {
   private let thread = NSView()
   private var rowHeight: NSLayoutConstraint!
   private var headlineLeading: NSLayoutConstraint!
+  private var listTop: NSLayoutConstraint!
+  private let showsHead: Bool
 
   var groupID: String { AgentActivityGroup.id(of: activities) }
   var headlineForTesting: String { headline.stringValue }
   var isOpenForTesting: Bool { !list.isHidden }
   func pressForTesting() { didPress() }
 
-  init(activities: [AgentActivity], expanded: Set<String>) {
+  init(activities: [AgentActivity], expanded: Set<String>, showsHead: Bool = true) {
     self.activities = activities
+    self.showsHead = showsHead
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
 
@@ -605,12 +608,17 @@ final class PaletteActivityGroupView: NSView {
         equalTo: leadingAnchor, constant: AgentPaletteMetrics.previewWorkListInset),
       list.trailingAnchor.constraint(
         equalTo: trailingAnchor, constant: -AgentPaletteMetrics.previewWorkPillTrailingInset),
-      list.topAnchor.constraint(equalTo: topAnchor, constant: AgentPaletteMetrics.previewWorkPillListTop),
     ])
+    listTop = list.topAnchor.constraint(equalTo: topAnchor, constant: Self.listTop(showsHead: showsHead))
+    listTop.isActive = true
+    for head in [chevron, warning, headline, button] as [NSView] { head.isHidden = !showsHead }
+    if !showsHead { setAccessibilityElement(false) }
     rowHeight = heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewWorkPillHeight)
     rowHeight.isActive = true
-    setAccessibilityElement(true)
-    setAccessibilityRole(.disclosureTriangle)
+    if showsHead {
+      setAccessibilityElement(true)
+      setAccessibilityRole(.disclosureTriangle)
+    }
     apply(activities, expanded: expanded)
   }
 
@@ -627,10 +635,10 @@ final class PaletteActivityGroupView: NSView {
 
   func apply(_ value: [AgentActivity], expanded: Set<String>) {
     activities = value
-    isExpanded = expanded.contains(groupID)
+    isExpanded = !showsHead || expanded.contains(groupID)
 
     let failed = value.contains { $0.state == .failed }
-    warning.isHidden = !failed
+    warning.isHidden = !failed || !showsHead
     headlineLeading.constant = AgentPaletteMetrics.previewWorkPillTextInset
       + (failed ? AgentPaletteMetrics.previewActivityGlyphSize + AgentPaletteMetrics.previewActivityRowSpacing * 3 : 0)
     headline.stringValue = AgentActivityGroup.summary(of: value)
@@ -682,14 +690,20 @@ final class PaletteActivityGroupView: NSView {
     width - AgentPaletteMetrics.previewWorkListInset - AgentPaletteMetrics.previewWorkPillTrailingInset
   }
 
-  static func height(for activities: [AgentActivity], width: CGFloat, expanded: Set<String>) -> CGFloat {
+  private static func listTop(showsHead: Bool) -> CGFloat {
+    showsHead ? AgentPaletteMetrics.previewWorkPillListTop : AgentPaletteMetrics.workingLineListTop
+  }
+
+  static func height(
+    for activities: [AgentActivity], width: CGFloat, expanded: Set<String>, showsHead: Bool = true
+  ) -> CGFloat {
     let head = AgentPaletteMetrics.previewWorkPillHeight
-    guard expanded.contains(AgentActivityGroup.id(of: activities)) else { return head }
+    guard !showsHead || expanded.contains(AgentActivityGroup.id(of: activities)) else { return head }
     let inner = listWidth(in: width)
     let rows = activities.reduce(CGFloat(0)) {
       $0 + PaletteActivityRowView.height(for: $1, width: inner, isExpanded: expanded.contains($1.id))
     }
-    return AgentPaletteMetrics.previewWorkPillListTop + rows
+    return listTop(showsHead: showsHead) + rows
       + CGFloat(max(activities.count - 1, 0)) * AgentPaletteMetrics.previewActivityRowSpacing
       + AgentPaletteMetrics.previewWorkPillListBottomInset
   }

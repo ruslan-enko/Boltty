@@ -18,6 +18,7 @@ extension ClaudeCodeClient {
     let id: String
     let directory: String
     var model: ModelSelection?
+    var effort: String?
     let options: AgentSessionOptions
     let process: JSONLineProcess
     var readerTask: Task<Void, Never>?
@@ -40,6 +41,7 @@ extension ClaudeCodeClient {
       self.id = id
       self.directory = options.directory
       self.model = options.model
+      self.effort = options.effort
       self.options = options
       self.process = process
     }

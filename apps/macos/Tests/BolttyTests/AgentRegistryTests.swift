@@ -19,7 +19,7 @@ final class AgentRegistryTests: XCTestCase {
     claude = FakeAgentClient()
     claude.provider = .claude
     claude.capabilities = [
-      .modelSelection, .permissions, .attachments, .interrupt, .workingDirectory
+      .modelSelection, .attachments, .interrupt, .workingDirectory
     ]
     engine = ConversationEngine(
       store: store,
@@ -106,9 +106,9 @@ final class AgentRegistryTests: XCTestCase {
     let onOpenCode = conversation(on: .opencode)
     let onClaude = conversation(on: .claude)
 
-    XCTAssertTrue(engine.capabilities(for: onOpenCode).contains(.questions))
+    XCTAssertTrue(engine.capabilities(for: onOpenCode).contains(.images))
     XCTAssertFalse(
-      engine.capabilities(for: onClaude).contains(.questions),
+      engine.capabilities(for: onClaude).contains(.images),
       "a card the CLI can never fill must not be offered"
     )
   }
@@ -349,11 +349,11 @@ final class AgentRegistryTests: XCTestCase {
       provider: .custom,
       displayName: "Some ACP agent",
       arguments: ["--acp"],
-      capabilities: [.permissions, .interrupt]
+      capabilities: [.attachments, .interrupt]
     )
     let client = ACPClient(agent: other)
     XCTAssertEqual(client.provider, .custom)
-    XCTAssertEqual(client.capabilities, [.permissions, .interrupt])
+    XCTAssertEqual(client.capabilities, [.attachments, .interrupt])
     XCTAssertNotEqual(client.capabilities, grok.capabilities)
   }
 }

@@ -19,6 +19,7 @@ final class MentionPreview: NSView {
   private var body = Body.icon
   private(set) var url: URL?
   private var reading = 0
+  private weak var reveal: PaletteRevealView?
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -36,7 +37,9 @@ final class MentionPreview: NSView {
     well.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.mentionRowCornerRadius)
     well.layer?.masksToBounds = true
     picture.wantsLayer = true
-    picture.layer?.contentsGravity = .resizeAspectFill
+    picture.layer?.contentsGravity = .resizeAspect
+    picture.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.mentionRowCornerRadius)
+    picture.layer?.masksToBounds = true
     well.addSubview(picture)
     content.addSubview(well)
     lines.textColor = PaletteInk.secondary
@@ -107,8 +110,8 @@ final class MentionPreview: NSView {
       x: pad, y: title.frame.maxY + AgentPaletteMetrics.mentionPreviewTitleGap,
       width: bounds.width - pad * 2, height: bodyHeight)
     if case .picture(let aspect) = body {
-      let tall = max(well.bounds.height, well.bounds.width / max(aspect, 0.01))
-      picture.frame = NSRect(x: 0, y: well.bounds.height - tall, width: well.bounds.width, height: tall)
+      picture.frame = Self.fitted(aspect: aspect, in: well.bounds)
+      reveal?.frame = picture.frame
     }
     let mono = if case .lines(_, true) = body { true } else { false }
     lines.frame = well.frame.insetBy(dx: AgentPaletteMetrics.mentionRowPadding, dy: mono ? pad : 0)
@@ -120,6 +123,8 @@ final class MentionPreview: NSView {
     reading += 1
     let current = reading
     title.stringValue = file.lastPathComponent
+    reveal?.removeFromSuperview()
+    picture.layer?.opacity = 1
     picture.layer?.contents = nil
     let facts = Self.facts(of: file)
     detail.stringValue = facts.detail
@@ -160,14 +165,23 @@ final class MentionPreview: NSView {
     guard window?.isVisible == true, !MotionPreferences.reduceMotion,
           let reveal = PaletteRevealView.make(image: image, cornerRadius: AgentPaletteMetrics.mentionRowCornerRadius)
     else { return }
-    reveal.frame = well.bounds
+    reveal.frame = picture.frame
     well.addSubview(reveal)
+    self.reveal = reveal
     layer.opacity = 0
     reveal.finished = { [weak self, weak reveal] in
       self?.picture.layer?.opacity = 1
       reveal?.removeFromSuperview()
     }
     reveal.start()
+  }
+
+  private static func fitted(aspect: CGFloat, in box: NSRect) -> NSRect {
+    let aspect = max(aspect, 0.01)
+    var size = NSSize(width: box.width, height: box.width / aspect)
+    if size.height > box.height { size = NSSize(width: box.height * aspect, height: box.height) }
+    return NSRect(x: box.midX - size.width / 2, y: box.midY - size.height / 2,
+                  width: size.width, height: size.height).integral
   }
 
   private static func facts(of file: URL) -> (detail: String, body: Body) {

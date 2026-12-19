@@ -5,7 +5,7 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
 
 Measured on agy 1.5.18 over `agy acp` (`AntigravityClient.make()`: `ACPAgent.antigravity`, whose
 version, models, limits, skills and chat names are its CLI's one-shot commands, `ACPAgent.Reads`,
-in `ModeSplitClient` over two `ACPClient`s;
+in one `ACPClient` whose apart lane is the second process;
 `AntigravityTranscript`). Print mode with a hook of Boltty's own was used before; it
 could not ask, so Boltty decided every call.
 
@@ -16,7 +16,7 @@ could not ask, so Boltty decided every call.
   edits and safe commands; ask before irreversible actions"; it ran `rm` and `curl`
   unasked, in its sandbox with no network), `plan`. Skip Permissions is the launch flag
   `--dangerously-skip-permissions`, for the whole process, so those chats run in a second
-  one (`ModeSplitClient`).
+  one (`ACPAgent.apart`, a lane of the same `ACPClient`).
 - It asks with `session/request_permission`: Allow / Deny only, so no "Always Allow".
   It asks so before every MCP call too (`call_mcp_tool`, `ServerName` and `ToolName` in its
   record).
@@ -58,3 +58,12 @@ could not ask, so Boltty decided every call.
   status 7 refused/failed, 6 cut off, 3 done; call id 5.4.1,
   time 5.1; 101 is scaffolding. Usage: tokens at 5.9 (2 in, 3 out, 5 cached),
   model at 5.9.1.
+- 1.6.1 (measured): `initialize` offers `sessionCapabilities` `resume`, `close`, `load`, `list`,
+  `additionalDirectories` and `fork`. `session/fork {sessionId, cwd, mcpServers}` answers a new
+  id whose `.db` holds the source's steps, from a cold process too; it takes no point, so
+  Antigravity declares `.forkingAtEnd`: a fork from the last answer is made at once, before the
+  source can go on, and a fork from an earlier turn is carried.
+  `session/resume` replays nothing. `session/prompt` answers `usage` (tokens) and the last
+  `usage_update` carries `_meta.antigravity.turnUsage`. Models are `gemini-helium` and
+  `gemini-4-hydrogen`, `thought_level` gains `xhigh` ("Extra"), all read live. 1.6.1 fixed
+  resume and load in another `cwd` still running commands in the first folder.

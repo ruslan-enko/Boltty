@@ -174,6 +174,8 @@ final class BolttyAIPreviewCard: NSView {
   private let backgroundLine = PaletteBackgroundWorkView()
   private let workingOutput = NSTextField(wrappingLabelWithString: "")
   private let workingOutputBox = NSView()
+  private let liveWorkView = PaletteActivityGroupView(activities: [], expanded: [], showsHead: false)
+  private var liveWorkOpen = false
   var workingLineForTesting: PaletteWorkingLineView { workingLine }
   private var streamedMessageID: String?
   private var shownReply: ShownReply?
@@ -297,12 +299,18 @@ final class BolttyAIPreviewCard: NSView {
     questionSurface.fill = AgentPaletteMetrics.askingCardFill
     questionSurface.setStyled(false)
     content.setViews(
-      [messages, workingLine, workingOutputBox, backgroundLine, queuedRow, questionSurface, statusLabel,
+      [messages, workingLine, liveWorkView, workingOutputBox, backgroundLine, queuedRow, questionSurface, statusLabel,
        failureCard, recoverButton],
       in: .leading
     )
     workingOutputBox.translatesAutoresizingMaskIntoConstraints = false
     workingOutputBox.isHidden = true
+    liveWorkView.isHidden = true
+    liveWorkView.onToggle = { [weak self] in self?.toggleActivity($0) }
+    liveWorkView.onShowAll = { [weak self] activity, view, done in
+      self?.relay(.showAllOutput(activity, from: view, done: done))
+    }
+    workingLine.onToggle = { [weak self] in self?.toggleLiveWork() }
     backgroundLine.isHidden = true
     backgroundLine.onStop = { [weak self] in self?.onAction?(.stopBackgroundWork($0)) }
     workingOutput.translatesAutoresizingMaskIntoConstraints = false
@@ -415,6 +423,7 @@ final class BolttyAIPreviewCard: NSView {
       messages.widthAnchor.constraint(equalTo: content.widthAnchor),
       workingLine.widthAnchor.constraint(equalTo: content.widthAnchor),
       workingOutputBox.widthAnchor.constraint(equalTo: content.widthAnchor),
+      liveWorkView.widthAnchor.constraint(equalTo: content.widthAnchor),
       backgroundLine.widthAnchor.constraint(equalTo: content.widthAnchor),
       statusLabel.widthAnchor.constraint(equalTo: content.widthAnchor),
       failureCard.widthAnchor.constraint(equalTo: content.widthAnchor),
@@ -489,6 +498,7 @@ final class BolttyAIPreviewCard: NSView {
       reflowedWidth = bounds.width
       scheduleReflowSettle()
     }
+    sizeLiveWork()
     let width = contentLayoutWidth
     let bodyWidth = width - (question == nil ? 0 : AgentPaletteMetrics.failureCardPadding * 2)
     guard bodyWidth > 0 else { return }
@@ -1059,8 +1069,28 @@ final class BolttyAIPreviewCard: NSView {
       expandedActivities.insert(id)
     }
     for row in messageRows.values { row.setExpandedActivities(expandedActivities) }
+    if let timeline { applyWorkingLine(timeline) }
     needsLayout = true
     superview?.needsLayout = true
+  }
+
+  private func toggleLiveWork() {
+    guard let timeline else { return }
+    liveWorkOpen.toggle()
+    let group = AgentActivityGroup.id(of: timeline.liveWork)
+    if !liveWorkOpen { expandedActivities.remove(group) }
+    applyWorkingLine(timeline)
+    needsLayout = true
+    superview?.needsLayout = true
+  }
+
+  private func sizeLiveWork() {
+    guard !liveWorkView.isHidden else { return }
+    let width = contentLayoutWidth
+    guard width > 0 else { return }
+    liveWorkView.setWidth(width, height: PaletteActivityGroupView.height(
+      for: liveWorkView.activities, width: width, expanded: expandedActivities, showsHead: false),
+      expanded: expandedActivities)
   }
 
   private func toggleTurn(_ id: String) {
@@ -1207,7 +1237,17 @@ final class BolttyAIPreviewCard: NSView {
     workingLine.isHidden = !preview.isBusy || preview.question != nil
     spaceWorkingLine()
     standAside(preview.isWriting && !workingLine.isHidden, animated: wasShown)
-    let output = workingLine.isHidden ? nil : timeline.workingOutput
+    if !preview.isBusy { liveWorkOpen = false }
+    let work = workingLine.isHidden ? [] : timeline.liveWork
+    let open = liveWorkOpen && !work.isEmpty
+    if open { expandedActivities.insert(AgentActivityGroup.id(of: work)) }
+    workingLine.offer(!work.isEmpty, isOpen: open)
+    if open { liveWorkView.apply(work, expanded: expandedActivities) }
+    liveWorkView.isHidden = !open
+    let under = open ? 0 : NSStackView.useDefaultSpacing
+    if content.customSpacing(after: workingLine) != under { content.setCustomSpacing(under, after: workingLine) }
+    sizeLiveWork()
+    let output = workingLine.isHidden || open ? nil : timeline.workingOutput
     if workingOutput.stringValue != (output ?? "") { workingOutput.attributedStringValue = Self.coloured(output ?? "") }
     workingOutputBox.isHidden = output == nil
     let background = preview.isBusy || preview.question != nil ? [] : preview.backgroundWork
@@ -1415,6 +1455,7 @@ final class BolttyAIPreviewCard: NSView {
       heldTurns.insert(request.id)
     }
     if changedConversation {
+      liveWorkOpen = false
       expandedActivities.removeAll()
       expandedTurns.removeAll()
       findTurns.removeAll()
@@ -2340,19 +2381,38 @@ final class PaletteWorkingLineView: NSView {
   private let label = NSTextField(labelWithString: String(localized: "Thinking"))
   private let planMeter = SegmentedUsageMeter()
   private let eyes = ThinkingEyesView()
+  private let chevron = NSImageView()
+  private let button = PaletteDisclosureButton()
+  private(set) var isOpen = false
+  private(set) var opens = false
+  var onToggle: (() -> Void)?
+  private let shine = NSView()
+  private let shimmer = ShimmerBand()
+  private var shimmerCut: (text: String, size: NSSize)?
+  private var shimmerPaint: (light: [NSColor], still: Bool)?
+  private var light: [NSColor] = []
   private var planWidth: NSLayoutConstraint?
   private var planGap: NSLayoutConstraint?
   private(set) var plan: PlanProgress?
-
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    for view in [planMeter, label, eyes] as [NSView] {
+    for view in [planMeter, label, eyes, chevron, button] as [NSView] {
       view.translatesAutoresizingMaskIntoConstraints = false
       addSubview(view)
     }
+    shine.wantsLayer = true
+    shine.layer?.addSublayer(shimmer)
+    addSubview(shine, positioned: .above, relativeTo: label)
+    chevron.imageScaling = .scaleProportionallyDown
+    chevron.isHidden = true
+    button.isHidden = true
+    button.target = self
+    button.action = #selector(didPress)
+    button.onHover = { [weak self] _ in self?.applyInk() }
+    button.onPress = { [weak self] _ in self?.applyInk() }
     planMeter.fill = BolttyBrand.accentOnGlass
     planMeter.track = AgentPaletteMetrics.planRingTrack
     planMeter.isHidden = true
@@ -2371,7 +2431,16 @@ final class PaletteWorkingLineView: NSView {
       label.centerYAnchor.constraint(equalTo: centerYAnchor),
       label.trailingAnchor.constraint(
         lessThanOrEqualTo: trailingAnchor,
-        constant: -(AgentPaletteMetrics.workingEyesBox.width + AgentPaletteMetrics.workingEyesGap)),
+        constant: -(AgentPaletteMetrics.workingEyesBox.width + AgentPaletteMetrics.workingEyesGap
+          + AgentPaletteMetrics.previewWorkPillChevronGap + AgentPaletteMetrics.previewWorkPillChevronWidth)),
+      chevron.leadingAnchor.constraint(
+        equalTo: eyes.trailingAnchor, constant: AgentPaletteMetrics.previewWorkPillChevronGap),
+      chevron.centerYAnchor.constraint(equalTo: label.centerYAnchor),
+      chevron.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewWorkPillChevronWidth),
+      button.leadingAnchor.constraint(equalTo: leadingAnchor),
+      button.trailingAnchor.constraint(equalTo: chevron.trailingAnchor),
+      button.topAnchor.constraint(equalTo: topAnchor),
+      button.bottomAnchor.constraint(equalTo: bottomAnchor),
       eyes.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: AgentPaletteMetrics.workingEyesGap),
       eyes.centerYAnchor.constraint(equalTo: label.centerYAnchor),
       eyes.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.workingEyesBox.width),
@@ -2387,8 +2456,91 @@ final class PaletteWorkingLineView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  func offer(_ opens: Bool, isOpen: Bool) {
+    guard opens != self.opens || isOpen != self.isOpen else { return }
+    self.opens = opens
+    self.isOpen = isOpen
+    chevron.isHidden = !opens
+    button.isHidden = !opens
+    chevron.image = (isOpen ? BolttyIcon.chevronUp : .chevronDown).image(
+      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewWorkPillChevronPointSize),
+      description: isOpen ? String(localized: "Hide steps") : String(localized: "Show steps"))
+    setAccessibilityRole(opens ? .disclosureTriangle : .staticText)
+    setAccessibilityValue(opens ? (isOpen ? String(localized: "expanded") : String(localized: "collapsed")) : nil)
+    applyInk()
+  }
+
+  @objc private func didPress() { onToggle?() }
+
+  override func accessibilityPerformPress() -> Bool {
+    guard opens else { return false }
+    onToggle?()
+    return true
+  }
+
+  private func applyInk() {
+    let lit = button.isHovered && !button.isPressed
+    label.textColor = button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
+    chevron.contentTintColor = lit ? PaletteInk.secondary : PaletteInk.tertiary
+  }
+
   func wear(_ agent: AgentId) {
-    eyes.colours = MascotLook.face(for: agent).palette.arrivalLight
+    light = MascotLook.face(for: agent).palette.arrivalLight
+    eyes.colours = light
+    needsLayout = true
+  }
+
+  override func layout() {
+    super.layout()
+    shine.frame = label.frame
+    layoutShimmer()
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window == nil { shimmer.stopSweep() } else { needsLayout = true }
+  }
+
+  override func viewDidHide() {
+    super.viewDidHide()
+    shimmer.stopSweep()
+  }
+
+  override func viewDidUnhide() {
+    super.viewDidUnhide()
+    needsLayout = true
+  }
+
+  private func layoutShimmer() {
+    guard !light.isEmpty, label.frame.width > 0 else { return }
+    let still = MotionPreferences.reduceMotion
+    if shimmerPaint?.light != light || shimmerPaint?.still != still {
+      shimmerPaint = (light, still)
+      shimmer.paint(light, still: still)
+    }
+    let words = min(label.frame.width, ceil(label.attributedStringValue.size().width) + 4)
+    let travel = shimmer.lay(in: shine.bounds, wordsWidth: words, still: still)
+    cutShimmerWords()
+    if still || window == nil || isHiddenOrHasHiddenAncestor {
+      shimmer.stopSweep()
+    } else {
+      shimmer.sweep(across: travel)
+    }
+  }
+
+  private func cutShimmerWords() {
+    let size = label.bounds.size
+    let text = label.stringValue
+    guard size.width > 0, size.height > 0,
+          shimmerCut?.text != text || shimmerCut?.size != size,
+          let rep = label.bitmapImageRepForCachingDisplay(in: label.bounds)
+    else { return }
+    let ink = label.textColor
+    label.textColor = .white
+    label.cacheDisplay(in: label.bounds, to: rep)
+    label.textColor = ink
+    shimmer.cut(rep.cgImage, scale: window?.backingScaleFactor ?? 2)
+    shimmerCut = (text, size)
   }
 
   private var announcedKind = ""
@@ -2412,6 +2564,7 @@ final class PaletteWorkingLineView: NSView {
     let shown = plan?.saying(words) ?? words
     guard label.stringValue != shown else { return }
     label.stringValue = shown
+    needsLayout = true
     setAccessibilityLabel(shown)
     announce(words)
   }
@@ -2585,3 +2738,4 @@ private final class TranscriptScrollView: NSScrollView {
     super.scrollWheel(with: event)
   }
 }
+

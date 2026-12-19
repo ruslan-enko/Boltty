@@ -33,7 +33,7 @@ final class PlanModeTests: XCTestCase {
   }
 
   func testAntigravityRunsTheChatsModeAndPlansInPlan() {
-    let agent = ACPAgent.antigravity(transcriptRoot: URL(fileURLWithPath: "/tmp"), skipsPermissions: false)
+    let agent = ACPAgent.antigravity(transcriptRoot: URL(fileURLWithPath: "/tmp"))
     XCTAssertEqual(agent.modeID(AgentSessionOptions(directory: "/", permissionMode: "accept-edits")), "accept-edits")
     XCTAssertEqual(agent.modeID(AgentSessionOptions(directory: "/", permissionMode: "skip")), "default")
     XCTAssertEqual(agent.modeID(AgentSessionOptions(directory: "/", permissionMode: "auto", planMode: true)), "plan")
@@ -380,6 +380,27 @@ final class ForkInAnotherAgentTests: XCTestCase {
     working.carriedFrom = AgentId.claude.rawValue
     let block = CarriedHistory.block(of: [working])
     XCTAssertTrue(block.contains("[x] Read the parser\n[~] Fix the lexer\n[ ] Add a test"))
+  }
+
+  func testAWholeSessionForkIsMadeAtOnceAndOnlyFromTheEnd() async throws {
+    claude.capabilities = [.forkingAtEnd]
+    await engine.refreshAvailability()
+    let source = claudeChat([
+      said("q1", .user, "One", at: 1), said("a1", .agent, "First", at: 2),
+      said("q2", .user, "Two", at: 3), said("a2", .agent, "Second", at: 4),
+    ])
+    store.attachRemoteSession("ses_source", to: source, model: nil)
+
+    let forked = try XCTUnwrap(engine.fork(source, after: "a2"))
+    for _ in 0..<500 where store.conversation(id: forked)?.remoteSessionID == nil { await Task.yield() }
+
+    XCTAssertNotNil(store.conversation(id: forked)?.remoteSessionID, "made before anything is sent to it")
+    XCTAssertEqual(claude.createdOptions.last?.forkFrom?.sessionID, "ses_source")
+    XCTAssertNil(store.conversation(id: forked)?.forkedFrom)
+
+    let earlier = try XCTUnwrap(engine.fork(source, after: "a1"))
+    XCTAssertNil(store.conversation(id: earlier)?.forkedFrom, "a whole-session copy cannot stop at an earlier turn")
+    XCTAssertEqual(claude.createdOptions.count, 1)
   }
 
   func testForkFromHereCarriesTheTurnsThroughThatAnswer() throws {

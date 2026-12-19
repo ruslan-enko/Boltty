@@ -154,6 +154,7 @@ final class ScreenEventTap: @unchecked Sendable {
   var setIgnoresMouse: (@Sendable (Bool) -> Void)?
   var chromeFrames: (@Sendable () -> [CGRect])?
   var bolttyIsKey: (@Sendable () -> Bool)?
+  var standsAside: (@Sendable () -> Bool)?
 
   private let lock = NSLock()
   private var holding = false
@@ -275,7 +276,9 @@ final class ScreenEventTap: @unchecked Sendable {
     let zone = lock.withLock { self.zone }
     let chrome = chromeFrames?() ?? []
     let key = bolttyIsKey?() ?? false
-    let decision = ScreenGatePolicy(zone: zone, chrome: chrome, bolttyIsKey: key).decide(kind, at: point)
+    let aside = standsAside?() ?? false
+    let decision = ScreenGatePolicy(zone: zone, chrome: chrome, bolttyIsKey: key, standsAside: aside)
+      .decide(kind, at: point)
     let resolved = lock.withLock { drag.resolve(kind, phase: phase, decision) }
     guard case let .pass(ignores) = resolved else { return .swallow }
     if kind != .other { apply(ignores: ignores) }
@@ -327,7 +330,9 @@ final class ScreenEventTap: @unchecked Sendable {
     let zone = lock.withLock { self.zone }
     let chrome = chromeFrames?() ?? []
     let key = bolttyIsKey?() ?? false
-    let decision = ScreenGatePolicy(zone: zone, chrome: chrome, bolttyIsKey: key).decide(.move, at: cursor)
+    let aside = standsAside?() ?? false
+    let decision = ScreenGatePolicy(zone: zone, chrome: chrome, bolttyIsKey: key, standsAside: aside)
+      .decide(.move, at: cursor)
     if case let .pass(ignores) = decision { apply(ignores: ignores) }
   }
 

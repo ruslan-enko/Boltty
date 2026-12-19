@@ -27,6 +27,21 @@ enum CodexMapper {
     }
   }
 
+  static func asyncQuestions(_ item: JSONObject) -> QuestionPrompt? {
+    guard item.string("type") == "agentMessage" else { return nil }
+    let items = item.array("questions").compactMap { question -> QuestionItem? in
+      guard let title = question.string("title"), !title.isEmpty else { return nil }
+      return QuestionItem(
+        header: "",
+        question: title,
+        choices: question.strings("options").map { AgentChoice(value: $0) },
+        allowsMultiple: false,
+        allowsCustom: true)
+    }
+    guard !items.isEmpty else { return nil }
+    return QuestionPrompt(items: items, toolCallID: item.string("id"))
+  }
+
   static func part(from item: JSONObject, completed: Bool) -> ConversationPart? {
     guard let id = item.string("id") else { return nil }
     switch item.string("type") {
@@ -104,6 +119,20 @@ enum CodexMapper {
         files: [item.string("path")].compactMap { $0 },
         kind: .read
       ))
+
+    case "imageGeneration":
+      var picture = AgentActivity(
+        id: id,
+        name: "image_generation",
+        summary: String(localized: "Made a picture"),
+        state: state(item.string("status"), completed: completed),
+        detail: item.rendered("failure"),
+        endedAt: completed ? Date() : nil,
+        kind: .other,
+        input: item.string("revisedPrompt")
+      )
+      picture.made = [item.string("savedPath")].compactMap { $0 }
+      return .activity(picture)
 
     case "subAgentActivity":
       return subagent(item).map(ConversationPart.activity)
@@ -185,6 +214,10 @@ enum CodexMapper {
       if let path = item.string("path"), let url = URL(string: path), url.isFileURL { fields["path"] = url.path }
     case "Extension" where item.string("kind") == "web.search":
       fields["type"] = "webSearch"
+    case "ImageGeneration":
+      fields["type"] = "imageGeneration"
+      fields["savedPath"] = item.string("savedPath") ?? item.string("saved_path")
+      fields["revisedPrompt"] = item.string("revisedPrompt") ?? item.string("revised_prompt")
     case "SubAgentActivity":
       fields["type"] = "subAgentActivity"
       fields["agentThreadId"] = item.string("agent_thread_id")

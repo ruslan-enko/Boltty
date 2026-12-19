@@ -712,13 +712,25 @@ final class PaletteAnswerTextView: NSTextView {
   var stringValue: String { string }
 
   override func clicked(onLink link: Any, at charIndex: Int) {
-    guard let file = Self.file(ofLink: link) else { return super.clicked(onLink: link, at: charIndex) }
+    guard let file = Self.file(ofLink: link) else {
+      guard Self.opensOnClick(link) else { return }
+      return super.clicked(onLink: link, at: charIndex)
+    }
     var isFolder: ObjCBool = false
     if FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), isFolder.boolValue {
       NSWorkspace.shared.activateFileViewerSelecting([file])
     } else {
       FileQuickLookStore.shared.show(url: file, from: self, grows: false)
     }
+  }
+
+  // An agent's link must not mount a share or drive another app from one click.
+  static let schemesOpenedOnClick: Set<String> = ["http", "https", "mailto"]
+
+  static func opensOnClick(_ link: Any) -> Bool {
+    guard let url = link as? URL ?? (link as? String).flatMap(URL.init(string:)),
+          let scheme = url.scheme?.lowercased() else { return false }
+    return schemesOpenedOnClick.contains(scheme)
   }
 
   static func file(ofLink link: Any) -> URL? {

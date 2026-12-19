@@ -18,6 +18,8 @@ final class JSONRPCPeer: @unchecked Sendable {
   struct Failure: Error, Equatable {
     let code: Int?
     let message: String
+    var reason: String? = nil
+    var detail: String? = nil
   }
 
   static let deadline: TimeInterval = 120
@@ -118,8 +120,10 @@ final class JSONRPCPeer: @unchecked Sendable {
     if let id = frame.int("id"), frame["method"] == nil {
       let continuation = lock.withLock { calls.removeValue(forKey: id) }
       if let error = frame.object("error") {
+        let data = error.object("data")
         continuation?.resume(throwing: Failure(
-          code: error.int("code"), message: error.string("message") ?? "\(name) refused that request."))
+          code: error.int("code"), message: error.string("message") ?? "\(name) refused that request.",
+          reason: data?.string("failure"), detail: data?.string("message")))
       } else {
         continuation?.resume(returning: frame.object("result") ?? JSONObject([:]))
       }

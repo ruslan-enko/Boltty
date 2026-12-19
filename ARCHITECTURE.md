@@ -34,7 +34,7 @@ flowchart TD
         Codex["Codex<br/>codex app-server, JSON-RPC"]
         OpenCode["OpenCode<br/>opencode serve, HTTP + SSE"]
         Grok["Grok<br/>grok agent stdio, ACP"]
-        Agy["Antigravity<br/>agy --print=, stream-json"]
+        Agy["Antigravity<br/>agy acp, ACP over stdio"]
     end
 
     Panel --> Coordinator
@@ -129,10 +129,10 @@ next region starts a new one. These chats use the agent's own permission mode.
   to a child one line at a time, puts a timer on every deadline, and reads a
   CLI's last stderr line before reporting that it exited.
 - **Permissions stay the CLI's.** Boltty asks the way each CLI asks and
-  answers through its own mechanism. It never turns on a CLI's "skip all
-  permissions" mode, with one exception: Antigravity's print mode can't ask at
-  all, so Boltty runs it with that flag *and* installs a hook that sends every
-  tool call to Boltty for a decision first.
+  answers through its own mechanism. It turns on a CLI's "skip all
+  permissions" mode only when you choose that mode for a chat (Antigravity's
+  Skip Permissions runs a second `agy acp --dangerously-skip-permissions` for
+  such chats), and never in a read-only chat.
 - **The environment is inherited.** An agent started from Boltty gets your
   environment, as it would in a terminal. The one thing Boltty keeps to
   itself is what it generates, like the password of its own OpenCode server.

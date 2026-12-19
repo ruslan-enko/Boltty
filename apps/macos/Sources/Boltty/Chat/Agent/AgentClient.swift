@@ -60,7 +60,6 @@ protocol AgentClient: AnyObject, Sendable {
   func setPermissionMode(_ mode: String?, sessionID: String) async throws
 
   /// nil means "cannot tell": the caller must re-read.
-  func missedAnything(sessionID: String) async -> Bool?
 
   func usageLimits() async -> AgentUsage?
 
@@ -79,7 +78,6 @@ protocol AgentClient: AnyObject, Sendable {
 
   func carry(_ turns: [CarriedHistory.Turn], into sessionID: String) async throws -> Bool
 
-  func activityHistory() async -> AgentActivityHistory?
 
   func shutdown() async
 
@@ -109,7 +107,6 @@ extension AgentClient {
   }
   func contextUsage(sessionID: String) async -> AgentContextUsage? { nil }
   func carry(_ turns: [CarriedHistory.Turn], into sessionID: String) async throws -> Bool { false }
-  func activityHistory() async -> AgentActivityHistory? { nil }
   func steer(messageID: String, text: String, to sessionID: String) async throws {
     throw AgentClientError.transport(String(localized: "This agent can't take words mid-turn."))
   }
@@ -126,7 +123,6 @@ extension AgentClient {
     throw AgentClientError.requestGone
   }
   func setPermissionMode(_ mode: String?, sessionID: String) async throws {}
-  func missedAnything(sessionID: String) async -> Bool? { nil }
   func release(sessionID: String) async {}
   func restartIdleProcess() async {}
   func chatTitle(sessionID: String, material: ChatNaming.Material) async -> String? { nil }

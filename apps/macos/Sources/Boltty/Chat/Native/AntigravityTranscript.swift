@@ -207,15 +207,8 @@ enum AntigravityTranscript {
   static func failure(_ fields: ProtoFields, at created: Date) -> MessageFailure? {
     let detail = fields.message(24)?.message(3)
     guard let detail, let words = detail.string(1) ?? detail.string(2) else { return nil }
-    return MessageFailure(name: "AntigravityError", message: words, rateLimit: limit(detail, at: created))
-  }
-
-  static func limit(_ detail: ProtoFields, at created: Date) -> RateLimitHit? {
-    let infos = detail.strings(10)
-    guard detail.varint(7) == 429 || infos.contains(where: { $0.contains("QUOTA_EXHAUSTED") }) else { return nil }
-    let delay = infos.lazy.compactMap { JSONObject(line: $0)?.string("retryDelay") }
-      .compactMap { Double($0.hasSuffix("s") ? String($0.dropLast()) : $0) }.first
-    return RateLimitHit(resetsAt: delay.map { created.addingTimeInterval($0) })
+    return MessageFailure(name: "AntigravityError", message: words, rateLimit: RateLimitHit.antigravityRecord(
+      status: detail.varint(7), infos: detail.strings(10), at: created))
   }
 
   static func lastTurnLimit(sessionID: String, in root: URL = defaultRoot) -> MessageFailure? {

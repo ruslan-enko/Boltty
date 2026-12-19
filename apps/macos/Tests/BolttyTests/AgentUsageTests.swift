@@ -202,6 +202,41 @@ final class AgentContextTests: XCTestCase {
     XCTAssertFalse(RateLimitHit.isCodexLimit(["httpConnectionFailed": [:]]))
   }
 
+  func testGrokRefusingATurnForItsLimitIsALimit() {
+    let grok = JSONRPCPeer.Failure(
+      code: -32003, message: "Rate limited", reason: "rate_limited_changeable",
+      detail: "You've hit your usage limit: Premium gives you more Agent usage, plus Grok Bot, Grok, and X.")
+    XCTAssertNotNil(RateLimitHit.acp(grok))
+    XCTAssertNil(RateLimitHit.acp(JSONRPCPeer.Failure(code: -32603, message: "Internal error")))
+  }
+
+  func testOpenCodeContextIsWhatTheWindowMeasured() throws {
+    let measured = try JSONDecoder().decode(JSONValue.self, from: Data(
+      #"{"estimatedTotal":12601,"window":{"measured":11743,"limit":200000}}"#.utf8))
+    XCTAssertEqual(AgentContextUsage.openCode(measured), AgentContextUsage(usedTokens: 11743, limitTokens: 200_000))
+    let compacted = try JSONDecoder().decode(JSONValue.self, from: Data(
+      #"{"estimatedTotal":12736,"window":{"measured":0,"limit":200000}}"#.utf8))
+    XCTAssertEqual(AgentContextUsage.openCode(compacted)?.usedTokens, 12736, "after a compaction nothing is measured yet")
+    XCTAssertNil(AgentContextUsage.openCode(nil))
+  }
+
+  func testACodexPictureIsACardOfItsAnswer() {
+    guard case let .activity(picture)? = CodexMapper.part(
+      from: object(#"{"type":"imageGeneration","id":"ig1","status":"completed","revisedPrompt":"A red square","savedPath":"/tmp/ig1.png"}"#),
+      completed: true)
+    else { return XCTFail("a picture is a row of the turn") }
+    XCTAssertEqual(picture.made, ["/tmp/ig1.png"])
+    let answer = ConversationMessage(id: "a", role: .agent, createdAt: Date(), parts: [.activity(picture)])
+    XCTAssertEqual(answer.fileCards, ["/tmp/ig1.png"])
+  }
+
+  func testACodexPictureReadsBackFromItsRollout() {
+    guard case let .activity(picture)? = CodexMapper.rolloutItem(
+      object(#"{"type":"ImageGeneration","id":"ig1","status":"completed","saved_path":"/tmp/ig1.png"}"#))
+    else { return XCTFail("the rollout's picture is a row of the turn") }
+    XCTAssertEqual(picture.made, ["/tmp/ig1.png"])
+  }
+
   func testACodexThoughtKeepsItsSummariesOnceItEnds() {
     guard case let .reasoning(thought)? = CodexMapper.part(
       from: object(#"{"type":"reasoning","id":"r1","summary":["**Reading**\n\nThe dock.","**Fixing**"],"content":[]}"#),
@@ -372,53 +407,6 @@ final class AgentUsageEngineTests: XCTestCase {
 
     await engine.compact(conversationID: conversation)
     XCTAssertEqual(client.compacted, [remote])
-  }
-}
-
-final class AgentActivityHistoryTests: XCTestCase {
-  private func object(_ json: String) -> JSONObject { JSONObject(line: json)! }
-  private let today: Date = {
-    var parts = DateComponents()
-    parts.year = 2026; parts.month = 9; parts.day = 26; parts.hour = 20
-    return Calendar.current.date(from: parts)!
-  }()
-
-  func testCodexCountsTokensAndFillsTheQuietDays() throws {
-    let history = try XCTUnwrap(AgentActivityHistory.codex(object("""
-      {"summary":{"lifetimeTokens":1473756564,"peakDailyTokens":140487323,"currentStreakDays":1,"longestStreakDays":17},
-       "dailyUsageBuckets":[{"startDate":"2026-04-26","tokens":2451831},
-         {"startDate":"2026-09-24","tokens":5000},{"startDate":"2026-09-26","tokens":1200}]}
-      """), today: today))
-    XCTAssertEqual(history.unit, .tokens)
-    XCTAssertEqual(history.days.count, AgentActivityHistory.window)
-    XCTAssertEqual(history.days.last?.value, 1200, "today is the last bar")
-    XCTAssertEqual(history.days[history.days.count - 2].value, 0, "a quiet day is a zero, not a gap")
-    XCTAssertEqual(history.days[history.days.count - 3].value, 5000)
-    XCTAssertEqual(history.days.map(\.value).reduce(0, +), 6200, "April is outside the window")
-    XCTAssertEqual(history.streakDays, 1)
-    XCTAssertEqual(history.summary, "1.5B tokens all time")
-  }
-
-  func testOpenCodeCountsSteps() throws {
-    let history = try XCTUnwrap(AgentActivityHistory.openCode(object("""
-      {"sessions":81,"prompts":205,"streak":6,"activeDays":6,
-       "activity":[{"date":"2026-09-20","steps":128},{"date":"2026-09-25","steps":93}]}
-      """), today: today))
-    XCTAssertEqual(history.unit, .steps)
-    XCTAssertEqual(history.days.map(\.value).reduce(0, +), 221)
-    XCTAssertEqual(history.streakDays, 6)
-    XCTAssertEqual(history.summary, "81 sessions, 205 prompts")
-  }
-
-  func testNothingToSayIsNoHistory() {
-    XCTAssertNil(AgentActivityHistory.codex(object(#"{"dailyUsageBuckets":[]}"#)))
-    XCTAssertNil(AgentActivityHistory.openCode(object(#"{"activity":[]}"#)))
-  }
-
-  func testCompactNumbers() {
-    XCTAssertEqual(AgentActivityHistory.compact(950), "950")
-    XCTAssertEqual(AgentActivityHistory.compact(21_568), "21.6k")
-    XCTAssertEqual(AgentActivityHistory.compact(6_498_905), "6.5M")
   }
 }
 

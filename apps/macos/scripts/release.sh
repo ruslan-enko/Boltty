@@ -146,15 +146,17 @@ ditto "$built" "$app"
 touch "$app"
 
 step "Signing with ${identity/#-/ad hoc}"
-sign_flags=(--force --sign "$identity")
+sign_flags=(--force --sign "$identity" --options runtime)
 if $developer_id; then
-  sign_flags+=(--options runtime --timestamp)
+  sign_flags+=(--timestamp)
 fi
 for nested in "$app"/Contents/Frameworks/*(N); do
   codesign "${sign_flags[@]}" "$nested"
 done
 codesign "${sign_flags[@]}" --entitlements "$project/Boltty.entitlements" "$app"
 codesign --verify --deep --strict "$app"
+[[ "$(codesign -d --verbose=2 "$app" 2>&1)" == *flags=*runtime* ]] \
+  || die "Boltty.app was signed without the hardened runtime"
 
 under_boltty() {
   local pid=$$ name

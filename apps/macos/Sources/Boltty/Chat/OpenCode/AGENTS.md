@@ -121,8 +121,9 @@ OpenCode 2.0 renamed much of its API; one build of Boltty speaks both 2.0 and
 - `GET /session/{id}/message` caps `limit` at 200; page with
   `order=desc&limit=200`, then `cursor=` alone (never with `order`), up to
   `transcriptMessageCap` (1 000).
-- A reconnect asks `GET /api/session/{id}/history?after=<seq>` what was missed;
-  only a definite "nothing" skips the re-read.
+- A reconnect re-reads every attached chat: `/history`, which once said what was missed,
+  is gone (404), and so are `/api/session/{id}/question` and its replies (2.6.4): questions
+  are forms only, and Boltty speaks no route of 1.18's questions.
 - OpenCode labels foreign errors `type: "unknown"` with the real JSON nested in
   the message; `OpenCodeMapper.unwrapProviderEnvelope` reads it out.
 - A bare `OpenCodeClient` subscribed to `/api/event` hears nothing in tests;
@@ -143,3 +144,11 @@ OpenCode 2.0 renamed much of its API; one build of Boltty speaks both 2.0 and
   once (204) but **wakes the model**: a `synthetic` `<background-result … state="cancelled">`
   steers in and a short turn of its own follows, as when the shell ends by itself.
   `DELETE /api/shell/{id}` does the same with `state="error"`.
+- 2.6.4 (measured): `GET /api/experimental/session/{id}/context/usage` gives the chat's
+  context: `window.measured` of `window.limit` after a step, 0 after a compaction until the
+  next one, then `estimatedTotal` stands in (`AgentContextUsage.openCode`). `POST
+  /api/session/{id}/compact {}` queues a summary that steers in ahead of queued words
+  (`session.compaction.started` / `delta` / `ended`); the record files it as a message of
+  type `compaction` with its `summary`, read as the Compacted row. Not used yet: `POST
+  …/command {name, text}`, `PATCH|DELETE …/inbox/{id}` (change or drop a queued item),
+  `GET …/diff` (per-turn diffs), `POST …/background`.

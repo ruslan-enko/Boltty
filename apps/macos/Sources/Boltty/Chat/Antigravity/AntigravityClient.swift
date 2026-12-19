@@ -4,24 +4,14 @@ enum AntigravityClient {
   static let skipMode = "skip"
 
   static let capabilities: AgentCapabilities = [
-    .modelSelection, .modelSwitching, .reasoningEffort, .resumeSession, .workingDirectory, .attachments,
-    .images, .interrupt, .rereadableTranscript, .permissions,
-    .usageLimits, .folderMoving, .commands, .planMode, .contextUsage,
+    .modelSelection, .modelSwitching, .reasoningEffort, .workingDirectory, .attachments,
+    .images, .interrupt, .usageLimits, .folderMoving, .commands, .planMode, .contextUsage, .forkingAtEnd,
   ]
 
   static func make(
     executable: String? = nil, transcriptRoot: URL = AntigravityTranscript.defaultRoot
-  ) -> ModeSplitClient {
-    let skills = SkillLists()
-    return ModeSplitClient(
-      main: ACPClient(
-        agent: .antigravity(transcriptRoot: transcriptRoot, skipsPermissions: false, skills: skills),
-        executable: executable),
-      second: ACPClient(
-        agent: .antigravity(transcriptRoot: transcriptRoot, skipsPermissions: true, skills: skills),
-        executable: executable),
-      runsInSecond: { $0 == skipMode }
-    )
+  ) -> ACPClient {
+    ACPClient(agent: .antigravity(transcriptRoot: transcriptRoot), executable: executable)
   }
 
   static func availability(_ executable: String) async -> AgentAvailability {
@@ -188,13 +178,13 @@ enum AntigravityClient {
 
 extension ACPAgent {
   static func antigravity(
-    transcriptRoot: URL, skipsPermissions: Bool,
+    transcriptRoot: URL,
     skills: AntigravityClient.SkillLists = AntigravityClient.SkillLists()
   ) -> ACPAgent {
     var agent = ACPAgent(
       provider: .antigravity,
       displayName: "Antigravity",
-      arguments: skipsPermissions ? ["acp", "--dangerously-skip-permissions"] : ["acp"],
+      arguments: ["acp"],
       capabilities: AntigravityClient.capabilities,
       history: { try AntigravityTranscript.transcript(sessionID: $0, in: transcriptRoot) },
       output: { AntigravityTranscript.output(sessionID: $0, toolID: $1, in: transcriptRoot) }
@@ -213,6 +203,8 @@ extension ACPAgent {
       return mode
     }
     agent.turnLimit = { AntigravityTranscript.lastTurnLimit(sessionID: $0, in: transcriptRoot) }
+    agent.apart = ACPAgent.Apart(
+      arguments: ["acp", "--dangerously-skip-permissions"], takes: { $0 == AntigravityClient.skipMode })
     agent.planFile = { input in
       guard let path = input.string("Path"), AntigravityClient.isPlanFile(path) else { return nil }
       return path

@@ -91,31 +91,6 @@ final class OpenCodeTransportTests: XCTestCase {
     )
   }
 
-  private func frame(seq: Int) throws -> OpenCodeDTO.EventFrame {
-    try JSONDecoder().decode(OpenCodeDTO.EventFrame.self, from: Data("""
-      {"id":"evt_\(seq)","type":"session.next.prompted","durable":{"seq":\(seq)}}
-      """.utf8))
-  }
-
-  func testAnEmptyPageMeansNothingWasMissed() {
-    XCTAssertEqual(OpenCodeClient.missedAnything(seen: 4, events: []), false)
-  }
-
-  func testAPageWithEventsMeansSomethingWasMissed() throws {
-    XCTAssertEqual(
-      OpenCodeClient.missedAnything(seen: 2, events: [try frame(seq: 3)]), true
-    )
-  }
-
-  func testASessionThatWasNeverStreamedCannotAnswer() {
-    XCTAssertNil(OpenCodeClient.missedAnything(seen: nil, events: []))
-    XCTAssertNil(OpenCodeClient.missedAnything(seen: nil, events: nil))
-  }
-
-  func testAFailedProbeCannotAnswer() {
-    XCTAssertNil(OpenCodeClient.missedAnything(seen: 7, events: nil))
-  }
-
   private func pagingFetch(
     count: Int,
     pageSize: Int,
@@ -687,12 +662,6 @@ final class OpenCodeTransportTests: XCTestCase {
     }
   }
 
-  func testOnlyAFormIDRoutesToTheFormEndpoints() {
-    XCTAssertTrue(OpenCodeClient.isForm("frm_0c84"))
-    XCTAssertFalse(OpenCodeClient.isForm("que_1"))
-    XCTAssertFalse(OpenCodeClient.isForm("per_1"))
-  }
-
   func testAnAnsweredFormResolvesTheAsk() {
     let mapped = events(
       """
@@ -725,27 +694,6 @@ final class OpenCodeTransportTests: XCTestCase {
         """
       ).isEmpty
     )
-  }
-
-  func testQuestionKeepsTheProvidersOwnOptionValues() {
-    let mapped = events(
-      """
-      {"id":"e","type":"question.v2.asked","data":{"id":"que_1","sessionID":"ses_1",\
-      "questions":[{"question":"Which framework?","header":"Framework","options":[\
-      {"label":"SwiftUI","description":"Declarative"},\
-      {"label":"AppKit","description":"Classic"}],"multiple":false,"custom":true}],\
-      "tool":{"messageID":"msg_1","callID":"call_1"}}}
-      """
-    )
-    guard case let .interactionAsked(interaction)? = mapped.first,
-          case let .question(prompt) = interaction.kind
-    else { return XCTFail("expected a question, got \(mapped)") }
-    XCTAssertEqual(interaction.id, "que_1")
-    XCTAssertEqual(prompt.items[0].choices.map(\.value), ["SwiftUI", "AppKit"])
-    XCTAssertEqual(prompt.items[0].choices.map(\.label), ["SwiftUI", "AppKit"])
-    XCTAssertEqual(prompt.items[0].choices[0].detail, "Declarative")
-    XCTAssertTrue(prompt.items[0].allowsCustom)
-    XCTAssertEqual(prompt.toolCallID, "call_1")
   }
 
   func testPermissionCarriesActionAndResources() {

@@ -84,7 +84,10 @@ On its own Boltty only asks GitHub once a day for updates. macOS asks for each
 permission only when something needs it.
 
 An agent started from Boltty can do what its CLI does in your terminal; Boltty
-adds the approvals and the folder you choose.
+adds the approvals and the folder you choose. As with a terminal, macOS counts
+the agent and the commands it runs as Boltty: what you allow Boltty (Screen
+Recording, the microphone, Finder, your Documents folder) they can use too,
+without asking again.
 
 ## Building from source
 

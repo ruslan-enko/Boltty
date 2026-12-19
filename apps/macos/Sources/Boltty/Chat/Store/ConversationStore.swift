@@ -595,7 +595,7 @@ final class ConversationStore: ObservableObject {
       transcript.interactions.append(interaction)
     }
     setTranscript(transcript, for: interaction.conversationID)
-    if case let .plan(plan) = interaction.kind, plan.isAnsweredByMessage {
+    if interaction.isLate || interaction.kind.isAnsweredByMessage {
       saveTranscriptNow(interaction.conversationID)
       return
     }

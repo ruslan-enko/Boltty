@@ -59,7 +59,7 @@ final class AgentLiveRecordTests: XCTestCase {
 
   func testAntigravityShowsLiveWhatItsRecordReadsBack() async throws {
     let live = try await acpMessages(
-      agent: .antigravity(transcriptRoot: root, skipsPermissions: false), replaying: "antigravity-commands.jsonl")
+      agent: .antigravity(transcriptRoot: root), replaying: "antigravity-commands.jsonl")
     let record = try AntigravityTranscript.read(at: fixtures.appendingPathComponent("antigravity-commands.db"))
 
     let rows = Self.rows(live)

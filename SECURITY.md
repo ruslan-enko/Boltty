@@ -12,7 +12,10 @@ General › Version). Only the latest release is supported.
 Boltty drives agent CLIs you installed yourself. An agent started from it can do
 what the same CLI can do from your terminal: read your files, reach the network,
 use your SSH key. Boltty isn't a sandbox, so "the agent can reach X" is not a
-vulnerability in Boltty.
+vulnerability in Boltty. As under a terminal, macOS counts the agent as Boltty,
+so it shares the privacy permissions you gave Boltty (Screen Recording, the
+microphone, Finder automation, folders). That is how every app that runs agent
+CLIs works, and it is not a finding either.
 
 These are:
 

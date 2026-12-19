@@ -137,11 +137,6 @@ final class GrokHistoryTests: XCTestCase {
     return ACPClient(agent: agent, executable: executable)
   }
 
-  func testGrokAndCodexNowDeclareTheyCanFollowAChat() {
-    XCTAssertTrue(ACPAgent.grok.capabilities.contains(.rereadableTranscript))
-    XCTAssertTrue(CodexClient().capabilities.contains(.rereadableTranscript))
-  }
-
   func testReadingASessionComesFromItsHistoryAndNeverStartsTheAgent() async throws {
     try writeSession(id: "chat", history: [
       #"{"type":"user","content":[{"type":"text","text":"<user_query>\nwhy is the tray blank\n</user_query>"}]}"#,

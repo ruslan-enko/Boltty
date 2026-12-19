@@ -5,9 +5,9 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
   let provider = AgentId.claude
 
   let capabilities: AgentCapabilities = [
-    .modelSelection, .modelSwitching, .effortReset, .permissions, .questions, .attachments, .images, .interrupt,
-    .resumeSession, .workingDirectory, .reasoningEffort,
-    .usageReporting, .rereadableTranscript, .usageLimits, .contextUsage, .compaction,
+    .modelSelection, .modelSwitching, .effortReset, .attachments, .images, .interrupt,
+    .workingDirectory, .reasoningEffort,
+    .usageLimits, .contextUsage, .compaction,
     .permissionMessage, .steering, .folderMoving, .commands, .planMode, .forking, .fileUndo,
     .backgroundStop,
   ]
@@ -104,11 +104,21 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       return sessions[id]
     }
     guard let live, live.process.isRunning else { return }
-    guard live.options.effort == options.effort, live.options.readOnly == options.readOnly,
+    guard live.effort == options.effort || options.effort != nil,
+          live.options.readOnly == options.readOnly,
           live.options.directory == options.directory,
           !Self.needsBypassLaunch(options, launchedWith: live.options) else {
       endProcess(of: id)
       return
+    }
+    if let effort = options.effort, effort != live.effort {
+      guard (try? await live.sendControl(
+        ["subtype": "apply_flag_settings", "settings": ["effortLevel": effort]], timeout: 5)) != nil
+      else {
+        endProcess(of: id)
+        return
+      }
+      live.effort = effort
     }
     _ = try await live.sendControl(
       ["subtype": "set_permission_mode", "mode": Self.permissionMode(for: options)],
@@ -138,8 +148,8 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     options.permissionMode == bypassMode && launch.permissionMode != bypassMode
   }
 
-  static let readOnlyTools = "Read,Glob,Grep,WebSearch,WebFetch"
-  static let readOnlyAllowedTools = "WebSearch,WebFetch"
+  static let readOnlyTools = "Read,Glob,Grep,WebSearch"
+  static let readOnlyAllowedTools = "WebSearch"
 
   static func sessionArguments(id: String, options: AgentSessionOptions, resuming: Bool) -> [String] {
     var arguments = [
@@ -521,26 +531,25 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
   }
 
   func chatTitle(sessionID: String, material: ChatNaming.Material) async -> String? {
-    guard let executable = await locate() else { return nil }
-    let models = (try? await availableModels()) ?? []
-    var arguments = [
-      "--print", "--no-session-persistence", "--strict-mcp-config",
-      "--setting-sources", "", "--settings", #"{"disableAllHooks":true}"#,
-      "--tools", "", "--system-prompt", ChatNaming.instruction, "--output-format", "text",
-    ]
-    if let small = models.first(where: { $0.selection.modelID.contains("haiku") }) {
-      arguments += ["--model", small.selection.modelID]
-    } else if let usual = models.first(where: \.isDefault) {
-      arguments += Self.effortArguments(AskBolttyConfiguration.fastestEffort(usual.effortOptions))
+    let description = String(material.request.prefix(ChatNaming.materialLimit))
+    let answer = await control(
+      ["subtype": "generate_session_title", "description": description],
+      in: sessionID, timeout: ChatNaming.askDeadline)
+    return answer?.string("title")
+  }
+
+  private func control(
+    _ request: [String: Any], in sessionID: String, directory: String = NSHomeDirectory(),
+    resuming: Bool = false, timeout: TimeInterval = 30
+  ) async -> JSONObject? {
+    if let live = lock.withLock({ sessions[sessionID] }), live.process.isRunning {
+      return try? await live.sendControl(request, timeout: timeout)
     }
-    let answer = await OneShotCommand.run(
-      executable, arguments,
-      deadline: ChatNaming.askDeadline,
-      input: ChatNaming.conversation(material),
-      directory: ChatNaming.workingDirectory()
-    )
-    guard let answer, answer.exitCode == 0 else { return nil }
-    return answer.output
+    var parameters = request
+    guard let subtype = parameters.removeValue(forKey: "subtype") as? String else { return nil }
+    return await throwawayControl(
+      subtype: subtype, directory: directory,
+      arguments: resuming ? ["--resume", sessionID] : [], parameters: parameters)
   }
 
   private func locate() async -> String? {
@@ -777,14 +786,9 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     guard let record = ClaudeCodeTranscript.questionRecord(sessionID: sessionID, index: question) else {
       throw AgentClientError.transport(String(localized: "Claude Code has no record of that request."))
     }
-    let parameters: [String: Any] = ["user_message_id": record, "dry_run": dryRun]
-    let response: JSONObject?
-    if let live = lock.withLock({ sessions[sessionID] }), live.process.isRunning {
-      response = try? await live.sendControl(parameters.merging(["subtype": "rewind_files"]) { _, new in new }, timeout: 30)
-    } else {
-      response = await throwawayControl(
-        subtype: "rewind_files", directory: directory, arguments: ["--resume", sessionID], parameters: parameters)
-    }
+    let response = await control(
+      ["subtype": "rewind_files", "user_message_id": record, "dry_run": dryRun],
+      in: sessionID, directory: directory, resuming: true)
     guard let response, response.bool("canRewind") != false else {
       throw AgentClientError.transport(response?.string("error") ?? String(localized: "Claude Code can't undo that."))
     }

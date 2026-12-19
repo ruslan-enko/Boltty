@@ -5,10 +5,10 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   let provider = AgentId.codex
 
   let capabilities: AgentCapabilities = [
-    .modelSelection, .modelSwitching, .permissions, .questions, .attachments, .images,
-    .interrupt, .resumeSession, .workingDirectory, .reasoningEffort,
-    .usageReporting, .rereadableTranscript, .usageLimits,
-    .contextUsage, .compaction, .steering, .activityHistory, .folderMoving, .commands, .planMode,
+    .modelSelection, .modelSwitching, .attachments, .images,
+    .interrupt, .workingDirectory, .reasoningEffort,
+    .usageLimits,
+    .contextUsage, .compaction, .steering, .folderMoving, .commands, .planMode,
     .forking, .backgroundStop,
   ]
 
@@ -260,10 +260,6 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       live: live, open: openInteractions(in: id))
   }
 
-  func activityHistory() async -> AgentActivityHistory? {
-    guard let result = try? await request("account/usage/read", params: [:]) else { return nil }
-    return AgentActivityHistory.codex(result)
-  }
 
   func chatTitle(sessionID: String, material: ChatNaming.Material) async -> String? {
     await ChatNaming.fromRecord {
@@ -485,7 +481,8 @@ final class CodexClient: AgentClient, @unchecked Sendable {
     var params: [String: Any] = [
       "threadId": sessionID,
       "input": input,
-      "clientUserMessageId": messageID
+      "clientUserMessageId": messageID,
+      "summary": "auto"
     ]
     lock.withLock {
       approvals.forgetAnsweredByMessage(in: sessionID)
@@ -539,6 +536,17 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       conversationID: conversationID,
       remoteSessionID: threadID,
       kind: .plan(PlanPrompt(markdown: markdown, toolCallID: id, endedTurn: true, answers: [.implement, .stayInPlan]))
+    )))
+  }
+
+  private func askWithoutWaiting(_ prompt: QuestionPrompt, id: String, in threadID: String) {
+    guard let conversationID = lock.withLock({ conversationResolver })?(threadID) else { return }
+    emit(.interactionAsked(PendingInteraction(
+      id: id,
+      conversationID: conversationID,
+      remoteSessionID: threadID,
+      kind: .question(prompt),
+      resolution: .askGone
     )))
   }
 
@@ -787,18 +795,24 @@ final class CodexClient: AgentClient, @unchecked Sendable {
           self?.serverExited(peer, status: status, stderr: stderr)
         }
         lock.withLock { process = peer }
-        try started.start()
-        peer.listen()
-        _ = try await requestUnchecked(
-          "initialize",
-          params: [
-            "clientInfo": ["name": "Boltty", "title": "Boltty", "version": Self.bolttyVersion],
-            "capabilities": [
-              "optOutNotificationMethods": Self.unreadNotifications, "experimentalApi": true,
+        do {
+          try started.start()
+          peer.listen()
+          _ = try await requestUnchecked(
+            "initialize",
+            params: [
+              "clientInfo": ["name": "Boltty", "title": "Boltty", "version": Self.bolttyVersion],
+              "capabilities": [
+                "optOutNotificationMethods": Self.unreadNotifications, "experimentalApi": true,
+              ],
             ],
-          ],
-          on: peer
-        )
+            on: peer
+          )
+        } catch {
+          lock.withLock { if process === peer { process = nil } }
+          peer.close()
+          throw error
+        }
         notify("initialized", params: [:], on: peer)
         scheduleRest()
         return peer
@@ -1173,6 +1187,9 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       emit(.partUpdated(sessionID: threadID, messageID: messageID, part: part))
       if method == "item/completed", item.string("type") == "plan", let id = item.string("id") {
         askAboutPlan(item.string("text") ?? "", id: id, in: threadID)
+      }
+      if method == "item/completed", let id = item.string("id"), let prompt = CodexMapper.asyncQuestions(item) {
+        askWithoutWaiting(prompt, id: id, in: threadID)
       }
 
     case "item/autoApprovalReview/completed":

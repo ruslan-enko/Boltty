@@ -421,7 +421,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     equalTo: promptForeground.topAnchor)
   private var isPromptExpanded = false
   private var isDraftExpanded = false
-  private var usesExpandedControlLayout: Bool { isVoiceListening }
+  private var usesExpandedControlLayout: Bool { isVoiceListening && !dictatesInChat }
   private var composerControlDiameter: CGFloat { ComposerControlGroup.target(chat: composerGlyphsAreChat) }
   private let promptEdgeFadeMask = CAGradientLayer()
   private let recordingControls = VoiceRecordingControls(frame: .zero)
@@ -3258,7 +3258,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     NSLayoutConstraint.activate([
       chatDictation.leadingAnchor.constraint(equalTo: leadingControls.leadingAnchor),
       chatDictation.trailingAnchor.constraint(
-        equalTo: sendSlot.leadingAnchor, constant: -ComposerControlGroup.gap),
+        equalTo: sendSlot.leadingAnchor, constant: -ComposerControlGroup.sendGap),
       chatDictation.centerYAnchor.constraint(equalTo: trailingControls.centerYAnchor),
     ])
 
@@ -3683,11 +3683,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       : AgentPaletteMetrics.promptTextLeading
     bottomBar.edgeInsets = NSEdgeInsets(
       top: 0, left: editorLeading.constant, bottom: 0, right: editorLeading.constant)
-    micWidth.constant = isVoiceListening
+    micWidth.constant = usesExpandedControlLayout
       ? AgentPaletteMetrics.voiceOrbDiameter
       : composerControlDiameter
     micHeight.constant = micWidth.constant
-    micButton.setShowsGlass(isVoiceListening)
+    micButton.setShowsGlass(usesExpandedControlLayout)
     let bottomControls = chat && isPromptExpanded
     let restingInset = usesExpandedControlLayout
       ? AgentPaletteMetrics.promptTrailingInset
@@ -5194,7 +5194,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func applyMicAppearance() {
     micButton.setListening(isVoiceListening)
-    micButton.setShowsGlass(isVoiceListening)
+    micButton.setShowsGlass(usesExpandedControlLayout)
     micButton.isEnabled = !isVoiceProcessing
     micButton.toolTip = isVoiceProcessing ? String(localized: "Processing…") : isVoiceListening
       ? String(localized: "Listening")

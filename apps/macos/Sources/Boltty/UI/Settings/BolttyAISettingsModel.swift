@@ -309,19 +309,6 @@ final class BolttyAISettingsModel: ObservableObject {
     appModel.updateSettings { $0.setProvider(agent.rawValue, enabled: enabled) }
   }
 
-  func hiddenModels(for agent: AgentId) -> Set<String> {
-    appModel.settings.preferences(for: agent.rawValue).hiddenModels
-  }
-
-  func setModel(_ modelID: String, shown: Bool, for agent: AgentId) {
-    objectWillChange.send()
-    appModel.updateSettings { settings in
-      settings.updatePreferences(for: agent.rawValue) { preferences in
-        if shown { preferences.hiddenModels.remove(modelID) } else { preferences.hiddenModels.insert(modelID) }
-      }
-    }
-  }
-
   func setDefaultModel(_ modelID: String?, for agent: AgentId) {
     let models = modelsByProvider[agent.rawValue] ?? []
     let match = models.option(stored: modelID) ?? models.agentDefault
@@ -410,7 +397,7 @@ final class BolttyAISettingsModel: ObservableObject {
   func clearHistory() -> Int {
     objectWillChange.send()
     engine.store.forgetSentRequests()
-    return engine.store.deleteAllConversations()
+    return engine.deleteAllConversations()
   }
 
   var conversationsDirectory: URL { ConversationPersistence.defaultRoot() }

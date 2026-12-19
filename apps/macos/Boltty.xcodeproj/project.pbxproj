@@ -97,6 +97,7 @@
 		3B69879C9A4B94C9B83B9493 /* AgentHistoryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200978181FDA086EE4DC3CD9 /* AgentHistoryViews.swift */; };
 		3B7A694C463854376D2C2009 /* AgentPaletteControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D8B03A466E5698213704C53 /* AgentPaletteControllerTests.swift */; };
 		3CB9D71DF4563D1723EA042B /* AgentUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8815146EA73E59CB9CBF2033 /* AgentUsage.swift */; };
+		2609A2B66DE6D11251510F6B /* RateLimitHit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EAA9F6AD3A445DC5A617905 /* RateLimitHit.swift */; };
 		3D02185AC062A44D2A2B709E /* ScreenSelectionOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56DB3FBF99C5BBD0C57488D3 /* ScreenSelectionOverlay.swift */; };
 		3E5E07FFC379DE3A9C885C79 /* ClaudeCodeSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 374D78531806A173D2369A9C /* ClaudeCodeSession.swift */; };
 		3E8CB5F409BE45FE5EF39C00 /* SupertonicSynthesizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B9069211DD4376418F71041 /* SupertonicSynthesizer.swift */; };
@@ -669,6 +670,7 @@
 		86DEAF2B60E552AFC92614FC /* VoiceDictationLevelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDictationLevelTests.swift; sourceTree = "<group>"; };
 		875DEBC5F2A085DA5ED5BC52 /* LocalVoiceModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalVoiceModelTests.swift; sourceTree = "<group>"; };
 		8815146EA73E59CB9CBF2033 /* AgentUsage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentUsage.swift; sourceTree = "<group>"; };
+		6EAA9F6AD3A445DC5A617905 /* RateLimitHit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RateLimitHit.swift; sourceTree = "<group>"; };
 		890BE8B0EDF91BF0F7D1781B /* TranscriptFollow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptFollow.swift; sourceTree = "<group>"; };
 		898B251F3E571432754F920A /* ClaudeCodeWakeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCodeWakeTests.swift; sourceTree = "<group>"; };
 		8A6E6EF4EFCBCD25D479345E /* VoiceLevelEnvelope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceLevelEnvelope.swift; sourceTree = "<group>"; };
@@ -1399,6 +1401,7 @@
 				7BC58DA19C08C4BB06CA5FB2 /* AgentPlan.swift */,
 				A85BDBD98B2E9EE64BB140ED /* AgentRegistry.swift */,
 				8815146EA73E59CB9CBF2033 /* AgentUsage.swift */,
+				6EAA9F6AD3A445DC5A617905 /* RateLimitHit.swift */,
 				50D7F3D499444D362B344BB6 /* ChatNaming.swift */,
 				60C61F01566EE6EA57450C51 /* FakeAgentClient.swift */,
 				2D947D58DE45A832815F2FCE /* ISO8601Stamp.swift */,
@@ -1833,6 +1836,7 @@
 				2F32870C6833F676800772B3 /* AgentRouting.swift in Sources */,
 				188C990C07EDC5AC16852949 /* AgentRoutingFallback.swift in Sources */,
 				3CB9D71DF4563D1723EA042B /* AgentUsage.swift in Sources */,
+				2609A2B66DE6D11251510F6B /* RateLimitHit.swift in Sources */,
 				4CFA2E5F9DD0D2E831A57BD9 /* AnswerReading.swift in Sources */,
 				5A694B4AC9447F9D68D62C8D /* AntigravityClient.swift in Sources */,
 				E777A758DFA919FA1911EF09 /* AntigravityTranscript.swift in Sources */,

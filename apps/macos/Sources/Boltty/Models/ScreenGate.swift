@@ -23,8 +23,10 @@ struct ScreenGatePolicy: Equatable, Sendable {
   var zone: CGRect
   var chrome: [CGRect]
   var bolttyIsKey: Bool
+  var standsAside: Bool = false
 
   func decide(_ kind: ScreenEventKind, at point: CGPoint?) -> ScreenGateDecision {
+    if standsAside { return .pass(ignoresMouse: true) }
     let hole = zone.insetBy(dx: -1, dy: -1)
     if let point, chrome.contains(where: { $0.contains(point) }) {
       return .pass(ignoresMouse: false)

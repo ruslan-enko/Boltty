@@ -586,30 +586,6 @@ private struct AgentSettingsDetail: View {
       .pickerStyle(.menu)
       .accessibilityIdentifier("boltty.settings.model.\(row.agent.rawValue)")
 
-      if row.models.count > 1 {
-        DisclosureGroup {
-          ForEach(row.models) { option in
-            Toggle(option.selection.displayName, isOn: Binding(
-              get: { !model.hiddenModels(for: row.agent).contains(option.id) },
-              set: { model.setModel(option.id, shown: $0, for: row.agent) }
-            ))
-          }
-        } label: {
-          LabeledContent {
-            let hidden = model.hiddenModels(for: row.agent).intersection(row.models.map(\.id)).count
-            Text(hidden == 0
-              ? String(localized: "All \(row.models.count)", comment: "Every model of an agent is in the chat's menu")
-              : String(localized: "\(row.models.count - hidden) of \(row.models.count)", comment: "How many of an agent's models are in the chat's menu"))
-              .foregroundStyle(.secondary)
-          } label: {
-            Text(String(
-              localized: "settings.models.shown", defaultValue: "Models in the Menu",
-              comment: "Which of an agent's models its chats' model menu lists"))
-          }
-        }
-        .accessibilityIdentifier("boltty.settings.models.\(row.agent.rawValue)")
-      }
-
       if !row.effortOptions.isEmpty {
         Picker(
           "Reasoning",

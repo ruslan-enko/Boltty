@@ -5,10 +5,9 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
   let provider = AgentId.opencode
 
   let capabilities: AgentCapabilities = [
-    .modelSelection, .modelSwitching, .effortReset, .permissions, .questions, .attachments, .images,
-    .interrupt, .resumeSession, .workingDirectory, .rereadableTranscript,
-    .activityHistory, .permissionMessage, .steering, .reasoningEffort, .usageLimits,
-    .folderMoving, .commands, .planMode, .forking, .fileUndo, .backgroundStop,
+    .modelSelection, .modelSwitching, .effortReset, .attachments, .images,
+    .interrupt, .workingDirectory, .permissionMessage, .steering, .reasoningEffort, .usageLimits,
+    .folderMoving, .commands, .planMode, .forking, .fileUndo, .backgroundStop, .contextUsage, .compaction,
   ]
 
   private let server: OpenCodeServer
@@ -28,11 +27,9 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     return "/api/session/\(sessionID)/message?limit=\(messagePageLimit)&cursor=\(escaped)"
   }
 
-  private var lastSequence: [String: Int] = [:]
   private var readOnlySessions: Set<String> = []
   private var sessionFolders: [String: String] = [:]
   private var skillsByFolder: [String: (read: Date, skills: [AgentCommand])] = [:]
-  private var historyIsAbsent = false
   private var freeModels: Set<String> = []
 
   private var formFields: [String: [OpenCodeDTO.FormRequest.Field]] = [:]
@@ -104,18 +101,6 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     return OpenCodeMapper.usage(limits: limits)
   }
 
-  func activityHistory() async -> AgentActivityHistory? {
-    guard let stats: OpenCodeStatsDTO = try? await get("/api/experimental/session/stats"),
-          let data = stats.data
-    else { return nil }
-    var object: [String: Any] = [
-      "activity": (data.activity ?? []).map { ["date": $0.date ?? "", "steps": $0.steps ?? 0] }
-    ]
-    if let streak = data.streak { object["streak"] = streak }
-    if let sessions = data.sessions { object["sessions"] = sessions }
-    if let prompts = data.prompts { object["prompts"] = prompts }
-    return AgentActivityHistory.openCode(JSONObject(object))
-  }
 
   func modelsFromServer() async throws -> [AgentModelOption] {
     if let modern = try? await modelsFromModelRoute(), !modern.isEmpty { return modern }
@@ -304,28 +289,6 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     return collected.reversed()
   }
 
-  func missedAnything(sessionID: String) async -> Bool? {
-    guard lock.withLock({ !historyIsAbsent }) else { return nil }
-    guard let seen = lock.withLock({ lastSequence[sessionID] }) else {
-      return Self.missedAnything(seen: nil, events: nil)
-    }
-    let path = "/api/session/\(sessionID)/history?limit=1&after=\(seen)"
-    do {
-      let page: OpenCodeDTO.HistoryEnvelope = try await get(path)
-      return Self.missedAnything(seen: seen, events: page.data)
-    } catch AgentClientError.sessionNotFound {
-      lock.withLock { historyIsAbsent = true }
-      return nil
-    } catch {
-      return Self.missedAnything(seen: seen, events: nil)
-    }
-  }
-
-  static func missedAnything(seen: Int?, events: [OpenCodeDTO.EventFrame]?) -> Bool? {
-    guard seen != nil, let events else { return nil }
-    return !events.isEmpty
-  }
-
   func chatTitle(sessionID: String, material: ChatNaming.Material) async -> String? {
     await ChatNaming.fromRecord { [self] in
       let session: OpenCodeDTO.DataEnvelope<OpenCodeDTO.SessionInfo>? =
@@ -338,8 +301,6 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     async let sessionCall: OpenCodeDTO.DataEnvelope<OpenCodeDTO.SessionInfo> =
       get("/api/session/\(id)")
     async let messagesCall: [OpenCodeDTO.Message] = allMessages(sessionID: id)
-    async let questionsCall: OpenCodeDTO.ListEnvelope<OpenCodeDTO.QuestionRequest> =
-      get("/api/session/\(id)/question")
     async let formsCall: OpenCodeDTO.ListEnvelope<OpenCodeDTO.FormRequest> =
       get("/api/session/\(id)/form")
     async let permissionsCall: OpenCodeDTO.ListEnvelope<OpenCodeDTO.PermissionRequest> =
@@ -347,7 +308,6 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
 
     let session = try await sessionCall
     let messages = (try? await messagesCall) ?? []
-    let questions = (try? await questionsCall)?.data ?? []
     let forms = (try? await formsCall)?.data ?? []
     let permissions = (try? await permissionsCall)?.data ?? []
     for form in forms {
@@ -355,10 +315,7 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     }
 
     let conversationID = conversationResolver?(id) ?? UUID()
-    var interactions = questions.map {
-      OpenCodeMapper.interaction(from: $0, conversationID: conversationID)
-    }
-    interactions += forms.map {
+    var interactions = forms.map {
       OpenCodeMapper.interaction(from: $0, conversationID: conversationID)
     }
     interactions += permissions.map {
@@ -554,6 +511,18 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     try await postIgnoringResponse("/api/session/\(sessionID)/interrupt", body: EmptyBody())
   }
 
+  func compact(sessionID: String) async throws {
+    try await postIgnoringResponse("/api/session/\(sessionID)/compact", body: EmptyBody())
+  }
+
+  func contextUsage(sessionID: String) async -> AgentContextUsage? {
+    guard let usage: JSONValue = try? await perform(
+      path: "/api/experimental/session/\(sessionID)/context/usage", method: "GET",
+      body: Optional<EmptyBody>.none, on: await server(forSession: sessionID))
+    else { return nil }
+    return AgentContextUsage.openCode(usage["data"])
+  }
+
   static let readOnlyRules = ["edit", "write", "patch", "shell"].map {
     OpenCodeDTO.PermissionRule(action: $0, resource: "*", effect: "deny")
   }
@@ -573,13 +542,6 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
   }
 
   private func sendAnswer(requestID: String, sessionID: String, answers: [[String]]) async throws {
-    guard Self.isForm(requestID) else {
-      try await postIgnoringResponse(
-        "/api/session/\(sessionID)/question/\(requestID)/reply",
-        body: OpenCodeDTO.QuestionReplyRequest(answers: answers)
-      )
-      return
-    }
     let fields = try await formFields(formID: requestID, sessionID: sessionID)
     guard !fields.isEmpty else { throw AgentClientError.requestGone }
     try await postIgnoringResponse(
@@ -593,17 +555,8 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
   }
 
   private func sendRejection(requestID: String, sessionID: String) async throws {
-    guard Self.isForm(requestID) else {
-      try await postIgnoringResponse(
-        "/api/session/\(sessionID)/question/\(requestID)/reject",
-        body: EmptyBody()
-      )
-      return
-    }
     try await deleteIgnoringResponse("/api/session/\(sessionID)/form/\(requestID)")
   }
-
-  static func isForm(_ requestID: String) -> Bool { requestID.hasPrefix("frm_") }
 
   static func answer(
     fields: [OpenCodeDTO.FormRequest.Field],
@@ -769,9 +722,6 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     guard let data = frame.data.data(using: .utf8),
           let event = try? JSONDecoder().decode(OpenCodeDTO.EventFrame.self, from: data)
     else { return }
-    if let aggregate = event.durable?.aggregateID, let seq = event.durable?.seq {
-      lock.withLock { lastSequence[aggregate] = max(lastSequence[aggregate] ?? 0, seq) }
-    }
     for domain in Self.domainEvents(from: event, resolver: conversationResolver) {
       emit(
         AgentEventEnvelope(
@@ -925,39 +875,6 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
         ?? event.data?["sessionID"]?.stringValue
       else { return [] }
       return [.sessionDeleted(sessionID: sessionID)]
-
-    case "question.v2.asked":
-      guard let dto = event.data?.decode(as: OpenCodeDTO.QuestionRequest.self) else { return [] }
-      let conversationID = resolver?(dto.sessionID) ?? UUID()
-      return [
-        .interactionAsked(
-          OpenCodeMapper.interaction(from: dto, conversationID: conversationID)
-        )
-      ]
-
-    case "question.v2.replied":
-      guard let sessionID = event.data?["sessionID"]?.stringValue,
-            let requestID = event.data?["requestID"]?.stringValue
-      else { return [] }
-      let answers = event.data?["answers"]?.arrayValue?.map { answer in
-        answer.arrayValue?.compactMap(\.stringValue) ?? []
-      }
-      return [
-        .interactionResolved(
-          sessionID: sessionID,
-          requestID: requestID,
-          resolution: answers.map { PendingInteraction.Resolution.answered($0) }
-            ?? .resolvedElsewhere
-        )
-      ]
-
-    case "question.v2.rejected":
-      guard let sessionID = event.data?["sessionID"]?.stringValue,
-            let requestID = event.data?["requestID"]?.stringValue
-      else { return [] }
-      return [
-        .interactionResolved(sessionID: sessionID, requestID: requestID, resolution: .rejected)
-      ]
 
     case "form.created":
       guard let dto = event.data?["form"]?.decode(as: OpenCodeDTO.FormRequest.self)

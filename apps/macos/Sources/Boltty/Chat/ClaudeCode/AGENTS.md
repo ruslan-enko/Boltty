@@ -76,8 +76,10 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   <command-args>…</command-args>`, then the skill's body as an `isMeta` record
   opening "Base directory for this skill:". The CLI's own commands open with
   `<command-name>` and stay hidden (`InjectedText.claudeCommand`).
-- Read-only chats run with `--tools Read,Glob,Grep` (variadic flag: another
-  flag must follow it).
+- Read-only chats run with `--tools Read,Glob,Grep,WebSearch` and
+  `--allowedTools WebSearch` (variadic flags: another flag must follow each).
+  Never WebFetch: a read-only chat refuses every permission, so a fetch would be
+  allowed up front, and a planted instruction could send what was read anywhere.
 - Plan mode is `--permission-mode plan` / `set_permission_mode plan`. The plan
   comes as `can_use_tool` for `ExitPlanMode`, the markdown in `input.plan`
   (2.1.325). Allowed with `updatedPermissions: [{type: setMode, mode, destination:
@@ -95,8 +97,17 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   process runs it in one resumed for the call, which writes nothing.
 - `set_model` over the control channel takes effect on the next turn and keeps the
   process, so "Always Allow" rules survive it. `--resume` without `--model` goes on
-  with the last model used; with it, on that one (2.1.319). Effort and the read-only
-  tools are launch flags: the process is let go and resumed, 0.3 s.
+  with the last model used; with it, on that one (2.1.319). Effort goes the same way:
+  `apply_flag_settings {settings: {effortLevel}}` changes `get_settings`' effort at once,
+  and the next turn thinks to it (20–30 thinking tokens at high, 0 after low; 2.1.346).
+  Back to the default effort, and the read-only tools, are launch flags: the process is let
+  go and resumed, 0.3 s.
 - `--resume <id>` from another folder goes on in that conversation, working in
   the new folder; the record stays in the first folder's project file, its `cwd`
   changing from then on (2.1.322). So a folder change lets the process go too.
+- `generate_session_title {description}` on the control channel answers `{title}` in the
+  description's language (Ukrainian came back Ukrainian), 1–2.5 s, and does not do what the
+  words ask (2.1.346). It needs no turn, so a throwaway process answers it as well as the
+  chat's own. Fast mode is not offered to an SDK host (`fast_mode_state: off`,
+  `sdk_opt_in_required`). The control table also holds `set_cwd {path}` (answers
+  `needs_trust` for an untrusted folder), `get_session_cost`, `get_plan`, `get_settings`.

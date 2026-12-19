@@ -586,10 +586,7 @@ final class ConversationEngine: ObservableObject {
 
   private func resyncAll() async {
     for conversation in store.conversations {
-      guard let remote = conversation.remoteSessionID, attached.contains(remote),
-            let client = registry.client(forProviderID: conversation.providerID)
-      else { continue }
-      if await client.missedAnything(sessionID: remote) == false { continue }
+      guard let remote = conversation.remoteSessionID, attached.contains(remote) else { continue }
       await refresh(conversationID: conversation.id)
     }
   }
@@ -1086,13 +1083,17 @@ final class ConversationEngine: ObservableObject {
           !conversation.isAskBoltty, !store.isReadOnly,
           conversation.remoteSessionID != nil || conversation.forkedFrom != nil
     else { return false }
-    return registry.capabilities(forProviderID: conversation.providerID).contains(.forking)
+    return !registry.capabilities(forProviderID: conversation.providerID).isDisjoint(with: [.forking, .forkingAtEnd])
   }
 
   func fork(_ conversationID: UUID, after messageID: String?) -> UUID? {
     guard canFork(conversationID), let source = store.conversation(id: conversationID) else { return nil }
-    if let messageID,
-       store.transcript(id: conversationID).messages.first(where: { $0.id == messageID })?.carriedFrom != nil {
+    let transcript = store.transcript(id: conversationID).messages
+    if let messageID, transcript.first(where: { $0.id == messageID })?.carriedFrom != nil {
+      return carry(conversationID, after: messageID)
+    }
+    let forksAnywhere = registry.capabilities(forProviderID: source.providerID).contains(.forking)
+    if !forksAnywhere, let messageID, transcript.last(where: { $0.role == .agent })?.id != messageID {
       return carry(conversationID, after: messageID)
     }
     let point = source.remoteSessionID.map { ForkPoint(sessionID: $0, messageID: messageID) }
@@ -1116,6 +1117,9 @@ final class ConversationEngine: ObservableObject {
     store.setCarriesHistory(source.carriesHistory, for: copy.id)
     store.recordSentFiles(source.sentFiles, for: copy.id)
     store.replaceMessages(messages, in: copy.id, openInteractions: [])
+    if !forksAnywhere {
+      Task { _ = try? await self.ensureRemoteSession(for: copy.id) }
+    }
     return copy.id
   }
 
@@ -1264,6 +1268,29 @@ final class ConversationEngine: ObservableObject {
       if running { try? await client.stop(sessionID: remote) }
       await client.release(sessionID: remote)
     }
+  }
+
+  @discardableResult
+  func deleteAllConversations() -> Int {
+    let sessions = store.conversations.compactMap { conversation -> (AgentClient, String, Bool)? in
+      guard let remote = conversation.remoteSessionID,
+            let client = registry.client(forProviderID: conversation.providerID)
+      else { return nil }
+      return (client, remote, conversation.lastKnownState.blocksSending)
+    }
+    for (_, remote, _) in sessions {
+      attached.remove(remote)
+      settingsInForce[remote] = nil
+    }
+    notices.removeAll()
+    let cleared = store.deleteAllConversations()
+    for (client, remote, running) in sessions {
+      Task {
+        if running { try? await client.stop(sessionID: remote) }
+        await client.release(sessionID: remote)
+      }
+    }
+    return cleared
   }
 
   func releaseSession(of id: UUID) {

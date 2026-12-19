@@ -103,7 +103,7 @@ final class ConversationEngineTests: XCTestCase {
     store.attachRemoteSession("ses_background", to: conversation.id, model: nil)
     let events = try await Task.detached {
       let frame = try JSONDecoder().decode(OpenCodeDTO.EventFrame.self, from: Data(
-        #"{"type":"question.v2.asked","data":{"id":"que_background","sessionID":"ses_background","questions":[{"question":"Choose","header":"Choice","options":[{"label":"A","description":"First"}]}]}}"#.utf8
+        #"{"type":"form.created","data":{"form":{"id":"frm_background","sessionID":"ses_background","title":"Choose","fields":[{"key":"choice","type":"string","title":"Choice","options":[{"value":"a","label":"A","description":"First"}]}]}}}"#.utf8
       ))
       return OpenCodeClient.domainEvents(from: frame, resolver: openCode.conversationResolver)
     }.value
@@ -553,6 +553,43 @@ final class ConversationEngineTests: XCTestCase {
     XCTAssertNil(coordinator.preview(for: id)?.question, "it has its answer")
     for _ in 0..<200 where client.sentMessages.count < 2 { await Task.yield() }
     XCTAssertEqual(client.sentMessages.map(\.text), ["go", "«Which?» — in the app itself?"])
+  }
+
+  func testCodexAsksWithoutWaitingAndTheAnswerIsTheNextMessage() async throws {
+    let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
+    let id = newConversation()
+    await engine.send(text: "go", in: id)
+    let remote = try XCTUnwrap(store.conversation(id: id)?.remoteSessionID)
+    let item = JSONObject([
+      "type": "agentMessage", "id": "call_78351e27", "delivery": "async",
+      "text": "Which colour do you prefer?\n- Red\n- Blue\n\nWhat is your name?",
+      "questions": [
+        ["title": "Which colour do you prefer?", "options": ["Red", "Blue"]],
+        ["title": "What is your name?", "options": NSNull()],
+      ],
+    ])
+    let prompt = try XCTUnwrap(CodexMapper.asyncQuestions(item))
+    XCTAssertEqual(prompt.items.map(\.question), ["Which colour do you prefer?", "What is your name?"])
+    XCTAssertEqual(prompt.items.map { $0.choices.map(\.label) }, [["Red", "Blue"], []])
+    XCTAssertTrue(prompt.items.allSatisfy(\.allowsCustom), "Codex always takes words as an answer")
+    XCTAssertNil(CodexMapper.asyncQuestions(JSONObject(["type": "agentMessage", "id": "m", "text": "Done."])))
+
+    store.setExecutionState(.idle, for: id)
+    store.apply(AgentEventEnvelope(id: "q", sequence: 1, event: .interactionAsked(PendingInteraction(
+      id: "call_78351e27", conversationID: id, remoteSessionID: remote,
+      kind: .question(prompt), resolution: .askGone))))
+    XCTAssertEqual(store.conversation(id: id)?.lastKnownState, .idle, "nothing waits on it")
+    let first = try XCTUnwrap(coordinator.preview(for: id)?.question)
+    XCTAssertTrue(first.isLate)
+    XCTAssertEqual(first.header, "1/2")
+
+    _ = try await coordinator.answer(first, with: .choices(["Blue"]))
+    let second = try XCTUnwrap(coordinator.preview(for: id)?.question)
+    _ = try await coordinator.answer(second, with: .choices(["Sam"]))
+
+    for _ in 0..<200 where client.sentMessages.count < 2 { await Task.yield() }
+    XCTAssertEqual(client.sentMessages.map(\.text),
+                   ["go", "«Which colour do you prefer?» — Blue\n«What is your name?» — Sam"])
   }
 
   func testALateQuestionIsAnsweredAsAMessage() async throws {
@@ -1046,6 +1083,21 @@ final class ConversationEngineTests: XCTestCase {
     XCTAssertNil(store.conversation(id: id))
   }
 
+  func testClearingHistoryStopsAndLetsGoOfEveryWorkingAgent() async throws {
+    let id = newConversation()
+    await engine.send(text: "long job", in: id)
+    let remote = store.conversation(id: id)!.remoteSessionID!
+
+    XCTAssertEqual(engine.deleteAllConversations(), 1)
+
+    for _ in 0..<200 where client.released.isEmpty {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    XCTAssertEqual(client.stopped, [remote], "Clear History is the only thing that could have stopped it")
+    XCTAssertEqual(client.released, [remote])
+    XCTAssertTrue(store.conversations.isEmpty)
+  }
+
   private func snapshot(
     remote: String,
     state: ConversationExecutionState
@@ -1167,41 +1219,14 @@ final class ConversationEngineTests: XCTestCase {
     return (engine, id, remote)
   }
 
-  func testAReconnectSkipsTheReReadWhenTheServerSaysNothingHappened() async throws {
+  func testAReconnectReReadsItsChats() async throws {
     let client = FakeAgentClient()
-    client.missedAnythingAnswer = false
-    let attached = try await attachedConversation(client)
-
-    client.emit(.connection(.connected))
-    try await waitFor("the reconnect to be handled") {
-      self.store.connectionState(forProviderID: AgentId.claude.rawValue) == .connected
-    }
-
-    XCTAssertEqual(client.loadedSessions, [], "nothing moved, so nothing needed re-reading")
-    XCTAssertEqual(attached.remote, "ses_1")
-  }
-
-  func testAReconnectReReadsWhenTheServerSaysSomethingHappened() async throws {
-    let client = FakeAgentClient()
-    client.missedAnythingAnswer = true
     let attached = try await attachedConversation(client)
 
     client.emit(.connection(.connected))
     try await waitFor("the re-read") { !client.loadedSessions.isEmpty }
 
     XCTAssertEqual(client.loadedSessions, ["ses_1"])
-    XCTAssertNotNil(attached.engine)
-  }
-
-  func testAProviderThatCannotTellIsStillReRead() async throws {
-    let client = FakeAgentClient()
-    client.missedAnythingAnswer = nil
-    let attached = try await attachedConversation(client)
-
-    client.emit(.connection(.connected))
-    try await waitFor("the re-read") { !client.loadedSessions.isEmpty }
-
-    XCTAssertEqual(client.loadedSessions, ["ses_1"], "an unknown answer is not a no")
     XCTAssertNotNil(attached.engine)
   }
 
@@ -1348,10 +1373,10 @@ final class ClaudeCodeReadOnlyArgumentsTests: XCTestCase {
       id: "11111111-1111-1111-1111-111111111111",
       options: AgentSessionOptions(directory: "/tmp", readOnly: true), resuming: false)
     let tools = try! XCTUnwrap(arguments.firstIndex(of: "--tools"))
-    XCTAssertEqual(arguments[tools + 1], "Read,Glob,Grep,WebSearch,WebFetch")
+    XCTAssertEqual(arguments[tools + 1], "Read,Glob,Grep,WebSearch")
     XCTAssertTrue(arguments[tools + 2].hasPrefix("--"), "--tools is variadic: a flag must end it")
     let allowed = try! XCTUnwrap(arguments.firstIndex(of: "--allowedTools"))
-    XCTAssertEqual(arguments[allowed + 1], "WebSearch,WebFetch")
+    XCTAssertEqual(arguments[allowed + 1], "WebSearch")
     XCTAssertTrue(arguments[allowed + 2].hasPrefix("--"), "--allowedTools is variadic: a flag must end it")
   }
 

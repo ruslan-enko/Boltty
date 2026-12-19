@@ -49,3 +49,19 @@ final class AnswerReadingTests: XCTestCase {
     XCTAssertNil(AnswerReading.excerpt(of: "```\ncode only\n```"))
   }
 }
+
+@MainActor
+final class AnswerLinkSchemeTests: XCTestCase {
+  func testWebAndMailLinksOpenOnClick() {
+    XCTAssertTrue(PaletteAnswerTextView.opensOnClick(URL(string: "https://example.com/docs")!))
+    XCTAssertTrue(PaletteAnswerTextView.opensOnClick(URL(string: "HTTP://example.com")!))
+    XCTAssertTrue(PaletteAnswerTextView.opensOnClick("mailto:someone@example.com"))
+  }
+
+  func testOtherSchemesFromAnAnswerDoNotOpen() {
+    XCTAssertFalse(PaletteAnswerTextView.opensOnClick(URL(string: "smb://host/share")!))
+    XCTAssertFalse(PaletteAnswerTextView.opensOnClick(URL(string: "vscode://file/tmp/x")!))
+    XCTAssertFalse(PaletteAnswerTextView.opensOnClick("x-apple.systempreferences:com.apple.preference.security"))
+    XCTAssertFalse(PaletteAnswerTextView.opensOnClick("no scheme at all"))
+  }
+}

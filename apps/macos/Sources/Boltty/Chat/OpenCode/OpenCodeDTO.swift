@@ -15,10 +15,6 @@ enum OpenCodeDTO {
     }
   }
 
-  struct HistoryEnvelope: Decodable {
-    let data: [EventFrame]
-    var hasMore: Bool?
-  }
 
   struct LocationRef: Codable, Equatable {
     var directory: String
@@ -261,30 +257,6 @@ enum OpenCodeDTO {
     }
   }
 
-  struct QuestionRequest: Decodable {
-    let id: String
-    let sessionID: String
-    var questions: [QuestionInfo]
-    var tool: ToolRef?
-
-    struct QuestionInfo: Decodable {
-      var question: String
-      var header: String
-      var options: [Option]
-      var multiple: Bool?
-      var custom: Bool?
-    }
-
-    struct Option: Decodable {
-      var label: String
-      var description: String?
-    }
-
-    struct ToolRef: Decodable {
-      var messageID: String?
-      var callID: String?
-    }
-  }
 
   struct PermissionRequest: Decodable {
     let id: String
@@ -301,9 +273,6 @@ enum OpenCodeDTO {
     }
   }
 
-  struct QuestionReplyRequest: Encodable {
-    var answers: [[String]]
-  }
 
   struct PermissionReplyRequest: Encodable {
     var decision: String
@@ -427,18 +396,4 @@ extension JSONValue: Encodable {
     case .null: try container.encodeNil()
     }
   }
-}
-
-struct OpenCodeStatsDTO: Decodable {
-  struct Stats: Decodable {
-    struct Day: Decodable {
-      var date: String?
-      var steps: Double?
-    }
-    var activity: [Day]?
-    var streak: Int?
-    var sessions: Int?
-    var prompts: Int?
-  }
-  var data: Stats?
 }

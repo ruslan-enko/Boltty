@@ -35,8 +35,34 @@ struct Scene {
     Scene(name: "chat", summary: "a finished chat: question, folded work, answer, Copy") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
     },
+    Scene(name: "chat-changes", summary: "a finished turn that edited files: the summary's +added −removed") { stage in
+      var (id, messages, state) = stage.chat(state: .finished, reply: SceneText.answer, done: true)
+      let folder = NSHomeDirectory() + "/enko.work/"
+      func edit(_ id: String, _ path: String, _ old: String, _ new: String) -> ConversationPart {
+        .activity(AgentActivity(
+          id: id, name: "edit", summary: "Edited", state: .completed, files: [folder + path],
+          diff: FileDiff.between(old, new), kind: .edit))
+      }
+      messages[1].parts.insert(contentsOf: [
+        edit("e1", "styles.css", "a {\n  will-change: transform, width;\n}\n", "a {\n  will-change: transform;\n}\n"),
+        edit("e2", "assets/js/work-reel.js", "one\ntwo\nthree\n", "one\n2\n2b\nthree\nfour\n"),
+      ], at: 2)
+      stage.open((id, messages, state))
+    },
     Scene(name: "chat-working", summary: "a turn at work: the working line under the question") { stage in
       stage.open(stage.chat(state: .running, reply: nil, done: false), canStop: true)
+    },
+    Scene(name: "chat-working-open", summary: "a turn at work with the working line opened to its steps") { stage in
+      var (id, messages, state) = stage.chat(state: .running, reply: nil, done: false)
+      messages[1].parts.insert(.reasoning(TextPart(
+        id: "r1", kind: .reasoning,
+        text: "**Reading the dates**\n\nEach screenshot keeps the moment it was taken in its metadata.")), at: 0)
+      messages[1].parts.append(.activity(AgentActivity(
+        id: "t3", name: "bash", summary: "for f in *.png; do mv \"$f\" …; done", state: .running,
+        detail: "Screenshot 2026-10-24 at 18.02.11.png → 2026-10-24 18.02.11.png", startedAt: Date())))
+      stage.open((id, messages, state), canStop: true)
+      try await Task.sleep(for: .seconds(0.3))
+      _ = SceneViews.first(PaletteWorkingLineView.self, in: stage.view)?.accessibilityPerformPress()
     },
     Scene(name: "chat-streaming", summary: "a reply still growing, the working line stood aside") { stage in
       stage.open(stage.chat(state: .running, reply: SceneText.partial, done: false), canStop: true)
@@ -44,6 +70,12 @@ struct Scene {
     Scene(name: "chat-queued", summary: "a turn at work with a follow-up queued behind it") { stage in
       stage.open(stage.chat(state: .running, reply: nil, done: false), canStop: true,
                  queued: "And put them in a Screenshots folder too")
+    },
+    Scene(name: "chat-dictating", summary: "a finished chat dictating: the composer's foot is the take, ×, wave, time, microphone") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      try await Task.sleep(for: .seconds(0.5))
+      stage.view.setVoiceListening(true)
+      stage.view.applyVoiceTranscript("And sort them by date")
     },
     Scene(name: "chat-actions", summary: "⌘K over a finished chat: the chat's, composer's and panel's actions") { stage in
       let chat = stage.chat(state: .finished, reply: SceneText.answer, done: true)

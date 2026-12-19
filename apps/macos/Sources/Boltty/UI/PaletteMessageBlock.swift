@@ -203,6 +203,7 @@ extension ConversationMessage {
     for part in parts {
       switch part {
       case let .activity(activity):
+        for file in activity.made ?? [] { add(file) }
         switch AgentActivityGroup.kind(of: activity) {
         case .read, .search, .browse: continue
         case .edit, .command, .agent, .other:
