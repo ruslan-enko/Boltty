@@ -2,6 +2,20 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.26.0
+
+- While an agent works, its light runs across the working line, and a press opens the
+  line to what it is doing: its thoughts, the commands it ran and the one running.
+- Codex says what it is thinking, and the summary of a turn's changes shows the lines
+  removed in red beside those added.
+- Ask Boltty answers in a small chat beside the area you selected, already listening,
+  and the rest of the screen stays still while it is open.
+- ⌘K lists what can be done in the panel, and + opens Add to Message: files, an area of
+  the screen, or a chat.
+- A used-up plan is recognised for every agent, so the next chat goes to one with plan left.
+- Antigravity forks a chat from its last answer; Claude Code names chats in their own language.
+- Models in the Menu and Boltty's own Computer Use are gone.
+
 ## 0.25.0
 
 - The menu bar's menu is your plan limits, Check for Updates, Settings and Quit.
