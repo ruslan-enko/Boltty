@@ -798,6 +798,23 @@ enum AgentPaletteMetrics {
   static let deckPlanDropLinger: TimeInterval = 2.5
   static var deckPlanChosenFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.06)) }
 
+  static let turnWorkHeight: CGFloat = 40
+  static let turnWorkTopGap: CGFloat = 14
+  static let turnWorkCornerRadius: CGFloat = 14
+  static let turnWorkInset: CGFloat = 12
+  static let turnWorkGap: CGFloat = 10
+  static let turnWorkKindGap: CGFloat = 6
+  static let turnWorkGlyph: CGFloat = 14
+  static let turnWorkFontSize: CGFloat = 14
+  static let turnWorkListTop: CGFloat = 6
+  static let turnWorkStepHeight: CGFloat = 28
+  static let turnWorkStepInset: CGFloat = 8
+  static let turnWorkStepCornerRadius: CGFloat = 8
+  static let turnWorkCardPadding: CGFloat = 12
+  static let turnWorkCardGap: CGFloat = 4
+  static let turnWorkOutputLines = 12
+  static let turnWorkThoughtLines = 8
+
   static let headerTitleTop: CGFloat = 13
   static let headerTitleHeight: CGFloat = 20
   static let headerAgentLineGap: CGFloat = 2

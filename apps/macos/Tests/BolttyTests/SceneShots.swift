@@ -32,14 +32,18 @@ struct Scene {
       stage.conversations.pinnedChats = Array(rows.suffix(2).map(\.id))
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     },
-    Scene(name: "chat", summary: "a finished chat: question, the work's lines under Worked for, answer, Copy") { stage in
+    Scene(name: "chat", summary: "a finished chat: question, answer, Copy, and the turn's work folded into one row") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
     },
-    Scene(name: "chat-turn-folded", summary: "a finished turn folded by a press on Worked for: only its answer") { stage in
+    Scene(name: "chat-turn-open", summary: "a finished turn's work row opened: its steps, one opened in place") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
       try await Task.sleep(for: .seconds(0.3))
-      SceneViews.first(PaletteTurnHeaderView.self, in: stage.view)?.perform(Selector(("didPress")))
+      guard let row = SceneViews.first(PaletteTurnWorkView.self, in: stage.view) else { return }
+      row.pressForTesting()
       try await Task.sleep(for: .seconds(0.2))
+      SceneViews.all(TurnStepRow.self, in: stage.view).last?.accessibilityPerformPress()
+      try await Task.sleep(for: .seconds(0.3))
+      stage.view.previewCardForTesting.scrollToLatestForTesting()
     },
     Scene(name: "chat-changes", summary: "a finished turn that edited files: the summary's +added −removed") { stage in
       var (id, messages, state) = stage.chat(state: .finished, reply: SceneText.answer, done: true)
@@ -698,5 +702,9 @@ enum SceneViews {
     if let match = view as? T { return match }
     for child in view.subviews { if let match = first(type, in: child) { return match } }
     return nil
+  }
+
+  static func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
+    (view as? T).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) }
   }
 }

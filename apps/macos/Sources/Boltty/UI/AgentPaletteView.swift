@@ -595,12 +595,22 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private func chatPlaceholder(for preview: BolttyAISessionPreview) -> String {
     if finding != nil { return Self.findPlaceholder }
     if !dictatesInChat, previewCard.chosenPlanStep != nil { return Self.noteStepPlaceholder }
+    if !dictatesInChat, !preview.isBusy, previewCard.hasOpenStep { return Self.askStepPlaceholder }
     return dictatesInChat ? Self.listeningPlaceholder : Self.composerPlaceholder(for: preview)
   }
 
   static let findPlaceholder = String(localized: "Find in Chat")
   static let noteStepPlaceholder = String(localized: "Add a note to this step…")
   static let steerPlaceholder = String(localized: "Steer the next step…")
+  static let askStepPlaceholder = String(localized: "Ask about this step…")
+
+  func quoteInComposer(_ words: String) {
+    applyIngest(.attachments([
+      PromptAttachment.quote(words, label: currentDraft.nextGeneratedLabel(for: .quote)),
+    ]))
+    onDraftChange?()
+    focusField(caretAtEnd: true)
+  }
 
   var chosenPlanStep: String? { previewCard.chosenPlanStep }
 
@@ -2057,6 +2067,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         guard let self, let preview = self.addressedPreview else { return }
         self.hintLabel.stringValue = self.chatPlaceholder(for: preview)
       }
+      previewCard.onStepOpened = { [weak self] _ in
+        guard let self, let preview = self.addressedPreview else { return }
+        self.hintLabel.stringValue = self.chatPlaceholder(for: preview)
+      }
+      previewCard.onQuoteStep = { [weak self] words in self?.quoteInComposer(words) }
       previewCard.chatMenu = { [weak self] id in self?.chatMenu?(id) }
       previewCard.onRenameEnded = { [weak self] in _ = self?.focusField() }
       previewCard.repeatMenu = { [weak self] in self?.repeatMenu?($0) }

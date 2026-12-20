@@ -667,7 +667,7 @@ final class DeckNowCard: NSView {
     if case .failed = now { return }
     let start = startedAt ?? firstSeen[stepID] ?? Date()
     let seconds = max(1, Int(Date().timeIntervalSince(start).rounded()))
-    let words = PaletteTurnHeader.duration(seconds)
+    let words = PaletteTurnWork.duration(seconds)
     if time.stringValue != words { time.stringValue = words }
   }
 

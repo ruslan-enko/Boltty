@@ -94,6 +94,7 @@
 		38B1201566A2AA8F9A0E1C9C /* WorkingDirectoryChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8578BB6E4B097B0EB624895A /* WorkingDirectoryChip.swift */; };
 		392654CB51570566CCAD32C3 /* ListeningWordsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D1BCD94BBB69E2879AC8782 /* ListeningWordsTests.swift */; };
 		3A2F065D8296E8372253DE15 /* ScrollEdgeBlur.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D666DF783D04D1A4FD1492E /* ScrollEdgeBlur.swift */; };
+		3AFC1D8B1FA93734C7499978 /* PaletteTurnWorkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05BC9139A092F1FD20C59F14 /* PaletteTurnWorkView.swift */; };
 		3B12DEB053B0B2BBB6826C6C /* PromptAttachmentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 156CC099117D74F53B374EA4 /* PromptAttachmentStore.swift */; };
 		3B69879C9A4B94C9B83B9493 /* AgentHistoryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200978181FDA086EE4DC3CD9 /* AgentHistoryViews.swift */; };
 		3B7A694C463854376D2C2009 /* AgentPaletteControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D8B03A466E5698213704C53 /* AgentPaletteControllerTests.swift */; };
@@ -453,6 +454,7 @@
 		02EDC45361E3324C37C3A72C /* AutomationsSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationsSettings.swift; sourceTree = "<group>"; };
 		0428A2C9958A073A1D04E949 /* GrokHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokHistoryTests.swift; sourceTree = "<group>"; };
 		04F8311C32B93655D0F83F14 /* PaletteGlassCircle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteGlassCircle.swift; sourceTree = "<group>"; };
+		05BC9139A092F1FD20C59F14 /* PaletteTurnWorkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteTurnWorkView.swift; sourceTree = "<group>"; };
 		05E5E427F639DAE032007247 /* AgentHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHistoryTests.swift; sourceTree = "<group>"; };
 		05F01CB07BA17AE5223E236B /* RegionQuestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionQuestion.swift; sourceTree = "<group>"; };
 		0655C4E4BC491597015720AC /* AgentBackdropShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = AgentBackdropShaders.metal; sourceTree = "<group>"; };
@@ -1532,6 +1534,7 @@
 				43AD0EEF154DC8CD618134FB /* PaletteSelectionBar.swift */,
 				5B7E2A170DD4D721EAE85E9A /* PaletteSurface.swift */,
 				EE9B076438A5044E13E31067 /* PaletteTranscript.swift */,
+				05BC9139A092F1FD20C59F14 /* PaletteTurnWorkView.swift */,
 				432168683BE019448F0B9C52 /* RepeatChipButton.swift */,
 				9B877E76656731A713373FBD /* RepeatMenu.swift */,
 				56DB3FBF99C5BBD0C57488D3 /* ScreenSelectionOverlay.swift */,
@@ -2000,6 +2003,7 @@
 				D25D128863E54B5B1183AF81 /* PaletteSelectionBar.swift in Sources */,
 				74E46B882B7AB1282993C9BF /* PaletteSurface.swift in Sources */,
 				32B26A717D4A8F6FE858D0A1 /* PaletteTranscript.swift in Sources */,
+				3AFC1D8B1FA93734C7499978 /* PaletteTurnWorkView.swift in Sources */,
 				BEF96A51DBCEC2799F283905 /* PanelChord.swift in Sources */,
 				4BD64532C4C9BC5ADB2C6A21 /* ParakeetDictationEngine.swift in Sources */,
 				A25C8C36D80194BBA7AC4A05 /* ParakeetTDT.swift in Sources */,

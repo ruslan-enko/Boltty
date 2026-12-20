@@ -185,7 +185,7 @@ final class PaletteActivityRowView: NSView {
       let seconds = end.timeIntervalSince(start)
       if seconds >= 1, seconds < 24 * 3600 {
         pieces.append(NSAttributedString(
-          string: PaletteTurnHeader.duration(Int(seconds.rounded())),
+          string: PaletteTurnWork.duration(Int(seconds.rounded())),
           attributes: [.font: font, .foregroundColor: PaletteInk.secondary]))
       }
     }

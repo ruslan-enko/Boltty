@@ -344,7 +344,7 @@ final class ForkInAnotherAgentTests: XCTestCase {
     var answer = said("a1", .agent, "First", at: 2)
     answer.carriedFrom = AgentId.claude.rawValue
     let items = PaletteTranscript.items(
-      for: [old, answer, said("q2", .user, "Two", at: 3)], isBusy: false, expandedTurns: [],
+      for: [old, answer, said("q2", .user, "Two", at: 3)], isBusy: false,
       agent: AgentId.codex.rawValue)
     let changes = items.compactMap { item -> AgentId? in
       if case let .agentChange(change) = item { return change.agent }

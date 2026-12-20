@@ -5,16 +5,16 @@ struct ChatTimeline {
   let preview: BolttyAISessionPreview
   let visibleMessages: [ConversationMessage]
   let drawn: [ConversationMessage]
-  let liveMessages: [ConversationMessage]
   let liveWork: [AgentActivity]
+  let holdsTurn: Bool
   let body: ConversationMessage?
 
   init(_ preview: BolttyAISessionPreview) {
     self.preview = preview
     visibleMessages = preview.visibleMessages
     drawn = visibleMessages.filter(PaletteChatMessageView.draws)
-    (liveMessages, liveWork) = Self.splitLiveWork(
-      drawn, holdsWork: preview.isBusy || preview.question.map { !$0.isLate } == true)
+    holdsTurn = preview.isBusy || preview.question.map { !$0.isLate } == true
+    liveWork = holdsTurn ? PaletteTurnWork.steps(of: Array(drawn.reversed().prefix { $0.role != .user }.reversed())) : []
     body = Self.bodyMessage(for: preview, visible: visibleMessages)
   }
 
@@ -29,20 +29,6 @@ struct ChatTimeline {
     case .retry: return String(localized: "Retrying · \(note.text)")
     case .status, .warning: return liveWork.contains { $0.state == .running && !$0.isThought } ? words : note.text
     }
-  }
-
-  func turns(mentioning query: String) -> Set<String> {
-    guard !query.isEmpty else { return [] }
-    var turns = Set<String>()
-    var request: String?
-    for message in drawn {
-      if message.role == .user {
-        request = message.id
-      } else if let request, !turns.contains(request), ChatFind.mentions(query, in: message.copyableText) {
-        turns.insert(request)
-      }
-    }
-    return turns
   }
 
   var livePlan: [PlanStep]? {
@@ -61,17 +47,16 @@ struct ChatTimeline {
       .map { PaletteTranscript.rowID(of: $0.id, in: drawn) }
   }
 
-  func items(expandedTurns: Set<String>, foldedTurns: Set<String> = []) -> [PaletteTranscriptItem] {
+  func items(openTurns: Set<String> = []) -> [PaletteTranscriptItem] {
     if let body { return [.message(body, folded: false)] }
     return PaletteTranscript.items(
-      for: liveMessages, isBusy: preview.isBusy, expandedTurns: expandedTurns, foldedTurns: foldedTurns,
-      agent: preview.agent.rawValue)
+      for: drawn, isBusy: holdsTurn, openTurns: openTurns, agent: preview.agent.rawValue)
   }
 
   func changes(in items: [PaletteTranscriptItem], undoes: Bool) -> [String: TurnChanges] {
-    var changes = TurnChanges.byRow(items: items, messages: liveMessages, isBusy: preview.isBusy)
+    var changes = TurnChanges.byRow(items: items, messages: drawn, isBusy: preview.isBusy)
     guard undoes, !preview.isBusy, preview.question == nil,
-          let last = liveMessages.last(where: { $0.role == .user }),
+          let last = drawn.last(where: { $0.role == .user }),
           last.carriedFrom == nil, !last.id.hasPrefix("pending-"),
           let row = changes.first(where: { $0.value.id == last.id })?.key
     else { return changes }
@@ -138,40 +123,6 @@ struct ChatTimeline {
       if next?.role == .user || (next == nil && !isBusy) { offers.insert(message.id) }
     }
     return offers
-  }
-
-  private static func splitLiveWork(
-    _ drawn: [ConversationMessage], holdsWork: Bool
-  ) -> ([ConversationMessage], [AgentActivity]) {
-    var messages = drawn
-    guard holdsWork else { return (messages, []) }
-    var work: [AgentActivity] = []
-    while let last = messages.last, last.role == .agent {
-      let words = last.parts.lastIndex { part in
-        switch part {
-        case let .text(text): !text.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .attachment: true
-        case .reasoning, .activity: false
-        }
-      }
-      work = last.parts[(words.map { $0 + 1 } ?? 0)...].compactMap { part in
-        switch part {
-        case let .activity(activity): return activity
-        case let .reasoning(reasoning) where !part.isEmpty:
-          return AgentActivityGroup.thought(id: reasoning.id, text: reasoning.text)
-        case .reasoning, .text, .attachment: return nil
-        }
-      } + work
-      guard let words else {
-        messages.removeLast()
-        continue
-      }
-      var kept = last
-      kept.parts = Array(last.parts[...words])
-      if PaletteChatMessageView.draws(kept) { messages[messages.count - 1] = kept } else { messages.removeLast() }
-      break
-    }
-    return (messages, work)
   }
 
   private static func bodyMessage(

@@ -128,14 +128,14 @@ final class BolttyAIPreviewCard: NSView {
   var onRenameEnded: (() -> Void)?
   var isCloseVisibleForTesting: Bool { !closeButton.isHidden }
   private var messageRows: [String: PaletteChatMessageView] = [:]
-  private var turnHeaders: [String: PaletteTurnHeaderView] = [:]
+  private var turnWorks: [String: PaletteTurnWorkView] = [:]
   private var agentChanges: [String: PaletteAgentChangeView] = [:]
   private var timeCaptions: [String: PaletteAgentChangeView] = [:]
-  private var expandedTurns: Set<String> = []
-  private var heldTurns: Set<String> = []
-  private var foldedTurns: Set<String> = []
-  private var isHeldFoldScheduled = false
-  private var findTurns: Set<String> = []
+  private var openTurns: Set<String> = []
+  private var openSteps: [String: String] = [:]
+  var onQuoteStep: ((String) -> Void)?
+  var onStepOpened: ((Bool) -> Void)?
+  var hasOpenStep: Bool { !openSteps.isEmpty }
   private var findQuery = ""
   private var findCurrent: Int?
   private let findLights = ChatFindHighlights()
@@ -162,13 +162,13 @@ final class BolttyAIPreviewCard: NSView {
   private var followSpring = TranscriptFollow.Spring(offset: 0)
   private var followResponse = AgentPaletteMetrics.transcriptFollowResponse
   private var followTime: CFTimeInterval = 0
-  var turnHeaderTextsForTesting: [String] {
-    messages.arrangedSubviews.compactMap { ($0 as? PaletteTurnHeaderView)?.textForTesting }
+  var turnWorkTextsForTesting: [String] {
+    messages.arrangedSubviews.compactMap { ($0 as? PaletteTurnWorkView)?.textForTesting }
   }
-  func turnHeaderForTesting(_ id: String) -> PaletteTurnHeaderView? { turnHeaders[id] }
+  func turnWorkForTesting(_ id: String) -> PaletteTurnWorkView? { turnWorks[id] }
   var transcriptOrderForTesting: [String] {
     messages.arrangedSubviews.compactMap { view in
-      if let header = view as? PaletteTurnHeaderView { return "turn:" + header.turnID }
+      if let work = view as? PaletteTurnWorkView { return "turn:" + work.turnID }
       return messageRows.first { $0.value === view }?.key
     }
   }
@@ -948,24 +948,6 @@ final class BolttyAIPreviewCard: NSView {
       distanceFromEnd: distanceFromEnd,
       hasTranscript: displayedPreview?.messages.isEmpty == false)
     if case .person(stoppedEasing: true) = heard { stopEasing() }
-    foldHeldTurnsAtTheEnd()
-  }
-
-  private func foldHeldTurnsAtTheEnd() {
-    guard !heldTurns.isEmpty, !isHeldFoldScheduled else { return }
-    isHeldFoldScheduled = true
-    DispatchQueue.main.async { [weak self] in
-      guard let self else { return }
-      self.isHeldFoldScheduled = false
-      let distance = self.distanceFromEnd
-      guard !self.heldTurns.isEmpty, self.follow.followsEnd, self.follow.move == .still, distance <= 1,
-            let timeline = self.timeline
-      else { return }
-      self.heldTurns.removeAll()
-      self.renderTranscript(timeline, changedConversation: false)
-      self.layoutSubtreeIfNeeded()
-      self.scrollToLatest()
-    }
   }
 
   @objc func scrollToLatest() {
@@ -1025,7 +1007,6 @@ final class BolttyAIPreviewCard: NSView {
     followLink = nil
     followSpring = TranscriptFollow.Spring(offset: 0)
     follow.easingEnded()
-    foldHeldTurnsAtTheEnd()
   }
 
   private func landFlight(_ run: Int) {
@@ -1078,12 +1059,23 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   private func toggleTurn(_ id: String) {
-    heldTurns.remove(id)
-    expandedTurns.remove(id)
-    if foldedTurns.remove(id) == nil { foldedTurns.insert(id) }
+    if openTurns.remove(id) == nil {
+      openTurns.insert(id)
+    } else if openSteps.removeValue(forKey: id) != nil {
+      onStepOpened?(hasOpenStep)
+    }
     guard let timeline else { return }
     renderTranscript(timeline, changedConversation: false)
     applyDeck(timeline)
+    needsLayout = true
+    superview?.needsLayout = true
+  }
+
+  private func openStep(_ step: String?, in turn: String) {
+    openSteps[turn] = step
+    onStepOpened?(hasOpenStep)
+    guard let timeline else { return }
+    renderTranscript(timeline, changedConversation: false)
     needsLayout = true
     superview?.needsLayout = true
   }
@@ -1107,12 +1099,6 @@ final class BolttyAIPreviewCard: NSView {
   func find(_ query: String) -> Int {
     findQuery = query
     findCurrent = nil
-    let turns = timeline.map { $0.turns(mentioning: query) } ?? []
-    if turns != findTurns, let timeline {
-      findTurns = turns
-      renderTranscript(timeline, changedConversation: false)
-      layoutSubtreeIfNeeded()
-    }
     return light()
   }
 
@@ -1127,10 +1113,6 @@ final class BolttyAIPreviewCard: NSView {
     findQuery = ""
     findCurrent = nil
     findLights.clear()
-    guard !findTurns.isEmpty, let timeline else { return }
-    findTurns = []
-    renderTranscript(timeline, changedConversation: false)
-    needsLayout = true
   }
 
   private func light() -> Int {
@@ -1401,20 +1383,15 @@ final class BolttyAIPreviewCard: NSView {
     let isTranscript = next.isTranscript
     messages.isHidden = !isTranscript
     let streamed = preview.isBusy ? next.streamedRowID : nil
-    if follows {
-      heldTurns.removeAll()
-    } else if previous?.preview.isBusy == true, !preview.isBusy,
-              distanceFromEnd > 1,
-              let request = previous?.drawn.last(where: { $0.role == .user }) {
-      heldTurns.insert(request.id)
-    }
     if changedConversation {
       deck.reset()
       deckPlan.reset()
       expandedActivities.removeAll()
-      expandedTurns.removeAll()
-      foldedTurns.removeAll()
-      findTurns.removeAll()
+      openTurns.removeAll()
+      if !openSteps.isEmpty {
+        openSteps.removeAll()
+        onStepOpened?(false)
+      }
       findLights.clear()
       findQuery = ""
       findCurrent = nil
@@ -1514,12 +1491,14 @@ final class BolttyAIPreviewCard: NSView {
         opensTurn = value.role == .user
       case .time?, .agentChange?:
         opensTurn = true
-      case .turnHeader?, nil:
+      case .turnWork?:
+        return AgentPaletteMetrics.turnWorkTopGap
+      case nil:
         break
       }
       return PaletteChatMessageView.spacing(
         after: message, before: following, opensTurn: opensTurn, offersCopy: copies.contains(message.id))
-    case .turnHeader, .agentChange, .time:
+    case .turnWork, .agentChange, .time:
       return AgentPaletteMetrics.previewTurnHeaderSpacing
     }
   }
@@ -1529,8 +1508,7 @@ final class BolttyAIPreviewCard: NSView {
     revealsArrivals: Bool = false, sentID: String? = nil
   ) {
     let preview = timeline.preview
-    let items = timeline.items(
-      expandedTurns: expandedTurns.union(findTurns).union(heldTurns), foldedTurns: foldedTurns)
+    let items = timeline.items(openTurns: openTurns)
     let copies = ChatTimeline.copyOffers(in: items, isBusy: preview.isBusy)
     let changes = timeline.changes(in: items, undoes: canUndo && onAction != nil)
     let changedTurns = Set(changes.values.map(\.id))
@@ -1540,7 +1518,6 @@ final class BolttyAIPreviewCard: NSView {
     var liveRows = Set<String>()
     var liveHeaders = Set<String>()
     var liveChanges = Set<String>()
-    var running = false
     let column = messages.bounds.width > 0 ? messages.bounds.width : contentLayoutWidth
     let arriving = revealsArrivals && preview.isBusy ? timeline.streamedRowID : nil
     let present = Set(timeline.drawn.map(\.id))
@@ -1585,18 +1562,21 @@ final class BolttyAIPreviewCard: NSView {
           && timeline.regenerates(message, offersCopy: copies.contains(message.id))
         view.revealsNewContent = message.id != streamedMessageID
         wanted.append(view)
-      case let .turnHeader(header):
-        liveHeaders.insert(header.id)
-        running = running || header.isRunning
-        let existing = changedConversation ? nil : turnHeaders[header.id]
+      case let .turnWork(work):
+        liveHeaders.insert(work.id)
+        let existing = changedConversation ? nil : turnWorks[work.id]
         let view = existing ?? {
-          let made = PaletteTurnHeaderView()
+          let made = PaletteTurnWorkView()
           made.onToggle = { [weak self] id in self?.toggleTurn(id) }
+          made.onOpenStep = { [weak self] turn, step in self?.openStep(step, in: turn) }
+          made.onAsk = { [weak self] in self?.onQuoteStep?($0) }
+          if revealsArrivals { MotionPreferences.fadeIn(made, over: Motion.standard) }
           return made
         }()
-        if let old = turnHeaders[header.id], old !== view { old.removeFromSuperview() }
-        turnHeaders[header.id] = view
-        view.apply(header)
+        if let old = turnWorks[work.id], old !== view { old.removeFromSuperview() }
+        turnWorks[work.id] = view
+        view.apply(work, openStep: openSteps[work.id])
+        view.fit(width: column)
         wanted.append(view)
       case let .agentChange(change):
         liveChanges.insert(change.id)
@@ -1624,9 +1604,9 @@ final class BolttyAIPreviewCard: NSView {
       row.removeFromSuperview()
       messageRows[id] = nil
     }
-    for (id, header) in turnHeaders where !liveHeaders.contains(id) {
-      header.removeFromSuperview()
-      turnHeaders[id] = nil
+    for (id, work) in turnWorks where !liveHeaders.contains(id) {
+      work.removeFromSuperview()
+      turnWorks[id] = nil
     }
     if messages.arrangedSubviews != wanted {
       for view in messages.arrangedSubviews { messages.removeArrangedSubview(view) }
@@ -1649,7 +1629,7 @@ final class BolttyAIPreviewCard: NSView {
     }
     spaceDeck()
     for row in arrived { row.revealArrival() }
-    if running || preview.isBusy { startTurnClock() } else { stopTurnClock() }
+    if preview.isBusy || timeline.holdsTurn { startTurnClock() } else { stopTurnClock() }
     if !findQuery.isEmpty { relightFind() }
   }
 
@@ -1690,7 +1670,6 @@ final class BolttyAIPreviewCard: NSView {
     let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated {
         guard let self else { return }
-        for header in self.turnHeaders.values { header.tick() }
         self.deck.tick()
         self.agentLine.tick()
       }
@@ -2324,77 +2303,6 @@ final class PaletteAgentChangeView: NSView {
   func apply(text: String) {
     label.stringValue = text
     setAccessibilityLabel(text)
-  }
-}
-
-final class PaletteTurnHeaderView: NSView {
-  var onToggle: ((String) -> Void)?
-  private(set) var turnID = ""
-  private var header: PaletteTurnHeader?
-  private let label = NSTextField(labelWithString: "")
-  private let button = PaletteDisclosureButton()
-
-  var textForTesting: String { label.stringValue }
-  var isCollapsedForTesting: Bool { header?.isCollapsed ?? false }
-  func pressForTesting() { didPress() }
-
-  override init(frame frameRect: NSRect) {
-    super.init(frame: frameRect)
-    translatesAutoresizingMaskIntoConstraints = false
-    label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = roundedAppFont(size: AgentPaletteMetrics.previewTurnHeaderFontSize).withMonospacedDigits
-    label.textColor = PaletteInk.secondary
-    label.lineBreakMode = .byTruncatingTail
-    button.translatesAutoresizingMaskIntoConstraints = false
-    button.isBordered = false
-    button.title = ""
-    button.target = self
-    button.action = #selector(didPress)
-    button.onHover = { [weak self] _ in self?.applyInk() }
-    button.onPress = { [weak self] _ in self?.applyInk() }
-    for view in [label, button] { addSubview(view) }
-    NSLayoutConstraint.activate([
-      heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewTurnHeaderHeight),
-      label.leadingAnchor.constraint(equalTo: leadingAnchor),
-      label.topAnchor.constraint(equalTo: topAnchor),
-      label.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewTurnHeaderLabelHeight),
-      label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-      button.leadingAnchor.constraint(equalTo: leadingAnchor),
-      button.trailingAnchor.constraint(equalTo: label.trailingAnchor),
-      button.topAnchor.constraint(equalTo: topAnchor),
-      button.bottomAnchor.constraint(equalTo: bottomAnchor),
-    ])
-    setAccessibilityElement(true)
-    setAccessibilityRole(.disclosureTriangle)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  func apply(_ value: PaletteTurnHeader) {
-    header = value
-    turnID = value.id
-    label.stringValue = value.text()
-    button.isEnabled = !value.isRunning
-    setAccessibilityHelp(value.isRunning ? nil
-      : value.isCollapsed ? String(localized: "Show the work") : String(localized: "Hide the work"))
-    setAccessibilityLabel(label.stringValue)
-    setAccessibilityValue(value.isRunning ? nil : (value.isCollapsed ? String(localized: "collapsed") : String(localized: "expanded")))
-  }
-
-  private func applyInk() {
-    let lit = button.isHovered && !button.isPressed
-    label.textColor = button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
-  }
-
-  func tick() {
-    guard let header, header.isRunning else { return }
-    label.stringValue = header.text()
-  }
-
-  @objc private func didPress() {
-    guard let header, !header.isRunning else { return }
-    onToggle?(header.id)
   }
 }
 

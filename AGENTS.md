@@ -685,9 +685,9 @@ The loop that must keep working:
   read as markup left half done. It follows its words as the
   transcript moves under them. A press elsewhere, a scroll or a key typed takes the
   bar away, and Escape takes only the bar; the selection stays for ⌘C.
-- **Every step of the work is a block of its own, and the blocks stay open**, as a
-  terminal agent (OpenCode, Claude Code) prints them: a run of work in the chat has no
-  folded line over it (`PaletteActivityGroupView(showsHead: false)`), and its rows stand
+- **In Done so far every step of the work is a block of its own** (and in messages with
+  no request before them), as a terminal agent (OpenCode, Claude Code) prints them: a run
+  of work has no folded line over it (`PaletteActivityGroupView(showsHead: false)`), and its rows stand
   6 apart, with no thread. **A step that opens is a block as a code block is**: one card
   on the code block's fill (white 8%, corner 10), its head inside it (36 high, icon, words,
   and its time or "+3 −1" at the far end) and what it shows under the head on the same
@@ -766,12 +766,18 @@ The loop that must keep working:
   its agent's task) and, where the agent declares `.backgroundStop`, its own Stop, a square in a circle (`stopCircle`),
   which stops that one alone. One caption with Stop All was there and was removed: it said
   how many, not which, and could stop only all of them. Not stored: it goes with the process.
-- A finished turn with work gets "Worked for …" over it and **stays open**: its blocks
-  are the record of what was done. A press on that line folds the turn to its last prose
-  (`foldedTurns`), and a second press opens it; no chevron, as no block has one. While they read there,
-  what changes above leaves the row they read where it stands (`readingAnchor`). That
-  line is a caption (13, tabular figures, `previewTurnHeaderFontSize`): at a work
-  row's size and ink it read as one more run of work.
+- **A finished turn is its words and one row of its work** (`PaletteTurnWork`,
+  `PaletteTurnWorkView`): the deck fades, the answer stands as prose with its files'
+  summary, and under them one glass row, the kinds of work it did as icons and "Worked 42s ·
+  9 steps". A press opens the turn's steps as rows (`TurnStepRow`: its kind, the verb in
+  secondary ink and what it was done to in primary, its time or "+12 −4"); a press on a
+  step opens it in place as a glass card (`TurnStepCard`): its title, "Step 6 · Exit 0 · 3s",
+  the command and its output or the edit's lines in a well, and **Ask About This Step** (the
+  step as a quote card in the composer, which then says "Ask about this step…") and
+  **Copy Output**. The steps are the turn's own record (`PaletteTurnWork.steps`): nothing
+  new is stored. A turn whose work stood open under "Worked for …", foldable to its last
+  prose, was there and was removed: the person read the work as small print. Forking stays
+  on a message, after it.
 - **What the agent thinks is a row of its work** (`AgentActivityGroup.thought(id:text:)`,
   `reasoning`), as Codex's app shows it: titled by the reasoning's bold heading (Codex's
   summaries) or its first line, opened to the rest in the well, in prose rather than mono. A

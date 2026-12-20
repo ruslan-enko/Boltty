@@ -870,7 +870,7 @@ final class AgentPaletteViewTests: XCTestCase {
         XCTAssertFalse(text.contains(name), "\"\(text)\" names \(name)")
       }
     }
-    XCTAssertEqual(view.promptPlaceholderForTesting, AgentPaletteView.chatComposerPlaceholder)
+    XCTAssertEqual(view.promptPlaceholderForTesting, AgentPaletteView.steerPlaceholder, "a running turn is steered")
     XCTAssertTrue(view.stopTooltipForTesting?.localizedCaseInsensitiveContains("this turn is lost") == true)
   }
 

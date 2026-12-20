@@ -87,7 +87,7 @@ struct ChatDeck: Equatable {
     if first.isThought {
       let seconds = stretch.compactMap(seconds(of:)).reduce(0, +)
       return seconds > 0
-        ? String(localized: "Thought \(PaletteTurnHeader.duration(seconds))")
+        ? String(localized: "Thought \(PaletteTurnWork.duration(seconds))")
         : String(localized: "Thought")
     }
     let kind = AgentActivityGroup.kind(of: first)
@@ -111,6 +111,62 @@ struct ChatDeck: Equatable {
   static func title(of step: AgentActivity) -> String {
     if step.state == .failed { return AgentActivityGroup.sentence(for: step) }
     return AgentActivityGroup.progress(for: step)
+  }
+
+  static func verbAndObject(_ step: AgentActivity) -> (verb: String, object: String) {
+    if step.isThought {
+      let title = step.summary == String(localized: "Thought") ? "" : step.summary ?? ""
+      return (String(localized: "Thought"), title)
+    }
+    let kind = AgentActivityGroup.kind(of: step)
+    let verb: String = switch kind {
+    case .read: String(localized: "step.read", defaultValue: "Read", comment: "A step's verb: a file was read")
+    case .search: String(localized: "Searched")
+    case .command: String(localized: "Ran")
+    case .edit: String(localized: "Edited")
+    case .browse: String(localized: "Visited")
+    case .agent: String(localized: "Asked an agent")
+    case .other: ""
+    }
+    if let file = step.files.first { return (verb, (file as NSString).lastPathComponent) }
+    if let input = step.input?.split(whereSeparator: \.isNewline).first, kind != .agent {
+      return (verb, String(input))
+    }
+    let said = AgentActivityGroup.sentence(for: step)
+    return verb.isEmpty || !said.hasPrefix(verb + " ") ? (kind == .other ? "" : verb, said) : (verb, String(said.dropFirst(verb.count + 1)))
+  }
+
+  static func meta(of step: AgentActivity) -> String {
+    if let diff = step.diff, diff.added + diff.removed > 0 {
+      return [diff.added > 0 ? "+\(diff.added)" : nil, diff.removed > 0 ? "\u{2212}\(diff.removed)" : nil]
+        .compactMap { $0 }.joined(separator: " ")
+    }
+    return seconds(of: step).map(PaletteTurnWork.duration) ?? ""
+  }
+
+  static func facts(of step: AgentActivity, number: Int) -> String {
+    var facts = [String(localized: "Step \(number)")]
+    if let exit = step.exitCode { facts.append(String(localized: "Exit \(exit)")) }
+    if let seconds = seconds(of: step) { facts.append(PaletteTurnWork.duration(seconds)) }
+    return facts.joined(separator: " · ")
+  }
+
+  static func copyText(of step: AgentActivity) -> String? {
+    var pieces: [String] = []
+    if let input = step.input { pieces.append(AgentActivityGroup.kind(of: step) == .command ? "$ " + input : input) }
+    if let detail = step.detail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
+      pieces.append(TerminalText.clean(detail))
+    } else if let diff = step.diff {
+      pieces.append(diff.lines)
+    }
+    return pieces.isEmpty ? nil : pieces.joined(separator: "\n")
+  }
+
+  static func quote(of step: AgentActivity, number: Int) -> String {
+    let title = AgentActivityGroup.sentence(for: step)
+    guard let body = copyText(of: step) else { return "Step \(number): \(title)" }
+    let lines = body.split(separator: "\n", omittingEmptySubsequences: false).prefix(40)
+    return "Step \(number): \(title)\n" + lines.joined(separator: "\n")
   }
 
   static func outputLines(of step: AgentActivity, count: Int) -> [String] {

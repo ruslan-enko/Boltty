@@ -179,17 +179,26 @@ extension AgentActivity {
   var saysOnlyItsName: Bool { (summary ?? "").isEmpty && files.isEmpty }
 }
 
-struct PaletteTurnHeader: Equatable {
+struct PaletteTurnWork: Equatable {
   let id: String
   let startedAt: Date
-  let endedAt: Date?
-  let isRunning: Bool
-  let isCollapsed: Bool
+  let endedAt: Date
+  let steps: [AgentActivity]
+  let isOpen: Bool
 
-  func text(now: Date = Date()) -> String {
-    let seconds = max(1, Int(((endedAt ?? now).timeIntervalSince(startedAt)).rounded()))
-    let duration = Self.duration(seconds)
-    return isRunning ? String(localized: "Working for \(duration)") : String(localized: "Worked for \(duration)")
+  var text: String {
+    let seconds = max(1, Int(endedAt.timeIntervalSince(startedAt).rounded()))
+    let count = String(localized: "\(steps.count) steps", comment: "How many steps a turn took")
+    return String(localized: "Worked \(Self.duration(seconds)) · \(count)")
+  }
+
+  var kinds: [AgentActivity.Kind?] {
+    var seen: [AgentActivity.Kind?] = []
+    for step in steps {
+      let kind: AgentActivity.Kind? = step.isThought ? nil : AgentActivityGroup.kind(of: step)
+      if !seen.contains(kind) { seen.append(kind) }
+    }
+    return Array(seen.prefix(5))
   }
 
   static func duration(_ seconds: Int) -> String {
@@ -200,11 +209,36 @@ struct PaletteTurnHeader: Equatable {
     if minutes > 0 { return String(localized: "\(minutes)m \(rest)s") }
     return String(localized: "\(rest)s")
   }
+
+  static func steps(of messages: [ConversationMessage]) -> [AgentActivity] {
+    messages.flatMap { message in
+      message.parts.compactMap { part -> AgentActivity? in
+        switch part {
+        case let .activity(activity) where activity.plan == nil: return activity
+        case let .reasoning(reasoning) where !part.isEmpty:
+          return AgentActivityGroup.thought(id: reasoning.id, text: reasoning.text)
+        case .activity, .reasoning, .text, .attachment: return nil
+        }
+      }
+    }
+  }
+
+  static func words(of message: ConversationMessage) -> ConversationMessage? {
+    guard message.role == .agent else { return message }
+    var kept = message
+    kept.parts = message.parts.filter { part in
+      switch part {
+      case .activity, .reasoning: false
+      case .text, .attachment: true
+      }
+    }
+    return PaletteChatMessageView.draws(kept) ? kept : nil
+  }
 }
 
 enum PaletteTranscriptItem: Equatable {
   case message(ConversationMessage, folded: Bool)
-  case turnHeader(PaletteTurnHeader)
+  case turnWork(PaletteTurnWork)
   case agentChange(PaletteAgentChange)
   case time(PaletteTimeCaption)
 }
@@ -262,8 +296,7 @@ enum PaletteTranscript {
   static func items(
     for messages: [ConversationMessage],
     isBusy: Bool,
-    expandedTurns: Set<String>,
-    foldedTurns: Set<String> = [],
+    openTurns: Set<String> = [],
     agent: String? = nil
   ) -> [PaletteTranscriptItem] {
     var items: [PaletteTranscriptItem] = []
@@ -280,31 +313,17 @@ enum PaletteTranscript {
         items += work.map { .message($0, folded: false) }
         return
       }
-      let running = isLast && isBusy
-      if running {
-        items += work.map { .message($0, folded: false) }
-        return
-      }
-      let answer = work.last { segments(of: $0).contains(where: \.isText) }
-      let pieces = work.reduce(0) { $0 + segments(of: $1).count }
-      let hasWork = pieces > (answer == nil ? 0 : 1)
-      guard hasWork else {
-        items += work.map { .message($0, folded: false) }
-        return
-      }
-      let collapsed = foldedTurns.contains(request.id) && !expandedTurns.contains(request.id)
-      items.append(.turnHeader(PaletteTurnHeader(
+      items += work.compactMap(PaletteTurnWork.words(of:)).map { .message($0, folded: false) }
+      guard !(isLast && isBusy) else { return }
+      let steps = PaletteTurnWork.steps(of: work)
+      guard !steps.isEmpty else { return }
+      items.append(.turnWork(PaletteTurnWork(
         id: request.id,
         startedAt: request.createdAt,
         endedAt: ended ?? request.createdAt,
-        isRunning: false,
-        isCollapsed: collapsed
+        steps: steps,
+        isOpen: openTurns.contains(request.id)
       )))
-      if collapsed {
-        if let answer { items.append(.message(answer, folded: true)) }
-      } else {
-        items += work.map { .message($0, folded: false) }
-      }
     }
 
     for message in messages {
