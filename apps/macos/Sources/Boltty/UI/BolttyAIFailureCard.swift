@@ -226,6 +226,22 @@ final class BolttyAIFailureCard: NSView {
 
 final class PaletteServiceStack: NSStackView {
   var fill = AgentPaletteMetrics.failureCardFill
+  private var styled = true
+  private var glassBack: DeckGlassBack?
+  var wearsGlass = false {
+    didSet {
+      guard wearsGlass != oldValue else { return }
+      if wearsGlass, glassBack == nil {
+        let back = DeckGlassBack()
+        back.casts = true
+        addSubview(back, positioned: .below, relativeTo: nil)
+        glassBack = back
+      }
+      glassBack?.isHidden = !wearsGlass
+      paint()
+      needsLayout = true
+    }
+  }
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
@@ -242,8 +258,19 @@ final class PaletteServiceStack: NSStackView {
     edgeInsets = NSEdgeInsets(
       top: styled ? Self.eyebrowTopInset : 0, left: inset,
       bottom: styled ? bottom ?? inset : 0, right: inset)
-    layer?.backgroundColor = (styled ? fill : .clear).cgColor
-    layer?.applyPaletteCorner(radius: AgentPaletteMetrics.failureCardCornerRadius)
+    self.styled = styled
+    paint()
+  }
+
+  private func paint() {
+    layer?.masksToBounds = false
+    layer?.backgroundColor = (styled && !wearsGlass ? fill : .clear).cgColor
+    layer?.applyPaletteCorner(radius: wearsGlass ? AgentPaletteMetrics.deckCardCornerRadius : AgentPaletteMetrics.failureCardCornerRadius)
+  }
+
+  override func layout() {
+    super.layout()
+    glassBack?.frame = bounds
   }
 
   static var eyebrowFont: NSFont { roundedAppFont(size: AgentPaletteMetrics.serviceEyebrowFontSize) }

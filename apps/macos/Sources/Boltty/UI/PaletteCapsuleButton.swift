@@ -7,6 +7,17 @@ final class GlassPillLabelButton: PaletteIconButton {
     didSet { if isPrimary != oldValue { applyChrome() } }
   }
 
+  var isAccent = false {
+    didSet { if isAccent != oldValue { applyChrome() } }
+  }
+
+  var leadingIcon: BolttyIcon? {
+    didSet {
+      applyTitle()
+      invalidateIntrinsicContentSize()
+    }
+  }
+
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     configure()
@@ -29,7 +40,12 @@ final class GlassPillLabelButton: PaletteIconButton {
   }
 
   private func applyChrome() {
-    if isPrimary {
+    if isPrimary, isAccent {
+      restingBackground = BolttyBrand.accentOnGlass
+      hoverBackground = BolttyBrand.accentOnGlassHover
+      restingTint = .black
+      hoverTint = .black
+    } else if isPrimary {
       restingBackground = .white
       hoverBackground = NSColor.white.withAlphaComponent(0.85)
       restingTint = .black
@@ -51,7 +67,8 @@ final class GlassPillLabelButton: PaletteIconButton {
 
   override func applyTint() {
     if isPrimary {
-      let fill: NSColor = isEnabled ? .white : NSColor.white.withAlphaComponent(0.4)
+      let full: NSColor = isAccent ? BolttyBrand.accentOnGlass : .white
+      let fill: NSColor = isEnabled ? full : full.withAlphaComponent(0.4)
       if restingBackground != fill { restingBackground = fill }
     }
     super.applyTint()
@@ -65,6 +82,9 @@ final class GlassPillLabelButton: PaletteIconButton {
   var titleFontSize: CGFloat = AgentPaletteMetrics.glassButtonFontSize {
     didSet { applyTitle(); invalidateIntrinsicContentSize() }
   }
+  var horizontalPadding: CGFloat = GlassPillLabelButton.horizontalInset {
+    didSet { invalidateIntrinsicContentSize() }
+  }
   var height: CGFloat = AgentPaletteMetrics.paletteWordButtonHeight {
     didSet { invalidateIntrinsicContentSize() }
   }
@@ -77,6 +97,18 @@ final class GlassPillLabelButton: PaletteIconButton {
       colour = isHovered ? hoverTint : restingTint
     }
     let words = NSMutableAttributedString()
+    let font = roundedAppFont(size: titleFontSize, weight: .medium)
+    if let leadingIcon,
+       let picture = leadingIcon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.deckActionIcon), colour: colour) {
+      let attachment = NSTextAttachment()
+      attachment.image = picture
+      let side = picture.size.height
+      attachment.bounds = NSRect(x: 0, y: (font.capHeight - side) / 2, width: picture.size.width, height: side)
+      words.append(NSAttributedString(attachment: attachment))
+      let gap = NSTextAttachment()
+      gap.bounds = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.deckActionIconGap, height: 1)
+      words.append(NSAttributedString(attachment: gap))
+    }
     words.append(NSAttributedString(
       string: word,
       attributes: [.font: roundedAppFont(size: titleFontSize, weight: .medium), .foregroundColor: colour]
@@ -86,7 +118,7 @@ final class GlassPillLabelButton: PaletteIconButton {
 
   override var intrinsicContentSize: NSSize {
     NSSize(
-      width: super.intrinsicContentSize.width + Self.horizontalInset * 2,
+      width: super.intrinsicContentSize.width + horizontalPadding * 2,
       height: height
     )
   }

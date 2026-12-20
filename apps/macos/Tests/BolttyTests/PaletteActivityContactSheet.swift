@@ -465,7 +465,7 @@ final class PaletteActivityContactSheet: XCTestCase {
         view.previewCardForTesting.scrollForTesting(to: 0)
       })
       if state == .running {
-        let line = view.previewCardForTesting.workingLineForTesting
+        let line = view.previewCardForTesting.deckForTesting
         line.layoutSubtreeIfNeeded()
         let scale: CGFloat = 4
         let size = line.bounds.size

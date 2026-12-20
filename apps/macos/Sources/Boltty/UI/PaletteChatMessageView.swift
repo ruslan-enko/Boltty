@@ -20,6 +20,8 @@ enum ChatAction {
   case chooseFolder
   case rename(UUID, to: String)
   case stopBackgroundWork([String])
+  case stopTurn
+  case skipStep
   case expand
 }
 

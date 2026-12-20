@@ -162,10 +162,10 @@ struct Scene {
       stage.open((id, messages, .finished))
       try await Task.sleep(for: .seconds(0.4))
     },
-    Scene(name: "chat-working", summary: "a turn at work: the working line under the question") { stage in
+    Scene(name: "chat-working", summary: "a turn at work: the deck under the question, its edges over the Now card") { stage in
       stage.open(stage.chat(state: .running, reply: nil, done: false), canStop: true)
     },
-    Scene(name: "chat-working-open", summary: "a turn at work: its live work stands open under the working line") { stage in
+    Scene(name: "chat-working-open", summary: "a turn at work: a command running in the Now card, Stop and Skip this step") { stage in
       var (id, messages, state) = stage.chat(state: .running, reply: nil, done: false)
       messages[1].parts.insert(.reasoning(TextPart(
         id: "r1", kind: .reasoning,
@@ -176,7 +176,7 @@ struct Scene {
       stage.open((id, messages, state), canStop: true)
       try await Task.sleep(for: .seconds(0.4))
     },
-    Scene(name: "chat-streaming", summary: "a reply still growing, the working line stood aside") { stage in
+    Scene(name: "chat-streaming", summary: "a reply still growing, the deck stood aside") { stage in
       stage.open(stage.chat(state: .running, reply: SceneText.partial, done: false), canStop: true)
     },
     Scene(name: "chat-queued", summary: "a turn at work with a follow-up queued behind it") { stage in

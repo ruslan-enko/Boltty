@@ -14,7 +14,7 @@ struct ChatTimeline {
     visibleMessages = preview.visibleMessages
     drawn = visibleMessages.filter(PaletteChatMessageView.draws)
     (liveMessages, liveWork) = Self.splitLiveWork(
-      drawn, holdsWork: preview.isBusy && preview.question == nil)
+      drawn, holdsWork: preview.isBusy || preview.question.map { !$0.isLate } == true)
     body = Self.bodyMessage(for: preview, visible: visibleMessages)
   }
 
@@ -29,17 +29,6 @@ struct ChatTimeline {
     case .retry: return String(localized: "Retrying · \(note.text)")
     case .status, .warning: return liveWork.contains { $0.state == .running && !$0.isThought } ? words : note.text
     }
-  }
-
-  var briefWorkingWords: String {
-    if let note = preview.note, note.kind == .retry { return workingWords }
-    return Self.briefWords(liveWork)
-  }
-
-  nonisolated static func briefWords(_ work: [AgentActivity]) -> String {
-    guard let last = work.last, !last.isThought, last.state == .running || last.state == .pending
-    else { return String(localized: "Thinking") }
-    return String(localized: "Working")
   }
 
   func turns(mentioning query: String) -> Set<String> {
@@ -65,17 +54,6 @@ struct ChatTimeline {
       }
     }
     return nil
-  }
-
-  var workingOutput: String? {
-    guard let running = liveWork.last(where: { $0.state == .running && !$0.isThought }),
-          let detail = running.detail
-    else { return nil }
-    let lines = TerminalText.clean(detail).split(whereSeparator: \.isNewline)
-      .map { $0.trimmingCharacters(in: .whitespaces) }
-      .filter { !$0.isEmpty }
-      .suffix(AgentPaletteMetrics.workingOutputLines)
-    return lines.isEmpty ? nil : lines.joined(separator: "\n")
   }
 
   var streamedRowID: String? {

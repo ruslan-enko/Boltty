@@ -713,10 +713,6 @@ enum AgentPaletteMetrics {
   static var previewTurnHeaderHeight: CGFloat { previewTurnHeaderLabelHeight }
   static let previewTurnHeaderSpacing: CGFloat = 6
 
-  static let workingLineHeight: CGFloat = fromMock(24)
-  static let workingOutputLines = 3
-  static var workingOutputIndent: CGFloat { 0 }
-  static var workingLinePlanHeight: CGFloat { 4 }
   static var findRevealMargin: CGFloat { 48 }
   static var questionJumpLead: CGFloat { 12 }
   static var backgroundStopGrace: TimeInterval { 3 }
@@ -728,7 +724,6 @@ enum AgentPaletteMetrics {
   static let backgroundWorkDotSize: CGFloat = 6
   static let backgroundWorkDotGap: CGFloat = 8
   static var backgroundWorkDotInk: NSColor { previewDiffAddedInk }
-  static var workingLinePlanGap: CGFloat { 8 }
   static var workingEyesBox: CGSize { CGSize(width: 22, height: 18) }
   static var workingEyesGap: CGFloat { 4 }
   static let workingLineListTop: CGFloat = 4
@@ -737,7 +732,60 @@ enum AgentPaletteMetrics {
   static var workingEyesOrbit: CGFloat { 2.5 }
   static var workingEyesSphere: CGFloat { 5 }
   static var workingEyesLoop: TimeInterval { 3 }
-  static func workingLinePlanWidth(steps: Int) -> CGFloat { min(CGFloat(steps) * 10, 80) }
+
+  static let deckEdgeZone: CGFloat = 36
+  static let deckEdgeHeight: CGFloat = 40
+  static let deckEdgeFrontTop: CGFloat = 18
+  static let deckEdgeBackInset: CGFloat = 32
+  static let deckEdgeFrontInset: CGFloat = 16
+  static let deckEdgeCornerRadius: CGFloat = 16
+  static let deckEdgeLabelTop: CGFloat = 1
+  static let deckEdgeLabelInset: CGFloat = 14
+  static let deckEdgeGap: CGFloat = 7
+  static let deckEdgeGlyph: CGFloat = 14
+  static let deckEdgeLabelHeight: CGFloat = 16
+  static let deckCardCornerRadius: CGFloat = 20
+  static let deckCardPadding: CGFloat = 14
+  static let deckCardCompactPadding: CGFloat = 12
+  static let deckHeadHeight: CGFloat = 20
+  static let deckGlyph: CGFloat = 16
+  static let deckBodyIndent: CGFloat = 26
+  static let deckProseTop: CGFloat = 6
+  static let deckProseLineHeight: CGFloat = 24
+  static let deckProseLines = 4
+  static let deckWellTop: CGFloat = 10
+  static let deckWellCornerRadius: CGFloat = 12
+  static let deckWellPadding = NSEdgeInsets(top: 9, left: 12, bottom: 9, right: 12)
+  static let deckOutputLines = 4
+  static var deckWellFill: NSColor { NSColor.black.withAlphaComponent(0.3) }
+  static let deckDiffPadding: CGFloat = 6
+  static let deckDiffRowHeight: CGFloat = 24
+  static let deckDiffRowGap: CGFloat = 2
+  static let deckDiffRowCornerRadius: CGFloat = 6
+  static let deckDiffRows = 3
+  static let deckDiffMoreHeight: CGFloat = 18
+  static let deckNoteTop: CGFloat = 10
+  static let deckNoteLineHeight: CGFloat = 20
+  static let deckActionsTop: CGFloat = 12
+  static let deckActionHeight: CGFloat = 32
+  static let deckActionGap: CGFloat = 8
+  static let deckActionIcon: CGFloat = 14
+  static let deckActionIconGap: CGFloat = 6
+  static let deckActionInset: CGFloat = 16
+  static let deckActionFontSize: CGFloat = 14
+  static let deckToggleHeight: CGFloat = 24
+  static let deckToggleGap: CGFloat = 8
+  static let deckDoneGap: CGFloat = 10
+  static let deckSpinnerPeriod: TimeInterval = 0.9
+  static let deckShadowRadius: CGFloat = 28
+  static let deckShadowOffset: CGFloat = 12
+  static let deckShadowOpacity: Float = 0.3
+  static let headerTitleTop: CGFloat = 13
+  static let headerTitleHeight: CGFloat = 20
+  static let headerAgentLineGap: CGFloat = 2
+  static let headerAgentLineHeight: CGFloat = 16
+  static let headerAgentEyesBox = CGSize(width: 12, height: 10)
+  static let headerAgentLineFontSize: CGFloat = 12
 
   static let previewCopyButtonSize: CGFloat = 30
   static let previewCopyRowHeight: CGFloat = previewCopyButtonSize + 6

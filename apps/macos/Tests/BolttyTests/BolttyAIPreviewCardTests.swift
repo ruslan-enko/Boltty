@@ -549,7 +549,7 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     var value = BolttyAISessionPreview(id: UUID(), title: "Chat", agent: .opencode, state: .running, body: "", messages: [user])
     card.apply(value)
     XCTAssertEqual(card.messageCountForTesting, 1, "the question stands while the first turn runs")
-    XCTAssertFalse(card.workingLineForTesting.isHidden)
+    XCTAssertFalse(card.deckForTesting.isHidden)
 
     var answer = ConversationMessage(id: "a", role: .agent, createdAt: Date(), parts: [.text(TextPart(id: "at", kind: .text, text: "Hello back"))])
     value.messages.append(answer)
@@ -1498,11 +1498,11 @@ final class PaletteThinkingVocabularyTests: XCTestCase {
       )
     )
 
-    let line = card.workingLineForTesting
-    XCTAssertFalse(line.isHidden, "the working line stands under the running turn")
+    let line = card.deckForTesting
+    XCTAssertFalse(line.isHidden, "the deck stands under the running turn")
   }
 
-  func testTheWorkingLineStandsAsideWhileWordsAreWritten() {
+  func testTheDeckStandsAsideWhileWordsAreWritten() {
     let question = ConversationMessage(
       id: "u", role: .user, createdAt: Date(), completedAt: Date(),
       parts: [.text(TextPart(id: "ut", kind: .text, text: "Питання"))])
@@ -1517,7 +1517,7 @@ final class PaletteThinkingVocabularyTests: XCTestCase {
     XCTAssertFalse(running([words, tool]).isWriting, "work after the words brings the line back")
     XCTAssertFalse(running([words, .reasoning(TextPart(id: "r", kind: .reasoning, text: "Hmm"))]).isWriting)
     XCTAssertFalse(running([]).isWriting, "a reply with nothing yet is still thinking")
-    XCTAssertEqual(card(running([words])).workingLineForTesting.alphaValue, 0, "it keeps its room")
+    XCTAssertEqual(card(running([words])).deckForTesting.alphaValue, 0, "it keeps its room")
   }
 }
 
@@ -1945,13 +1945,6 @@ final class PaletteTranscriptTests: XCTestCase {
     XCTAssertNotEqual(ChatTimeline.liveWords([thought, running]), "Planning the fix",
                       "a tool since the thought says what it does")
     XCTAssertEqual(ChatTimeline.liveWords([]), "Thinking")
-  }
-
-  func testOpenWorkLeavesTheWorkingLineItsStateAlone() {
-    let thought = AgentActivityGroup.thought(id: "t", text: "**Planning the fix**\n\nThe test first.")
-    let running = AgentActivity(id: "c", name: "shell", summary: "ls", state: .running, kind: .command)
-    XCTAssertEqual(ChatTimeline.briefWords([thought]), "Thinking", "the open block already names the thought")
-    XCTAssertEqual(ChatTimeline.briefWords([thought, running]), "Working", "the open block already names the command")
   }
 
   func testAStepIsACardOnlyWhileItIsOpen() {

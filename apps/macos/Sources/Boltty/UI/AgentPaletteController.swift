@@ -1381,9 +1381,25 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       Task { @MainActor in
         if await !conversations.stopBackgroundWork(id, tasks: tasks) { NSSound.beep() }
       }
+    case .stopTurn:
+      Task { await conversations?.stopConversation(id: id) }
+    case .skipStep:
+      skipStep(in: id)
     case .expand:
       expandRegionChat()
     }
+  }
+
+  private func skipStep(in id: UUID) {
+    guard let conversations, let preview = conversations.preview(for: id), preview.isBusy else { return }
+    let words = "Skip the step you are on now and go on with the next one."
+    if preview.canSteer {
+      conversations.steerFollowUp(words, pictures: [], draft: nil, to: id)
+    } else {
+      conversations.queueFollowUp(words, pictures: [], draft: nil, to: id)
+      Task { await conversations.stopConversation(id: id) }
+    }
+    refreshAddressedPreview(id)
   }
 
   private func perform(_ action: ChatMessageAction) {

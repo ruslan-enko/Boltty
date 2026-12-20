@@ -111,7 +111,7 @@ final class BolttyAIPreviewCard: NSView {
       if isMinimal, statusLabel.stringValue == Self.noOutput { statusLabel.isHidden = true }
       headerTitle.isHidden = isMinimal
       headerMenuButton.isHidden = isMinimal
-      headerFace?.isHidden = isMinimal
+      agentLine.isHidden = isMinimal
       updateScrollEdge()
       needsLayout = true
     }
@@ -124,6 +124,7 @@ final class BolttyAIPreviewCard: NSView {
   var onRename: ((UUID, String) -> Void)?
   var chatMenu: ((UUID) -> NSMenu?)?
   private let headerMenuButton = HeaderMenuButton()
+  private let agentLine = PaletteAgentLineView()
   var onRenameEnded: (() -> Void)?
   var isCloseVisibleForTesting: Bool { !closeButton.isHidden }
   private var messageRows: [String: PaletteChatMessageView] = [:]
@@ -171,13 +172,9 @@ final class BolttyAIPreviewCard: NSView {
       return messageRows.first { $0.value === view }?.key
     }
   }
-  private let workingLine = PaletteWorkingLineView()
+  private let deck = PaletteDeckView()
   private let backgroundLine = PaletteBackgroundWorkView()
-  private let workingOutput = NSTextField(wrappingLabelWithString: "")
-  private let workingOutputBox = NSView()
-  private let liveWorkView = PaletteActivityGroupView(activities: [], expanded: [], showsHead: false)
-  private var liveWorkOpen = true
-  var workingLineForTesting: PaletteWorkingLineView { workingLine }
+  var deckForTesting: PaletteDeckView { deck }
   private var streamedMessageID: String?
   private var shownReply: ShownReply?
   private let statusLabel = NSTextField(wrappingLabelWithString: "")
@@ -300,30 +297,18 @@ final class BolttyAIPreviewCard: NSView {
     questionSurface.fill = AgentPaletteMetrics.askingCardFill
     questionSurface.setStyled(false)
     content.setViews(
-      [messages, workingLine, liveWorkView, workingOutputBox, backgroundLine, queuedRow, questionSurface, statusLabel,
-       failureCard, recoverButton],
+      [messages, deck, questionSurface, backgroundLine, queuedRow, statusLabel, failureCard, recoverButton],
       in: .leading
     )
-    workingOutputBox.translatesAutoresizingMaskIntoConstraints = false
-    workingOutputBox.isHidden = true
-    liveWorkView.isHidden = true
-    liveWorkView.onToggle = { [weak self] in self?.toggleActivity($0) }
-    workingLine.onToggle = { [weak self] in self?.toggleLiveWork() }
+    deck.isHidden = true
+    deck.onResize = { [weak self] in
+      self?.needsLayout = true
+      self?.superview?.needsLayout = true
+    }
+    deck.onStop = { [weak self] in self?.onAction?(.stopTurn) }
+    deck.onSkip = { [weak self] in self?.onAction?(.skipStep) }
     backgroundLine.isHidden = true
     backgroundLine.onStop = { [weak self] in self?.onAction?(.stopBackgroundWork($0)) }
-    workingOutput.translatesAutoresizingMaskIntoConstraints = false
-    workingOutput.font = NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular)
-    workingOutput.textColor = PaletteInk.secondary
-    workingOutput.maximumNumberOfLines = AgentPaletteMetrics.workingOutputLines
-    workingOutput.lineBreakMode = .byTruncatingTail
-    workingOutputBox.addSubview(workingOutput)
-    NSLayoutConstraint.activate([
-      workingOutput.leadingAnchor.constraint(
-        equalTo: workingOutputBox.leadingAnchor, constant: AgentPaletteMetrics.workingOutputIndent),
-      workingOutput.trailingAnchor.constraint(equalTo: workingOutputBox.trailingAnchor),
-      workingOutput.topAnchor.constraint(equalTo: workingOutputBox.topAnchor),
-      workingOutput.bottomAnchor.constraint(equalTo: workingOutputBox.bottomAnchor),
-    ])
     recoverButton.target = self
     recoverButton.action = #selector(recoverPrompt)
     recoverButton.isHidden = true
@@ -378,29 +363,30 @@ final class BolttyAIPreviewCard: NSView {
     headerMenuButton.setAccessibilityLabel(String(localized: "Chat Menu"))
     headerMenuButton.setContentHuggingPriority(.init(1), for: .horizontal)
     headerMenuButton.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+    headerMenuButton.showsChevron = false
     addSubview(headerMenuButton)
     addSubview(headerTitle)
+    addSubview(agentLine)
     let titleRoom = AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter
       + AgentPaletteMetrics.previewHeaderTitleGap
     NSLayoutConstraint.activate([
-      headerTitle.centerXAnchor.constraint(
-        equalTo: centerXAnchor,
-        constant: (AgentPaletteMetrics.headerFaceSize + AgentPaletteMetrics.headerFaceGap
-          - AgentPaletteMetrics.headerMenuChevronGap - AgentPaletteMetrics.headerMenuChevronSide) / 2),
-      headerTitle.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
+      headerTitle.centerXAnchor.constraint(equalTo: centerXAnchor),
+      headerTitle.topAnchor.constraint(equalTo: topAnchor, constant: AgentPaletteMetrics.headerTitleTop),
+      headerTitle.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.headerTitleHeight),
       headerTitle.leadingAnchor.constraint(
-        greaterThanOrEqualTo: leadingAnchor,
-        constant: titleRoom + AgentPaletteMetrics.headerFaceSize + AgentPaletteMetrics.headerFaceGap
-          + AgentPaletteMetrics.headerMenuPadding),
-      headerTitle.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -titleRoom),
+        greaterThanOrEqualTo: leadingAnchor, constant: titleRoom + AgentPaletteMetrics.headerMenuPadding),
+      headerTitle.trailingAnchor.constraint(
+        lessThanOrEqualTo: trailingAnchor, constant: -titleRoom - AgentPaletteMetrics.headerMenuPadding),
       headerMenuButton.leadingAnchor.constraint(
-        equalTo: headerTitle.leadingAnchor,
-        constant: -AgentPaletteMetrics.headerMenuPadding),
+        equalTo: headerTitle.leadingAnchor, constant: -AgentPaletteMetrics.headerMenuPadding),
       headerMenuButton.trailingAnchor.constraint(
-        equalTo: headerTitle.trailingAnchor,
-        constant: AgentPaletteMetrics.headerMenuChevronGap + AgentPaletteMetrics.headerMenuChevronSide
-          + AgentPaletteMetrics.headerMenuPadding),
+        equalTo: headerTitle.trailingAnchor, constant: AgentPaletteMetrics.headerMenuPadding),
       headerMenuButton.centerYAnchor.constraint(equalTo: headerTitle.centerYAnchor),
+      agentLine.centerXAnchor.constraint(equalTo: centerXAnchor),
+      agentLine.topAnchor.constraint(
+        equalTo: headerTitle.bottomAnchor, constant: AgentPaletteMetrics.headerAgentLineGap),
+      agentLine.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: titleRoom),
+      agentLine.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -titleRoom),
       headerMenuButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.headerMenuHeight),
       closeButton.leadingAnchor.constraint(
         equalTo: leadingAnchor,
@@ -419,9 +405,7 @@ final class BolttyAIPreviewCard: NSView {
         equalTo: minimalCloseButton.leadingAnchor, constant: -AgentPaletteMetrics.minimalChatDiscGap),
       expandButton.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
       messages.widthAnchor.constraint(equalTo: content.widthAnchor),
-      workingLine.widthAnchor.constraint(equalTo: content.widthAnchor),
-      workingOutputBox.widthAnchor.constraint(equalTo: content.widthAnchor),
-      liveWorkView.widthAnchor.constraint(equalTo: content.widthAnchor),
+      deck.widthAnchor.constraint(equalTo: content.widthAnchor),
       backgroundLine.widthAnchor.constraint(equalTo: content.widthAnchor),
       statusLabel.widthAnchor.constraint(equalTo: content.widthAnchor),
       failureCard.widthAnchor.constraint(equalTo: content.widthAnchor),
@@ -496,8 +480,8 @@ final class BolttyAIPreviewCard: NSView {
       reflowedWidth = bounds.width
       scheduleReflowSettle()
     }
-    sizeLiveWork()
     let width = contentLayoutWidth
+    deck.fit(width: width)
     let bodyWidth = width - (question == nil ? 0 : AgentPaletteMetrics.failureCardPadding * 2)
     guard bodyWidth > 0 else { return }
     for label in [bodyLabel] where abs(label.preferredMaxLayoutWidth - bodyWidth) > 0.5 {
@@ -1067,30 +1051,17 @@ final class BolttyAIPreviewCard: NSView {
       expandedActivities.insert(id)
     }
     for row in messageRows.values { row.setExpandedActivities(expandedActivities) }
-    if let timeline { applyWorkingLine(timeline) }
+    if let timeline { applyDeck(timeline) }
     needsLayout = true
     superview?.needsLayout = true
   }
 
   @discardableResult
   func toggleLiveWork() -> Bool {
-    guard let timeline, !isHidden, window != nil, workingLine.opens, !workingLine.isHidden else { return false }
-    liveWorkOpen.toggle()
-    let group = AgentActivityGroup.id(of: timeline.liveWork)
-    if !liveWorkOpen { expandedActivities.remove(group) }
-    applyWorkingLine(timeline)
+    guard !isHidden, window != nil, !deck.isHidden, deck.toggleDone() else { return false }
     needsLayout = true
     superview?.needsLayout = true
     return true
-  }
-
-  private func sizeLiveWork() {
-    guard !liveWorkView.isHidden else { return }
-    let width = contentLayoutWidth
-    guard width > 0 else { return }
-    liveWorkView.setWidth(width, height: PaletteActivityGroupView.height(
-      for: liveWorkView.activities, width: width, expanded: expandedActivities, showsHead: false),
-      expanded: expandedActivities)
   }
 
   private func toggleTurn(_ id: String) {
@@ -1099,17 +1070,19 @@ final class BolttyAIPreviewCard: NSView {
     if foldedTurns.remove(id) == nil { foldedTurns.insert(id) }
     guard let timeline else { return }
     renderTranscript(timeline, changedConversation: false)
-    applyWorkingLine(timeline)
+    applyDeck(timeline)
     needsLayout = true
     superview?.needsLayout = true
   }
 
-  private var workingLineAside = false
+  private var deckAside = false
   private var gapUnderTranscript = AgentPaletteMetrics.previewOptionsTopSpacing
 
-  private func spaceWorkingLine() {
-    let gap = workingLine.isHidden ? AgentPaletteMetrics.previewOptionsTopSpacing : gapUnderTranscript
+  private func spaceDeck() {
+    let gap = deck.isHidden ? AgentPaletteMetrics.previewOptionsTopSpacing : gapUnderTranscript
     if content.customSpacing(after: messages) != gap { content.setCustomSpacing(gap, after: messages) }
+    let under = deck.hostsQuestion && !deck.isHidden ? 0 : NSStackView.useDefaultSpacing
+    if content.customSpacing(after: deck) != under { content.setCustomSpacing(under, after: deck) }
   }
 
   @discardableResult
@@ -1199,61 +1172,39 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   private func standAside(_ aside: Bool, animated: Bool) {
-    guard aside != workingLineAside else { return }
-    workingLineAside = aside
-    workingLine.setAccessibilityElement(!aside)
-    workingLine.layer?.removeAnimation(forKey: "opacity")
+    guard aside != deckAside else { return }
+    deckAside = aside
+    deck.setAccessibilityElement(!aside)
+    deck.layer?.removeAnimation(forKey: "opacity")
     guard animated, window?.isVisible == true else {
-      workingLine.alphaValue = aside ? 0 : 1
+      deck.alphaValue = aside ? 0 : 1
       return
     }
     NSAnimationContext.runAnimationGroup { context in
       context.duration = Motion.quick
       context.timingFunction = Motion.emphasizedCurve
-      workingLine.animator().alphaValue = aside ? 0 : 1
+      deck.animator().alphaValue = aside ? 0 : 1
     }
   }
 
-  private static func coloured(_ output: String) -> NSAttributedString {
-    let paragraph = NSMutableParagraphStyle()
-    paragraph.lineBreakMode = .byTruncatingTail
-    let text = NSMutableAttributedString(string: output, attributes: [
-      .font: NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular),
-      .foregroundColor: PaletteInk.secondary,
-      .paragraphStyle: paragraph,
-    ])
-    for (range, ink) in CodeHighlighting.outputSpans(in: output as NSString) {
-      text.addAttribute(.foregroundColor, value: ink.color, range: range)
-    }
-    return text
-  }
-
-  private func applyWorkingLine(_ timeline: ChatTimeline) {
+  private func applyDeck(_ timeline: ChatTimeline) {
     let preview = timeline.preview
-    let wasShown = !workingLine.isHidden
-    workingLine.isHidden = !preview.isBusy || preview.question != nil
-    spaceWorkingLine()
-    standAside(preview.isWriting && !workingLine.isHidden, animated: wasShown)
-    if !preview.isBusy { liveWorkOpen = true }
-    let work = workingLine.isHidden ? [] : timeline.liveWork
-    let open = liveWorkOpen && !work.isEmpty
-    if open { expandedActivities.insert(AgentActivityGroup.id(of: work)) }
-    workingLine.offer(!work.isEmpty, isOpen: open)
-    if open { liveWorkView.apply(work, expanded: expandedActivities) }
-    liveWorkView.isHidden = !open
-    let under = open ? 0 : NSStackView.useDefaultSpacing
-    if content.customSpacing(after: workingLine) != under { content.setCustomSpacing(under, after: workingLine) }
-    sizeLiveWork()
-    let output = workingLine.isHidden || open ? nil : timeline.workingOutput
-    if workingOutput.stringValue != (output ?? "") { workingOutput.attributedStringValue = Self.coloured(output ?? "") }
-    workingOutputBox.isHidden = output == nil
+    let wasShown = !deck.isHidden
+    let asks = preview.question.map { !$0.isLate } ?? false
+    deck.isHidden = !preview.isBusy && !asks
+    if deck.isHidden { deck.reset() }
+    questionSurface.wearsGlass = asks && !deck.isHidden
+    if !deck.isHidden {
+      deck.apply(
+        work: timeline.liveWork, agent: preview.agent, hostsQuestion: asks,
+        canStop: preview.canStop && onAction != nil,
+        said: preview.note == nil ? nil : timeline.workingWords)
+    }
+    spaceDeck()
+    standAside(preview.isWriting && !deck.isHidden, animated: wasShown)
     let background = preview.isBusy || preview.question != nil ? [] : preview.backgroundWork
     backgroundLine.isHidden = background.isEmpty
     backgroundLine.apply(background, canStop: preview.canStopBackgroundWork && onAction != nil)
-    guard !workingLine.isHidden else { return }
-    workingLine.wear(preview.agent)
-    workingLine.showPlan(timeline.planProgress)
-    workingLine.say(open ? timeline.briefWorkingWords : timeline.workingWords)
   }
 
   var permissionWellTextForTesting: String? { permissionWell.isHidden ? nil : permissionWell.stringForTesting }
@@ -1387,36 +1338,18 @@ final class BolttyAIPreviewCard: NSView {
     NSPoint(x: 0, y: -scroll.contentInsets.top)
   }
 
-  private var headerFace: MascotNSView?
-  private var headerFaceOwner: (id: UUID, agent: AgentId)?
-
-  private func applyHeaderFace(_ preview: BolttyAISessionPreview) {
-    if headerFaceOwner?.id != preview.id || headerFaceOwner?.agent != preview.agent {
-      headerFace?.removeFromSuperview()
-      let face = MascotNSView(conversationID: preview.id, look: MascotLook.face(for: preview.agent))
-      face.translatesAutoresizingMaskIntoConstraints = false
-      addSubview(face)
-      let side = AgentPaletteMetrics.headerFaceSize
-      NSLayoutConstraint.activate([
-        face.widthAnchor.constraint(equalToConstant: side),
-        face.heightAnchor.constraint(equalToConstant: side),
-        face.trailingAnchor.constraint(equalTo: headerMenuButton.leadingAnchor, constant: -AgentPaletteMetrics.headerFaceGap),
-        face.centerYAnchor.constraint(equalTo: headerMenuButton.centerYAnchor),
-      ])
-      headerFace = face
-      headerFaceOwner = (preview.id, preview.agent)
-    }
-    headerFace?.emotion = MascotEmotion(reportedState: preview.state)
-    headerFace?.isHidden = isMinimal
+  private func applyAgentLine(_ preview: BolttyAISessionPreview) {
+    agentLine.isHidden = isMinimal
+    agentLine.show(preview)
   }
 
   func apply(_ preview: BolttyAISessionPreview) {
-    applyHeaderFace(preview)
+    applyAgentLine(preview)
     canFork = preview.canFork
     forkAgents = preview.forkAgents
     canUndo = preview.canUndo
     if let timeline, timeline.preview == preview {
-      applyWorkingLine(timeline)
+      applyDeck(timeline)
       return
     }
     let previous = self.timeline
@@ -1429,7 +1362,7 @@ final class BolttyAIPreviewCard: NSView {
     let follows = follow.follows(changedConversation: changedConversation, sent: sent != nil)
     let scrollPosition = scroll.contentView.bounds.origin
     let reading = follows ? nil : readingAnchor()
-    let wasWorking = !workingLine.isHidden
+    let wasWorking = !deck.isHidden
     let cardsBefore = (question: questionSurface.isHidden, failure: failureCard.isHidden)
     let placeBefore = scrollPlace
     let report = AgentFailureReport.make(from: preview)
@@ -1452,7 +1385,7 @@ final class BolttyAIPreviewCard: NSView {
       heldTurns.insert(request.id)
     }
     if changedConversation {
-      liveWorkOpen = true
+      deck.reset()
       expandedActivities.removeAll()
       expandedTurns.removeAll()
       foldedTurns.removeAll()
@@ -1468,7 +1401,7 @@ final class BolttyAIPreviewCard: NSView {
       next, changedConversation: changedConversation,
       revealsArrivals: previous != nil && !changedConversation,
       sentID: sent?.id)
-    applyWorkingLine(next)
+    applyDeck(next)
     let body = preview.question == nil
       ? ""
       : (isTranscript ? preview.question?.prompt ?? "" : preview.displayBody)
@@ -1527,7 +1460,7 @@ final class BolttyAIPreviewCard: NSView {
     case .none, .afterLanding: break
     }
     scroll.reflectScrolledClipView(scroll.contentView)
-    if wasWorking, workingLine.isHidden, follows, !changedConversation, sent == nil,
+    if wasWorking, deck.isHidden, follows, !changedConversation, sent == nil,
        follow.move != .flying, window?.isVisible == true, !MotionPreferences.reduceMotion {
       glideScroll(from: placeBefore, over: AgentPaletteMetrics.transcriptFollowResponse, key: "workingLineGone")
     }
@@ -1689,7 +1622,7 @@ final class BolttyAIPreviewCard: NSView {
     } else {
       gapUnderTranscript = AgentPaletteMetrics.previewOptionsTopSpacing
     }
-    spaceWorkingLine()
+    spaceDeck()
     for row in arrived { row.revealArrival() }
     if running || preview.isBusy { startTurnClock() } else { stopTurnClock() }
     if !findQuery.isEmpty { relightFind() }
@@ -1733,6 +1666,8 @@ final class BolttyAIPreviewCard: NSView {
       MainActor.assumeIsolated {
         guard let self else { return }
         for header in self.turnHeaders.values { header.tick() }
+        self.deck.tick()
+        self.agentLine.tick()
       }
     }
     RunLoop.main.add(timer, forMode: .common)
@@ -2208,6 +2143,9 @@ final class PaletteHeaderTitleField: NSTextField {
 
 final class HeaderMenuButton: PaletteIconButton {
   private let chevron = NSImageView()
+  var showsChevron = true {
+    didSet { chevron.isHidden = !showsChevron }
+  }
 
   var isMenuOpen = false {
     didSet { applyTint() }
@@ -2244,6 +2182,79 @@ final class HeaderMenuButton: PaletteIconButton {
     chevron.frame = NSRect(
       x: bounds.maxX - AgentPaletteMetrics.headerMenuPadding - side,
       y: ((bounds.height - side) / 2).rounded(), width: side, height: side)
+  }
+}
+
+final class PaletteAgentLineView: NSView {
+  private let eyes = ThinkingEyesView()
+  private let label = NSTextField(labelWithString: "")
+  private var turnStart: Date?
+  private var name = ""
+  private var state = ""
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    translatesAutoresizingMaskIntoConstraints = false
+    eyes.translatesAutoresizingMaskIntoConstraints = false
+    label.translatesAutoresizingMaskIntoConstraints = false
+    label.font = roundedAppFont(size: AgentPaletteMetrics.headerAgentLineFontSize).withMonospacedDigits
+    label.lineBreakMode = .byTruncatingTail
+    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    addSubview(eyes)
+    addSubview(label)
+    let box = AgentPaletteMetrics.headerAgentEyesBox
+    NSLayoutConstraint.activate([
+      heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.headerAgentLineHeight),
+      eyes.leadingAnchor.constraint(equalTo: leadingAnchor),
+      eyes.centerYAnchor.constraint(equalTo: centerYAnchor),
+      eyes.widthAnchor.constraint(equalToConstant: box.width),
+      eyes.heightAnchor.constraint(equalToConstant: box.height),
+      label.leadingAnchor.constraint(equalTo: eyes.trailingAnchor, constant: AgentPaletteMetrics.workingEyesGap),
+      label.trailingAnchor.constraint(equalTo: trailingAnchor),
+      label.centerYAnchor.constraint(equalTo: centerYAnchor),
+    ])
+    setAccessibilityElement(true)
+    setAccessibilityRole(.staticText)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func show(_ preview: BolttyAISessionPreview) {
+    eyes.colours = MascotLook.face(for: preview.agent).palette.arrivalLight
+    eyes.moves = preview.isBusy
+    name = preview.agent.displayName
+    turnStart = preview.isBusy ? preview.messages.last(where: { $0.role == .user })?.createdAt ?? turnStart ?? Date() : nil
+    if preview.question.map({ !$0.isLate }) == true {
+      state = String(localized: "Waiting for you")
+    } else if preview.isBusy {
+      state = ""
+    } else if preview.state == .failed {
+      state = preview.statusLabel
+    } else {
+      state = String(localized: "Finished")
+    }
+    tick()
+  }
+
+  func tick() {
+    var words = state
+    if words.isEmpty, let turnStart {
+      let seconds = max(0, Int(Date().timeIntervalSince(turnStart)))
+      words = String(localized: "Working \(seconds / 60):\(String(format: "%02d", seconds % 60))")
+    }
+    let text = NSMutableAttributedString(
+      string: name, attributes: [.foregroundColor: PaletteInk.secondary])
+    if !words.isEmpty {
+      text.append(NSAttributedString(string: "  ·  ", attributes: [.foregroundColor: PaletteInk.tertiary]))
+      text.append(NSAttributedString(string: words, attributes: [.foregroundColor: PaletteInk.secondary]))
+    }
+    text.addAttribute(
+      .font, value: roundedAppFont(size: AgentPaletteMetrics.headerAgentLineFontSize).withMonospacedDigits,
+      range: NSRange(location: 0, length: text.length))
+    guard !label.attributedStringValue.isEqual(to: text) else { return }
+    label.attributedStringValue = text
+    setAccessibilityLabel(text.string)
   }
 }
 
@@ -2362,202 +2373,11 @@ final class PaletteTurnHeaderView: NSView {
   }
 }
 
-final class PaletteWorkingLineView: NSView {
-  private let label = NSTextField(labelWithString: String(localized: "Thinking"))
-  private let planMeter = SegmentedUsageMeter()
-  private let eyes = ThinkingEyesView()
-  private let button = PaletteDisclosureButton()
-  private(set) var isOpen = false
-  private(set) var opens = false
-  var onToggle: (() -> Void)?
-  private let shine = NSView()
-  private let shimmer = ShimmerBand()
-  private var shimmerCut: (text: String, size: NSSize)?
-  private var shimmerPaint: (light: [NSColor], still: Bool)?
-  private var light: [NSColor] = []
-  private var planWidth: NSLayoutConstraint?
-  private var planGap: NSLayoutConstraint?
-  private(set) var plan: PlanProgress?
-
-  override init(frame frameRect: NSRect) {
-    super.init(frame: frameRect)
-    translatesAutoresizingMaskIntoConstraints = false
-    wantsLayer = true
-    for view in [planMeter, label, eyes, button] as [NSView] {
-      view.translatesAutoresizingMaskIntoConstraints = false
-      addSubview(view)
-    }
-    shine.wantsLayer = true
-    shine.layer?.addSublayer(shimmer)
-    addSubview(shine, positioned: .above, relativeTo: label)
-    button.isHidden = true
-    button.target = self
-    button.action = #selector(didPress)
-    button.onHover = { [weak self] _ in self?.applyInk() }
-    button.onPress = { [weak self] _ in self?.applyInk() }
-    planMeter.fill = BolttyBrand.accentOnGlass
-    planMeter.track = AgentPaletteMetrics.planRingTrack
-    planMeter.isHidden = true
-    let planWidth = planMeter.widthAnchor.constraint(equalToConstant: 0)
-    let planGap = label.leadingAnchor.constraint(equalTo: planMeter.trailingAnchor, constant: 0)
-    self.planWidth = planWidth
-    self.planGap = planGap
-    label.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize)
-    label.textColor = PaletteInk.secondary
-    NSLayoutConstraint.activate([
-      heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.workingLineHeight),
-      planMeter.leadingAnchor.constraint(equalTo: leadingAnchor),
-      planMeter.centerYAnchor.constraint(equalTo: centerYAnchor),
-      planMeter.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.workingLinePlanHeight),
-      planWidth, planGap,
-      label.centerYAnchor.constraint(equalTo: centerYAnchor),
-      label.trailingAnchor.constraint(
-        lessThanOrEqualTo: trailingAnchor,
-        constant: -(AgentPaletteMetrics.workingEyesBox.width + AgentPaletteMetrics.workingEyesGap)),
-      button.leadingAnchor.constraint(equalTo: leadingAnchor),
-      button.trailingAnchor.constraint(equalTo: eyes.trailingAnchor),
-      button.topAnchor.constraint(equalTo: topAnchor),
-      button.bottomAnchor.constraint(equalTo: bottomAnchor),
-      eyes.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: AgentPaletteMetrics.workingEyesGap),
-      eyes.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-      eyes.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.workingEyesBox.width),
-      eyes.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.workingEyesBox.height),
-    ])
-    label.lineBreakMode = .byTruncatingTail
-    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    setAccessibilityElement(true)
-    setAccessibilityRole(.staticText)
-    setAccessibilityLabel(label.stringValue)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  func offer(_ opens: Bool, isOpen: Bool) {
-    guard opens != self.opens || isOpen != self.isOpen else { return }
-    self.opens = opens
-    self.isOpen = isOpen
-    button.isHidden = !opens
-    setAccessibilityHelp(opens ? (isOpen ? String(localized: "Hide steps") : String(localized: "Show steps")) : nil)
-    setAccessibilityRole(opens ? .disclosureTriangle : .staticText)
-    setAccessibilityValue(opens ? (isOpen ? String(localized: "expanded") : String(localized: "collapsed")) : nil)
-    applyInk()
-  }
-
-  @objc private func didPress() { onToggle?() }
-
-  override func accessibilityPerformPress() -> Bool {
-    guard opens else { return false }
-    onToggle?()
-    return true
-  }
-
-  private func applyInk() {
-    let lit = button.isHovered && !button.isPressed
-    label.textColor = button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
-  }
-
-  func wear(_ agent: AgentId) {
-    light = MascotLook.face(for: agent).palette.arrivalLight
-    eyes.colours = light
-    needsLayout = true
-  }
-
-  override func layout() {
-    super.layout()
-    shine.frame = label.frame
-    layoutShimmer()
-  }
-
-  override func viewDidMoveToWindow() {
-    super.viewDidMoveToWindow()
-    if window == nil { shimmer.stopSweep() } else { needsLayout = true }
-  }
-
-  override func viewDidHide() {
-    super.viewDidHide()
-    shimmer.stopSweep()
-  }
-
-  override func viewDidUnhide() {
-    super.viewDidUnhide()
-    needsLayout = true
-  }
-
-  private func layoutShimmer() {
-    guard !light.isEmpty, label.frame.width > 0 else { return }
-    let still = MotionPreferences.reduceMotion
-    if shimmerPaint?.light != light || shimmerPaint?.still != still {
-      shimmerPaint = (light, still)
-      shimmer.paint(light, still: still)
-    }
-    let words = min(label.frame.width, ceil(label.attributedStringValue.size().width) + 4)
-    let travel = shimmer.lay(in: shine.bounds, wordsWidth: words, still: still)
-    cutShimmerWords()
-    if still || window == nil || isHiddenOrHasHiddenAncestor {
-      shimmer.stopSweep()
-    } else {
-      shimmer.sweep(across: travel)
-    }
-  }
-
-  private func cutShimmerWords() {
-    let size = label.bounds.size
-    let text = label.stringValue
-    guard size.width > 0, size.height > 0,
-          shimmerCut?.text != text || shimmerCut?.size != size,
-          let rep = label.bitmapImageRepForCachingDisplay(in: label.bounds)
-    else { return }
-    let ink = label.textColor
-    label.textColor = .white
-    label.cacheDisplay(in: label.bounds, to: rep)
-    label.textColor = ink
-    shimmer.cut(rep.cgImage, scale: window?.backingScaleFactor ?? 2)
-    shimmerCut = (text, size)
-  }
-
-  private var announcedKind = ""
-  private var announcedAt: CFTimeInterval = 0
-
-  func showPlan(_ progress: PlanProgress?) {
-    guard progress != plan else { return }
-    let appears = plan == nil && progress != nil
-    plan = progress
-    planMeter.isHidden = progress == nil
-    planWidth?.constant = progress.map { AgentPaletteMetrics.workingLinePlanWidth(steps: $0.total) } ?? 0
-    planGap?.constant = progress == nil ? 0 : AgentPaletteMetrics.workingLinePlanGap
-    guard let progress else { return }
-    planMeter.growsOnAppear = appears
-    planMeter.segments = progress.total
-    planMeter.used = progress.fraction
-    planMeter.toolTip = progress.current
-  }
-
-  func say(_ words: String) {
-    let shown = plan?.saying(words) ?? words
-    guard label.stringValue != shown else { return }
-    label.stringValue = shown
-    needsLayout = true
-    setAccessibilityLabel(shown)
-    announce(words)
-  }
-
-  private func announce(_ words: String) {
-    let kind = words.split(separator: " ").first.map(String.init) ?? words
-    let now = CACurrentMediaTime()
-    guard kind != announcedKind, now - announcedAt >= 2, window != nil, !isHidden,
-          NSWorkspace.shared.isVoiceOverEnabled else { return }
-    announcedKind = kind
-    announcedAt = now
-    NSAccessibility.post(
-      element: self, notification: .announcementRequested,
-      userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.low.rawValue])
-  }
-
-}
-
 final class ThinkingEyesView: NSView {
   private let eyeLayers = [CAGradientLayer(), CAGradientLayer()]
+  var moves = true {
+    didSet { if moves != oldValue { resume() } }
+  }
   private var link: CADisplayLink?
   private var started = Motion.now
   var colours: [NSColor] = [] {
@@ -2600,7 +2420,7 @@ final class ThinkingEyesView: NSView {
   }
 
   private func resume() {
-    let moves = window != nil && !isHiddenOrHasHiddenAncestor && !MotionPreferences.reduceMotion
+    let moves = self.moves && window != nil && !isHiddenOrHasHiddenAncestor && !MotionPreferences.reduceMotion
     guard moves else {
       link?.invalidate()
       link = nil

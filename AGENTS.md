@@ -647,19 +647,14 @@ The loop that must keep working:
   to the next, ⇧Return or ↑ to the one before, the chat gliding there. A folded turn
   that holds a match is open while the find stands (`ChatTimeline.turns(mentioning:)`).
   Work rows and outputs are not searched.
-  The open chat's header names it, centred between the back disc and its mirror
-  (`headerTitle`, 15 semibold: at 13 it read as a caption over the answer's 15); the face and name are one
-  button with a chevron (`HeaderMenuButton`), lit by a pill under the pointer, opening the
-  chat's menu (the list row's, without Open Chat). Rename there edits the name in place,
+  The open chat's header names it, centred at the top between the back disc and its mirror
+  (`headerTitle`, 15 semibold: at 13 it read as a caption over the answer's 15), the agent's line
+  under it (*A running turn is the Deck*); the name is a button (`HeaderMenuButton`, no chevron),
+  lit by a pill under the pointer, opening the chat's menu (the list row's, without Open Chat). Rename there edits the name in place,
   Return keeps it, Escape puts it back, and a click elsewhere keeps it (`beginRenaming`). A name the
   person gave is the chat's own (`Conversation.hasOwnName`), so no naming replaces it.
   ⌥↑ and ⌥↓ on an empty composer go to the question before or after, the chat gliding
   there (`jumpToQuestion`); past the last one, to the end.
-  The agent's face (36, `headerFace`; at 24 it was too small) stands before the name, outside the pill that
-  lights under the pointer (round the name and chevron alone: at 48 inside it the face outgrew the pill), the
-  two centred together,
-  awake to the chat's state; not in the chat beside a region, which wears its face on its
-  corner.
   Over a question that comes an hour or more after what stood before it, or on
   another day, its time stands centred as a caption, as Messages puts it ("Yesterday
   at 18:40", a weekday within the week; `PaletteTimeCaption`).
@@ -735,14 +730,34 @@ The loop that must keep working:
   ends with its first line of error. Output is cleaned of terminal escapes
   (`TerminalText`). Opened, a row's steps fade in (0.12 s) while its height snaps
   (sizes are arithmetic); pressed, its words dim at once. A subagent is one block, its
-  steps in it, its doing on the working line.
-- The live work stands open under the working line (`liveWorkOpen` starts true each
-  turn), so the running command shows its output in its own block; a press on the line
-  folds it for the turn, and only then do the last three lines of output stand under it
-  (`workingOutput`). What the CLI says about the turn itself, a retry, a server
+  steps in it, its doing as the Now card's title.
+- **A running turn is the Deck** (`PaletteDeckView`, `ChatDeck`), the same for every agent:
+  the steps since the agent's last words fold into one or two **edges** over a **Now card**,
+  as cards in a stack. Steps of one kind in a row are one phrase with a count ("Read 3
+  files", "Thought 6s", "Edited Row.swift +12 −4", `ChatDeck.phrases`); past two, the
+  older ones join in the back edge. The Now card is the step at work: its title (the
+  thought's heading after "Thinking ·", else `AgentActivityGroup.progress`) in the agent's
+  light (`ShimmerLabel`), an arc turning beside it (`DeckSpinnerView`, still under Reduce
+  Motion), its time; under the title the thought's prose (four lines), the command and
+  its last four lines of output in a well, or an edit's first changed lines; and **Stop**
+  and **Skip this step** (`ChatAction.stopTurn`, `.skipStep`: a steer where the agent
+  steers, else queued words and a stop). A failed step wears the red warning and says
+  the agent will try again. What the CLI says about the turn itself, a retry, a server
   that did not start, a status, is an `AgentNote` (`AgentEvent.note`,
-  `ConversationEngine.notes`): said on the working line ("Retrying · …"), never
-  stored in the transcript.
+  `ConversationEngine.notes`): said as the Now card's title ("Retrying · …"), never
+  stored in the transcript. Every card is the system's glass with no stroke
+  (`DeckGlassBack`), the edges blurred through the Now card. A press on the edges, or
+  ⌃O (`PanelChord.showWork`), opens **Done so far · N steps**: the steps as rows, a
+  thought as a block, the Now card small under them. A permission or a question waiting
+  is the Now card (`PaletteServiceStack.wearsGlass`), its lit answer in the accent.
+  No text leaves its card: every line ends in "…". **While the agent writes words the
+  deck stands aside** (`isWriting`), keeping its room. When it goes at a turn's end the
+  transcript glides on the follow spring's time (`glideScroll`).
+- **The open chat's header** is the back disc, the chat's name centred at the top (a
+  press opens the chat's menu), and under it the agent's line: its eyes (`ThinkingEyesView`,
+  moving only while it works), its name and the state ("Working 0:18", "Waiting for you",
+  "Finished"; `PaletteAgentLineView`). The face beside the name was there and was
+  removed for the deck.
 - Work the agent left running after its turn (Claude Code's background commands and
   agents, Codex's background terminals, OpenCode's background jobs; `AgentEvent.backgroundWork`,
   `ConversationEngine.backgroundWork`) is a strip
@@ -756,47 +771,12 @@ The loop that must keep working:
   (`foldedTurns`), and a second press opens it; no chevron, as no block has one. While they read there,
   what changes above leaves the row they read where it stands (`readingAnchor`). That
   line is a caption (13, tabular figures, `previewTurnHeaderFontSize`): at a work
-  row's size and ink it read as one more run of work. A
-  running turn, the first one included, shows the transcript and under it a
-  working line, words alone; under a question it stands where the answer
-  will, at their gap (`gapUnderTranscript`): at the gap under the transcript it floated
-  twice as far down, between turns. **The work since the agent's last words
-  is said there**, not as a line of its own above it ("Reading config.ts",
-  "Running npm test", else "Thinking"; `liveWork`, `liveWords`), and joins the
-  transcript as its folded line once the agent speaks again or the turn ends:
-  a line of work over a "Thinking" line read as two statuses. **A press or ⌃O folds it**
-  (`PanelChord.showWork`, the one panel chord on ⌃: it comes before the text view's own ⌃O),
-  as Claude Code's ctrl+o does, with no chevron: while it is open the line says only
-  "Working" or "Thinking" (`briefWorkingWords`), since the open blocks under it name the
-  command and the thought (said twice, they read as two). Under the line stand that work's
-  blocks — the thought, every command and the one running — with no heading
-  of their own (`PaletteActivityGroupView(showsHead: false)`, `liveWorkOpen`); folded, the
-  last three lines of output stand under the line instead. It stays as the person left it for
-  the turn, and the run it showed joins the transcript open (its group id is kept in
-  `expandedActivities`). The agent's eyes stand after its words, the eyes alone
-  (`ThinkingEyesView`, in its light, `arrivalLight`, top to foot): they look round
-  an unseen ball once every 3 s at an even pace, as one pair, leaning a little with its
-  curve and drawing a little together toward its sides, and blink halfway; still under
-  Reduce Motion. A pair sliding flat round a circle read as two dots, not as looking;
-  each eye leaning on its own, eased at every quarter, they drifted apart.
-  Its words wear the agent's light sweeping across them, as a working row's title does
-  (`ShimmerBand`, still under Reduce Motion): grey words and small eyes alone did not read
-  as work going on.
-  The line alone, still, read as nothing happening; a blinking caret said nothing of
-  who worked, and the whole face there was a second face under the header's. Its words, the running
-  command's output under it and a queued request are in secondary ink: in primary they
-  stood level with the answer streaming above. **While the agent writes words it stands
-  aside** (`isWriting`: the live reply ends in text), keeping its room, and fades back in
-  as work or thinking starts again: taking its room away as words began, the chat sank by
-  its height and rose again. When it goes at a turn's end the
-  transcript glides on the follow spring's time (`glideScroll`), as words that
-  came during a send flight do when it lands (`followLatest`), never a jump. VoiceOver
-  hears it when the work changes kind, at most every 2 s (`announce`).
+  row's size and ink it read as one more run of work.
 - **What the agent thinks is a row of its work** (`AgentActivityGroup.thought(id:text:)`,
   `reasoning`), as Codex's app shows it: titled by the reasoning's bold heading (Codex's
   summaries) or its first line, opened to the rest in the well, in prose rather than mono. A
   run of thinking with no tool is a folded "Thought" line of its own. While it thinks
-  and no tool has run since, the working line says that title in place of "Thinking".
+  and no tool has run since, the Now card says that title after "Thinking ·".
 - **A reply grows in its own row**, one text view from its first word to its last
   (`ConversationMessage.growingForm`, `StreamingProse.shown`), set as markdown all the
   way, and keeps that row when the CLI's record names it anew: the turn's last reply
@@ -838,7 +818,7 @@ The loop that must keep working:
   wraps at words, and is coloured quietly by a small scanner of Boltty's own
   (`CodeHighlighting`: comments, strings, numbers, keywords, calls, capitalised names, a
   diff's lines) only for languages it knows; no package. Output (a fence with no language,
-  a command's well, the working line's last lines) colours what a person scans for
+  a command's well, the Now card's last lines) colours what a person scans for
   (`outputSpans`): a line of errors or failures in the removed red, warnings in Waiting's
   orange, PASS or ok in the added green, a file with its line at a line's head in tertiary
   (a path with no space, holding a `/` or an extension: "Screenshot 2026-10-24" is a date);

@@ -694,6 +694,7 @@ final class BolttyAIApprovalBar: NSView {
   }
 
   private static func mark(_ button: GlassPillLabelButton, asDefault: Bool) {
+    button.isAccent = true
     button.isPrimary = asDefault
   }
 
