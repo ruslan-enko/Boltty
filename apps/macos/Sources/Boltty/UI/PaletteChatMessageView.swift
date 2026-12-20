@@ -8,7 +8,6 @@ enum ChatMessageAction {
   case edit(ConversationMessage)
   case regenerate(ConversationMessage)
   case sideChat(after: ConversationMessage, quoting: String)
-  case showAllOutput(AgentActivity, from: NSView, done: () -> Void)
 }
 
 enum ChatAction {
@@ -580,7 +579,7 @@ final class PaletteChatMessageView: NSView {
     guard ids != expandedActivities else { return }
     expandedActivities = ids
     for row in activityRows {
-      row.apply(row.activity, isExpanded: ids.contains(row.activity.id))
+      row.apply(row.activity, isExpanded: PaletteActivityRowView.isOpen(row.activity, in: ids))
     }
     for group in groupViews { group.apply(group.activities, expanded: ids) }
     if let changes { changeSummary?.apply(changes, expanded: ids) }
@@ -699,17 +698,15 @@ final class PaletteChatMessageView: NSView {
             equalToConstant: AgentPaletteMetrics.previewActivityRowHeight).isActive = true
         case let .activity(activity):
           let row = PaletteActivityRowView(
-            activity: activity, isExpanded: expandedActivities.contains(activity.id)
+            activity: activity, isExpanded: PaletteActivityRowView.isOpen(activity, in: expandedActivities)
           )
           row.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
-          row.onShowAll = { [weak self] in self?.onAction?(.showAllOutput($0, from: $1, done: $2)) }
           bodyStack.addArrangedSubview(row)
           row.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
           activityRows.append(row)
         case let .group(activities):
-          let group = PaletteActivityGroupView(activities: activities, expanded: expandedActivities)
+          let group = PaletteActivityGroupView(activities: activities, expanded: expandedActivities, showsHead: false)
           group.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
-          group.onShowAll = { [weak self] in self?.onAction?(.showAllOutput($0, from: $1, done: $2)) }
           bodyStack.addArrangedSubview(group)
           group.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
           groupViews.append(group)
@@ -735,7 +732,7 @@ final class PaletteChatMessageView: NSView {
         (view as? PaletteCodeBlockView)?.apply(code)
       case let .activity(activity):
         (view as? PaletteActivityRowView)?.apply(
-          activity, isExpanded: expandedActivities.contains(activity.id))
+          activity, isExpanded: PaletteActivityRowView.isOpen(activity, in: expandedActivities))
       case let .group(activities):
         (view as? PaletteActivityGroupView)?.apply(activities, expanded: expandedActivities)
       case let .note(text):
@@ -807,7 +804,7 @@ final class PaletteChatMessageView: NSView {
     if here.isText, next.isText { return AgentPaletteMetrics.answerParagraphSpacing }
     return here.isText || next.isText
       ? AgentPaletteMetrics.previewActivityRowsTopMargin
-      : AgentPaletteMetrics.previewActivityRowSpacing
+      : AgentPaletteMetrics.previewActivityBlockSpacing
   }
 
   private func syncAskedRegion(_ message: ConversationMessage) -> Bool {
@@ -943,12 +940,12 @@ final class PaletteChatMessageView: NSView {
     for row in activityRows {
       row.setWidth(inner, height: PaletteActivityRowView.height(
         for: row.activity, width: inner,
-        isExpanded: expandedActivities.contains(row.activity.id)
+        isExpanded: PaletteActivityRowView.isOpen(row.activity, in: expandedActivities)
       ))
     }
     for group in groupViews {
       group.setWidth(inner, height: PaletteActivityGroupView.height(
-        for: group.activities, width: inner, expanded: expandedActivities
+        for: group.activities, width: inner, expanded: expandedActivities, showsHead: false
       ), expanded: expandedActivities)
     }
     changeSummary?.setWidth(inner)
@@ -987,11 +984,11 @@ final class PaletteChatMessageView: NSView {
         total += PaletteCodeBlockView.height(for: code, width: width)
       case let .activity(activity):
         total += PaletteActivityRowView.height(
-          for: activity, width: width, isExpanded: expanded.contains(activity.id)
+          for: activity, width: width, isExpanded: PaletteActivityRowView.isOpen(activity, in: expanded)
         )
       case let .group(activities):
         total += PaletteActivityGroupView.height(
-          for: activities, width: width, expanded: expanded)
+          for: activities, width: width, expanded: expanded, showsHead: false)
       case .note:
         total += AgentPaletteMetrics.previewActivityRowHeight
       }
@@ -1050,7 +1047,7 @@ final class PaletteChatMessageView: NSView {
     if message.role == .agent, let next, next.role == .agent {
       if let last = units(of: message, folded: false).last, !last.isText,
          let first = units(of: next, folded: false).first, !first.isText {
-        return AgentPaletteMetrics.previewActivityRowSpacing
+        return AgentPaletteMetrics.previewActivityBlockSpacing
       }
       return AgentPaletteMetrics.previewAgentMessageSpacing
     }

@@ -1368,29 +1368,4 @@ extension OpenCodeClient {
     return folder
   }
 
-  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
-    if let shell = lock.withLock({ shells[toolID] }) {
-      var whole = ""
-      var cursor = 0
-      while whole.utf8.count < ClaudeCodeTranscript.readLimit,
-            let page = try? await shellOutput(shell.shellID, session: sessionID, from: cursor, limit: 1_000_000),
-            !page.output.isEmpty {
-        whole += page.output
-        cursor = page.cursor
-        if cursor >= page.size { break }
-      }
-      if !whole.isEmpty { return whole }
-    }
-    guard let messages = try? await allMessages(sessionID: sessionID) else { return nil }
-    for message in messages {
-      for part in message.content ?? [] where part.type == "tool" && part.id == toolID {
-        let exit = OpenCodeMapper.exitCode(part.state?.metadata)
-        let shown = OpenCodeMapper.output(part.state?.content?.compactMap(\.text) ?? [], exit: exit)
-        let saved = part.state?.metadata?["outputPath"]?.stringValue ?? shown.flatMap(OpenCodeMapper.savedOutputPath)
-        if let saved, let whole = try? String(contentsOfFile: saved, encoding: .utf8) { return whole }
-        return shown ?? part.state?.error?.message
-      }
-    }
-    return nil
-  }
 }

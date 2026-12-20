@@ -109,31 +109,6 @@ enum GrokChatHistoryTranscript {
     }
   }
 
-  static func output(
-    sessionID: String, toolID: String, root: URL = defaultRoot, host: URL = GrokSessionRecord.defaultRoot
-  ) -> String? {
-    if GrokSessionRecord.folder(sessionID: sessionID, in: host) != nil {
-      return GrokSessionRecord.output(sessionID: sessionID, toolID: toolID, in: host)
-    }
-    guard let folder = locate(sessionID: sessionID, in: root) else { return nil }
-    let callID = toolID.range(of: "call-").map { String(toolID[$0.lowerBound...]) } ?? toolID
-    // A command's whole output is kept beside the record as terminal/<call>.log (1.0.104).
-    if let log = try? String(contentsOf: folder.appendingPathComponent("terminal/\(callID).log"), encoding: .utf8) {
-      return log
-    }
-    let url = folder.appendingPathComponent("chat_history.jsonl")
-    var found: String?
-    _ = try? FileTail.forEachLine(of: url, maxBytes: readLimit) { line in
-      guard let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-            record["type"] as? String == "tool_result",
-            let callID = record["tool_call_id"] as? String,
-            toolID == callID || toolID.hasSuffix("-" + callID)
-      else { return true }
-      found = Self.exitLine(Self.text(in: record["content"])).rest
-      return true
-    }
-    return found
-  }
 
   static var defaultRoot: URL {
     URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".grok/sessions")

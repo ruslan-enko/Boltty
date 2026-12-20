@@ -38,9 +38,7 @@ final class AgentLiveRecordTests: XCTestCase {
     XCTAssertEqual(rows.map(\.kind), [.command, .command, .command])
   }
 
-  func testACutOpenCodeOutputSaysWhereTheWholeOfItIs() {
-    let shown = "1\n2\n\n[lines 1001-2000 of 3000 cut (5 KB); full output saved to /tmp/x/sh_1.out]\n2001"
-    XCTAssertEqual(OpenCodeMapper.savedOutputPath(in: shown), "/tmp/x/sh_1.out")
+  func testAnOpenCodeOutputDropsItsExitLine() {
     XCTAssertEqual(OpenCodeMapper.output(["ls: no such dir\n", "Exit code: 1"], exit: 1), "ls: no such dir\n")
   }
 

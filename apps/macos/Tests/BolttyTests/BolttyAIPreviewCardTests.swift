@@ -1624,10 +1624,7 @@ final class PaletteActivityRowTests: XCTestCase {
     let row = try XCTUnwrap(card.messageRowForTesting("a"))
     let group = try XCTUnwrap(row.activityGroupsForTesting.first)
     XCTAssertEqual(group.headlineForTesting, "AgentPaletteView.swift • Ran swift build")
-    XCTAssertFalse(group.isOpenForTesting, "a group starts folded")
-    group.pressForTesting()
-    card.layoutSubtreeIfNeeded()
-    XCTAssertTrue(group.isOpenForTesting)
+    XCTAssertTrue(group.isOpenForTesting, "a run stands open in the chat, each step a block")
     XCTAssertEqual(group.rows.map(\.headlineForTesting),
                    ["AgentPaletteView.swift", "swift build"])
     XCTAssertEqual(row.answerViewsForTesting.count, 1)
@@ -1646,25 +1643,40 @@ final class PaletteActivityRowTests: XCTestCase {
     XCTAssertEqual(group.rows.map(\.hasDisclosureForTesting), [false, true])
   }
 
-  func testPressingARowOpensItsOutputAndPressingItAgainClosesIt() throws {
+  func testACommandStandsOpenAndAPressFoldsItAndOpensItAgain() throws {
     let card = card(answer([activity("1", "bash", summary: "swift build",
                                      detail: "warning: unused result")]))
     let row = try XCTUnwrap(card.messageRowForTesting("a"))
-    let pill = try XCTUnwrap(row.activityGroupsForTesting.first)
-    pill.pressForTesting()
-    let tool = try XCTUnwrap(pill.rows.first)
+    let tool = try XCTUnwrap(row.activityGroupsForTesting.first?.rows.first)
+
+    XCTAssertTrue(tool.isDetailVisibleForTesting, "a command shows its output by itself")
+    XCTAssertEqual(tool.detailForTesting, "warning: unused result")
+    tool.pressForTesting()
+    card.layoutSubtreeIfNeeded()
+    XCTAssertFalse(tool.isDetailVisibleForTesting)
+    XCTAssertEqual(card.expandedActivitiesForTesting, ["1"])
+
+    tool.pressForTesting()
+    card.layoutSubtreeIfNeeded()
+    XCTAssertTrue(tool.isDetailVisibleForTesting)
+    XCTAssertTrue(card.expandedActivitiesForTesting.isEmpty)
+  }
+
+  func testAReadStaysOneLineUntilPressed() throws {
+    let card = card(answer([activity("1", "read", summary: "config.ts", detail: "export default {}")]))
+    let tool = try XCTUnwrap(card.messageRowForTesting("a")?.activityGroupsForTesting.first?.rows.first)
 
     XCTAssertFalse(tool.isDetailVisibleForTesting)
     tool.pressForTesting()
     card.layoutSubtreeIfNeeded()
     XCTAssertTrue(tool.isDetailVisibleForTesting)
-    XCTAssertEqual(tool.detailForTesting, "warning: unused result")
-    XCTAssertEqual(card.expandedActivitiesForTesting, ["group:1", "1"])
+  }
 
-    tool.pressForTesting()
-    card.layoutSubtreeIfNeeded()
-    XCTAssertFalse(tool.isDetailVisibleForTesting)
-    XCTAssertEqual(card.expandedActivitiesForTesting, ["group:1"])
+  func testAFinishedStepWearsItsKind() {
+    XCTAssertEqual(PaletteActivityRowView.icon(for: AgentActivity(id: "r", name: "read", state: .completed)), .doc)
+    XCTAssertEqual(PaletteActivityRowView.icon(for: AgentActivity(id: "c", name: "bash", state: .completed)), .terminal)
+    XCTAssertEqual(PaletteActivityRowView.icon(for: AgentActivity(id: "f", name: "bash", state: .failed)), .warning)
+    XCTAssertEqual(PaletteActivityRowView.icon(for: AgentActivityGroup.thought(id: "t", text: "Hm")), .brain)
   }
 
   func testARowWithNoOutputDoesNotRespondToBeingPressed() throws {
@@ -1684,7 +1696,7 @@ final class PaletteActivityRowTests: XCTestCase {
     let lines = shown.split(separator: "\n")
     XCTAssertEqual(lines.count, AgentPaletteMetrics.previewActivityDetailLineCap + 1)
     XCTAssertEqual(lines.first, "line 1")
-    XCTAssertEqual(lines.last, "… 20 more lines")
+    XCTAssertEqual(lines.last, "… \(60 - AgentPaletteMetrics.previewActivityDetailLineCap) more lines")
   }
 
   func testShortOutputIsShownWhole() {
@@ -1694,9 +1706,7 @@ final class PaletteActivityRowTests: XCTestCase {
   func testAnOpenRowSurvivesTheNextTickOfTheSameTurn() throws {
     let card = card(answer([activity("1", "bash", state: .running, detail: "building")]))
     let row = try XCTUnwrap(card.messageRowForTesting("a"))
-    let pill = try XCTUnwrap(row.activityGroupsForTesting.first)
-    pill.pressForTesting()
-    try XCTUnwrap(pill.rows.first).pressForTesting()
+    XCTAssertTrue(try XCTUnwrap(row.activityGroupsForTesting.first?.rows.first).isDetailVisibleForTesting)
 
     row.apply(answer([activity("1", "bash", state: .completed, detail: "building\ndone")]))
     card.layoutSubtreeIfNeeded()
@@ -1736,8 +1746,18 @@ final class PaletteTranscriptTests: XCTestCase {
       parts: [.text(TextPart(id: id + "t", kind: .text, text: "Так."))])
   }
 
-  func testAFinishedTurnFoldsToItsAnswerUnderWorkedFor() {
+  func testAFinishedTurnStaysOpenUnderWorkedFor() {
     let items = PaletteTranscript.items(for: [user("u"), work("a")], isBusy: false, expandedTurns: [])
+
+    guard case let .turnHeader(header) = items[1], case let .message(_, folded) = items[2]
+    else { return XCTFail("got \(items)") }
+    XCTAssertFalse(header.isCollapsed)
+    XCTAssertFalse(folded)
+  }
+
+  func testAFoldedTurnShowsItsAnswerAloneUnderWorkedFor() {
+    let items = PaletteTranscript.items(
+      for: [user("u"), work("a")], isBusy: false, expandedTurns: [], foldedTurns: ["u"])
 
     XCTAssertEqual(items.count, 3)
     guard case let .turnHeader(header) = items[1], case let .message(answer, folded) = items[2]
@@ -1752,7 +1772,8 @@ final class PaletteTranscriptTests: XCTestCase {
   }
 
   func testOpeningAFinishedTurnShowsTheWholeOfIt() {
-    let items = PaletteTranscript.items(for: [user("u"), work("a")], isBusy: false, expandedTurns: ["u"])
+    let items = PaletteTranscript.items(
+      for: [user("u"), work("a")], isBusy: false, expandedTurns: ["u"], foldedTurns: ["u"])
 
     guard case let .turnHeader(header) = items[1], case let .message(_, folded) = items[2]
     else { return XCTFail("got \(items)") }
@@ -1862,7 +1883,7 @@ final class PaletteTranscriptTests: XCTestCase {
 
     var done = messages
     done[4].completedAt = start.addingTimeInterval(9)
-    let finished = PaletteTranscript.items(for: done, isBusy: false, expandedTurns: [])
+    let finished = PaletteTranscript.items(for: done, isBusy: false, expandedTurns: [], foldedTurns: ["u"])
     guard case let .turnHeader(header) = finished[1], case let .message(folding, true) = finished[2]
     else { return XCTFail("got \(finished)") }
     XCTAssertEqual(header.text(), "Worked for 9s")
@@ -1926,6 +1947,61 @@ final class PaletteTranscriptTests: XCTestCase {
     XCTAssertEqual(ChatTimeline.liveWords([]), "Thinking")
   }
 
+  func testOpenWorkLeavesTheWorkingLineItsStateAlone() {
+    let thought = AgentActivityGroup.thought(id: "t", text: "**Planning the fix**\n\nThe test first.")
+    let running = AgentActivity(id: "c", name: "shell", summary: "ls", state: .running, kind: .command)
+    XCTAssertEqual(ChatTimeline.briefWords([thought]), "Thinking", "the open block already names the thought")
+    XCTAssertEqual(ChatTimeline.briefWords([thought, running]), "Working", "the open block already names the command")
+  }
+
+  func testAStepIsACardOnlyWhileItIsOpen() {
+    let read = AgentActivity(
+      id: "r", name: "bash", summary: "nl -ba styles.css", state: .completed, detail: "1 body",
+      kind: .read, input: "nl -ba styles.css")
+    XCTAssertTrue(PaletteActivityRowView.opens(read))
+    XCTAssertFalse(PaletteActivityRowView.isBlock(read, isExpanded: false), "a folded step is a line")
+    XCTAssertTrue(PaletteActivityRowView.isBlock(read, isExpanded: true))
+  }
+
+  func testAPictureTheAgentLookedAtStandsInItsStep() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appendingPathComponent("shot.png")
+    let image = NSImage(size: NSSize(width: 40, height: 20))
+    image.lockFocus()
+    NSColor.red.setFill()
+    NSRect(x: 0, y: 0, width: 40, height: 20).fill()
+    image.unlockFocus()
+    let bitmap = try XCTUnwrap(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+    try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: file)
+
+    let viewed = AgentActivity(id: "v", name: "view_image", state: .completed, files: [file.path], kind: .read)
+    XCTAssertEqual(PaletteActivityRowView.picture(of: viewed), file)
+    XCTAssertTrue(PaletteActivityRowView.opensByItself(viewed), "a picture shows without a press")
+    let edited = AgentActivity(id: "e", name: "edit", state: .completed, files: [file.path], kind: .edit)
+    XCTAssertNil(PaletteActivityRowView.picture(of: edited), "a changed file is the summary's")
+    let gone = AgentActivity(id: "g", name: "view_image", state: .completed, files: [folder.path + "/gone.png"], kind: .read)
+    XCTAssertNil(PaletteActivityRowView.picture(of: gone))
+  }
+
+  func testAnOpenCommandIsNamedByItsKindAndShowsItsLineOnce() {
+    let done = AgentActivity(
+      id: "c", name: "shell", summary: "ls ~/Desktop", state: .completed, detail: "a\nb",
+      kind: .command, input: "ls ~/Desktop")
+    XCTAssertEqual(PaletteActivityRowView.headline(for: done, isExpanded: true), "Ran 1 command")
+    XCTAssertEqual(PaletteActivityRowView.headline(for: done, isExpanded: false), done.headline)
+  }
+
+  func testADateInOutputIsNotAFileWithItsLine() {
+    let date = CodeHighlighting.outputSpans(in: "Screenshot 2026-10-24 at 18.02.11.png" as NSString)
+    XCTAssertTrue(date.isEmpty)
+    let grep = CodeHighlighting.outputSpans(in: "assets/js/work-reel.js:32:  tile" as NSString)
+    XCTAssertEqual(grep.first?.0, NSRange(location: 0, length: 26))
+    let file = CodeHighlighting.outputSpans(in: "main.swift:4:2: note" as NSString)
+    XCTAssertEqual(file.first?.0, NSRange(location: 0, length: 15))
+  }
+
   func testARunningReplyShowsItsWorkAndItsGrowingWords() {
     let preview = BolttyAISessionPreview(
       id: UUID(), title: "Chat", agent: .codex, state: .running, body: "",
@@ -1936,7 +2012,7 @@ final class PaletteTranscriptTests: XCTestCase {
     XCTAssertEqual(shown?.parts.map(\.id), ["a1", "ae", "ar", "a2"], "the growing words stand from the first")
   }
 
-  func testPressingTheHeaderOfAFinishedTurnOpensIt() throws {
+  func testPressingTheHeaderOfAFinishedTurnFoldsIt() throws {
     let card = BolttyAIPreviewCard()
     card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 520)
     card.apply(BolttyAISessionPreview(
@@ -1947,13 +2023,13 @@ final class PaletteTranscriptTests: XCTestCase {
     XCTAssertEqual(card.transcriptOrderForTesting, ["u", "turn:u", "a"])
     XCTAssertEqual(card.turnHeaderTextsForTesting, ["Worked for 8m 3s"])
     let header = try XCTUnwrap(card.turnHeaderForTesting("u"))
-    XCTAssertTrue(header.isCollapsedForTesting)
+    XCTAssertFalse(header.isCollapsedForTesting)
+    XCTAssertEqual(card.messageRowForTesting("a")?.activityGroupsForTesting.count, 1)
 
     header.pressForTesting()
     card.layoutSubtreeIfNeeded()
 
-    XCTAssertFalse(header.isCollapsedForTesting)
-    XCTAssertEqual(card.messageRowForTesting("a")?.activityGroupsForTesting.count, 1)
+    XCTAssertTrue(header.isCollapsedForTesting)
   }
 
   func testATurnThatEndsWhileReadAboveItsEndStaysOpenUntilTheEnd() async throws {
@@ -1984,8 +2060,8 @@ final class PaletteTranscriptTests: XCTestCase {
     XCTAssertFalse(header.isCollapsedForTesting, "the turn being read does not fold under the reader")
 
     card.scrollToLatestForTesting()
-    for _ in 0..<200 where !header.isCollapsedForTesting { try await Task.sleep(for: .milliseconds(10)) }
-    XCTAssertTrue(header.isCollapsedForTesting, "back at the end, it folds as any finished turn does")
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertFalse(header.isCollapsedForTesting, "back at the end, it stays open as any finished turn does")
   }
 }
 
@@ -2067,7 +2143,7 @@ final class TurnChangesTests: XCTestCase {
   func testTheSummaryStandsUnderTheTurnsLastRowFoldedOrNot() {
     let messages = [user("u1"), agent("a", [edit("e1", "/p/a.js")], words: nil), agent("b", []),
                     user("u2"), agent("c", [])]
-    let folded = PaletteTranscript.items(for: messages, isBusy: false, expandedTurns: [])
+    let folded = PaletteTranscript.items(for: messages, isBusy: false, expandedTurns: [], foldedTurns: ["u1"])
     let open = PaletteTranscript.items(for: messages, isBusy: false, expandedTurns: ["u1"])
 
     XCTAssertEqual(TurnChanges.byRow(items: folded, messages: messages, isBusy: false).keys.sorted(), ["a"])

@@ -1132,11 +1132,6 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     })
   }
 
-  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
-    await Task.detached {
-      ClaudeCodeTranscript.locate(sessionID: sessionID).flatMap { ClaudeCodeFrames.output(ofTool: toolID, in: $0.url) }
-    }.value
-  }
 
   static func resources(forTool tool: String, input: JSONObject) -> [String] {
     switch tool {

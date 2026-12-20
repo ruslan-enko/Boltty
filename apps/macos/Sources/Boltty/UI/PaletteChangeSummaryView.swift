@@ -31,7 +31,7 @@ final class PaletteChangeSummaryView: NSView {
     layer?.backgroundColor = AgentPaletteMetrics.previewChangesFill.cgColor
     layer?.masksToBounds = true
 
-    title.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .medium)
+    title.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .medium)
     title.textColor = PaletteInk.primary
     title.isSelectable = false
     title.lineBreakMode = .byTruncatingTail
@@ -258,10 +258,10 @@ final class PaletteChangeRowView: NSView {
   var menuProvider: (() -> NSMenu?)?
   private(set) var file: TurnChanges.File?
   var isOpen = false {
-    didSet { if isOpen != oldValue { applyChevron() } }
+    didSet { if isOpen != oldValue { applyGlyph() } }
   }
 
-  private let chevron = NSImageView()
+  private let glyph = NSImageView()
   private let path = NSTextField(labelWithString: "")
   private let counts = NSTextField(labelWithString: "")
   private var place: (folder: String, name: String) = ("", "")
@@ -274,11 +274,11 @@ final class PaletteChangeRowView: NSView {
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     wantsLayer = true
-    chevron.imageScaling = .scaleProportionallyDown
+    glyph.imageScaling = .scaleProportionallyDown
     path.isSelectable = false
     path.lineBreakMode = .byTruncatingHead
     counts.isSelectable = false
-    addSubview(chevron)
+    addSubview(glyph)
     addSubview(path)
     addSubview(counts)
     setAccessibilityElement(true)
@@ -294,8 +294,8 @@ final class PaletteChangeRowView: NSView {
     counts.attributedStringValue = PaletteChangeSummaryView.counts(
       added: value.added, removed: value.removed, size: AgentPaletteMetrics.previewActivityDetailFontSize)
     path.toolTip = value.path
-    chevron.isHidden = value.diff == nil
-    applyChevron()
+    glyph.isHidden = false
+    applyGlyph()
     applyInk()
     setAccessibilityLabel(place.folder + place.name)
   }
@@ -304,15 +304,15 @@ final class PaletteChangeRowView: NSView {
     file = nil
     place = ("", words)
     counts.stringValue = ""
-    chevron.isHidden = true
+    glyph.isHidden = true
     applyInk()
     setAccessibilityLabel(words)
   }
 
-  private func applyChevron() {
+  private func applyGlyph() {
     let state = isOpen ? String(localized: "expanded") : String(localized: "collapsed")
-    chevron.image = BolttyIcon.disclosure(isOpen: isOpen).image(
-      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityChevronPointSize), description: state)
+    glyph.image = BolttyIcon.doc.image(
+      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityGlyphPointSize), description: state)
     setAccessibilityValue(file?.diff == nil ? nil : state)
   }
 
@@ -333,16 +333,16 @@ final class PaletteChangeRowView: NSView {
       ]))
     }
     path.attributedStringValue = words
-    chevron.contentTintColor = lit ? PaletteInk.secondary : PaletteInk.tertiary
+    glyph.contentTintColor = lit ? PaletteInk.primary : PaletteInk.secondary
     layer?.backgroundColor = (isHovered ? AgentPaletteMetrics.previewChangesRowHoverFill : .clear).cgColor
   }
 
   override func layout() {
     super.layout()
     let inset = AgentPaletteMetrics.previewChangesInset
-    let glyph = AgentPaletteMetrics.previewActivityGlyphSize
+    let side = AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityGlyphPointSize)
     let height = bounds.height
-    chevron.frame = NSRect(x: inset, y: ((height - glyph) / 2).rounded(), width: glyph, height: glyph)
+    glyph.frame = NSRect(x: inset, y: ((height - side) / 2).rounded(), width: side, height: side)
     let countsWidth = counts.attributedStringValue.length == 0 ? 0 : PaletteChangeSummaryView.fullWidth(of: counts)
     let lineHeight = ceil(path.intrinsicContentSize.height)
     let countsHeight = ceil(counts.intrinsicContentSize.height)

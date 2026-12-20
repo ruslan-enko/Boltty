@@ -263,6 +263,7 @@ enum PaletteTranscript {
     for messages: [ConversationMessage],
     isBusy: Bool,
     expandedTurns: Set<String>,
+    foldedTurns: Set<String> = [],
     agent: String? = nil
   ) -> [PaletteTranscriptItem] {
     var items: [PaletteTranscriptItem] = []
@@ -291,7 +292,7 @@ enum PaletteTranscript {
         items += work.map { .message($0, folded: false) }
         return
       }
-      let collapsed = !expandedTurns.contains(request.id)
+      let collapsed = foldedTurns.contains(request.id) && !expandedTurns.contains(request.id)
       items.append(.turnHeader(PaletteTurnHeader(
         id: request.id,
         startedAt: request.createdAt,

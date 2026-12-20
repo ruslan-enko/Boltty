@@ -70,7 +70,6 @@ protocol AgentClient: AnyObject, Sendable {
   func commands(folder: String) async -> [AgentCommand]
 
   func previewUndo(sessionID: String, question: Int, directory: String) async throws -> FileUndo
-  func fullOutput(ofTool toolID: String, sessionID: String) async -> String?
   func stopBackgroundWork(_ taskIDs: [String], sessionID: String) async throws
   func undo(sessionID: String, question: Int, directory: String) async throws -> FileUndo
 
@@ -95,7 +94,6 @@ extension AgentClient {
   func prepareSession(_ id: String, options: AgentSessionOptions) async throws {}
   func usageLimits() async -> AgentUsage? { nil }
   func commands(folder: String) async -> [AgentCommand] { [] }
-  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? { nil }
   func stopBackgroundWork(_ taskIDs: [String], sessionID: String) async throws {
     throw AgentClientError.transport(String(localized: "This agent can't stop its background work."))
   }

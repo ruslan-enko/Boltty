@@ -66,7 +66,6 @@ protocol BolttyAIConversations: AnyObject {
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID?
 
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error>
-  func fullOutput(of activityID: String, in id: UUID) async -> String?
   func undoChanges(_ id: UUID, from questionID: String) async -> String?
 
   func recordSentFiles(_ files: [SentFile], in id: UUID)
@@ -549,9 +548,6 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     engine.canFork(id) ? engine.fork(id, after: messageID) : engine.carry(id, after: messageID)
   }
 
-  func fullOutput(of activityID: String, in id: UUID) async -> String? {
-    await engine.fullOutput(of: activityID, in: id)
-  }
 
   func branch(_ id: UUID, before questionID: String) -> UUID? { engine.branch(id, before: questionID) }
 

@@ -243,6 +243,14 @@ final class BuiltInKeyCatalogTests: XCTestCase {
     XCTAssertEqual(KeyCapPart.parts(of: "@file"), [.cap("@file")])
   }
 
+  func testControlOOpensTheWorkAndCommandOStaysTheFolder() {
+    XCTAssertEqual(PanelChord(key: "o", modifiers: [.control]), .showWork)
+    XCTAssertNil(PanelChord(key: "o", modifiers: [.command]))
+    XCTAssertEqual(ComposerChord(key: "o", modifiers: [.command]), .folder)
+    XCTAssertNil(ComposerChord(key: "o", modifiers: [.control]))
+    XCTAssertTrue(sections().flatMap(\.keys).contains { $0.id == "showWork" && $0.keys == "⌃O" })
+  }
+
   func testEveryKeyHasAPlaceAmongTheTabs() {
     let places = Set(sections().map(\.place))
     XCTAssertEqual(places, [.panel, .chat, .askBoltty, .app])

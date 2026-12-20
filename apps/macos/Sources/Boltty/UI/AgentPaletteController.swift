@@ -1349,33 +1349,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     beginAddressing(forked)
   }
 
-  private func showAllOutput(of activity: AgentActivity, from source: NSView, done: @escaping () -> Void) {
-    guard let conversations, let id = panelView.addressedSessionID else { return done() }
-    Task { @MainActor [weak source] in
-      defer { done() }
-      let whole = await conversations.fullOutput(of: activity.id, in: id) ?? activity.detail ?? ""
-      guard let source, !whole.isEmpty, let file = Self.outputFile(for: activity, holding: whole)
-      else { return NSSound.beep() }
-      FileQuickLookStore.shared.show(url: file, from: source)
-    }
-  }
 
-  private static func outputFile(for activity: AgentActivity, holding text: String) -> URL? {
-    let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("Boltty/Output", isDirectory: true)
-    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let name = activity.headline.components(separatedBy: CharacterSet(charactersIn: "/:\\\n")).joined(separator: " ")
-      .trimmingCharacters(in: .whitespaces).prefix(60)
-    let file = folder.appendingPathComponent((name.isEmpty ? "Output" : String(name)) + ".txt")
-    let prompt = AgentActivityGroup.kind(of: activity) == .command ? "$ " : ""
-    let shown = activity.input.map { "\(prompt)\($0)\n\n" } ?? ""
-    do {
-      try (shown + TerminalText.clean(text)).write(to: file, atomically: true, encoding: .utf8)
-      return file
-    } catch {
-      return nil
-    }
-  }
 
   private func perform(_ action: ChatAction) {
     if case let .message(message) = action { return perform(message) }
@@ -1417,8 +1391,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     switch action {
     case let .speak(message):
       onSpeakMessage?(message)
-    case let .showAllOutput(activity, source, done):
-      showAllOutput(of: activity, from: source, done: done)
     case let .edit(question):
       branch(before: question, sending: false)
     case let .regenerate(question):

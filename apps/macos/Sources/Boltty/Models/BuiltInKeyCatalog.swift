@@ -152,6 +152,10 @@ enum BuiltInKeyCatalog {
         ),
         BuiltInKey(id: "stop", title: String(localized: "Stop the running turn"), keys: PanelChord.stop.display, detail: nil),
         BuiltInKey(
+          id: "showWork", title: String(localized: "Show what the agent is doing"), keys: PanelChord.showWork.display,
+          detail: String(localized: "Opens the working line to its steps, and closes it again")
+        ),
+        BuiltInKey(
           id: "chatEarlier", title: String(localized: "Earlier requests in this chat"), keys: "↑ ↓",
           detail: String(localized: "↑ with the field empty")
         ),

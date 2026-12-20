@@ -274,28 +274,6 @@ enum CodexRolloutTranscript {
     return latest
   }
 
-  static func output(ofTool toolID: String, threadID: String, codexHome: URL) -> String? {
-    guard let url = locate(threadID: threadID, in: codexHome.appendingPathComponent("sessions")) else { return nil }
-    var callID: String?
-    var found: String?
-    _ = try? FileTail.forEachLine(of: url, maxBytes: readLimit) { line in
-      guard let record = JSONObject(line: line), let payload = record.object("payload") else { return true }
-      if let item = payload.object("item"), item.string("id") == toolID {
-        found = item.string("aggregated_output") ?? item.toolOutput("result") ?? found
-        return true
-      }
-      switch payload.string("type") {
-      case "function_call", "custom_tool_call":
-        if payload.string("id") == toolID || payload.string("call_id") == toolID { callID = payload.string("call_id") }
-      case "function_call_output", "custom_tool_call_output":
-        if let callID, payload.string("call_id") == callID { found = Self.text(in: payload.raw["output"]) }
-      default:
-        break
-      }
-      return true
-    }
-    return found
-  }
 
   static func locate(threadID: String, in sessions: URL) -> URL? {
     let suffix = "-\(threadID).jsonl"

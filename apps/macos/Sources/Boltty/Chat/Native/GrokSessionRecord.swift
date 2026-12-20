@@ -24,24 +24,6 @@ enum GrokSessionRecord {
     return meta(in: folder).title
   }
 
-  static func output(sessionID: String, toolID: String, in root: URL = defaultRoot) -> String? {
-    guard let folder = folder(sessionID: sessionID, in: root),
-          let records = try? records(in: folder)
-    else { return nil }
-    for record in records where record["role"] as? String == "tool" {
-      for part in record["content"] as? [[String: Any]] ?? [] {
-        guard let callID = part["toolCallId"] as? String,
-              toolID == callID || toolID.hasSuffix("-" + callID)
-        else { continue }
-        if let digest = success(of: record),
-           let whole = (digest["interleavedOutput"] ?? digest["stdout"]) as? String {
-          return whole
-        }
-        return GrokChatHistoryTranscript.exitLine(resultText(part)).rest
-      }
-    }
-    return nil
-  }
 
   static func messages(from records: [[String: Any]]) -> [ConversationMessage] {
     var messages: [ConversationMessage] = []

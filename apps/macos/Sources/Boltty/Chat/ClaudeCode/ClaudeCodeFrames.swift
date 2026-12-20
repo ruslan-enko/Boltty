@@ -92,18 +92,6 @@ enum ClaudeCodeFrames {
     return (run, meta?.bool("finished") ?? false)
   }
 
-  static func output(ofTool toolID: String, in sessionFile: URL) -> String? {
-    var found: String?
-    _ = try? FileTail.forEachLine(of: sessionFile, maxBytes: ClaudeCodeTranscript.readLimit) { line in
-      guard let record = JSONObject(line: line), record.string("type") == "user" else { return true }
-      for block in record.object("message")?.array("content") ?? []
-      where block.string("type") == "tool_result" && block.string("tool_use_id") == toolID {
-        found = block.toolOutput("content")
-      }
-      return true
-    }
-    return found
-  }
 
   static func taskEnd(_ status: String?) -> AgentActivity.State {
     switch status {

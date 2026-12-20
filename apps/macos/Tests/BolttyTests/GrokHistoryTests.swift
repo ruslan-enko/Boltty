@@ -88,8 +88,6 @@ final class GrokHistoryTests: XCTestCase {
     XCTAssertNotNil(work[1].diff)
     XCTAssertEqual(work[1].files, ["/Users/me/work/note.txt"])
     XCTAssertEqual(work[2].input, "https://example.com")
-    XCTAssertEqual(
-      GrokChatHistoryTranscript.output(sessionID: "two", toolID: "call-1\nfc_1", root: sessions, host: host), "probe\n")
   }
 
   func testAStampIsReadInItsOwnOffsetAcrossNoonAndMidnight() {

@@ -248,7 +248,6 @@ enum AntigravityTranscript {
     var exit: Int?
     var started: Date?
     var ended: Date?
-    var saved: URL?
   }
 
   /// A call's run (step 132, 1.5.25): what the model read at 140.2.1, a command's own output at
@@ -264,17 +263,10 @@ enum AntigravityTranscript {
       output: command?.string(4) ?? result?.string(1) ?? failure,
       exit: command?.varint(3).map { Int(truncatingIfNeeded: $0) },
       started: fields.message(5)?.message(6).flatMap(date(from:)),
-      ended: fields.message(5)?.message(8).flatMap(date(from:)),
-      saved: result?.string(7).flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
+      ended: fields.message(5)?.message(8).flatMap(date(from:))
     )
   }
 
-  static func output(sessionID: String, toolID: String, in root: URL = defaultRoot) -> String? {
-    guard let steps = try? steps(at: url(sessionID: sessionID, in: root)),
-          let run = steps.lazy.filter({ $0.type == StepType.toolCall }).compactMap(run(of:)).first(where: { $0.call == toolID })
-    else { return nil }
-    return run.saved.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? run.output
-  }
 
   static func kind(ofTool name: String) -> AgentActivity.Kind? {
     switch name {

@@ -3099,6 +3099,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       case .steer: submitSteeringFromKeyboard()
       case .newChat: startNewChatFromKeyboard()
       case .find: beginFind()
+      case .showWork: previewCard.toggleLiveWork()
       }
     }
     previewCard.onFindCountChange = { [weak self] count in self?.findCountChanged(count) }

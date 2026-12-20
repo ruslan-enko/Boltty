@@ -1032,12 +1032,6 @@ final class ConversationEngine: ObservableObject {
       .firstIndex { $0.id == questionID }
   }
 
-  func fullOutput(of activityID: String, in conversationID: UUID) async -> String? {
-    guard let remote = store.conversation(id: conversationID)?.remoteSessionID,
-          let client = client(for: conversationID)
-    else { return nil }
-    return await client.fullOutput(ofTool: activityID, sessionID: remote)
-  }
 
   func previewUndo(_ conversationID: UUID, from questionID: String) async -> Result<FileUndo, Error> {
     guard canUndoChanges(conversationID),

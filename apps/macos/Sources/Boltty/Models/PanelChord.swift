@@ -13,7 +13,7 @@ extension PanelKeyChord {
 }
 
 enum PanelChord: PanelKeyChord {
-  case newChat, find, stop, steer
+  case newChat, find, stop, steer, showWork
 
   var key: String {
     switch self {
@@ -21,10 +21,11 @@ enum PanelChord: PanelKeyChord {
     case .find: "f"
     case .stop: "."
     case .steer: "\r"
+    case .showWork: "o"
     }
   }
 
-  var modifiers: NSEvent.ModifierFlags { [.command] }
+  var modifiers: NSEvent.ModifierFlags { self == .showWork ? [.control] : [.command] }
 
   var display: String {
     switch self {
@@ -32,6 +33,7 @@ enum PanelChord: PanelKeyChord {
     case .find: "⌘F"
     case .stop: "⌘."
     case .steer: "⌘↵"
+    case .showWork: "⌃O"
     }
   }
 }

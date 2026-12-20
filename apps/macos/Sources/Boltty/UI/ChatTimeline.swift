@@ -31,6 +31,17 @@ struct ChatTimeline {
     }
   }
 
+  var briefWorkingWords: String {
+    if let note = preview.note, note.kind == .retry { return workingWords }
+    return Self.briefWords(liveWork)
+  }
+
+  nonisolated static func briefWords(_ work: [AgentActivity]) -> String {
+    guard let last = work.last, !last.isThought, last.state == .running || last.state == .pending
+    else { return String(localized: "Thinking") }
+    return String(localized: "Working")
+  }
+
   func turns(mentioning query: String) -> Set<String> {
     guard !query.isEmpty else { return [] }
     var turns = Set<String>()
@@ -72,10 +83,11 @@ struct ChatTimeline {
       .map { PaletteTranscript.rowID(of: $0.id, in: drawn) }
   }
 
-  func items(expandedTurns: Set<String>) -> [PaletteTranscriptItem] {
+  func items(expandedTurns: Set<String>, foldedTurns: Set<String> = []) -> [PaletteTranscriptItem] {
     if let body { return [.message(body, folded: false)] }
     return PaletteTranscript.items(
-      for: liveMessages, isBusy: preview.isBusy, expandedTurns: expandedTurns, agent: preview.agent.rawValue)
+      for: liveMessages, isBusy: preview.isBusy, expandedTurns: expandedTurns, foldedTurns: foldedTurns,
+      agent: preview.agent.rawValue)
   }
 
   func changes(in items: [PaletteTranscriptItem], undoes: Bool) -> [String: TurnChanges] {

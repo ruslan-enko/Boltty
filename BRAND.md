@@ -141,7 +141,7 @@ and in the panel. Whole points only, no tracking (`.kern`).
 |---|---|---|
 | 20 | `promptFontSize` | the panel's first screen |
 | 18 | `typePrimary` | a title, the top of the scale |
-| 15 | `typeSecondary`, `typeChat` | the transcript, secondary text |
+| 15 | `typeSecondary`, `typeChat` | the transcript, secondary text, and every word of the agent's work in it |
 | 13 | `typeMeta` | what is said about the content |
 | 11 | `typeFootnote` | the smallest: tags, footnotes |
 

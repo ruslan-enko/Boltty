@@ -560,7 +560,7 @@ enum AgentPaletteMetrics {
   static let answerListNestIndent: CGFloat = 22
   static let answerListItemSpacing: CGFloat = 5
   static var answerCodeFontSize: CGFloat { typeMeta }
-  static var answerInlineCodeFill: NSColor { PaletteInk.secondaryFill }
+  static var answerInlineCodeFill: NSColor { PaletteInk.fill }
   static var answerInlineCodeCornerRadius: CGFloat { 6 }
   static let answerInlineCodeInset: CGFloat = 4
   static let answerObliqueness: CGFloat = 0.18
@@ -681,32 +681,35 @@ enum AgentPaletteMetrics {
   static var previewFileNameFontSize: CGFloat { typeMeta }
   static let previewFileSizeFontSize: CGFloat = typeFootnote
 
-  static var previewActivityRowHeight: CGFloat { 22 }
+  static var previewActivityRowHeight: CGFloat { 28 }
   static let previewActivityRowSpacing: CGFloat = 2
+  static let previewActivityBlockSpacing: CGFloat = 6
   static let previewActivityRowsTopMargin: CGFloat = 6
-  static var previewActivityGlyphSize: CGFloat { iconSide(14) }
-  static let previewActivityGlyphPointSize: CGFloat = 14
-  static let previewActivityChevronPointSize: CGFloat = 12
-  static var previewActivityNameFontSize: CGFloat { typeMeta }
-  static let previewActivityDetailFontSize: CGFloat = typeFootnote
+  static var previewActivityGlyphSize: CGFloat { iconSide(16) }
+  static let previewActivityGlyphPointSize: CGFloat = 16
+  static var previewActivityNameFontSize: CGFloat { previewBodyFontSize }
+  static var previewActivityDetailFontSize: CGFloat { answerCodeFontSize }
   /// Pinned: the measure ceils a bounding box while the label uses the font's
   /// leading, which clipped the last line of monospaced output.
-  static let previewActivityDetailLineHeight: CGFloat = 16
+  static var previewActivityDetailLineHeight: CGFloat { answerCodeBlockLineHeight }
   static let previewActivityInputSpacing: CGFloat = 6
   static let previewActivityInputLineCap = 6
-  static let previewActivityThoughtLineHeight: CGFloat = 18
-  static let previewActivityDetailTopMargin: CGFloat = 4
-  static let previewActivityDetailWellInset: CGFloat = 8
-  static let previewActivityDetailWellCornerRadius: CGFloat = 8
-  static var previewActivityDetailWellFill: NSColor { failureDetailsFill }
-  static var previewActivityDetailIndent: CGFloat { previewActivityGlyphSize + previewActivityRowSpacing * 2 }
-  static let previewActivityDetailLineCap = 40
+  static var previewActivityThoughtLineHeight: CGFloat { previewAnswerLineHeight }
+  static var previewActivityBlockHeadHeight: CGFloat { 36 }
+  static let previewActivityBlockInset: CGFloat = 12
+  static var previewActivityBlockCornerRadius: CGFloat { answerCodeBlockCornerRadius }
+  static var previewActivityBlockFill: NSColor { answerCodeBlockFill }
+  static var previewActivityBlockHoverFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.11)) }
+  static let previewActivityDetailLineCap = 12
+  static let previewActivityPictureGap: CGFloat = 10
+  static let previewActivityPictureMaxHeight: CGFloat = 240
+  static var previewActivityPictureCornerRadius: CGFloat { 6 }
   static let previewActivityDiffLineCap = 80
   static var previewDiffAddedInk: NSColor { ColorScale.green.color(300) }
   static var previewDiffRemovedInk: NSColor { BolttyBrand.failureOnGlass }
 
-  static var previewTurnHeaderLabelHeight: CGFloat { previewActivityRowHeight }
-  static var previewTurnHeaderFontSize: CGFloat { typeFootnote }
+  static var previewTurnHeaderLabelHeight: CGFloat { 18 }
+  static var previewTurnHeaderFontSize: CGFloat { typeMeta }
   static var previewTurnHeaderHeight: CGFloat { previewTurnHeaderLabelHeight }
   static let previewTurnHeaderSpacing: CGFloat = 6
 

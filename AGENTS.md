@@ -690,11 +690,37 @@ The loop that must keep working:
   read as markup left half done. It follows its words as the
   transcript moves under them. A press elsewhere, a scroll or a key typed takes the
   bar away, and Escape takes only the bar; the selection stays for ⌘C.
-- **Tool calls are rows, folded into one line per run of work**
-  (`PaletteActivityGroupView`), said in one line ("Thought • Read 3 files •
-  Edit config.ts") with a small chevron after its last word. No box: opened,
-  the rows hang off a hairline thread at the leading edge, and an opened
-  row's output sits in a filled well. Messages with no words of their own join the next
+- **Every step of the work is a block of its own, and the blocks stay open**, as a
+  terminal agent (OpenCode, Claude Code) prints them: a run of work in the chat has no
+  folded line over it (`PaletteActivityGroupView(showsHead: false)`), and its rows stand
+  6 apart, with no thread. **A step that opens is a block as a code block is**: one card
+  on the code block's fill (white 8%, corner 10), its head inside it (36 high, icon, words,
+  and its time or "+3 −1" at the far end) and what it shows under the head on the same
+  fill (`PaletteActivityRowView.isBlock`). A head over a well of another colour read as
+  two things. **A card only while it is open** (`isBlock(_:isExpanded:)`): a folded step, a
+  read or search among them, is one line of 28, its icon in the cards' icon column, and one
+  that opens shows the card's fill under the pointer. A stack of cards holding only their heads
+  read as clumsy. No chevron anywhere in the work: a press on the head folds or opens it.
+  **A picture the step read, viewed or got stands in its card** (`picture(of:)`: a read, a
+  visit or another tool, never an edit, whose file is a picture on disk), opened by itself, up
+  to 240 high at its own shape, 10 under any words; a press opens it over the panel. Its words are the answer's (15), and it wears its kind once it
+  is done (`PaletteActivityRowView.icon(for:)`: doc, magnifier, terminal, pencil, link,
+  sparkles, brain): every finished row wearing the same tick said nothing of what was
+  done. Running, failed and stopped rows wear their state. What the agent thought, a
+  command and its output, an edit and its lines, and anything that failed **stand open
+  by themselves** (`opensByItself`); reads, searches and visits stay one line. A press
+  flips a row's own default (`isOpen(_:in:)`: `expandedActivities` holds the rows
+  pressed, not the rows open). Output is a code block's mono, 13 on 19.5, in the card, wrapping at words with the
+  lines after the first under what ran, cut at 12 lines and ended by "… 10 more lines".
+  Nothing opens the rest: Show All Output, which read it again from the CLI's record
+  (`AgentClient.fullOutput`) into a text file over the panel, was there and was removed; it
+  only broke the block. A thought is the answer's prose (15 on 24) in its card. **A chat has two faces of type**:
+  the answer's (15) for every word, the work's heads and thoughts and the files' summary
+  included, and a code block's mono (13) for code and output; 14 and 12 beside them read as
+  a third and fourth. Every icon in the transcript is 16 (`previewActivityGlyphPointSize`). An open
+  command's head names its kind ("Ran 1 command", "Running a command…",
+  `PaletteActivityRowView.headline(for:isExpanded:)`), since `$ <line>` stands under it;
+  folded, the head is the command line. Messages with no words of their own join the next
   (`PaletteTranscript.joined`), so every agent's turn draws alike. A tool
   id with no description of its own is read as words (`run_command` → "Run
   command"), and a bare id of a known kind as that kind ("execute" → "Ran 1
@@ -707,14 +733,13 @@ The loop that must keep working:
   run (`input`: a command line, a pattern, a URL, an agent's prompt), shown over
   its output, and its exit code and time ("Exit 1 · 3 s"); a failed row's line
   ends with its first line of error. Output is cleaned of terminal escapes
-  (`TerminalText`). A cut output offers **Show All Output**: the whole of it, read
-  again from the CLI's record (`AgentClient.fullOutput`), opened as a text file
-  over the panel. Opened, a row's steps fade in (0.12 s) while its height snaps
-  (sizes are arithmetic); pressed, its words dim at once. A command's output well is
-  the permission card's, black 22%. A subagent is one row, its steps in the well, its doing on the
-  working line.
-- While a command runs, the working line has its last three lines of output under
-  it (`workingOutput`). What the CLI says about the turn itself, a retry, a server
+  (`TerminalText`). Opened, a row's steps fade in (0.12 s) while its height snaps
+  (sizes are arithmetic); pressed, its words dim at once. A subagent is one block, its
+  steps in it, its doing on the working line.
+- The live work stands open under the working line (`liveWorkOpen` starts true each
+  turn), so the running command shows its output in its own block; a press on the line
+  folds it for the turn, and only then do the last three lines of output stand under it
+  (`workingOutput`). What the CLI says about the turn itself, a retry, a server
   that did not start, a status, is an `AgentNote` (`AgentEvent.note`,
   `ConversationEngine.notes`): said on the working line ("Retrying · …"), never
   stored in the transcript.
@@ -726,11 +751,11 @@ The loop that must keep working:
   its agent's task) and, where the agent declares `.backgroundStop`, its own Stop, a square in a circle (`stopCircle`),
   which stops that one alone. One caption with Stop All was there and was removed: it said
   how many, not which, and could stop only all of them. Not stored: it goes with the process.
-- A finished turn with work gets "Worked for …" and folds to its last prose, but one
-  that ends while the person reads above the end stays open until they come back to it
-  (`heldTurns`): folded, what they read went from under them. While they read there,
+- A finished turn with work gets "Worked for …" over it and **stays open**: its blocks
+  are the record of what was done. A press on that line folds the turn to its last prose
+  (`foldedTurns`), and a second press opens it; no chevron, as no block has one. While they read there,
   what changes above leaves the row they read where it stands (`readingAnchor`). That
-  line is a caption (11, tabular figures, `previewTurnHeaderFontSize`): at a work
+  line is a caption (13, tabular figures, `previewTurnHeaderFontSize`): at a work
   row's size and ink it read as one more run of work. A
   running turn, the first one included, shows the transcript and under it a
   working line, words alone; under a question it stands where the answer
@@ -739,12 +764,15 @@ The loop that must keep working:
   is said there**, not as a line of its own above it ("Reading config.ts",
   "Running npm test", else "Thinking"; `liveWork`, `liveWords`), and joins the
   transcript as its folded line once the agent speaks again or the turn ends:
-  a line of work over a "Thinking" line read as two statuses. **A press opens it**, as
-  Claude Code's ctrl+o does: a chevron after the eyes, and under the line hang that work's
-  rows, the thought, every command and the one running, on the work thread with no heading
-  of their own (`PaletteActivityGroupView(showsHead: false)`, `liveWorkOpen`); the
-  three-line output under it goes, since the running row holds it. It stays open for the
-  turn, and the run it showed joins the transcript open (its group id is kept in
+  a line of work over a "Thinking" line read as two statuses. **A press or ⌃O folds it**
+  (`PanelChord.showWork`, the one panel chord on ⌃: it comes before the text view's own ⌃O),
+  as Claude Code's ctrl+o does, with no chevron: while it is open the line says only
+  "Working" or "Thinking" (`briefWorkingWords`), since the open blocks under it name the
+  command and the thought (said twice, they read as two). Under the line stand that work's
+  blocks — the thought, every command and the one running — with no heading
+  of their own (`PaletteActivityGroupView(showsHead: false)`, `liveWorkOpen`); folded, the
+  last three lines of output stand under the line instead. It stays as the person left it for
+  the turn, and the run it showed joins the transcript open (its group id is kept in
   `expandedActivities`). The agent's eyes stand after its words, the eyes alone
   (`ThinkingEyesView`, in its light, `arrivalLight`, top to foot): they look round
   an unseen ball once every 3 s at an even pace, as one pair, leaning a little with its
@@ -800,7 +828,9 @@ The loop that must keep working:
   "boltty@1a2b3c4" (`GitHubLink`), still the link.
   A single newline in an answer is a line, as in Messages: plain markdown read
   it as a space and one-item-a-line answers ran together
-  (`PaletteAnswerText.keepingLineBreaks`). Inline code keeps a closing mark (". , ) »")
+  (`PaletteAnswerText.keepingLineBreaks`). Inline code wears the prose's rounded face, not
+  mono, on a chip of white at 10% (`answerInlineCodeFill`): mono stood out of the sentence.
+  It keeps a closing mark (". , ) »")
   a point off its well and an opening one before it, a space or a letter further
   (`roomAroundInlineCode`): at a fixed 8 it read "ends in (2) .". A list's items stand
   5 apart, so a wrapped item ends where it is seen to. A code block names its fence's
@@ -810,9 +840,11 @@ The loop that must keep working:
   diff's lines) only for languages it knows; no package. Output (a fence with no language,
   a command's well, the working line's last lines) colours what a person scans for
   (`outputSpans`): a line of errors or failures in the removed red, warnings in Waiting's
-  orange, PASS or ok in the added green; "0 errors" is not an error.
+  orange, PASS or ok in the added green, a file with its line at a line's head in tertiary
+  (a path with no space, holding a `/` or an extension: "Screenshot 2026-10-24" is a date);
+  "0 errors" is not an error.
 - **An edit shows what it changed** (`AgentActivity.diff`, `FileDiff`): its row says
-  "+3 −1" after its words, in green and red written in OKLCH, and opens to the lines
+  "+3 −1" at its head's far end, in green and red written in OKLCH, and opens to the lines
   with two of context and ⋯ between hunks (`previewActivityDiffLineCap` 80; 200 kept).
   It is built from the call's input where the CLI gives old and new text (Claude Code
   `Edit`/`Write`/`MultiEdit`, Grok `search_replace`/`write`, OpenCode `edit`/`write`,
@@ -824,8 +856,8 @@ The loop that must keep working:
 - **A finished turn that changed files ends in one summary of them**, as Codex's app
   does (`TurnChanges`, `PaletteChangeSummaryView`, under the turn's last message, folded
   or not, above Copy): "3 files changed +62 −13", then a row per file, its folder
-  (from the chat's) in secondary ink before its name and its own "+41 −8"; a row
-  opens to that file's lines from every edit of the turn, and its right click is the
+  (from the chat's) in secondary ink before its name, a doc icon before it (a chevron there
+  was the last one in the chat), and its own "+41 −8"; a row opens to that file's lines from every edit of the turn, and its right click is the
   file's menu; ⌘-click opens the file in its editor at the first line the turn added,
   where that editor takes a line in a URL (Cursor, VS Code, VSCodium, Windsurf, Zed:
   `EditorLink`), else in its app. Past five files, four show and "Show 3 More Files". **Undo…** stands in
@@ -1973,7 +2005,7 @@ Codex's own is still never offered (*Adapter facts*).
   a flat fill; nothing is finished with a stroke or a hairline round it. The
   glass's own edge is the system's. Left on purpose: table rules, a quote's bar, the
   rule between Boltty's icon and the agents' in Settings, a keycap's hairline wherever a key is drawn,
-  the work thread, the screen selection's edge, the Ask pointer's white edge
+  the screen selection's edge, the Ask pointer's white edge
   (it stands on any screen), `RingedChoice`'s ring, a quiet word button's hairline in Settings, a help tag's,
   and the shell's light rim (`rimLight`), which is the glass's edge lit, not a frame.
 - **Spacing**: numbers read off a mock go through `fromMock` / `fromHistoryMock`,

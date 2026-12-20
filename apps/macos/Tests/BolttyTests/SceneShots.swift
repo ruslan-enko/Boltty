@@ -32,8 +32,14 @@ struct Scene {
       stage.conversations.pinnedChats = Array(rows.suffix(2).map(\.id))
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     },
-    Scene(name: "chat", summary: "a finished chat: question, folded work, answer, Copy") { stage in
+    Scene(name: "chat", summary: "a finished chat: question, the work's lines under Worked for, answer, Copy") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+    },
+    Scene(name: "chat-turn-folded", summary: "a finished turn folded by a press on Worked for: only its answer") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      try await Task.sleep(for: .seconds(0.3))
+      SceneViews.first(PaletteTurnHeaderView.self, in: stage.view)?.perform(Selector(("didPress")))
+      try await Task.sleep(for: .seconds(0.2))
     },
     Scene(name: "chat-changes", summary: "a finished turn that edited files: the summary's +added −removed") { stage in
       var (id, messages, state) = stage.chat(state: .finished, reply: SceneText.answer, done: true)
@@ -49,10 +55,117 @@ struct Scene {
       ], at: 2)
       stage.open((id, messages, state))
     },
+    Scene(name: "chat-work-cards", summary: "a finished turn's work open: a thought, a read on one line, a command with output, an edit's diff") { stage in
+      let start = Date().addingTimeInterval(-48)
+      func ran(_ id: String, _ command: String, _ output: String?, _ at: TimeInterval, _ took: TimeInterval) -> ConversationPart {
+        .activity(AgentActivity(
+          id: id, name: "bash", summary: command, state: .completed, detail: output,
+          startedAt: start.addingTimeInterval(at), endedAt: start.addingTimeInterval(at + took),
+          kind: .command, input: command))
+      }
+      let parts: [ConversationPart] = [
+        .reasoning(TextPart(id: "r1", kind: .reasoning, text: "**Reading the dates**\n\nEach screenshot keeps its moment in the metadata, not in the copy date.")),
+        .activity(AgentActivity(id: "d1", name: "read", summary: "rename.sh", state: .completed, kind: .read)),
+        ran("t1", "ls ~/Desktop", "14 screenshots, 3 folders", 2, 0.3),
+        .activity(AgentActivity(
+          id: "e1", name: "edit", summary: "Edited rename.sh", state: .completed,
+          files: [NSHomeDirectory() + "/Desktop/rename.sh"],
+          diff: FileDiff.between(
+            "for f in *.png; do\n  mv -n \"$f\" \"$d.png\"\ndone\n",
+            "for f in *.png; do\n  d=$(mdls -raw -name kMDItemContentCreationDate \"$f\")\n  mv -n \"$f\" \"$d.png\"\ndone\n"),
+          kind: .edit)),
+        .text(TextPart(id: "a1-text", kind: .text, text: "Done. I renamed **14 screenshots** to `2026-10-24 18.02.11.png` and so on.")),
+      ]
+      let id = UUID()
+      let messages = [
+        ConversationMessage(id: "u1", role: .user, createdAt: start,
+          parts: [.text(TextPart(id: "u1-text", kind: .text, text: SceneText.request))]),
+        ConversationMessage(id: "a1", role: .agent, createdAt: start, completedAt: start.addingTimeInterval(41), parts: parts),
+      ]
+      stage.conversations.conversationsByID[id] = Conversation(
+        id: id, providerID: AgentId.claude.rawValue, title: SceneText.request, workingDirectory: NSHomeDirectory())
+      stage.open((id, messages, .finished))
+      try await Task.sleep(for: .seconds(0.3))
+      stage.view.previewCardForTesting.transcriptScroll.contentView.scroll(to: .zero)
+      try await Task.sleep(for: .seconds(0.2))
+    },
+    Scene(name: "chat-work-picture", summary: "reads folded to lines, a picture the agent looked at standing in its block") { stage in
+      let start = Date().addingTimeInterval(-30)
+      let shot = try XCTUnwrap(Bundle.main.url(forResource: "stage-wallpaper", withExtension: "webp"))
+      func read(_ id: String, _ command: String, _ kind: AgentActivity.Kind) -> ConversationPart {
+        .activity(AgentActivity(
+          id: id, name: "bash", summary: command, state: .completed, detail: "1  body {\n2    margin: 0;\n3  }",
+          startedAt: start, endedAt: start.addingTimeInterval(0.4), kind: kind, input: command))
+      }
+      let parts: [ConversationPart] = [
+        .reasoning(TextPart(id: "r1", kind: .reasoning, text: "**Verifying hover styles and CSS structure**")),
+        read("n1", "nl -ba styles.css | sed -n '2780,2975p;3365,3450p;3680,3735p'", .read),
+        read("n2", "rg -n \"@media \\(hover: hover\\)\" styles.css assets/css ai/index.html", .search),
+        read("n3", "nl -ba styles.css | sed -n '3860,4070p'", .read),
+        .activity(AgentActivity(
+          id: "p1", name: "view_image", summary: "Viewed " + shot.lastPathComponent, state: .completed,
+          files: [shot.path], startedAt: start, endedAt: start.addingTimeInterval(0.2), kind: .read)),
+        .text(TextPart(id: "a1-text", kind: .text, text: "The hover styles only apply where a pointer can hover, and the backdrop reads as intended.")),
+      ]
+      let id = UUID()
+      let messages = [
+        ConversationMessage(id: "u1", role: .user, createdAt: start,
+          parts: [.text(TextPart(id: "u1-text", kind: .text, text: "Check the hover styles against the backdrop"))]),
+        ConversationMessage(id: "a1", role: .agent, createdAt: start, completedAt: start.addingTimeInterval(12), parts: parts),
+      ]
+      stage.conversations.conversationsByID[id] = Conversation(
+        id: id, providerID: AgentId.codex.rawValue, title: "Hover styles", workingDirectory: NSHomeDirectory())
+      stage.open((id, messages, .finished))
+      try await Task.sleep(for: .seconds(0.8))
+    },
+    Scene(name: "chat-work-output", summary: "a long command standing open by itself: wrapped lines, the preview cut") { stage in
+      let start = Date().addingTimeInterval(-20)
+      let command = "git status --short && rg -n -C 3 \"work-reel|role=.*button|tabindex|data-media-has-detail\" assets/js index.html | sed -n '1,260p'"
+      let output = [
+        "M assets/js/work-reel.js",
+        "M assets/js/feed-filters.js",
+        "assets/js/work-reel.js-29-",
+        "assets/js/work-reel.js-30-  function createTile(item, index, reduceMotion) {",
+        "assets/js/work-reel.js-31-    var tile = document.createElement(\"div\");",
+        "assets/js/work-reel.js:32:    tile.className = \"work-reel-tile\";",
+        "assets/js/work-reel.js-33-    tile.setAttribute(\"role\", \"button\");",
+        "assets/js/work-reel.js:34:    tile.setAttribute(\"tabindex\", \"-1\");",
+        "assets/js/work-reel.js-35-    tile.setAttribute(\"aria-label\", \"Open \" + labelFor(item, index) + \", \" + kindFor(item));",
+        "assets/js/work-reel.js-36-    tile.setAttribute(\"aria-haspopup\", \"dialog\");",
+        "assets/js/work-reel.js-37-    tile.dataset.mediaType = item.type;",
+        "--",
+        "assets/js/work-reel.js-150-  }",
+        "assets/js/work-reel.js-151-  for (var copy = 0; copy < REPEATS; copy++) {",
+        "assets/js/work-reel.js-152-    for (var item = 0; item < tilesForCopy * media.length; item++) {",
+        "assets/js/work-reel.js-153-      if (!matches(item)) continue;",
+        "assets/js/work-reel.js-154-      wrap.appendChild(createTile(item, index, reduceMotion));",
+        "assets/js/work-reel.js-155-    }",
+        "assets/js/work-reel.js-156-  }",
+        "assets/js/feed-filters.js:12:  var tile = document.querySelector(\".work-reel-tile\");",
+        "assets/js/feed-filters.js-13-  if (!tile) return;",
+        "assets/js/feed-filters.js-14-  tile.setAttribute(\"aria-pressed\", String(active));",
+      ].joined(separator: "\n")
+      let id = UUID()
+      let messages = [
+        ConversationMessage(id: "u1", role: .user, createdAt: start,
+          parts: [.text(TextPart(id: "u1-text", kind: .text, text: SceneText.request))]),
+        ConversationMessage(id: "a1", role: .agent, createdAt: start, completedAt: start.addingTimeInterval(4), parts: [
+          .activity(AgentActivity(
+            id: "t1", name: "bash", summary: command, state: .completed, detail: output,
+            startedAt: start.addingTimeInterval(1), endedAt: start.addingTimeInterval(4),
+            kind: .command, input: command)),
+          .text(TextPart(id: "a1-text", kind: .text, text: "The reel's tiles now carry the button role.")),
+        ]),
+      ]
+      stage.conversations.conversationsByID[id] = Conversation(
+        id: id, providerID: AgentId.claude.rawValue, title: SceneText.request, workingDirectory: NSHomeDirectory())
+      stage.open((id, messages, .finished))
+      try await Task.sleep(for: .seconds(0.4))
+    },
     Scene(name: "chat-working", summary: "a turn at work: the working line under the question") { stage in
       stage.open(stage.chat(state: .running, reply: nil, done: false), canStop: true)
     },
-    Scene(name: "chat-working-open", summary: "a turn at work with the working line opened to its steps") { stage in
+    Scene(name: "chat-working-open", summary: "a turn at work: its live work stands open under the working line") { stage in
       var (id, messages, state) = stage.chat(state: .running, reply: nil, done: false)
       messages[1].parts.insert(.reasoning(TextPart(
         id: "r1", kind: .reasoning,
@@ -61,8 +174,7 @@ struct Scene {
         id: "t3", name: "bash", summary: "for f in *.png; do mv \"$f\" …; done", state: .running,
         detail: "Screenshot 2026-10-24 at 18.02.11.png → 2026-10-24 18.02.11.png", startedAt: Date())))
       stage.open((id, messages, state), canStop: true)
-      try await Task.sleep(for: .seconds(0.3))
-      _ = SceneViews.first(PaletteWorkingLineView.self, in: stage.view)?.accessibilityPerformPress()
+      try await Task.sleep(for: .seconds(0.4))
     },
     Scene(name: "chat-streaming", summary: "a reply still growing, the working line stood aside") { stage in
       stage.open(stage.chat(state: .running, reply: SceneText.partial, done: false), canStop: true)

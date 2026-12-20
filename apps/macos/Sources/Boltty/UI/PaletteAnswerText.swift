@@ -338,6 +338,7 @@ enum PaletteAnswerText {
     style: NSParagraphStyle
   ) -> [NSAttributedString.Key: Any] {
     let inline = run.inlinePresentationIntent ?? []
+    let inlineCode = kind != .code && inline.contains(.code)
     let isCode = inline.contains(.code) || kind == .code
     let bold = inline.contains(.stronglyEmphasized) || kind.isHeading
     let italic = inline.contains(.emphasized)
@@ -346,12 +347,12 @@ enum PaletteAnswerText {
     var attributes: [NSAttributedString.Key: Any] = [
       .font: font(size: isCode ? AgentPaletteMetrics.answerCodeFontSize : kind.fontSize,
                   weight: bold ? .semibold : .regular,
-                  italic: italic && isCode,
-                  mono: isCode),
+                  italic: italic && kind == .code,
+                  mono: isCode && !inlineCode),
       .foregroundColor: kind.ink(color),
       .paragraphStyle: style,
     ]
-    if italic, !isCode {
+    if italic, kind != .code {
       // SF Pro Rounded has no italic: asked for one, it hands back the upright face.
       attributes[.obliqueness] = AgentPaletteMetrics.answerObliqueness
     }
@@ -987,7 +988,7 @@ final class PaletteCodeBlockView: NSView {
 
 enum CodeHighlighting {
   enum Ink {
-    case comment, string, number, type, keyword, function, added, removed, warning
+    case comment, string, number, type, keyword, function, added, removed, warning, path
 
     var color: NSColor {
       switch self {
@@ -1000,6 +1001,7 @@ enum CodeHighlighting {
       case .type: AgentPaletteMetrics.answerCodeTypeInk
       case .added: AgentPaletteMetrics.previewDiffAddedInk
       case .removed: AgentPaletteMetrics.previewDiffRemovedInk
+      case .path: PaletteInk.tertiary
       }
     }
   }
@@ -1182,9 +1184,49 @@ enum CodeHighlighting {
         let mark = words.contains("passed") || words.contains("succeeded") ? range
           : NSRange(location: range.location + start.location, length: start.length)
         spans.append((mark, .added))
+      } else if let length = pathPrefixLength(in: line) {
+        spans.append((NSRange(location: range.location, length: length), .path))
       }
     }
     return spans
+  }
+
+  private static func pathPrefixLength(in line: String) -> Int? {
+    let text = line as NSString
+    let limit = min(text.length, 160)
+    var index = 0
+    while index < limit {
+      let separator = text.character(at: index)
+      if separator == 58 || separator == 45 {
+        var digits = index + 1
+        while digits < text.length, isDigit(text.character(at: digits)) { digits += 1 }
+        if digits > index + 1, digits < text.length, text.character(at: digits) == 58 || text.character(at: digits) == 45 {
+          let path = text.substring(to: index)
+          if Self.looksLikePath(path) {
+            var end = digits + 1
+            if separator == 58 {
+              var column = end
+              while column < text.length, isDigit(text.character(at: column)) { column += 1 }
+              if column > end, column < text.length, text.character(at: column) == 58 { end = column + 1 }
+            }
+            return end
+          }
+        }
+      }
+      index += 1
+    }
+    return nil
+  }
+
+  private static func looksLikePath(_ path: String) -> Bool {
+    guard !path.isEmpty, !path.contains(where: \.isWhitespace) else { return false }
+    if path.contains("/") { return true }
+    let ext = (path as NSString).pathExtension
+    return !ext.isEmpty && ext.count <= 8 && ext.contains(where: \.isLetter)
+  }
+
+  private static func isDigit(_ character: unichar) -> Bool {
+    character >= 48 && character <= 57
   }
 
   private static func diffSpans(in text: NSString) -> [(NSRange, Ink)] {

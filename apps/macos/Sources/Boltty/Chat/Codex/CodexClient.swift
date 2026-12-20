@@ -47,10 +47,6 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private let executableOverride: String?
   private let codexHome: URL
 
-  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
-    let home = codexHome
-    return await Task.detached { CodexRolloutTranscript.output(ofTool: toolID, threadID: sessionID, codexHome: home) }.value
-  }
 
   init(executable: String? = nil, codexHome: URL? = nil) {
     self.executableOverride = executable

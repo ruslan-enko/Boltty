@@ -277,7 +277,6 @@ extension FakeBolttyAIConversations {
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID? { nil }
   func switchAgent(_ id: UUID, to providerID: String) -> PromptDraft? { nil }
   func resume(_ id: UUID, at date: Date?) {}
-  func fullOutput(of activityID: String, in id: UUID) async -> String? { nil }
   func branch(_ id: UUID, before questionID: String) -> UUID? { nil }
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? { nil }
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error> {
