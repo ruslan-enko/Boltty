@@ -594,10 +594,19 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func chatPlaceholder(for preview: BolttyAISessionPreview) -> String {
     if finding != nil { return Self.findPlaceholder }
+    if !dictatesInChat, previewCard.chosenPlanStep != nil { return Self.noteStepPlaceholder }
     return dictatesInChat ? Self.listeningPlaceholder : Self.composerPlaceholder(for: preview)
   }
 
   static let findPlaceholder = String(localized: "Find in Chat")
+  static let noteStepPlaceholder = String(localized: "Add a note to this step…")
+  static let steerPlaceholder = String(localized: "Steer the next step…")
+
+  var chosenPlanStep: String? { previewCard.chosenPlanStep }
+
+  func notePlanStep(_ words: String, delivered: Bool) -> String? {
+    previewCard.notePlanStep(words, delivered: delivered)
+  }
   private var regionQuestion = RegionQuestion() {
     didSet { if regionQuestion != oldValue { needsLayout = true } }
   }
@@ -1559,6 +1568,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if preview.question?.takesWordsAsAnswer == true {
       return String(localized: "Or type your own answer")
     }
+    if preview.isBusy, preview.question == nil { return steerPlaceholder }
     return teachesLists ? chatComposerListsPlaceholder : chatComposerPlaceholder
   }
 
@@ -2043,6 +2053,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if previewCard.superview == nil {
       previewCard.onClose = { [weak self] in self?.goBack() }
       previewCard.onAction = { [weak self] in self?.onChatAction?($0) }
+      previewCard.onPlanStepChosen = { [weak self] _ in
+        guard let self, let preview = self.addressedPreview else { return }
+        self.hintLabel.stringValue = self.chatPlaceholder(for: preview)
+      }
       previewCard.chatMenu = { [weak self] id in self?.chatMenu?(id) }
       previewCard.onRenameEnded = { [weak self] in _ = self?.focusField() }
       previewCard.repeatMenu = { [weak self] in self?.repeatMenu?($0) }

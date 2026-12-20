@@ -1385,9 +1385,22 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       Task { await conversations?.stopConversation(id: id) }
     case .skipStep:
       skipStep(in: id)
+    case let .steer(words):
+      steer(words, in: id)
     case .expand:
       expandRegionChat()
     }
+  }
+
+  private func steer(_ words: String, in id: UUID) {
+    guard let conversations, let preview = conversations.preview(for: id), preview.isBusy || preview.question != nil
+    else { return }
+    if preview.canSteer {
+      conversations.steerFollowUp(words, pictures: [], draft: nil, to: id)
+    } else {
+      conversations.queueFollowUp(words, pictures: [], draft: nil, to: id)
+    }
+    refreshAddressedPreview(id)
   }
 
   private func skipStep(in id: UUID) {
@@ -2158,6 +2171,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if !files.isEmpty { conversations?.recordSentFiles(files.map(\.file), in: sessionID) }
     if let preview, preview.isBusy, let conversations {
       let pictures = files.compactMap(\.file.picture)
+      let prompt = panelView.notePlanStep(prompt, delivered: preview.canSteer) ?? prompt
+      let steering = steering || (preview.canSteer && panelView.chosenPlanStep != nil)
       let outcome = steering
         ? conversations.steerFollowUp(prompt, pictures: pictures, draft: draft, to: sessionID)
         : conversations.queueFollowUp(prompt, pictures: pictures, draft: draft, to: sessionID)

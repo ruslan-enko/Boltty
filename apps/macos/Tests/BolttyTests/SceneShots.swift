@@ -176,6 +176,27 @@ struct Scene {
       stage.open((id, messages, state), canStop: true)
       try await Task.sleep(for: .seconds(0.4))
     },
+    Scene(name: "chat-working-plan", summary: "a turn at work with the agent's plan under the Now card, a note on a step") { stage in
+      var (id, messages, state) = stage.chat(state: .running, reply: nil, done: false)
+      messages[1].parts.append(.activity(AgentPlan.activity(id: "plan", steps: [
+        PlanStep(text: "Read the screenshots' dates", status: .completed),
+        PlanStep(text: "Rename every screenshot", status: .inProgress),
+        PlanStep(text: "Move them into a Screenshots folder", status: .pending),
+        PlanStep(text: "Check nothing was overwritten", status: .pending),
+        PlanStep(text: "List what changed", status: .pending),
+        PlanStep(text: "Empty the Trash", status: .pending),
+      ])))
+      messages[1].parts.append(.activity(AgentActivity(
+        id: "t3", name: "bash", summary: "Renaming the screenshots", state: .running,
+        detail: "Screenshot 2026-10-24 at 18.02.11.png → 2026-10-24 18.02.11.png", startedAt: Date(),
+        kind: .command, input: "for f in *.png; do mv \"$f\" …; done")))
+      stage.open((id, messages, state), canStop: true)
+      try await Task.sleep(for: .seconds(0.3))
+      guard let row = SceneViews.first(DeckPlanRow.self, in: stage.view) else { return }
+      _ = row.accessibilityPerformPress()
+      _ = stage.view.notePlanStep("keep the original names in a list", delivered: true)
+      try await Task.sleep(for: .seconds(0.3))
+    },
     Scene(name: "chat-streaming", summary: "a reply still growing, the deck stood aside") { stage in
       stage.open(stage.chat(state: .running, reply: SceneText.partial, done: false), canStop: true)
     },

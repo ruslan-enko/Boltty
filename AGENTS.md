@@ -847,12 +847,19 @@ The loop that must keep working:
   stood taller than the answer.
 - **An agent's to-do list is a checklist** (`AgentPlan`, one per turn by `AgentPlan.fold`
   where the transcript is drawn): Codex `update_plan`, Grok `todo_write`, OpenCode
-  `todowrite`, ACP `plan` updates and any call whose input is `todos`. Claude Code's print
-  mode has no such tool (2.1.335's `tools` list neither `TodoWrite` nor `TaskCreate`).
-  While a turn with one runs, the working line leads with it: a segmented meter of its
-  steps in the accent and "2 of 5 · Running npm test" (`ChatTimeline.planProgress`,
-  `PlanProgress`), the step at work on the meter's help tag; the checklist itself stays
-  in the turn and scrolls away with it.
+  `todowrite`, ACP `plan` updates, Claude Code's `TodoWrite` (`ClaudeCodeFrames.toolUse`)
+  and any call whose input is `todos`. Claude Code's `TaskCreate` and `TaskUpdate` name one
+  task a call and are not read as a plan. **While a turn with one runs it hangs under the Now
+  card** (`PaletteDeckPlanView`, `DeckPlan`, `ChatTimeline.livePlan`): "Next in Codex's
+  plan", the steps not yet started, three and "+N more", an open circle each and no
+  numbers, so it never reads as the person's own list. Every change to it is one plain
+  message to the agent, shown at once and given way to by the agent's next plan: × drops a
+  step ("Skip the step 'x'.", struck through with "You dropped this step" for a beat), a drag
+  moves one ("Do 'x' before 'y'."), and words sent while a step is chosen (a press on it; the
+  composer says "Add a note to this step…") are a note on it ("For the step 'x': …"), shown
+  under it with a bar of the accent and "Codex has it" where the agent steers, else "Sends
+  when this step starts" (queued, `ChatAction.steer`). With none chosen, words sent while a
+  turn runs steer as before ("Steer the next step…").
 - Only what a turn **made for the person** gets a file card (`PaletteFileRowView`, with
   its actions in reach; `ConversationMessage.fileCards`): a picture, a video, a PDF, a
   document that is not text, an attachment. A text file it wrote or edited is a change

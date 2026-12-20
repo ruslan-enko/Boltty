@@ -173,6 +173,13 @@ final class BolttyAIPreviewCard: NSView {
     }
   }
   private let deck = PaletteDeckView()
+  private let deckPlan = PaletteDeckPlanView()
+  var onPlanStepChosen: ((String?) -> Void)?
+  var chosenPlanStep: String? { deckPlan.isHidden ? nil : deckPlan.chosen }
+
+  func notePlanStep(_ words: String, delivered: Bool) -> String? {
+    deckPlan.isHidden ? nil : deckPlan.note(words, delivered: delivered)
+  }
   private let backgroundLine = PaletteBackgroundWorkView()
   var deckForTesting: PaletteDeckView { deck }
   private var streamedMessageID: String?
@@ -297,7 +304,7 @@ final class BolttyAIPreviewCard: NSView {
     questionSurface.fill = AgentPaletteMetrics.askingCardFill
     questionSurface.setStyled(false)
     content.setViews(
-      [messages, deck, questionSurface, backgroundLine, queuedRow, statusLabel, failureCard, recoverButton],
+      [messages, deck, questionSurface, deckPlan, backgroundLine, queuedRow, statusLabel, failureCard, recoverButton],
       in: .leading
     )
     deck.isHidden = true
@@ -307,6 +314,10 @@ final class BolttyAIPreviewCard: NSView {
     }
     deck.onStop = { [weak self] in self?.onAction?(.stopTurn) }
     deck.onSkip = { [weak self] in self?.onAction?(.skipStep) }
+    deckPlan.isHidden = true
+    deckPlan.onResize = deck.onResize
+    deckPlan.onSteer = { [weak self] in self?.onAction?(.steer($0)) }
+    deckPlan.onChoose = { [weak self] in self?.onPlanStepChosen?($0) }
     backgroundLine.isHidden = true
     backgroundLine.onStop = { [weak self] in self?.onAction?(.stopBackgroundWork($0)) }
     recoverButton.target = self
@@ -406,6 +417,7 @@ final class BolttyAIPreviewCard: NSView {
       expandButton.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
       messages.widthAnchor.constraint(equalTo: content.widthAnchor),
       deck.widthAnchor.constraint(equalTo: content.widthAnchor),
+      deckPlan.widthAnchor.constraint(equalTo: content.widthAnchor),
       backgroundLine.widthAnchor.constraint(equalTo: content.widthAnchor),
       statusLabel.widthAnchor.constraint(equalTo: content.widthAnchor),
       failureCard.widthAnchor.constraint(equalTo: content.widthAnchor),
@@ -482,6 +494,7 @@ final class BolttyAIPreviewCard: NSView {
     }
     let width = contentLayoutWidth
     deck.fit(width: width)
+    deckPlan.fit(width: width)
     let bodyWidth = width - (question == nil ? 0 : AgentPaletteMetrics.failureCardPadding * 2)
     guard bodyWidth > 0 else { return }
     for label in [bodyLabel] where abs(label.preferredMaxLayoutWidth - bodyWidth) > 0.5 {
@@ -1081,8 +1094,13 @@ final class BolttyAIPreviewCard: NSView {
   private func spaceDeck() {
     let gap = deck.isHidden ? AgentPaletteMetrics.previewOptionsTopSpacing : gapUnderTranscript
     if content.customSpacing(after: messages) != gap { content.setCustomSpacing(gap, after: messages) }
-    let under = deck.hostsQuestion && !deck.isHidden ? 0 : NSStackView.useDefaultSpacing
+    let plans = !deckPlan.isHidden
+    let under = !deck.isHidden && (deck.hostsQuestion || plans) ? 0 : NSStackView.useDefaultSpacing
     if content.customSpacing(after: deck) != under { content.setCustomSpacing(under, after: deck) }
+    let afterQuestion = plans ? 0 : NSStackView.useDefaultSpacing
+    if content.customSpacing(after: questionSurface) != afterQuestion {
+      content.setCustomSpacing(afterQuestion, after: questionSurface)
+    }
   }
 
   @discardableResult
@@ -1192,7 +1210,13 @@ final class BolttyAIPreviewCard: NSView {
     let wasShown = !deck.isHidden
     let asks = preview.question.map { !$0.isLate } ?? false
     deck.isHidden = !preview.isBusy && !asks
-    if deck.isHidden { deck.reset() }
+    if deck.isHidden {
+      deck.reset()
+      if deckPlan.chosen != nil { onPlanStepChosen?(nil) }
+      deckPlan.reset()
+    } else {
+      deckPlan.apply(steps: timeline.livePlan, agent: preview.agent)
+    }
     questionSurface.wearsGlass = asks && !deck.isHidden
     if !deck.isHidden {
       deck.apply(
@@ -1386,6 +1410,7 @@ final class BolttyAIPreviewCard: NSView {
     }
     if changedConversation {
       deck.reset()
+      deckPlan.reset()
       expandedActivities.removeAll()
       expandedTurns.removeAll()
       foldedTurns.removeAll()

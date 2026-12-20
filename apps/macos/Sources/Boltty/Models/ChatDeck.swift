@@ -123,3 +123,82 @@ struct ChatDeck: Equatable {
       .map { $0 }
   }
 }
+
+struct DeckPlan: Equatable {
+  struct Note: Equatable {
+    let text: String
+    let delivered: Bool
+  }
+
+  let steps: [PlanStep]
+  var order: [String]
+  var dropped: Set<String> = []
+  var notes: [String: Note] = [:]
+
+  static let shownSteps = 3
+
+  init(steps: [PlanStep]) {
+    self.steps = steps
+    order = Self.upcoming(steps)
+  }
+
+  static func upcoming(_ steps: [PlanStep]) -> [String] {
+    var seen = Set<String>()
+    return steps.filter { $0.status == .pending }.map(\.text).filter { seen.insert($0).inserted }
+  }
+
+  var shown: [String] { Array(order.prefix(Self.shownSteps)) }
+
+  var hiddenCount: Int { max(0, order.count - Self.shownSteps) }
+
+  mutating func drop(_ step: String) -> String? {
+    guard order.contains(step), !dropped.contains(step) else { return nil }
+    dropped.insert(step)
+    return Self.skipMessage(step)
+  }
+
+  mutating func forget(_ step: String) {
+    guard dropped.contains(step) else { return }
+    order.removeAll { $0 == step }
+  }
+
+  mutating func move(_ step: String, before next: String) -> String? {
+    guard step != next, let from = order.firstIndex(of: step), order.contains(next) else { return nil }
+    order.remove(at: from)
+    order.insert(step, at: order.firstIndex(of: next) ?? order.endIndex)
+    return Self.orderMessage(step, before: next)
+  }
+
+  mutating func move(_ step: String, after previous: String) -> String? {
+    guard step != previous, let from = order.firstIndex(of: step), order.contains(previous) else { return nil }
+    order.remove(at: from)
+    let index = (order.firstIndex(of: previous) ?? order.endIndex - 1) + 1
+    order.insert(step, at: index)
+    return Self.orderMessage(step, after: previous)
+  }
+
+  mutating func note(_ words: String, on step: String, delivered: Bool) -> String? {
+    let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, order.contains(step) else { return nil }
+    notes[step] = Note(text: trimmed, delivered: delivered)
+    return Self.noteMessage(trimmed, on: step)
+  }
+
+  func carriedOver(to next: DeckPlan) -> DeckPlan {
+    guard next.steps != steps else { return self }
+    var carried = next
+    carried.notes = notes.filter { carried.order.contains($0.key) }
+    return carried
+  }
+
+  static func skipMessage(_ step: String) -> String { "Skip the step '\(step)'." }
+
+  static func orderMessage(_ step: String, before next: String) -> String { "Do '\(step)' before '\(next)'." }
+
+  static func orderMessage(_ step: String, after previous: String) -> String { "Do '\(step)' after '\(previous)'." }
+
+  static func noteMessage(_ words: String, on step: String) -> String {
+    let ends = words.last.map { ".!?".contains($0) } ?? false
+    return "For the step '\(step)': \(words)\(ends ? "" : ".")"
+  }
+}

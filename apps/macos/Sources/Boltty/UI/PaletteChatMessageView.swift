@@ -22,6 +22,7 @@ enum ChatAction {
   case stopBackgroundWork([String])
   case stopTurn
   case skipStep
+  case steer(String)
   case expand
 }
 

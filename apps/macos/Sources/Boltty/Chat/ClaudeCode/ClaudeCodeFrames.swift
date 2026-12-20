@@ -7,6 +7,9 @@ enum ClaudeCodeFrames {
     if planAsText, name == ClaudeCodeClient.planTool, let plan = input.string("plan"), !plan.isEmpty {
       return .text(TextPart(id: "\(toolID)-plan", kind: .text, text: plan))
     }
+    if name == "TodoWrite", let steps = AgentPlan.todos(input.raw) {
+      return .activity(AgentPlan.activity(id: toolID, steps: steps, at: date))
+    }
     return .activity(AgentActivity(
       id: toolID,
       name: name,

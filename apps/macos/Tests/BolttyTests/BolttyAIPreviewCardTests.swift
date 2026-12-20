@@ -2213,19 +2213,6 @@ final class OpenChatAdditionsTests: XCTestCase {
     XCTAssertEqual(times, ["time-q3"])
   }
 
-  func testPlanProgressCountsStepsAndNamesTheOneAtWork() {
-    XCTAssertNil(PlanProgress([PlanStep(text: "One", status: .inProgress)]))
-    XCTAssertNil(PlanProgress([PlanStep(text: "One", status: .completed), PlanStep(text: "Two", status: .completed)]))
-    let progress = PlanProgress([
-      PlanStep(text: "Read", status: .completed),
-      PlanStep(text: "Edit", status: .inProgress),
-      PlanStep(text: "Test", status: .pending),
-    ])
-    XCTAssertEqual(progress?.done, 1)
-    XCTAssertEqual(progress?.total, 3)
-    XCTAssertEqual(progress?.current, "Edit")
-  }
-
   func testFindWrapsAndStartsAgainOnANewQuery() {
     var find = ChatFind()
     find.search("run", found: 3)

@@ -780,6 +780,24 @@ enum AgentPaletteMetrics {
   static let deckShadowRadius: CGFloat = 28
   static let deckShadowOffset: CGFloat = 12
   static let deckShadowOpacity: Float = 0.3
+  static let deckPlanTop: CGFloat = 16
+  static let deckPlanInset: CGFloat = 4
+  static let deckPlanTitleHeight: CGFloat = 18
+  static let deckPlanTitleGap: CGFloat = 4
+  static let deckPlanRowHeight: CGFloat = 32
+  static let deckPlanRowGap: CGFloat = 10
+  static let deckPlanRemoveSide: CGFloat = 22
+  static let deckPlanRemoveGlyph: CGFloat = 12
+  static let deckPlanNoteGap: CGFloat = 0
+  static let deckPlanNoteHeight: CGFloat = 20
+  static let deckPlanNoteBar: CGFloat = 2
+  static let deckPlanNoteInset: CGFloat = 10
+  static let deckPlanCaptionHeight: CGFloat = 16
+  static let deckPlanMoreHeight: CGFloat = 24
+  static let deckPlanRowCornerRadius: CGFloat = 8
+  static let deckPlanDropLinger: TimeInterval = 2.5
+  static var deckPlanChosenFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.06)) }
+
   static let headerTitleTop: CGFloat = 13
   static let headerTitleHeight: CGFloat = 20
   static let headerAgentLineGap: CGFloat = 2

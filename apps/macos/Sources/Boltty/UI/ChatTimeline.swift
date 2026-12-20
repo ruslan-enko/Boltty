@@ -45,12 +45,12 @@ struct ChatTimeline {
     return turns
   }
 
-  var planProgress: PlanProgress? {
+  var livePlan: [PlanStep]? {
     let turn = drawn.reversed().prefix { $0.role != .user }
     for message in turn {
       for part in message.parts.reversed() {
-        guard case let .activity(row) = part, let steps = row.plan else { continue }
-        return PlanProgress(steps)
+        guard case let .activity(row) = part, let steps = row.plan, !steps.isEmpty else { continue }
+        return steps
       }
     }
     return nil
@@ -187,25 +187,5 @@ struct ChatTimeline {
       id: "body-\(preview.id)", role: isRequest ? .user : .agent,
       createdAt: .distantPast, completedAt: .distantPast,
       parts: [.text(TextPart(id: "body", kind: .text, text: body))])
-  }
-}
-
-struct PlanProgress: Equatable {
-  let done: Int
-  let total: Int
-  let current: String?
-
-  init?(_ steps: [PlanStep]) {
-    let done = steps.filter { $0.status == .completed }.count
-    guard steps.count > 1, done < steps.count else { return nil }
-    self.done = done
-    total = steps.count
-    current = (steps.first { $0.status == .inProgress } ?? steps.first { $0.status != .completed })?.text
-  }
-
-  var fraction: Double { Double(done) / Double(total) }
-
-  func saying(_ words: String) -> String {
-    String(localized: "\(done) of \(total) · \(words)")
   }
 }
