@@ -2,6 +2,24 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.27.0
+
+- The chat list has three pages: **Now**, with what waits for you, works or has just
+  finished; **Chats**, grouped by the folder each works in; and **Automations**, each
+  with its switch. A permission or a short question can be answered from Now.
+- Folders in the list fold, sort by most chats, name or latest activity, and start a
+  new chat there.
+- A running turn is one line saying what the agent does now; a press, or ⌃O, opens its
+  steps. A finished turn folds into one line, "Worked 42s · 9 steps", over the answer.
+- A step opens to its command and output or its changed lines, with Ask About This Step
+  and Copy Output.
+- The agent's plan stands under the running line: drop a step, move it, or add a note,
+  and the agent is told.
+- Cards in a chat are all built one way, and a question shows its keys as keycaps.
+- A long chat opens at once, on its last page.
+- OpenCode's skills are all listed the first time a folder is opened.
+- Messages say what to do next in plainer words. The Black backdrop is gone.
+
 ## 0.26.0
 
 - While an agent works, its light runs across the working line, and a press opens the
