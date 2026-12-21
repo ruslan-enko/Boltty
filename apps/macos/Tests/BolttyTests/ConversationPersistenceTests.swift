@@ -54,7 +54,7 @@ final class ConversationPersistenceTests: XCTestCase {
     XCTAssertEqual(
       PaletteActivityRowView.shown(tool.detail ?? "", hiddenLines: tool.hiddenLines ?? 0)
         .split(separator: "\n").last,
-      "… 20 more lines")
+      "… \(60 - AgentPaletteMetrics.previewActivityDetailLineCap) more lines")
   }
 
   func testPanelDraftKeepsFileCardsAfterTheOriginalIsDeletedAndRelaunches() throws {

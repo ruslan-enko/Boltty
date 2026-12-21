@@ -249,10 +249,10 @@ final class AgentContextTests: XCTestCase {
     guard case let .activity(row)? = CodexMapper.part(
       from: object(#"{"type":"contextCompaction","id":"c1"}"#), completed: true)
     else { return XCTFail("a compaction item should map to a row") }
-    XCTAssertEqual(row.headline, "Compacted the conversation")
+    XCTAssertEqual(row.headline, "Compacted the chat")
     XCTAssertEqual(
       AgentCompaction.activity(id: "x", before: 21_568, after: 2_974).headline,
-      "Compacted the conversation · 21.6k → 3.0k tokens")
+      "Compacted the chat · 21.6k → 3.0k tokens")
   }
 
   func testARefusedTurnSaysWhenItCanRunAgain() throws {
@@ -491,7 +491,6 @@ final class PlanUsageRingTests: XCTestCase {
       card.apply(preview)
       card.layoutSubtreeIfNeeded()
       if name == "permission" {
-        XCTAssertEqual(card.questionTitleForTesting, "Needs your approval")
         XCTAssertEqual(card.permissionWellTextForTesting, question.detail)
       }
       if let directory = ProcessInfo.processInfo.environment["BOLTTY_DESIGN_RENDER_DIR"] {

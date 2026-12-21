@@ -57,6 +57,9 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
 
   func conversation(id: UUID) -> Conversation? { conversationsByID[id] }
 
+  var automations: [AutomationListRow] = []
+  func automationRows(now: Date) -> [AutomationListRow] { automations }
+
   var pinnedChats: [UUID] = []
   var deletableChats: Set<UUID> = []
   func setPinned(_ pinned: Bool, _ id: UUID) {
@@ -254,7 +257,7 @@ extension AgentPaletteView {
   ) {
     setSessions(
       rows.map {
-        BolttyAISessionItem(
+        var item = BolttyAISessionItem(
           id: $0.id,
           title: $0.title,
           subtitle: $0.subtitle,
@@ -263,6 +266,8 @@ extension AgentPaletteView {
           updatedAt: $0.updatedAt,
           state: $0.state
         )
+        item.workingDirectory = $0.workingDirectory
+        return item
       },
       transcripts: transcripts
     )
@@ -277,7 +282,6 @@ extension FakeBolttyAIConversations {
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID? { nil }
   func switchAgent(_ id: UUID, to providerID: String) -> PromptDraft? { nil }
   func resume(_ id: UUID, at date: Date?) {}
-  func fullOutput(of activityID: String, in id: UUID) async -> String? { nil }
   func branch(_ id: UUID, before questionID: String) -> UUID? { nil }
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? { nil }
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error> {

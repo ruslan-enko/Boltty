@@ -51,7 +51,6 @@ struct SettingsPreview<Content: View>: View {
 }
 
 struct PromptSample: NSViewRepresentable {
-  let clearGlass: Bool
   let look: MascotLook
 
   func makeNSView(context: Context) -> PromptSampleView {
@@ -59,7 +58,7 @@ struct PromptSample: NSViewRepresentable {
   }
 
   func updateNSView(_ view: PromptSampleView, context: Context) {
-    view.show(clearGlass: clearGlass, look: look)
+    view.show(look: look)
   }
 }
 
@@ -87,8 +86,8 @@ final class PromptSampleView: NSView {
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-  func show(clearGlass: Bool, look: MascotLook) {
-    host.apply(surfaceStyle: .bolttyAIPrompt(clearGlass: clearGlass))
+  func show(look: MascotLook) {
+    host.apply(surfaceStyle: .bolttyAIPrompt)
     row.apply(look: look)
   }
 }
@@ -143,72 +142,15 @@ final class PromptSampleRow: NSView {
   }
 }
 
-struct GlassSwatch: NSViewRepresentable {
-  let clearGlass: Bool
-  let look: MascotLook
-
-  func makeNSView(context: Context) -> GlassSwatchView { GlassSwatchView(look: look) }
-
-  func updateNSView(_ view: GlassSwatchView, context: Context) {
-    view.show(clearGlass: clearGlass, look: look)
-  }
-}
-
-final class GlassSwatchView: NSView {
-  private static let shell = CGSize(width: 76, height: 32)
-  private static let face: CGFloat = 22
-
-  private let host: PaletteGlassHost
-  private let face: MascotNSView
-  private let mic = NSImageView()
-
-  init(look: MascotLook) {
-    face = MascotNSView(conversationID: UUID(), look: look)
-    face.reduceMotion = MotionPreferences.reduceMotion
-    host = PaletteGlassHost(content: NSView(), cornerRadius: Self.shell.height / 2, style: .bolttyAIPrompt)
-    super.init(frame: .zero)
-    appearance = NSAppearance(named: .darkAqua)
-    mic.image = BolttyIcon.mic.image(size: 13)
-    mic.contentTintColor = PaletteInk.secondary
-    for view in [host, face, mic] as [NSView] {
-      view.translatesAutoresizingMaskIntoConstraints = true
-      addSubview(view)
-    }
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-  override func layout() {
-    super.layout()
-    let shell = CGRect(
-      x: ((bounds.width - Self.shell.width) / 2).rounded(), y: ((bounds.height - Self.shell.height) / 2).rounded(),
-      width: Self.shell.width, height: Self.shell.height)
-    host.frame = shell
-    host.cornerRadius = shell.height / 2
-    let inset = (shell.height - Self.face) / 2
-    face.frame = CGRect(x: shell.minX + inset, y: shell.minY + inset, width: Self.face, height: Self.face)
-    mic.frame = CGRect(x: shell.maxX - inset - 15, y: shell.minY + (shell.height - 13) / 2, width: 13, height: 13)
-  }
-
-  func show(clearGlass: Bool, look: MascotLook) {
-    host.apply(surfaceStyle: .bolttyAIPrompt(clearGlass: clearGlass))
-    face.apply(look: look)
-  }
-}
-
 struct BackdropSwatch: NSViewRepresentable {
   let backdrop: ChatBackdrop
   let palette: MascotPalette
-  let clearGlass: Bool
   let corner: CGFloat
 
   func makeNSView(context: Context) -> BackdropSwatchView { BackdropSwatchView() }
 
   func updateNSView(_ view: BackdropSwatchView, context: Context) {
-    view.show(backdrop, palette: palette, clearGlass: clearGlass, corner: corner)
+    view.show(backdrop, palette: palette, corner: corner)
   }
 }
 
@@ -244,8 +186,8 @@ final class BackdropSwatchView: NSView {
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-  func show(_ backdrop: ChatBackdrop, palette: MascotPalette, clearGlass: Bool, corner: CGFloat) {
-    host.apply(surfaceStyle: .bolttyAIPrompt(clearGlass: clearGlass))
+  func show(_ backdrop: ChatBackdrop, palette: MascotPalette, corner: CGFloat) {
+    host.apply(surfaceStyle: .bolttyAIPrompt(clearGlass: true, reading: true))
     self.backdrop = backdrop
     self.palette = palette
     self.corner = corner
@@ -281,12 +223,11 @@ struct FinderSelectionSample: NSViewRepresentable {
   let attaches: Bool
   let agent: AgentId?
   let look: MascotLook
-  let clearGlass: Bool
 
   func makeNSView(context: Context) -> FinderSelectionSampleView { FinderSelectionSampleView(look: look) }
 
   func updateNSView(_ view: FinderSelectionSampleView, context: Context) {
-    view.show(attaches: attaches, agent: agent, look: look, clearGlass: clearGlass)
+    view.show(attaches: attaches, agent: agent, look: look)
   }
 }
 
@@ -339,8 +280,8 @@ final class FinderSelectionSampleView: NSView {
     host.cornerRadius = Self.corner
   }
 
-  func show(attaches: Bool, agent: AgentId?, look: MascotLook, clearGlass: Bool) {
-    host.apply(surfaceStyle: .bolttyAIPrompt(clearGlass: clearGlass))
+  func show(attaches: Bool, agent: AgentId?, look: MascotLook) {
+    host.apply(surfaceStyle: .bolttyAIPrompt)
     row.apply(look: look, agent: agent)
     guard attaches != self.attaches else { return }
     let first = self.attaches == nil
@@ -429,12 +370,11 @@ final class ArrivingWordsSampleView: NSView {
 struct DictationSample: NSViewRepresentable {
   let phrase: String
   let look: MascotLook
-  let clearGlass: Bool
 
   func makeNSView(context: Context) -> DictationSampleView { DictationSampleView(look: look) }
 
   func updateNSView(_ view: DictationSampleView, context: Context) {
-    view.show(phrase: phrase, look: look, clearGlass: clearGlass)
+    view.show(phrase: phrase, look: look)
   }
 }
 
@@ -472,8 +412,8 @@ final class DictationSampleView: NSView {
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-  func show(phrase: String, look: MascotLook, clearGlass: Bool) {
-    host.apply(surfaceStyle: .bolttyAIPrompt(clearGlass: clearGlass))
+  func show(phrase: String, look: MascotLook) {
+    host.apply(surfaceStyle: .bolttyAIPrompt)
     face.apply(look: look)
     words.configure(
       phrase: phrase, colors: VoiceEdgeGlowLayout.rayColors(from: look.palette),

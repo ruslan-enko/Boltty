@@ -78,6 +78,7 @@ enum AutomationWords {
     case .agentSpent: String(localized: "Skipped: the agent's limit was used up")
     case .folderGone: String(localized: "Paused: its folder is gone")
     case .failedTooOften: String(localized: "Paused after three failures in a row")
+    case .byPerson: String(localized: "automation.paused.byPerson", defaultValue: "Paused", comment: "An automation the person switched off in the chat list")
     }
   }
 

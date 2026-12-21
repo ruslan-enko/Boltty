@@ -196,12 +196,6 @@ enum OpenCodeMapper {
     return text.isEmpty ? nil : text
   }
 
-  /// A cut output ends "[lines 1001-2000 of 3000 cut (5 KB); full output saved to <path>]" (2.4.5).
-  static func savedOutputPath(in output: String) -> String? {
-    guard let marker = output.range(of: "full output saved to ", options: .backwards) else { return nil }
-    let path = output[marker.upperBound...].prefix { $0 != "]" && !$0.isNewline }
-    return path.hasPrefix("/") ? String(path) : nil
-  }
 
   /// A code-mode `execute` call names what its script called in `toolCalls`.
   static func calls(in metadata: JSONValue?) -> String? {

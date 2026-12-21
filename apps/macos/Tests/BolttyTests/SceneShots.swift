@@ -32,8 +32,150 @@ struct Scene {
       stage.conversations.pinnedChats = Array(rows.suffix(2).map(\.id))
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     },
-    Scene(name: "chat", summary: "a finished chat: question, folded work, answer, Copy") { stage in
+    Scene(name: "list-now", summary: "the chat list on Now: a permission and a question to answer, one working, one done unread") { stage in
+      var rows = stage.conversations.rows
+      @MainActor func waits(_ index: Int, _ question: AgentQuestion) {
+        rows[index].state = .blocked
+        stage.conversations.previews[rows[index].id] = BolttyAISessionPreview(
+          id: rows[index].id, title: rows[index].title, agent: rows[index].agent, state: .blocked,
+          body: question.prompt, question: question)
+      }
+      waits(0, SceneText.permission)
+      if rows.count > 1 { waits(1, SceneText.question) }
+      if rows.count > 2 { rows[2].state = .running }
+      if rows.count > 3 { rows[3].state = .finished; rows[3].hasUnread = true }
+      stage.conversations.rows = rows
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+    },
+    Scene(name: "list-chats", summary: "the chat list on Chats: rows by day") { stage in
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.historyTabsForTesting.onSelect?(.chats)
+    },
+    Scene(name: "list-quiet", summary: "the chat list with nothing waiting or unread: Now has no badge") { stage in
+      stage.conversations.rows = stage.conversations.rows.map { row in
+        var row = row
+        row.hasUnread = false
+        row.state = .finished
+        return row
+      }
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.historyTabsForTesting.onSelect?(.now)
+    },
+    Scene(name: "list-folder-open", summary: "the chat list on Chats: folders open, the pointer over the first heading") { stage in
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.historyTabsForTesting.onSelect?(.chats)
+      stage.view.folderHeadersForTesting.first?.hoverForTesting()
+    },
+    Scene(name: "list-folder-collapsed", summary: "the chat list on Chats with every folder collapsed to its heading") { stage in
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.historyTabsForTesting.onSelect?(.chats)
+      stage.view.collapseAllFoldersForTesting()
+    },
+    Scene(name: "list-folders", summary: "the chat list on Chats with chats from several folders, long titles and names") { stage in
+      let home = NSHomeDirectory()
+      let folders = [home + "/Projects/zima-admin", home, home + "/Projects/boltty-history-pages-patch-experiment",
+                     home + "/enko.work", home + "/Projects/zima-admin"]
+      let titles = [
+        "Server Upload Media",
+        "а яка дирка тут в діаметре там де вона закінчується? flow через мембрану і далі в корпус",
+        "Disable gradient animation on load (fork #1) and keep the shimmer on rows that work",
+        "/emil:animation-performance",
+        "3d Printer Settings",
+      ]
+      stage.conversations.rows = stage.conversations.rows.prefix(titles.count).enumerated().map { index, row in
+        var item = BolttyAISessionItem(
+          id: row.id, title: titles[index], subtitle: row.subtitle, agent: row.agent, isCurrent: false,
+          updatedAt: row.updatedAt)
+        item.workingDirectory = folders[index]
+        item.hasUnread = index == 2
+        item.state = index == 1 ? .running : row.state
+        return item
+      }
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.historyTabsForTesting.onSelect?(.chats)
+    },
+    Scene(name: "list-automations", summary: "the chat list on Automations: three scheduled, one paused, and suggestions") { stage in
+      let ids = stage.conversations.rows.map(\.id)
+      stage.conversations.automations = [
+        AutomationListRow(id: UUID(), name: "Morning inbox summary", agent: .claude,
+                          caption: "Weekdays 9:00 · next in 14 h", isOn: true, isWarning: false, latestChat: ids.first),
+        AutomationListRow(id: UUID(), name: "Check the build", agent: .codex,
+                          caption: "Hourly · next in 22 min", isOn: true, isWarning: false, latestChat: nil),
+        AutomationListRow(id: UUID(), name: "Tidy Downloads", agent: .opencode,
+                          caption: "Paused after 3 failures", isOn: false, isWarning: true, latestChat: nil),
+        AutomationListRow(id: UUID(), name: "Weekly notes", agent: .grok,
+                          caption: "Fri 15:47 · Paused", isOn: false, isWarning: false, latestChat: nil),
+      ]
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.historyTabsForTesting.onSelect?(.automations)
+    },
+    Scene(name: "chat", summary: "a finished chat: question, answer, Copy, and the turn's work folded into one row") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+    },
+    Scene(name: "chat-question", summary: "two turns: a follow-up of three lines, the pointer over it showing its row") { stage in
+      var chat = stage.chat(state: .finished, reply: SceneText.answer, done: true)
+      let later = Date().addingTimeInterval(-2)
+      chat.1.append(ConversationMessage(
+        id: "u2", role: .user, createdAt: later, completedAt: later,
+        parts: [.text(TextPart(id: "u2-text", kind: .text, text: """
+        Yes, move them into a Screenshots folder. Keep the ones from this week on the Desktop, \
+        and put anything older than a month into a subfolder named by its year.
+        """))]))
+      chat.1.append(ConversationMessage(
+        id: "a2", role: .agent, createdAt: later, completedAt: later,
+        parts: [.text(TextPart(id: "a2-text", kind: .text, text: "Moved 11 into **Screenshots**, 3 stayed on the Desktop."))]))
+      stage.open(chat)
+      try await Task.sleep(for: .seconds(0.3))
+      SceneViews.all(PaletteChatMessageView.self, in: stage.view).forEach { $0.hoverForTesting(true) }
+    },
+    Scene(name: "chat-answer", summary: "an answer with every kind of block: headings, a list, code, a table, a quote, a link") { stage in
+      let answer = """
+      ## Screenshots, sorted
+
+      I renamed **14 files** and moved them into `~/Desktop/Screenshots`. Two were taken in the same \
+      second, so the second one ends in ` (2)`.
+
+      ### What changed
+
+      1. Each name is the date it was *taken*, not copied.
+      2. Older than a month goes into a folder by year.
+      3. Nothing else on the Desktop was touched.
+
+      ```bash
+      mdls -name kMDItemContentCreationDate ~/Desktop/*.png
+      mv -n "Screenshot 1.png" "2026-10-24 18.02.11.png"
+      ```
+
+      | Folder | Files |
+      |---|---|
+      | Screenshots | 11 |
+      | Screenshots/2025 | 3 |
+
+      > A screenshot copied from another Mac keeps the date it was taken there.
+
+      See [Apple's guide](https://support.apple.com/102646) for where screenshots are saved.
+      """
+      stage.open(stage.chat(state: .finished, reply: answer, done: true))
+      try await Task.sleep(for: .seconds(0.3))
+      stage.view.previewCardForTesting.scrollToLatestForTesting()
+    },
+    Scene(name: "chat-edges", summary: "a chat scrolled between its ends: words passing under the header and the composer") { stage in
+      try await Scene.named("chat-answer")?.stage(stage)
+      let scroll = stage.view.previewCardForTesting.transcriptScroll
+      let clip = scroll.contentView
+      clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY - 95))
+      scroll.reflectScrolledClipView(clip)
+      try await Task.sleep(for: .seconds(0.4))
+    },
+    Scene(name: "chat-turn-open", summary: "a finished turn's work row opened: its steps, one opened in place") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      try await Task.sleep(for: .seconds(0.3))
+      guard let row = SceneViews.first(PaletteTurnWorkView.self, in: stage.view) else { return }
+      row.pressForTesting()
+      try await Task.sleep(for: .seconds(0.2))
+      SceneViews.all(TurnStepRow.self, in: stage.view).last?.accessibilityPerformPress()
+      try await Task.sleep(for: .seconds(0.3))
+      stage.view.previewCardForTesting.scrollToLatestForTesting()
     },
     Scene(name: "chat-changes", summary: "a finished turn that edited files: the summary's +added −removed") { stage in
       var (id, messages, state) = stage.chat(state: .finished, reply: SceneText.answer, done: true)
@@ -49,10 +191,158 @@ struct Scene {
       ], at: 2)
       stage.open((id, messages, state))
     },
-    Scene(name: "chat-working", summary: "a turn at work: the working line under the question") { stage in
+    Scene(name: "chat-files", summary: "a turn that made files for the person: a picture, a PDF, an archive") { stage in
+      var (id, messages, state) = stage.chat(state: .finished, reply: "Here are the three files: the chart, the report and everything zipped.", done: true)
+      let folder = FileManager.default.temporaryDirectory.appendingPathComponent("boltty-scene-files")
+      try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let picture = folder.appendingPathComponent("Screenshots by month.png")
+      let image = NSImage(size: NSSize(width: 640, height: 400), flipped: false) { rect in
+        NSGradient(colors: [OKLCH(0.55, 0.15, 250).color, OKLCH(0.75, 0.15, 60).color])?.draw(in: rect, angle: 30)
+        for index in 0..<6 {
+          NSColor.white.withAlphaComponent(0.85).setFill()
+          let height = CGFloat([120, 200, 160, 280, 220, 300][index])
+          NSBezierPath(roundedRect: NSRect(x: 60 + CGFloat(index) * 90, y: 50, width: 56, height: height), xRadius: 8, yRadius: 8).fill()
+        }
+        return true
+      }
+      if let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+         let png = rep.representation(using: .png, properties: [:]) { try? png.write(to: picture) }
+      let pdf = folder.appendingPathComponent("Screenshots report.pdf")
+      let page = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 594))
+      page.string = "Screenshots report\n\n14 screenshots renamed by the date they were taken.\n11 moved into Screenshots, 3 stayed on the Desktop."
+      page.textColor = .black
+      page.backgroundColor = .white
+      page.font = NSFont(name: "Helvetica", size: 28)
+      try? page.dataWithPDF(inside: page.bounds).write(to: pdf)
+      let archive = folder.appendingPathComponent("Screenshots.zip")
+      try? Data(repeating: 0, count: 2_400_000).write(to: archive)
+      var made = AgentActivity(id: "m1", name: "bash", summary: "Made the files", state: .completed, files: [], kind: .command)
+      made.made = [picture.path, pdf.path, archive.path]
+      messages[1].parts.insert(.activity(made), at: 2)
+      stage.open((id, messages, state))
+      try await Task.sleep(for: .seconds(1.5))
+    },
+    Scene(name: "chat-background", summary: "a finished turn that left a dev server and a subagent running, each with its own Stop") { stage in
+      stage.open(stage.chat(state: .finished, reply: "The dev server is up on localhost:5173 and a subagent is still checking the links.", done: true)) { preview in
+        preview.backgroundWork = [
+          BackgroundTask(id: "b1", kind: .command, summary: "npm run dev -- --port 5173"),
+          BackgroundTask(id: "b2", kind: .agent, summary: "Check every link in the docs folder"),
+        ]
+        preview.canStopBackgroundWork = true
+      }
+      try await Task.sleep(for: .seconds(1))
+    },
+    Scene(name: "chat-work-cards", summary: "a finished turn's work open: a thought, a read on one line, a command with output, an edit's diff") { stage in
+      let start = Date().addingTimeInterval(-48)
+      func ran(_ id: String, _ command: String, _ output: String?, _ at: TimeInterval, _ took: TimeInterval) -> ConversationPart {
+        .activity(AgentActivity(
+          id: id, name: "bash", summary: command, state: .completed, detail: output,
+          startedAt: start.addingTimeInterval(at), endedAt: start.addingTimeInterval(at + took),
+          kind: .command, input: command))
+      }
+      let parts: [ConversationPart] = [
+        .reasoning(TextPart(id: "r1", kind: .reasoning, text: "**Reading the dates**\n\nEach screenshot keeps its moment in the metadata, not in the copy date.")),
+        .activity(AgentActivity(id: "d1", name: "read", summary: "rename.sh", state: .completed, kind: .read)),
+        ran("t1", "ls ~/Desktop", "14 screenshots, 3 folders", 2, 0.3),
+        .activity(AgentActivity(
+          id: "e1", name: "edit", summary: "Edited rename.sh", state: .completed,
+          files: [NSHomeDirectory() + "/Desktop/rename.sh"],
+          diff: FileDiff.between(
+            "for f in *.png; do\n  mv -n \"$f\" \"$d.png\"\ndone\n",
+            "for f in *.png; do\n  d=$(mdls -raw -name kMDItemContentCreationDate \"$f\")\n  mv -n \"$f\" \"$d.png\"\ndone\n"),
+          kind: .edit)),
+        .text(TextPart(id: "a1-text", kind: .text, text: "Done. I renamed **14 screenshots** to `2026-10-24 18.02.11.png` and so on.")),
+      ]
+      let id = UUID()
+      let messages = [
+        ConversationMessage(id: "u1", role: .user, createdAt: start,
+          parts: [.text(TextPart(id: "u1-text", kind: .text, text: SceneText.request))]),
+        ConversationMessage(id: "a1", role: .agent, createdAt: start, completedAt: start.addingTimeInterval(41), parts: parts),
+      ]
+      stage.conversations.conversationsByID[id] = Conversation(
+        id: id, providerID: AgentId.claude.rawValue, title: SceneText.request, workingDirectory: NSHomeDirectory())
+      stage.open((id, messages, .finished))
+      try await Task.sleep(for: .seconds(0.3))
+      stage.view.previewCardForTesting.transcriptScroll.contentView.scroll(to: .zero)
+      try await Task.sleep(for: .seconds(0.2))
+    },
+    Scene(name: "chat-work-picture", summary: "reads folded to lines, a picture the agent looked at standing in its block") { stage in
+      let start = Date().addingTimeInterval(-30)
+      let shot = try XCTUnwrap(Bundle.main.url(forResource: "stage-wallpaper", withExtension: "webp"))
+      func read(_ id: String, _ command: String, _ kind: AgentActivity.Kind) -> ConversationPart {
+        .activity(AgentActivity(
+          id: id, name: "bash", summary: command, state: .completed, detail: "1  body {\n2    margin: 0;\n3  }",
+          startedAt: start, endedAt: start.addingTimeInterval(0.4), kind: kind, input: command))
+      }
+      let parts: [ConversationPart] = [
+        .reasoning(TextPart(id: "r1", kind: .reasoning, text: "**Verifying hover styles and CSS structure**")),
+        read("n1", "nl -ba styles.css | sed -n '2780,2975p;3365,3450p;3680,3735p'", .read),
+        read("n2", "rg -n \"@media \\(hover: hover\\)\" styles.css assets/css ai/index.html", .search),
+        read("n3", "nl -ba styles.css | sed -n '3860,4070p'", .read),
+        .activity(AgentActivity(
+          id: "p1", name: "view_image", summary: "Viewed " + shot.lastPathComponent, state: .completed,
+          files: [shot.path], startedAt: start, endedAt: start.addingTimeInterval(0.2), kind: .read)),
+        .text(TextPart(id: "a1-text", kind: .text, text: "The hover styles only apply where a pointer can hover, and the backdrop reads as intended.")),
+      ]
+      let id = UUID()
+      let messages = [
+        ConversationMessage(id: "u1", role: .user, createdAt: start,
+          parts: [.text(TextPart(id: "u1-text", kind: .text, text: "Check the hover styles against the backdrop"))]),
+        ConversationMessage(id: "a1", role: .agent, createdAt: start, completedAt: start.addingTimeInterval(12), parts: parts),
+      ]
+      stage.conversations.conversationsByID[id] = Conversation(
+        id: id, providerID: AgentId.codex.rawValue, title: "Hover styles", workingDirectory: NSHomeDirectory())
+      stage.open((id, messages, .finished))
+      try await Task.sleep(for: .seconds(0.8))
+    },
+    Scene(name: "chat-work-output", summary: "a long command standing open by itself: wrapped lines, the preview cut") { stage in
+      let start = Date().addingTimeInterval(-20)
+      let command = "git status --short && rg -n -C 3 \"work-reel|role=.*button|tabindex|data-media-has-detail\" assets/js index.html | sed -n '1,260p'"
+      let output = [
+        "M assets/js/work-reel.js",
+        "M assets/js/feed-filters.js",
+        "assets/js/work-reel.js-29-",
+        "assets/js/work-reel.js-30-  function createTile(item, index, reduceMotion) {",
+        "assets/js/work-reel.js-31-    var tile = document.createElement(\"div\");",
+        "assets/js/work-reel.js:32:    tile.className = \"work-reel-tile\";",
+        "assets/js/work-reel.js-33-    tile.setAttribute(\"role\", \"button\");",
+        "assets/js/work-reel.js:34:    tile.setAttribute(\"tabindex\", \"-1\");",
+        "assets/js/work-reel.js-35-    tile.setAttribute(\"aria-label\", \"Open \" + labelFor(item, index) + \", \" + kindFor(item));",
+        "assets/js/work-reel.js-36-    tile.setAttribute(\"aria-haspopup\", \"dialog\");",
+        "assets/js/work-reel.js-37-    tile.dataset.mediaType = item.type;",
+        "--",
+        "assets/js/work-reel.js-150-  }",
+        "assets/js/work-reel.js-151-  for (var copy = 0; copy < REPEATS; copy++) {",
+        "assets/js/work-reel.js-152-    for (var item = 0; item < tilesForCopy * media.length; item++) {",
+        "assets/js/work-reel.js-153-      if (!matches(item)) continue;",
+        "assets/js/work-reel.js-154-      wrap.appendChild(createTile(item, index, reduceMotion));",
+        "assets/js/work-reel.js-155-    }",
+        "assets/js/work-reel.js-156-  }",
+        "assets/js/feed-filters.js:12:  var tile = document.querySelector(\".work-reel-tile\");",
+        "assets/js/feed-filters.js-13-  if (!tile) return;",
+        "assets/js/feed-filters.js-14-  tile.setAttribute(\"aria-pressed\", String(active));",
+      ].joined(separator: "\n")
+      let id = UUID()
+      let messages = [
+        ConversationMessage(id: "u1", role: .user, createdAt: start,
+          parts: [.text(TextPart(id: "u1-text", kind: .text, text: SceneText.request))]),
+        ConversationMessage(id: "a1", role: .agent, createdAt: start, completedAt: start.addingTimeInterval(4), parts: [
+          .activity(AgentActivity(
+            id: "t1", name: "bash", summary: command, state: .completed, detail: output,
+            startedAt: start.addingTimeInterval(1), endedAt: start.addingTimeInterval(4),
+            kind: .command, input: command)),
+          .text(TextPart(id: "a1-text", kind: .text, text: "The reel's tiles now carry the button role.")),
+        ]),
+      ]
+      stage.conversations.conversationsByID[id] = Conversation(
+        id: id, providerID: AgentId.claude.rawValue, title: SceneText.request, workingDirectory: NSHomeDirectory())
+      stage.open((id, messages, .finished))
+      try await Task.sleep(for: .seconds(0.4))
+    },
+    Scene(name: "chat-working", summary: "a turn at work: the deck under the question, its edges over the Now card") { stage in
       stage.open(stage.chat(state: .running, reply: nil, done: false), canStop: true)
     },
-    Scene(name: "chat-working-open", summary: "a turn at work with the working line opened to its steps") { stage in
+    Scene(name: "chat-working-open", summary: "a turn at work: a command running in the Now card, Stop and Skip this step") { stage in
       var (id, messages, state) = stage.chat(state: .running, reply: nil, done: false)
       messages[1].parts.insert(.reasoning(TextPart(
         id: "r1", kind: .reasoning,
@@ -61,10 +351,30 @@ struct Scene {
         id: "t3", name: "bash", summary: "for f in *.png; do mv \"$f\" …; done", state: .running,
         detail: "Screenshot 2026-10-24 at 18.02.11.png → 2026-10-24 18.02.11.png", startedAt: Date())))
       stage.open((id, messages, state), canStop: true)
-      try await Task.sleep(for: .seconds(0.3))
-      _ = SceneViews.first(PaletteWorkingLineView.self, in: stage.view)?.accessibilityPerformPress()
+      try await Task.sleep(for: .seconds(0.4))
     },
-    Scene(name: "chat-streaming", summary: "a reply still growing, the working line stood aside") { stage in
+    Scene(name: "chat-working-plan", summary: "a turn at work with the agent's plan under the Now card, a note on a step") { stage in
+      var (id, messages, state) = stage.chat(state: .running, reply: nil, done: false)
+      messages[1].parts.append(.activity(AgentPlan.activity(id: "plan", steps: [
+        PlanStep(text: "Read the screenshots' dates", status: .completed),
+        PlanStep(text: "Rename every screenshot", status: .inProgress),
+        PlanStep(text: "Move them into a Screenshots folder", status: .pending),
+        PlanStep(text: "Check nothing was overwritten", status: .pending),
+        PlanStep(text: "List what changed", status: .pending),
+        PlanStep(text: "Empty the Trash", status: .pending),
+      ])))
+      messages[1].parts.append(.activity(AgentActivity(
+        id: "t3", name: "bash", summary: "Renaming the screenshots", state: .running,
+        detail: "Screenshot 2026-10-24 at 18.02.11.png → 2026-10-24 18.02.11.png", startedAt: Date(),
+        kind: .command, input: "for f in *.png; do mv \"$f\" …; done")))
+      stage.open((id, messages, state), canStop: true)
+      try await Task.sleep(for: .seconds(0.3))
+      guard let row = SceneViews.first(DeckPlanRow.self, in: stage.view) else { return }
+      _ = row.accessibilityPerformPress()
+      _ = stage.view.notePlanStep("keep the original names in a list", delivered: true)
+      try await Task.sleep(for: .seconds(0.3))
+    },
+    Scene(name: "chat-streaming", summary: "a reply still growing, the deck stood aside") { stage in
       stage.open(stage.chat(state: .running, reply: SceneText.partial, done: false), canStop: true)
     },
     Scene(name: "chat-queued", summary: "a turn at work with a follow-up queued behind it") { stage in
@@ -103,10 +413,6 @@ struct Scene {
         if let key { window.sendEvent(key) }
       }
       try await Task.sleep(for: .seconds(0.5))
-    },
-    Scene(name: "chat-attach", summary: "the + list over a chat's composer") { stage in
-      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
-      stage.view.perform(Selector(("attachButtonPressed")))
     },
     Scene(name: "chat-mention", summary: "the @ list over a chat's composer, files and chats") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
@@ -246,9 +552,15 @@ final class SceneStage {
     let id = UUID()
     let start = Date().addingTimeInterval(-48)
     func step(_ id: String, _ summary: String, _ at: TimeInterval) -> AgentActivity {
-      AgentActivity(
+      var made = AgentActivity(
         id: id, name: "bash", summary: summary, state: .completed, files: [],
-        startedAt: start.addingTimeInterval(at), endedAt: start.addingTimeInterval(at + 3))
+        startedAt: start.addingTimeInterval(at), endedAt: start.addingTimeInterval(at + 3), kind: .command)
+      made.input = summary
+      made.exitCode = 0
+      made.detail = id == "t1"
+        ? "Screenshot 1.png\nScreenshot 2.png\nScreenshot 3.png"
+        : "kMDItemContentCreationDate = 2026-10-24 18:02:11 +0000\nkMDItemContentCreationDate = 2026-10-24 18:02:11 +0000"
+      return made
     }
     var parts: [ConversationPart] = [
       .activity(step("t1", "ls ~/Desktop", 2)),
@@ -441,13 +753,22 @@ final class SceneShots: XCTestCase {
     window.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
     window.collectionBehavior = [.canJoinAllSpaces, .stationary]
     let sunset = SunsetView(frame: CGRect(origin: .zero, size: screen.frame.size))
-    window.contentView = sunset
+    window.contentView = ProcessInfo.processInfo.environment["BOLTTY_SCENE_GROUND"] == "page"
+      ? Self.page(screen.frame.size) : sunset
     window.setFrame(screen.frame, display: true)
     window.orderFrontRegardless()
     sunset.dawn()
     backdrop = window
     CGWarpMouseCursorPosition(CGPoint(x: 2, y: screen.frame.height / 2))
     try await Task.sleep(for: .seconds(1.5))
+  }
+
+  private static func page(_ size: CGSize) -> NSView {
+    let view = NSTextView(frame: CGRect(origin: .zero, size: size))
+    view.appearance = NSAppearance(named: .aqua)
+    view.font = .systemFont(ofSize: 15)
+    view.string = String(repeating: "A white page of black words stands behind the panel, and the chat is read over it. ", count: 400)
+    return view
   }
 
   override func tearDown() async throws {
@@ -509,7 +830,6 @@ final class SceneShots: XCTestCase {
     conversations.deletableChats = Set(conversations.rows.map(\.id))
     let controller = AgentPaletteController(model: model, conversations: conversations)
     let view = controller.window!.contentView as! AgentPaletteView
-    view.shellUsesClearGlass = true
     retained.append(conversations)
     return SceneStage(controller: controller, conversations: conversations, view: view)
   }
@@ -565,5 +885,9 @@ enum SceneViews {
     if let match = view as? T { return match }
     for child in view.subviews { if let match = first(type, in: child) { return match } }
     return nil
+  }
+
+  static func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
+    (view as? T).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) }
   }
 }

@@ -465,7 +465,7 @@ final class PaletteActivityContactSheet: XCTestCase {
         view.previewCardForTesting.scrollForTesting(to: 0)
       })
       if state == .running {
-        let line = view.previewCardForTesting.workingLineForTesting
+        let line = view.previewCardForTesting.deckForTesting
         line.layoutSubtreeIfNeeded()
         let scale: CGFloat = 4
         let size = line.bounds.size
@@ -490,7 +490,7 @@ final class PaletteActivityContactSheet: XCTestCase {
         continue
       }
       if state == .finished {
-        view.previewCardForTesting.turnHeaderForTesting("u0")?.pressForTesting()
+        view.previewCardForTesting.turnWorkForTesting("u0")?.pressForTesting()
         try write(ground, to: directory.appendingPathComponent("reference-answer-unfolded.png"), rect: rect,
                   settle: {
           view.previewCardForTesting.messageRowForTesting("a0")?.activityGroupsForTesting.first?.pressForTesting()
@@ -793,29 +793,6 @@ final class PaletteActivityContactSheet: XCTestCase {
     try write(ground, to: directory.appendingPathComponent("question.png"),
       rect: view.unifiedSurfaceFrameForTesting.insetBy(dx: -16, dy: -16))
     print("BOLTTY_QUESTION \(directory.path)")
-  }
-
-  func testRenderTheTurnHeader() throws {
-    guard let dir = ProcessInfo.processInfo.environment["BOLTTY_CONTACT_SHEET"] else {
-      throw XCTSkip("set BOLTTY_CONTACT_SHEET to render")
-    }
-    let ground = NSView(frame: CGRect(x: 0, y: 0, width: 220, height: 40))
-    ground.appearance = NSAppearance(named: .darkAqua)
-    ground.wantsLayer = true
-    ground.layer?.backgroundColor = NSColor(calibratedWhite: 0.06, alpha: 1).cgColor
-    let header = PaletteTurnHeaderView()
-    ground.addSubview(header)
-    NSLayoutConstraint.activate([
-      header.leadingAnchor.constraint(equalTo: ground.leadingAnchor, constant: 12),
-      header.trailingAnchor.constraint(equalTo: ground.trailingAnchor, constant: -12),
-      header.centerYAnchor.constraint(equalTo: ground.centerYAnchor),
-    ])
-    let start = Date(timeIntervalSince1970: 0)
-    header.apply(PaletteTurnHeader(
-      id: "turn", startedAt: start, endedAt: start.addingTimeInterval(4860),
-      isRunning: false, isCollapsed: true))
-    let url = URL(fileURLWithPath: dir).appendingPathComponent("turn-header.png")
-    try write(ground, to: url)
   }
 
   private func write(

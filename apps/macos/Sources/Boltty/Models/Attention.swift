@@ -104,7 +104,7 @@ extension Attention {
     case .waiting: ask == .approval ? String(localized: "Needs your approval") : String(localized: "Needs your answer")
     case .failed: String(localized: "Didn't finish")
     case .interrupted: String(localized: "Interrupted")
-    case .rateLimited: String(localized: "Rate limited")
+    case .rateLimited: String(localized: "Limit reached")
     case .idle: String(localized: "Done")
     }
   }

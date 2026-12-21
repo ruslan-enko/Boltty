@@ -152,8 +152,26 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       self?.hide()
     }
     panelView.onRefused = { [weak self] in self?.onPromptRefused?() }
+    panelView.onNewChatInFolder = { [weak self] folder in self?.useWorkingDirectory(folder) }
     panelView.onAnswerQuestion = { [weak self] sessionID, question, answers in
       self?.answer(question, with: answers, in: sessionID)
+    }
+    panelView.questionForSession = { [weak self] sessionID in
+      self?.conversations?.preview(for: sessionID)?.question
+    }
+    panelView.onAnswerFromList = { [weak self] _, question, answers in
+      self?.answerFromList(question, with: answers)
+    }
+    panelView.automationRowsProvider = { [weak self] in
+      self?.conversations?.automationRows(now: Date()) ?? []
+    }
+    panelView.onAutomationToggle = { [weak self] automationID, isOn in
+      guard let self else { return }
+      self.conversations?.setAutomation(automationID, isOn: isOn)
+      self.syncSessionsToPanel()
+    }
+    panelView.onStartSuggestion = { [weak self] suggestion in
+      self?.startAutomation(named: suggestion.name, request: suggestion.request, repeating: suggestion.schedule)
     }
     panelView.onCancelQueuedPrompt = { [weak self] sessionID in
       guard let self else { return nil }
@@ -173,14 +191,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     panelView.onSessionContextMenu = { [weak self] sessionID, event, row in
       self?.showSessionMenu(for: sessionID, with: event, from: row)
-    }
-    panelView.onSessionMoreMenu = { [weak self] sessionID, button in
-      guard let self, let menu = self.sessionMenu(for: sessionID) else { return }
-      PaletteHelpPresenter.shared.dismiss()
-      self.suppressResignHideWorkItem?.cancel()
-      self.suppressResignHide = true
-      self.panelView.showMenu(menu, under: button)
-      self.suppressResignHide = false
     }
     panelView.onContentSizeChange = { [weak self] in
       self?.panelView.layoutSubtreeIfNeeded()
@@ -284,9 +294,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.onChooseAttachments = { [weak self] in
       self?.chooseAttachments()
     }
-    panelView.onAttachMenu = { [weak self] in
-      self?.showAttachList()
-    }
     panelView.onRegionEvent = { [weak self] in self?.regionEvent($0) }
     panelView.onSurfaceSizesChange = { sizes in
       sizes.save()
@@ -339,7 +346,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     model.$settings
       .sink { [weak self] settings in
         self?.applyDictationLanguage(settings)
-        self?.panelView.shellUsesClearGlass = settings.panelClearGlass
       }
       .store(in: &cancellables)
 
@@ -1255,45 +1261,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     ]
   }
 
-  private func showAttachList() {
-    var actions = [
-      PaletteAction(
-        String(localized: "Choose Files…"), icon: .doc, section: Self.attachSection, keys: ComposerChord.attach.display
-      ) { [weak self] in self?.chooseAttachments() },
-    ]
-    do {
-      actions.append(PaletteAction(
-        String(localized: "attach.screenArea", defaultValue: "Area of the Screen", comment: "In the + list: drag across the screen to add a region"),
-        icon: .region, section: Self.attachSection,
-        detail: String(localized: "attach.screenArea.detail", defaultValue: "Drag across the screen", comment: "How an area of the screen is added, after its row in the + list")
-      ) { [weak self] in self?.panelView.showAreaHint() })
-    }
-    actions.append(PaletteAction(
-      String(localized: "attach.mention", defaultValue: "Files and Chats", comment: "In the + list: opens the @ list in the composer"),
-      icon: .link, section: Self.attachSection, keys: "@"
-    ) { [weak self] in self?.panelView.beginMention() })
-    if model.settings.attachesFinderSelection {
-      actions.append(PaletteAction(
-        String(localized: "attach.finder", defaultValue: "Selected in Finder", comment: "In the + list: adds the files selected in Finder"),
-        icon: .folder, section: Self.attachSection
-      ) { [weak self] in self?.attachFinderSelection() })
-    }
-    panelView.showActionPalette(actions, placeholder: Self.actionsPlaceholder, fromAttach: true)
-  }
-
-  static let attachSection = String(localized: "attach.section", defaultValue: "Add to Message", comment: "Heading of the list the + button opens")
-
-  private func attachFinderSelection() {
-    let service = finderSelection
-    Task { @MainActor [weak self] in
-      let urls = await service.selection()
-      guard let self, self.isShowing else { return }
-      guard !urls.isEmpty else { return NSSound.beep() }
-      self.panelView.appendAttachments(urls)
-      _ = self.panelView.focusField()
-    }
-  }
-
   private static func keyed(_ item: NSMenuItem, _ chord: ChatChord) -> NSMenuItem {
     item.keyEquivalent = chord.key
     item.keyEquivalentModifierMask = chord.modifiers
@@ -1349,33 +1316,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     beginAddressing(forked)
   }
 
-  private func showAllOutput(of activity: AgentActivity, from source: NSView, done: @escaping () -> Void) {
-    guard let conversations, let id = panelView.addressedSessionID else { return done() }
-    Task { @MainActor [weak source] in
-      defer { done() }
-      let whole = await conversations.fullOutput(of: activity.id, in: id) ?? activity.detail ?? ""
-      guard let source, !whole.isEmpty, let file = Self.outputFile(for: activity, holding: whole)
-      else { return NSSound.beep() }
-      FileQuickLookStore.shared.show(url: file, from: source)
-    }
-  }
 
-  private static func outputFile(for activity: AgentActivity, holding text: String) -> URL? {
-    let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("Boltty/Output", isDirectory: true)
-    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let name = activity.headline.components(separatedBy: CharacterSet(charactersIn: "/:\\\n")).joined(separator: " ")
-      .trimmingCharacters(in: .whitespaces).prefix(60)
-    let file = folder.appendingPathComponent((name.isEmpty ? "Output" : String(name)) + ".txt")
-    let prompt = AgentActivityGroup.kind(of: activity) == .command ? "$ " : ""
-    let shown = activity.input.map { "\(prompt)\($0)\n\n" } ?? ""
-    do {
-      try (shown + TerminalText.clean(text)).write(to: file, atomically: true, encoding: .utf8)
-      return file
-    } catch {
-      return nil
-    }
-  }
 
   private func perform(_ action: ChatAction) {
     if case let .message(message) = action { return perform(message) }
@@ -1407,9 +1348,38 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       Task { @MainActor in
         if await !conversations.stopBackgroundWork(id, tasks: tasks) { NSSound.beep() }
       }
+    case .stopTurn:
+      Task { await conversations?.stopConversation(id: id) }
+    case .skipStep:
+      skipStep(in: id)
+    case let .steer(words):
+      steer(words, in: id)
     case .expand:
       expandRegionChat()
     }
+  }
+
+  private func steer(_ words: String, in id: UUID) {
+    guard let conversations, let preview = conversations.preview(for: id), preview.isBusy || preview.question != nil
+    else { return }
+    if preview.canSteer {
+      conversations.steerFollowUp(words, pictures: [], draft: nil, to: id)
+    } else {
+      conversations.queueFollowUp(words, pictures: [], draft: nil, to: id)
+    }
+    refreshAddressedPreview(id)
+  }
+
+  private func skipStep(in id: UUID) {
+    guard let conversations, let preview = conversations.preview(for: id), preview.isBusy else { return }
+    let words = "Skip the step you are on now and go on with the next one."
+    if preview.canSteer {
+      conversations.steerFollowUp(words, pictures: [], draft: nil, to: id)
+    } else {
+      conversations.queueFollowUp(words, pictures: [], draft: nil, to: id)
+      Task { await conversations.stopConversation(id: id) }
+    }
+    refreshAddressedPreview(id)
   }
 
   private func perform(_ action: ChatMessageAction) {
@@ -1417,8 +1387,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     switch action {
     case let .speak(message):
       onSpeakMessage?(message)
-    case let .showAllOutput(activity, source, done):
-      showAllOutput(of: activity, from: source, done: done)
     case let .edit(question):
       branch(before: question, sending: false)
     case let .regenerate(question):
@@ -1998,7 +1966,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         let others = !conversations.launchableProviderIDs().isEmpty
         panelView.showError(chosen.map {
           others
-            ? String(localized: "\($0.displayName) isn't ready. Press Shift-Tab for another agent.")
+            ? String(localized: "\($0.displayName) isn't ready. Press ⇧⇥ for another agent.")
             : String(localized: "\($0.displayName) isn't ready. Check Agents in Settings.")
         } ?? String(localized: "No enabled agent is available. Check Agents in Settings."), look: .waiting(.power))
         _ = panelView.focusField()
@@ -2170,6 +2138,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if !files.isEmpty { conversations?.recordSentFiles(files.map(\.file), in: sessionID) }
     if let preview, preview.isBusy, let conversations {
       let pictures = files.compactMap(\.file.picture)
+      let prompt = panelView.notePlanStep(prompt, delivered: preview.canSteer) ?? prompt
+      let steering = steering || (preview.canSteer && panelView.chosenPlanStep != nil)
       let outcome = steering
         ? conversations.steerFollowUp(prompt, pictures: pictures, draft: draft, to: sessionID)
         : conversations.queueFollowUp(prompt, pictures: pictures, draft: draft, to: sessionID)
@@ -2222,6 +2192,19 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if let id = observingPreviewID {
       conversations?.observePreview(of: id, nil)
       observingPreviewID = nil
+    }
+  }
+
+  /// A Now card's answer: the same path as the chat's card, without opening the chat.
+  private func answerFromList(_ question: AgentQuestion, with answers: CardAnswer) {
+    let send = sendAnswer
+    Task { @MainActor [weak self] in
+      let delivered = (try? await send(question, answers)) ?? false
+      guard let self, self.isShowing else { return }
+      if !delivered {
+        self.panelView.showError(String(localized: "This question is no longer waiting for an answer."))
+      }
+      self.syncSessionsToPanel()
     }
   }
 

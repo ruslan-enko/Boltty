@@ -40,13 +40,13 @@ enum DictationEngineError: LocalizedError, Equatable {
     case let .languageUnsupported(name):
       String(localized: "\(name) isn't available for on-device dictation on this Mac.")
     case let .modelNotInstalled(name):
-      String(localized: "\(name) isn't downloaded yet. Open Settings ▸ Boltty AI to install it.")
+      String(localized: "\(name) isn't downloaded yet. Open Settings › Voice to download it.")
     case let .modelDownloadFailed(name):
       String(localized: "Downloading the \(name) dictation model failed.")
     case .engineUnavailable:
       String(localized: "Speech recognition is currently unavailable.")
     case .startFailed:
-      String(localized: "Voice input stopped. Please try again.")
+      String(localized: "Voice input stopped. Try again.")
     case let .localModelFailed(reason):
       reason
     }

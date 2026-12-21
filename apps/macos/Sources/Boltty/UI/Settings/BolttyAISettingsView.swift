@@ -89,6 +89,7 @@ struct BolttyAISettingsView: View {
             .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
+        .pointerStyle(.link)
         .help(String(localized: "Clear the filter"))
       }
     }
@@ -189,6 +190,7 @@ private struct SettingsSidebarRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .pointerStyle(.link)
     .onHover { isHovered = $0 }
     .animation(SettingsMotion.quick, value: isHovered)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -317,6 +319,7 @@ struct GlassSegments<Value: Hashable>: View {
     .background(Color.primary.opacity(0.08), in: Capsule())
     .textSelection(.disabled)
     .highPriorityGesture(press)
+    .pointerStyle(.link)
     .onChange(of: selection) { place(on: chosenIndex, animated: true) }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(title)

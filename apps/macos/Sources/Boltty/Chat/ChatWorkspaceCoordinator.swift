@@ -92,7 +92,7 @@ final class ChatWorkspaceCoordinator {
     let unread = conversations.first { $0.hasUnread }
     return StatusBarSnapshot(
       iconState: unread == nil ? .idle : .attention,
-      accessibilityLabel: unread == nil ? "Boltty" : String(localized: "Boltty — unread conversations")
+      accessibilityLabel: unread == nil ? "Boltty" : String(localized: "Boltty — unread chats")
     )
   }
 

@@ -870,7 +870,7 @@ final class AgentPaletteViewTests: XCTestCase {
         XCTAssertFalse(text.contains(name), "\"\(text)\" names \(name)")
       }
     }
-    XCTAssertEqual(view.promptPlaceholderForTesting, AgentPaletteView.chatComposerPlaceholder)
+    XCTAssertEqual(view.promptPlaceholderForTesting, AgentPaletteView.steerPlaceholder, "a running turn is steered")
     XCTAssertTrue(view.stopTooltipForTesting?.localizedCaseInsensitiveContains("this turn is lost") == true)
   }
 
@@ -984,6 +984,10 @@ final class AgentPaletteViewTests: XCTestCase {
     _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     XCTAssertEqual(view.selectedResultIndexForTesting, 0)
 
+    XCTAssertTrue(
+      view.textView(view.field, doCommandBy: #selector(NSResponder.moveUp(_:)))
+    )
+    XCTAssertEqual(view.mode, .picking, "↑ goes to the folder's heading first")
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveUp(_:)))
     )
@@ -1799,11 +1803,7 @@ final class AgentPaletteViewTests: XCTestCase {
     )
   }
 
-  private func tab(_ agent: AgentId?, in view: AgentPaletteView) throws -> AgentHistoryTabView {
-    try XCTUnwrap(view.historyTabsForTesting.tabsForTesting.first { $0.agent == agent })
-  }
-
-  func testHistoryOpensUnderTheDayItHappenedOnWithTheTabsAboveIt() {
+  func testHistoryOpensUnderTheFolderEachChatWorksInWithTheTabsAboveIt() {
     let view = makeScreenSizedView()
     view.setSessions([
       .row("ship the linter", .claude, updatedAt: Date()),
@@ -1812,16 +1812,35 @@ final class AgentPaletteViewTests: XCTestCase {
 
     openHistory(view)
 
-    XCTAssertEqual(view.historyHeadingsForTesting, ["Today", "Yesterday"])
+    XCTAssertEqual(view.historyHeadingsForTesting, ["No Folder"])
     XCTAssertFalse(view.historyTabsForTesting.isHidden)
-    XCTAssertEqual(
-      view.historyTabsForTesting.tabsForTesting.map(\.agent),
-      [nil] + AgentHistory.tabOrder.map { Optional($0) },
-      "the strip is Latest and the same four wherever the history came from"
-    )
+    XCTAssertEqual(view.historyTabsForTesting.page, .chats, "nothing waits, so the list opens on Chats")
   }
 
-  func testWithOneAgentListedTheStripIsThatAgentAloneAndOthersChatsAreGone() throws {
+  func testTheShellsSpringDoesNotCountTimeTheMainThreadWasHeld() {
+    XCTAssertLessThanOrEqual(PaletteSurfaceMotion.step(from: nil, to: 100), 1.0 / 60)
+    XCTAssertLessThanOrEqual(PaletteSurfaceMotion.step(from: 100, to: 100.4), 1.0 / 30)
+    XCTAssertEqual(PaletteSurfaceMotion.step(from: 100, to: 100.016), 0.016, accuracy: 0.0001)
+  }
+
+  func testTheHiddenComposerLeavesTheCursorOverTheListAlone() throws {
+    let view = makeScreenSizedView()
+    view.setSessions([.row("ship the linter", .claude, updatedAt: Date())], activeSessionID: nil)
+    openHistory(view)
+    view.layoutSubtreeIfNeeded()
+    let field = view.field
+    let point = field.convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil)
+    let move = try XCTUnwrap(NSEvent.mouseEvent(
+      with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
+      windowNumber: field.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+    NSCursor.pointingHand.set()
+    defer { NSCursor.arrow.set() }
+
+    field.mouseMoved(with: move)
+    XCTAssertEqual(NSCursor.current, .pointingHand)
+  }
+
+  func testWithOneAgentListedOthersChatsAreGone() {
     let view = makeScreenSizedView()
     view.setSessions([
       .row("mine", .claude, updatedAt: Date()),
@@ -1830,16 +1849,8 @@ final class AgentPaletteViewTests: XCTestCase {
     view.setListedAgents([.claude])
 
     openHistory(view)
-    view.layoutSubtreeIfNeeded()
 
-    let strip = view.historyTabsForTesting
-    XCTAssertEqual(strip.tabsForTesting.map(\.agent), [.claude], "no All, no others")
-    XCTAssertEqual(view.activeHistoryAgent, .claude)
     XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["mine"])
-
-    let only = try XCTUnwrap(strip.tabsForTesting.first)
-    XCTAssertEqual(only.frame.midX, strip.bounds.midX, accuracy: 1, "alone it stands in the middle")
-    XCTAssertLessThan(only.frame.width, strip.bounds.width / 2, "and at its own size")
   }
 
   func testASecondAgentSwitchedOnBringsAllAndItsChatsBack() {
@@ -1853,42 +1864,7 @@ final class AgentPaletteViewTests: XCTestCase {
 
     view.setListedAgents([.claude, .codex])
 
-    XCTAssertEqual(view.historyTabsForTesting.tabsForTesting.map(\.agent), [nil, .claude, .codex])
-    view.historyTabsForTesting.onSelect?(nil)
     XCTAssertEqual(Set(view.resultItemsForTesting.map(\.title)), ["mine", "other"])
-  }
-
-  func testLatestBringsEveryAgentBackAndTheLitTabIsNotAToggle() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([
-      .row("claude work", .claude),
-      .row("codex work", .codex)
-    ], activeSessionID: nil)
-    openHistory(view)
-
-    try tab(.codex, in: view).pressForTesting()
-    XCTAssertEqual(view.activeHistoryAgent, .codex)
-    XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["codex work"])
-
-    try tab(.codex, in: view).pressForTesting()
-    XCTAssertEqual(view.activeHistoryAgent, .codex, "radio, not a toggle")
-
-    try tab(nil, in: view).pressForTesting()
-    XCTAssertNil(view.activeHistoryAgent)
-    XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["claude work", "codex work"])
-  }
-
-  func testAnEmptyTabIsClickableAndSaysThereIsNothingThere() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("claude work", .claude)], activeSessionID: nil)
-    openHistory(view)
-
-    try tab(.grok, in: view).pressForTesting()
-
-    XCTAssertEqual(view.activeHistoryAgent, .grok)
-    XCTAssertTrue(view.resultItemsForTesting.isEmpty)
-    XCTAssertTrue(view.historyHeadingsForTesting.isEmpty)
-    XCTAssertEqual(view.emptyResultsTitleForTesting, "No chats with Grok yet")
   }
 
   func testAnEmptyHistorySaysThereAreNoChats() {
@@ -1918,16 +1894,24 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["fix login"])
   }
 
-  func testHeadingsAreNotStepsInTheKeyboardWalk() {
+  func testFolderHeadingsAreStepsInTheKeyboardWalk() {
     let view = makeScreenSizedView()
-    view.setSessions([
-      .row("today", .claude, updatedAt: Date()),
-      .row("yesterday", .claude, updatedAt: Date().addingTimeInterval(-86400))
-    ], activeSessionID: nil)
+    var today = BolttyAISessionItem.row("today", .claude, updatedAt: Date())
+    today.workingDirectory = "/p/boltty"
+    var yesterday = BolttyAISessionItem.row("yesterday", .claude, updatedAt: Date().addingTimeInterval(-86400))
+    yesterday.workingDirectory = "/p/falky"
+    view.setSessions([today, yesterday], activeSessionID: nil)
     openHistory(view)
 
     XCTAssertEqual(view.historyHeadingsForTesting.count, 2)
     XCTAssertEqual(view.selectedResultIndexForTesting, 0)
+    XCTAssertTrue(
+      view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+    )
+    XCTAssertEqual(view.selectedResultIndexForTesting, -1, "the next folder's heading is chosen")
+    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+    XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["today"], "Return folds the chosen folder")
+    _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     )
@@ -1941,29 +1925,31 @@ extension AgentPaletteViewTests {
     view.textView(view.field, doCommandBy: selector)
   }
 
-  func testAnArrowFiltersTheListLikeAClick() {
+  func testArrowsWalkThePagesLikeAClick() {
     let view = makeScreenSizedView()
     view.setSessions([.row("claude work", .claude), .row("codex work", .codex)], activeSessionID: nil)
     openHistory(view)
+    XCTAssertEqual(view.historyTabsForTesting.page, .chats)
 
-    let target = AgentHistory.adjacentTab(to: view.activeHistoryAgent, by: 1)
-    _ = press(#selector(NSResponder.moveRight(_:)), in: view)
+    XCTAssertTrue(press(#selector(NSResponder.moveRight(_:)), in: view))
+    XCTAssertEqual(view.historyTabsForTesting.page, .automations)
 
-    XCTAssertEqual(view.activeHistoryAgent, target)
-    XCTAssertTrue(view.resultItemsForTesting.allSatisfy { $0.agent == target })
+    XCTAssertTrue(press(#selector(NSResponder.moveLeft(_:)), in: view))
+    XCTAssertTrue(press(#selector(NSResponder.moveLeft(_:)), in: view))
+    XCTAssertEqual(view.historyTabsForTesting.page, .now)
   }
 
   func testArrowsMoveTheCaretInASearch() {
     let view = makeScreenSizedView()
     view.setSessions([.row("fix login", .claude)], activeSessionID: nil)
     openHistory(view)
-    let before = view.activeHistoryAgent
+    let before = view.historyTabsForTesting.page
     view.field.setDraft(PromptDraft("login"))
     view.textDidChange(Notification(name: NSText.didChangeNotification, object: view.field))
 
     XCTAssertFalse(press(#selector(NSResponder.moveRight(_:)), in: view))
     XCTAssertFalse(press(#selector(NSResponder.moveLeft(_:)), in: view))
-    XCTAssertEqual(view.activeHistoryAgent, before, "the arrows moved the caret, not the tab")
+    XCTAssertEqual(view.historyTabsForTesting.page, before, "the arrows moved the caret, not the page")
   }
 
   func testArrowsAreTheFieldsWhileTheHistoryIsClosed() {
@@ -1972,51 +1958,13 @@ extension AgentPaletteViewTests {
     XCTAssertFalse(press(#selector(NSResponder.moveRight(_:)), in: view))
   }
 
-  func testOnlyTheChosenTabsFacesAreAlive() throws {
-    let view = hostOffscreen(makeScreenSizedView())
-    view.setSessions([.row("claude work", .claude), .row("codex work", .codex)], activeSessionID: nil)
-    openHistory(view)
-    let strip = view.historyTabsForTesting
-    strip.layoutSubtreeIfNeeded()
-    XCTAssertEqual(
-      try tab(nil, in: view).liveFaceLooksForTesting,
-      try tab(nil, in: view).faceAgents.map { MascotLook.face(for: $0) },
-      "Latest, chosen, wears its faces alive"
-    )
-    XCTAssertTrue(try tab(.claude, in: view).liveFaceLooksForTesting.isEmpty)
-
-    try tab(.claude, in: view).pressForTesting()
-    strip.layoutSubtreeIfNeeded()
-    XCTAssertEqual(try tab(.claude, in: view).liveFaceLooksForTesting, [MascotLook.face(for: .claude)])
-    XCTAssertTrue(try tab(nil, in: view).liveFaceLooksForTesting.isEmpty, "Latest's go back to pictures")
-    let alive = strip.tabsForTesting.map(\.liveFaceLooksForTesting.count).reduce(0, +)
-    XCTAssertEqual(alive, 1)
-  }
-
-  func testOnlyAClickMakesTheChosenTabsFacesReact() throws {
-    try XCTSkipIf(MotionPreferences.reduceMotion, "a poke is motion, and Reduce Motion is on")
-    let view = hostOffscreen(makeScreenSizedView())
-    view.setSessions([.row("claude work", .claude), .row("codex work", .codex)], activeSessionID: nil)
-    openHistory(view)
-    let latest = try tab(nil, in: view)
-    XCTAssertFalse(latest.liveFaceReactionsForTesting.isEmpty, "precondition: Latest's faces are alive")
-    XCTAssertTrue(latest.liveFaceReactionsForTesting.allSatisfy { $0 == nil }, "↓ is a keystroke")
-
-    XCTAssertTrue(press(#selector(NSResponder.moveRight(_:)), in: view))
-    let walked = try XCTUnwrap(view.historyTabsForTesting.tabsForTesting.first(where: \.isActive))
-    XCTAssertNotNil(walked.agent, "precondition: → left Latest")
-    XCTAssertEqual(walked.liveFaceReactionsForTesting, [nil], "→ brings the face alive without a reaction")
-
-    let clicked = try tab(.codex, in: view)
-    XCTAssertNotEqual(clicked.agent, walked.agent, "precondition: a different tab")
-    clicked.pressForTesting()
-    XCTAssertEqual(clicked.liveFaceReactionsForTesting.count, 1)
-    XCTAssertNotNil(clicked.liveFaceReactionsForTesting.first ?? nil, "a click is answered")
-  }
-
   func testAHistoryOfHundredsBuildsOnlyTheRowsNearTheCard() throws {
     let view = hostOffscreen(makeScreenSizedView())
-    let chats = (0..<300).map { BolttyAISessionItem.row("chat \($0)", .claude) }
+    let chats = (0..<300).map { index in
+      var chat = BolttyAISessionItem.row("chat \(index)", .claude)
+      chat.workingDirectory = "/p/\(index / 3)"
+      return chat
+    }
     view.setSessions(chats, activeSessionID: nil)
     openHistory(view)
     view.cancelAllAnimationsAndSettle()
@@ -2037,85 +1985,19 @@ extension AgentPaletteViewTests {
     XCTAssertLessThan(built().count, 40, "only the rows within reach of the card")
     _ = try shown(chats[0])
 
-    for _ in 0..<60 {
+    for _ in 0..<80 {
       _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     }
-    XCTAssertEqual(view.selectedResultIndexForTesting, 60)
+    XCTAssertEqual(view.selectedResultIndexForTesting, 60, "60 chats and the 20 folders' headings between them")
     XCTAssertGreaterThan(try shown(chats[60]).highlightFillAlphaForTesting, 0.05, "and lit as chosen")
 
     clip.scroll(to: NSPoint(x: 0, y: list.frame.height - clip.bounds.height))
     _ = try shown(chats[299])
     XCTAssertLessThan(built().count, 120, "a scroll builds what it passes near, not the list")
   }
-
-  func testReturningToATabReusesItsRows() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("claude work", .claude), .row("codex work", .codex)], activeSessionID: nil)
-    openHistory(view)
-    func rows() -> [BolttyAISessionRowView] {
-      view.resultsStackForTesting.arrangedSubviews.compactMap { $0 as? BolttyAISessionRowView }
-    }
-    try tab(.claude, in: view).pressForTesting()
-    let claudeRow = try XCTUnwrap(rows().first)
-
-    try tab(.codex, in: view).pressForTesting()
-    XCTAssertEqual(rows().map(\.item.title), ["codex work"])
-    XCTAssertTrue(claudeRow.isHidden, "a filtered-out row is hidden in place, not torn out of the window")
-    XCTAssertFalse(
-      view.resultsStackForTesting.arrangedSubviews.contains(claudeRow),
-      "and it is no longer part of the column"
-    )
-
-    try tab(.claude, in: view).pressForTesting()
-    XCTAssertTrue(try XCTUnwrap(rows().first) === claudeRow)
-  }
 }
 
 extension AgentPaletteViewTests {
-  func testEveryTabWearsItsFacesAndLatestWearsEveryAgentThatCanTakeAPrompt() throws {
-    let view = makeScreenSizedView(targets: AgentHistory.tabOrder)
-    view.setSessions(
-      [.row("a", .claude), .row("b", .codex), .row("c", .opencode), .row("d", .grok)],
-      activeSessionID: nil
-    )
-    openHistory(view)
-    let strip = view.historyTabsForTesting
-    strip.layoutSubtreeIfNeeded()
-
-    try tab(.claude, in: view).pressForTesting()
-    strip.layoutSubtreeIfNeeded()
-
-    let latest = try tab(nil, in: view)
-    XCTAssertEqual(latest.faceAgents, AgentHistory.tabOrder, "all five, Antigravity too")
-    XCTAssertEqual(latest.faceImagesForTesting.count, 5, "one face for each")
-    XCTAssertTrue(latest.faceImagesForTesting.allSatisfy { $0 != nil })
-    for agent in AgentHistory.tabOrder {
-      let images = try tab(agent, in: view).faceImagesForTesting
-      XCTAssertEqual(images.count, 1, "\(agent) wears one face")
-      XCTAssertNotNil(images.first ?? nil, "\(agent) has a picture")
-    }
-  }
-
-  func testLatestIsComposedOfTheAgentsThatAreOn() throws {
-    let view = hostOffscreen(makeScreenSizedView(targets: [.claude, .opencode, .grok]))
-    view.setSessions([.row("claude work", .claude)], activeSessionID: nil)
-    openHistory(view)
-    view.historyTabsForTesting.layoutSubtreeIfNeeded()
-
-    let latest = try tab(nil, in: view)
-    XCTAssertEqual(latest.faceAgents, [.claude, .opencode, .grok])
-    XCTAssertEqual(latest.faceImagesForTesting.count, 3)
-
-    view.setAgentChoices([.codex], planned: .codex)
-    view.historyTabsForTesting.layoutSubtreeIfNeeded()
-    XCTAssertEqual(try tab(nil, in: view).faceAgents, [.codex], "one agent on: one face")
-    XCTAssertEqual(try tab(nil, in: view).faceImagesForTesting.count, 1)
-
-    view.setAgentChoices([], planned: nil)
-    XCTAssertEqual(
-      try tab(nil, in: view).faceAgents, AgentHistoryTabView.fallbackFaceAgents,
-      "none ready yet: all of them, as the strip's tabs are")
-  }
 
   func testEveryAgentsMarkAboveThePromptIsItsOwn() {
     let view = makeView(targets: AgentId.adapterCases)
@@ -2142,49 +2024,9 @@ extension AgentPaletteViewTests {
 }
 
 extension AgentPaletteViewTests {
-  func testALayoutMidTravelDoesNotRestartTheSpring() throws {
-    let view = hostOffscreen(makeScreenSizedView())
-    view.setSessions([.row("a", .claude), .row("b", .codex)], activeSessionID: nil)
-    openHistory(view)
-    let strip = view.historyTabsForTesting
-    strip.layoutSubtreeIfNeeded()
-    try tab(.claude, in: view).pressForTesting()
-    strip.layoutSubtreeIfNeeded()
-    for _ in 0..<60 { strip.advanceForTesting(by: 1.0 / 60) }
-    XCTAssertFalse(strip.isTravellingForTesting)
-
-    try tab(nil, in: view).pressForTesting()
-    strip.layoutSubtreeIfNeeded()
-    var ticks = 0
-    while strip.isTravellingForTesting, ticks < 600 {
-      strip.advanceForTesting(by: 1.0 / 60)
-      strip.needsLayout = true
-      strip.layoutSubtreeIfNeeded()
-      ticks += 1
-    }
-    XCTAssertLessThan(ticks, 40, "it lands in well under a second at 60 Hz, layouts or not")
-    XCTAssertEqual(strip.glassFrameForTesting, try tab(nil, in: view).frame)
-  }
 }
 
 extension AgentPaletteViewTests {
-  func testOnlyLatestsRowsWearTheirAgentsFace() throws {
-    let view = makeScreenSizedView()
-    view.setSessions([.row("claude work", .claude), .row("codex work", .codex)], activeSessionID: nil)
-    openHistory(view)
-    XCTAssertNil(view.activeHistoryAgent)
-    let latest = view.resultRowViewsForTesting
-    XCTAssertEqual(latest.count, 2)
-    XCTAssertTrue(latest.allSatisfy { $0.faceImageForTesting != nil }, "Latest rows say whose they are")
-
-    try tab(.codex, in: view).pressForTesting()
-    let codex = view.resultRowViewsForTesting
-    XCTAssertFalse(codex.isEmpty)
-    XCTAssertTrue(codex.allSatisfy { $0.faceImageForTesting == nil }, "under an agent's tab the strip already says")
-
-    try tab(nil, in: view).pressForTesting()
-    XCTAssertTrue(view.resultRowViewsForTesting.allSatisfy { $0.faceImageForTesting != nil })
-  }
 }
 
 extension AgentPaletteViewTests {
@@ -2237,13 +2079,8 @@ extension AgentPaletteViewTests {
       item("Ship the linter", .claude, 3 * 86_400),
     ], activeSessionID: nil)
     openHistory(view)
-    for agent in [AgentId?.none, .claude] {
-      if view.historyTabsForTesting.activeAgent != agent {
-        try tab(agent, in: view).pressForTesting()
-      }
-      let strip = view.historyTabsForTesting
-      strip.layoutSubtreeIfNeeded()
-      for _ in 0..<120 { strip.advanceForTesting(by: 1.0 / 60) }
+    for page in HistoryPage.allCases {
+      view.historyTabsForTesting.onSelect?(page)
       view.cancelAllAnimationsAndSettle()
       view.layoutSubtreeIfNeeded()
       view.window?.displayIfNeeded()
@@ -2252,7 +2089,7 @@ extension AgentPaletteViewTests {
         return XCTFail("no bitmap")
       }
       view.cacheDisplay(in: card, to: rep)
-      let name = agent.map { "history-\($0.rawValue).png" } ?? "history-latest.png"
+      let name = "history-\(page).png"
       try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         .write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
     }

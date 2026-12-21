@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import AppKit
 
 enum BolttyIcon: String, CaseIterable {
@@ -48,6 +49,8 @@ enum BolttyIcon: String, CaseIterable {
   case region
   case sparkles
   case film
+  case photo
+  case sort
   case pointerRays = "pointer-rays"
   case code
   case bolt
@@ -99,5 +102,16 @@ enum BolttyIcon: String, CaseIterable {
       rect.fill(using: .sourceAtop)
       return true
     }
+  }
+}
+
+extension BolttyIcon {
+  static func file(_ url: URL, isDirectory: Bool) -> BolttyIcon {
+    if isDirectory { return .folder }
+    guard let type = UTType(filenameExtension: url.pathExtension) else { return .doc }
+    if type.conforms(to: .image) { return .photo }
+    if type.conforms(to: .audiovisualContent) { return .film }
+    if type.conforms(to: .sourceCode) || type.conforms(to: .script) { return .code }
+    return .doc
   }
 }

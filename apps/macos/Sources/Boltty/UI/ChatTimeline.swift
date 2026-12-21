@@ -5,16 +5,16 @@ struct ChatTimeline {
   let preview: BolttyAISessionPreview
   let visibleMessages: [ConversationMessage]
   let drawn: [ConversationMessage]
-  let liveMessages: [ConversationMessage]
   let liveWork: [AgentActivity]
+  let holdsTurn: Bool
   let body: ConversationMessage?
 
   init(_ preview: BolttyAISessionPreview) {
     self.preview = preview
     visibleMessages = preview.visibleMessages
     drawn = visibleMessages.filter(PaletteChatMessageView.draws)
-    (liveMessages, liveWork) = Self.splitLiveWork(
-      drawn, holdsWork: preview.isBusy && preview.question == nil)
+    holdsTurn = preview.isBusy || preview.question.map { !$0.isLate } == true
+    liveWork = holdsTurn ? PaletteTurnWork.steps(of: Array(drawn.reversed().prefix { $0.role != .user }.reversed())) : []
     body = Self.bodyMessage(for: preview, visible: visibleMessages)
   }
 
@@ -31,40 +31,15 @@ struct ChatTimeline {
     }
   }
 
-  func turns(mentioning query: String) -> Set<String> {
-    guard !query.isEmpty else { return [] }
-    var turns = Set<String>()
-    var request: String?
-    for message in drawn {
-      if message.role == .user {
-        request = message.id
-      } else if let request, !turns.contains(request), ChatFind.mentions(query, in: message.copyableText) {
-        turns.insert(request)
-      }
-    }
-    return turns
-  }
-
-  var planProgress: PlanProgress? {
+  var livePlan: [PlanStep]? {
     let turn = drawn.reversed().prefix { $0.role != .user }
     for message in turn {
       for part in message.parts.reversed() {
-        guard case let .activity(row) = part, let steps = row.plan else { continue }
-        return PlanProgress(steps)
+        guard case let .activity(row) = part, let steps = row.plan, !steps.isEmpty else { continue }
+        return steps
       }
     }
     return nil
-  }
-
-  var workingOutput: String? {
-    guard let running = liveWork.last(where: { $0.state == .running && !$0.isThought }),
-          let detail = running.detail
-    else { return nil }
-    let lines = TerminalText.clean(detail).split(whereSeparator: \.isNewline)
-      .map { $0.trimmingCharacters(in: .whitespaces) }
-      .filter { !$0.isEmpty }
-      .suffix(AgentPaletteMetrics.workingOutputLines)
-    return lines.isEmpty ? nil : lines.joined(separator: "\n")
   }
 
   var streamedRowID: String? {
@@ -72,16 +47,16 @@ struct ChatTimeline {
       .map { PaletteTranscript.rowID(of: $0.id, in: drawn) }
   }
 
-  func items(expandedTurns: Set<String>) -> [PaletteTranscriptItem] {
+  func items(openTurns: Set<String> = []) -> [PaletteTranscriptItem] {
     if let body { return [.message(body, folded: false)] }
     return PaletteTranscript.items(
-      for: liveMessages, isBusy: preview.isBusy, expandedTurns: expandedTurns, agent: preview.agent.rawValue)
+      for: drawn, isBusy: holdsTurn, openTurns: openTurns, agent: preview.agent.rawValue)
   }
 
   func changes(in items: [PaletteTranscriptItem], undoes: Bool) -> [String: TurnChanges] {
-    var changes = TurnChanges.byRow(items: items, messages: liveMessages, isBusy: preview.isBusy)
+    var changes = TurnChanges.byRow(items: items, messages: drawn, isBusy: preview.isBusy)
     guard undoes, !preview.isBusy, preview.question == nil,
-          let last = liveMessages.last(where: { $0.role == .user }),
+          let last = drawn.last(where: { $0.role == .user }),
           last.carriedFrom == nil, !last.id.hasPrefix("pending-"),
           let row = changes.first(where: { $0.value.id == last.id })?.key
     else { return changes }
@@ -150,40 +125,6 @@ struct ChatTimeline {
     return offers
   }
 
-  private static func splitLiveWork(
-    _ drawn: [ConversationMessage], holdsWork: Bool
-  ) -> ([ConversationMessage], [AgentActivity]) {
-    var messages = drawn
-    guard holdsWork else { return (messages, []) }
-    var work: [AgentActivity] = []
-    while let last = messages.last, last.role == .agent {
-      let words = last.parts.lastIndex { part in
-        switch part {
-        case let .text(text): !text.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .attachment: true
-        case .reasoning, .activity: false
-        }
-      }
-      work = last.parts[(words.map { $0 + 1 } ?? 0)...].compactMap { part in
-        switch part {
-        case let .activity(activity): return activity
-        case let .reasoning(reasoning) where !part.isEmpty:
-          return AgentActivityGroup.thought(id: reasoning.id, text: reasoning.text)
-        case .reasoning, .text, .attachment: return nil
-        }
-      } + work
-      guard let words else {
-        messages.removeLast()
-        continue
-      }
-      var kept = last
-      kept.parts = Array(last.parts[...words])
-      if PaletteChatMessageView.draws(kept) { messages[messages.count - 1] = kept } else { messages.removeLast() }
-      break
-    }
-    return (messages, work)
-  }
-
   private static func bodyMessage(
     for preview: BolttyAISessionPreview, visible: [ConversationMessage]
   ) -> ConversationMessage? {
@@ -197,25 +138,5 @@ struct ChatTimeline {
       id: "body-\(preview.id)", role: isRequest ? .user : .agent,
       createdAt: .distantPast, completedAt: .distantPast,
       parts: [.text(TextPart(id: "body", kind: .text, text: body))])
-  }
-}
-
-struct PlanProgress: Equatable {
-  let done: Int
-  let total: Int
-  let current: String?
-
-  init?(_ steps: [PlanStep]) {
-    let done = steps.filter { $0.status == .completed }.count
-    guard steps.count > 1, done < steps.count else { return nil }
-    self.done = done
-    total = steps.count
-    current = (steps.first { $0.status == .inProgress } ?? steps.first { $0.status != .completed })?.text
-  }
-
-  var fraction: Double { Double(done) / Double(total) }
-
-  func saying(_ words: String) -> String {
-    String(localized: "\(done) of \(total) · \(words)")
   }
 }

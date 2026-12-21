@@ -37,19 +37,40 @@ struct AgentQuestion: Equatable, Sendable {
   var copyText: String? = nil
   var isLate: Bool = false
 
-  var keyboardFooter: String {
+  struct KeyHint: Equatable, Sendable {
+    var keys: [String]
+    var words: String
+  }
+
+  var keyHints: [KeyHint] {
+    let move = KeyHint(keys: ["↑", "↓"], words: String(localized: "keyHint.move", defaultValue: "Move"))
+    let choose = KeyHint(keys: ["Space"], words: String(localized: "keyHint.choose", defaultValue: "Choose"))
+    let send = KeyHint(keys: ["↵"], words: String(localized: "keyHint.send", defaultValue: "Send"))
+    let confirm = KeyHint(keys: ["↵"], words: String(localized: "keyHint.confirm", defaultValue: "Confirm"))
     if takesWordsAsAnswer {
-      return allowsMultiple
-        ? String(localized: "↑↓ move · Space chooses · ↵ sends · or type your own answer below")
-        : String(localized: "↑↓ move · ↵ confirms · click a row, or type your own answer below")
+      let typed = KeyHint(keys: [], words: String(localized: "keyHint.orType", defaultValue: "or type your own answer"))
+      return allowsMultiple ? [move, choose, send, typed] : [move, confirm, typed]
     }
     let numbers = answersByNumber ? (options.count == 1 ? "1" : "1–\(options.count)") : nil
     if allowsMultiple {
-      return numbers.map { String(localized: "↑↓ move · Space or \($0) chooses · ↵ sends · click a row to choose it") }
-        ?? String(localized: "↑↓ move · Space chooses · ↵ sends · click a row to choose it")
+      var chooseKeys = choose
+      if let numbers { chooseKeys.keys.append(numbers) }
+      return [move, chooseKeys, send]
     }
-    return numbers.map { String(localized: "↑↓ move · ↵ confirms · \($0) or click a row to confirm it") }
-      ?? String(localized: "↑↓ move · ↵ confirms · click a row to confirm it")
+    guard let numbers else { return [move, confirm] }
+    return [move, confirm, KeyHint(keys: [numbers], words: String(localized: "keyHint.pick", defaultValue: "Pick by Number"))]
+  }
+
+  var keyboardFooter: String { Self.plain(keyHints) }
+
+  static let typedAnswerHints = [
+    KeyHint(keys: ["↵"], words: String(localized: "keyHint.sendAnswer", defaultValue: "Send Your Answer"))
+  ]
+
+  static var typedAnswerFooter: String { plain(typedAnswerHints) }
+
+  static func plain(_ hints: [KeyHint]) -> String {
+    hints.map { ($0.keys + [$0.words]).joined(separator: " ") }.joined(separator: " · ")
   }
 
   var answersByNumber: Bool {
@@ -79,7 +100,6 @@ struct AgentQuestion: Equatable, Sendable {
 
   var takesWordsAsAnswer: Bool { kind == .question && allowsCustom }
 
-  static let typedAnswerFooter = String(localized: "↵ sends what you typed as the answer")
 
   static func refusal(saying words: String) -> CardAnswer {
     .permission(.reject, words: words)

@@ -17,7 +17,7 @@ enum UpdateInstaller {
       switch self {
       case let .download(reason): String(localized: "The download failed: \(reason)")
       case .checksum: String(localized: "The download doesn't match its checksum.")
-      case let .mount(reason): String(localized: "The disk image would not open: \(reason)")
+      case let .mount(reason): String(localized: "The disk image wouldn't open: \(reason)")
       case .noApp: String(localized: "The disk image holds no Boltty.")
       case let .wrongVersion(found): String(localized: "The disk image holds Boltty \(found), not the release.")
       case let .signature(reason): String(localized: "The new Boltty isn't signed the way this one is (\(reason)).")
@@ -192,7 +192,7 @@ enum UpdateInstaller {
           SecCodeCopyStaticCode(running, [], &runningStatic) == errSecSuccess, let runningStatic,
           SecCodeCopyDesignatedRequirement(runningStatic, [], &requirement) == errSecSuccess,
           let requirement
-    else { throw Failure.signature(String(localized: "this copy has no requirement to match")) }
+    else { throw Failure.signature(String(localized: "this copy can't update itself")) }
     var candidate: SecStaticCode?
     guard SecStaticCodeCreateWithPath(app as CFURL, [], &candidate) == errSecSuccess, let candidate else {
       throw Failure.signature("unreadable")

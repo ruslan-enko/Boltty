@@ -105,12 +105,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
       menu.addItem(.separator())
       let readOnly = addItem(
         to: menu,
-        title: String(localized: "Read-only — another Boltty owns the store"),
+        title: String(localized: "Another Boltty is open. Chats here are read-only."),
         action: nil,
         icon: .lock
       )
       readOnly.isEnabled = false
-      readOnly.toolTip = String(localized: "Chats can be read. New ones will not be saved until that Boltty quits.")
+      readOnly.toolTip = String(localized: "Chats can be read. New ones won't be saved until that Boltty quits.")
     }
 
     switch updateOffer {

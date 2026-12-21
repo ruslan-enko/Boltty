@@ -223,13 +223,16 @@ final class ComposerSuggestionPicker<Item> {
     let listInHost = list.frame
     let gap = AgentPaletteMetrics.mentionPreviewGap
     let room = PaletteHelpPresenter.room(in: host)
-    let above = rowInHost.maxY + gap
-    let below = rowInHost.minY - gap - size.height
-    var ceiling = room.maxY
-    if let shell = shellFrame?(), listInHost.maxY <= shell.minY + 1 { ceiling = min(ceiling, shell.minY) }
-    let y = above + size.height <= ceiling || below < room.minY ? above : below
-    let x = min(max(rowInHost.minX + AgentPaletteMetrics.mentionRowPadding, room.minX + gap),
-                room.maxX - size.width - gap)
+    let inset = AgentPaletteMetrics.mentionInset
+    let x = min(listInHost.maxX - inset - size.width, room.maxX - size.width - gap)
+    var y = rowInHost.midY - size.height / 2
+    let floor = listInHost.minY + inset
+    let ceiling = listInHost.maxY - inset
+    if size.height <= ceiling - floor {
+      y = min(max(y, floor), ceiling - size.height)
+    } else {
+      y = min(max(y, room.minY + gap), room.maxY - gap - size.height)
+    }
     let frame = NSRect(x: x, y: y, width: size.width, height: size.height).integral
     guard animated, preview.frame != frame, !MotionPreferences.reduceMotion else {
       preview.frame = frame
@@ -598,6 +601,8 @@ private final class ComposerSuggestionRowView: NSView {
   override func mouseMoved(with event: NSEvent) { onHover?() }
   override func mouseEntered(with event: NSEvent) { onHover?() }
   override func mouseDown(with event: NSEvent) {}
+  override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+
   override func mouseUp(with event: NSEvent) {
     guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
     onClick?()

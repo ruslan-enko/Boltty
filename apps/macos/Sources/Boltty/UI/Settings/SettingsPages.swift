@@ -39,7 +39,7 @@ struct GeneralSettingsPage: View {
       }
 
       Section {
-        Toggle("System-wide hotkey", isOn: Binding(
+        Toggle("Open from any app", isOn: Binding(
           get: { model.bolttyAIHotkeyEnabled },
           set: { model.bolttyAIHotkeyEnabled = $0 }
         ))
@@ -79,8 +79,7 @@ struct GeneralSettingsPage: View {
           FinderSelectionSample(
             attaches: model.attachesFinderSelection,
             agent: model.nextChatAgent,
-            look: model.mascotLook(for: model.nextChatAgent ?? model.mascotRoster.restingAgent),
-            clearGlass: model.panelClearGlass)
+            look: model.mascotLook(for: model.nextChatAgent ?? model.mascotRoster.restingAgent))
           .frame(width: FinderSelectionSampleView.size.width, height: FinderSelectionSampleView.size.height)
         }
         Toggle(isOn: Binding(
@@ -99,7 +98,7 @@ struct GeneralSettingsPage: View {
         }
         .accessibilityIdentifier("boltty.settings.playsSounds")
       } header: {
-        SettingsSectionHeader(String(localized: "Behavior"))
+        SettingsSectionHeader(String(localized: "Behaviour"))
       }
 
       Section {
@@ -240,13 +239,13 @@ struct PrivacySettingsPage: View {
     let alert = NSAlert()
     alert.alertStyle = .warning
     if count == 0 {
-      alert.messageText = String(localized: "Forget earlier requests?")
-      alert.informativeText = String(localized: "↑ will no longer bring back what you asked before.")
-      alert.addButton(withTitle: String(localized: "Forget"))
+      alert.messageText = String(localized: "Clear earlier requests?")
+      alert.informativeText = String(localized: "You won't be able to bring them back with ↑.")
+      alert.addButton(withTitle: String(localized: "Clear"))
     } else {
       alert.messageText = count == 1
-        ? String(localized: "Move the one saved conversation to the Trash?")
-        : String(localized: "Move all \(count) saved conversations to the Trash?")
+        ? String(localized: "Move the one saved chat to the Trash?")
+        : String(localized: "Move all \(count) saved chats to the Trash?")
       alert.informativeText =
         String(localized: "Boltty forgets them. Until you empty the Trash, their transcripts are kept there in a “Boltty History” folder.")
       alert.addButton(withTitle: String(localized: "Move to Trash"))
@@ -338,6 +337,14 @@ extension AgentSettingsRow {
 
   var currentModel: AgentModelOption? {
     models.option(stored: selectedModelID) ?? models.first { $0.isDefault }
+  }
+
+  // Claude Code calls its own "Default (recommended)".
+  var defaultModelTitle: String {
+    guard let name = models.first(where: \.isDefault)?.selection.displayName,
+          !name.lowercased().hasPrefix("default")
+    else { return String(localized: "Agent default") }
+    return String(localized: "Default (\(name))")
   }
 
 }
@@ -464,6 +471,7 @@ private struct AgentSettingsListRow: View {
     }
     .padding(.vertical, Self.reach)
     .contentShape(Rectangle())
+    .pointerStyle(.link)
     .onTapGesture(perform: open)
     .padding(.vertical, -Self.reach)
     .onHover { isHovered = $0 }
@@ -572,7 +580,7 @@ private struct AgentSettingsDetail: View {
           set: { model.setDefaultModel($0.isEmpty ? nil : $0, for: row.agent) }
         )
       ) {
-        Text(row.models.first(where: \.isDefault).map { String(localized: "Default (\($0.selection.displayName))") } ?? String(localized: "Agent default"))
+        Text(row.defaultModelTitle)
           .tag("")
         ForEach(row.models) { option in
           Text(option.selection.displayName).tag(option.id)
@@ -659,6 +667,7 @@ private struct SettingsRowPressStyle: ButtonStyle {
     configuration.label
       .opacity(configuration.isPressed ? 0.55 : 1)
       .animation(configuration.isPressed ? nil : SettingsMotion.quick, value: configuration.isPressed)
+      .pointerStyle(.link)
   }
 }
 
@@ -788,7 +797,7 @@ private struct UsageReadLine: View {
     guard let readAt = usage.readAt else { return nil }
     let ago = UpdateStatusRow.ago(readAt, now: now)
     if usage.isStale {
-      return (String(localized: "Couldn’t read \(usage.agent.displayName) · showing limits from \(ago)"), true)
+      return (String(localized: "Couldn't read \(usage.agent.displayName) · showing limits from \(ago)"), true)
     }
     return (String(localized: "Read \(ago)"), false)
   }
@@ -936,8 +945,7 @@ struct VoiceSettingsPage: View {
       SettingsPreview(height: DictationSampleView.size.height + 28) {
         DictationSample(
           phrase: SampleText.spoken,
-          look: model.mascotLook(for: model.mascotRoster.restingAgent),
-          clearGlass: model.panelClearGlass)
+          look: model.mascotLook(for: model.mascotRoster.restingAgent))
         .frame(width: DictationSampleView.size.width, height: DictationSampleView.size.height)
       }
       if model.localModels != nil {
@@ -1447,5 +1455,6 @@ private struct RingedChoiceStyle: ButtonStyle {
     configuration.label
       .scaleEffect(configuration.isPressed && !MotionPreferences.reduceMotion ? 0.94 : 1)
       .animation(.spring(duration: 0.25, bounce: 0.3), value: configuration.isPressed)
+      .pointerStyle(.link)
   }
 }

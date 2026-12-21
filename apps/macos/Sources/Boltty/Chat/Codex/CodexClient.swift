@@ -47,10 +47,6 @@ final class CodexClient: AgentClient, @unchecked Sendable {
   private let executableOverride: String?
   private let codexHome: URL
 
-  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
-    let home = codexHome
-    return await Task.detached { CodexRolloutTranscript.output(ofTool: toolID, threadID: sessionID, codexHome: home) }.value
-  }
 
   init(executable: String? = nil, codexHome: URL? = nil) {
     self.executableOverride = executable
@@ -199,7 +195,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       response = try await request("thread/start", params: params, on: server)
     }
     guard let threadID = response.object("thread")?.string("id") ?? response.string("threadId")
-    else { throw AgentClientError.transport(String(localized: "Codex didn't return a thread id.")) }
+    else { throw AgentClientError.transport(String(localized: "Codex couldn't start this chat. Try again.")) }
     lock.withLock { wanted[threadID] = options.directory }
 
     lock.withLock {

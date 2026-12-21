@@ -424,7 +424,7 @@ final class DictationWaveView: NSView {
         x: CGFloat(index) * pitch, y: ((bounds.height - height) / 2 * scale).rounded() / scale,
         width: width, height: height)
       bar.applyPaletteCorner(radius: width / 2)
-      bar.opacity = index >= missing ? 1 : 0.35
+      bar.opacity = index >= missing ? 1 : 0
     }
     CATransaction.commit()
   }

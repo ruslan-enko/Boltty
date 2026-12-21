@@ -9,11 +9,7 @@ final class BolttyAISessionRowView: NSView {
   var onActivate: (() -> Void)?
   var onContextMenu: ((NSEvent) -> Void)?
   var onHover: (() -> Void)?
-  var onMore: ((NSView) -> Void)? {
-    didSet { syncMore() }
-  }
   private(set) var isHighlightedRow = false
-  private let more = PaletteIconButton()
 
   private(set) var item: BolttyAISessionItem
 
@@ -21,7 +17,6 @@ final class BolttyAISessionRowView: NSView {
     guard highlighted != isHighlightedRow else { return }
     isHighlightedRow = highlighted
     renderHighlight(animated: animated)
-    syncMore()
   }
 
   private let background = GradientFillView()
@@ -32,6 +27,9 @@ final class BolttyAISessionRowView: NSView {
   private var shownRegionPath: String?
   private let clock = NSImageView()
   private let unreadDot = NSView()
+  private let folderTag = NSView()
+  private let folderLabel = NSTextField(labelWithString: "")
+  private let stepSpinner = DeckSpinnerView()
   private var isHovered = false
   var hoverIsQuiet = false {
     didSet { if hoverIsQuiet != oldValue, isHovered { renderHighlight(animated: false) } }
@@ -84,18 +82,17 @@ final class BolttyAISessionRowView: NSView {
     unreadDot.isHidden = true
     unreadDot.setAccessibilityElement(false)
     background.addSubview(unreadDot)
-    more.image = BolttyIcon.ellipsis.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.typeMeta + 2))
-    more.isBordered = false
-    more.imagePosition = .imageOnly
-    more.restingTint = PaletteInk.secondary
-    more.hoverTint = PaletteInk.primary
-    more.hoverBackground = PaletteInk.fill
-    more.target = self
-    more.action = #selector(pressMore)
-    more.toolTip = String(localized: "row.more", defaultValue: "More", comment: "The ⋯ on a chat row, opening its menu")
-    more.alphaValue = 0
-    more.isHidden = true
-    background.addSubview(more)
+    folderTag.wantsLayer = true
+    folderTag.isHidden = true
+    folderTag.setAccessibilityElement(false)
+    background.addSubview(folderTag)
+    folderLabel.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .medium)
+    folderLabel.textColor = PaletteInk.secondary
+    folderLabel.lineBreakMode = .byTruncatingTail
+    folderLabel.setAccessibilityElement(false)
+    folderTag.addSubview(folderLabel)
+    stepSpinner.isHidden = true
+    folderTag.addSubview(stepSpinner)
 
     heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.resultsRowHeight).isActive = true
 
@@ -132,16 +129,8 @@ final class BolttyAISessionRowView: NSView {
     let regionSide = AgentPaletteMetrics.resultsMascotSize
     let faceInset = AgentPaletteMetrics.resultsRowFaceInset
     let marked = item.askedRegionPath != nil || item.repeats
-    let regionRoom = !marked && !showsMore ? 0
+    let regionRoom = !marked ? 0
       : faceInset - AgentPaletteMetrics.resultsRowTextTrailing + regionSide + AgentPaletteMetrics.resultsUnreadDotGap
-    let moreSide = AgentPaletteMetrics.resultsMoreSide
-    let moreFrame = NSRect(
-      x: pill.width - AgentPaletteMetrics.resultsRowFaceInset - moreSide + (moreSide - regionSide) / 2,
-      y: ((pill.height - moreSide) / 2).rounded(), width: moreSide, height: moreSide)
-    if more.frame != moreFrame {
-      more.frame = moreFrame
-      more.cornerRadius = moreSide / 2
-    }
     if marked {
       let regionFrame = NSRect(
         x: pill.width - faceInset - regionSide,
@@ -152,10 +141,38 @@ final class BolttyAISessionRowView: NSView {
         4, AgentPaletteMetrics.resultsRowCornerRadius - faceInset))
     }
     let trailing = AgentPaletteMetrics.resultsRowTextTrailing + regionRoom
-      + (showsUnread
+      + (showsUnread || !folderTag.isHidden
         ? AgentPaletteMetrics.resultsUnreadDotDiameter + AgentPaletteMetrics.resultsUnreadDotGap
         : 0)
-    let width = max(0, pill.width - leading - trailing)
+    let folderShown = !folderTag.isHidden
+    let tag = AgentPaletteMetrics.self
+    let iconSide = AgentPaletteMetrics.historyStepSpinnerSide
+    let textWidth = folderShown ? ceil(folderLabel.intrinsicContentSize.width) + 4 : 0
+    let folderWidth = folderShown
+      ? min(iconSide + tag.historyFolderTagIconGap + textWidth,
+            tag.historyStepMaxWidth, (pill.width * 0.4).rounded())
+      : 0
+    let folderRoom = folderShown ? folderWidth + tag.historyFolderTagGap : 0
+    let width = max(0, pill.width - leading - trailing - folderRoom)
+    if folderShown {
+      let height = tag.historyFolderTagHeight
+      let tagFrame = NSRect(
+        x: pill.width - trailing - folderWidth, y: ((pill.height - height) / 2).rounded(),
+        width: folderWidth, height: height)
+      if folderTag.frame != tagFrame {
+        folderTag.frame = tagFrame
+        folderTag.layer?.applyPaletteCorner(radius: height / 2)
+      }
+      let iconFrame = NSRect(
+        x: 0, y: ((height - iconSide) / 2).rounded(), width: iconSide, height: iconSide)
+      if stepSpinner.frame != iconFrame { stepSpinner.frame = iconFrame }
+      let labelHeight = ceil(folderLabel.intrinsicContentSize.height)
+      let labelX = iconFrame.maxX + tag.historyFolderTagIconGap
+      let labelFrame = NSRect(
+        x: labelX, y: ((height - labelHeight) / 2).rounded(),
+        width: max(0, folderWidth - labelX + 2), height: labelHeight)
+      if folderLabel.frame != labelFrame { folderLabel.frame = labelFrame }
+    }
     if showsFace {
       let side = AgentPaletteMetrics.resultsMascotSize
       let faceFrame = NSRect(
@@ -203,31 +220,17 @@ final class BolttyAISessionRowView: NSView {
     syncWorking()
   }
 
-  private var moreShown = false
-
-  private var showsMore: Bool { onMore != nil && (isHovered && !hoverIsQuiet || isHighlightedRow) }
-
-  private func syncMore() {
-    let shows = showsMore
-    guard shows != moreShown else { return }
-    moreShown = shows
-    let marks = [region, clock] as [NSView]
-    if shows { more.isHidden = false }
-    let target: CGFloat = shows ? 1 : 0
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = MotionPreferences.reduceMotion ? 0 : AgentPaletteMetrics.hoverFadeDuration
-      more.animator().alphaValue = target
-      for mark in marks { mark.animator().alphaValue = 1 - target }
-    } completionHandler: { [weak self] in
-      MainActor.assumeIsolated {
-        guard let self, !self.showsMore else { return }
-        self.more.isHidden = true
-      }
-    }
+  /// What a working chat is doing, on Now, beside a turning arc.
+  func setStep(_ step: String?) {
+    let words = step ?? ""
+    guard words != folderLabel.stringValue || folderTag.isHidden != (step == nil) else { return }
+    folderLabel.stringValue = words
+    folderLabel.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    stepSpinner.isHidden = step == nil
+    folderTag.isHidden = step == nil
     needsLayout = true
   }
 
-  @objc private func pressMore() { onMore?(more) }
 
   private func syncRegion() {
     clock.isHidden = !item.repeats || item.askedRegionPath != nil
@@ -329,8 +332,6 @@ final class BolttyAISessionRowView: NSView {
     if shows { face.image = Self.faceImage(for: item.agent) }
     needsLayout = true
   }
-
-  var faceImageForTesting: NSImage? { face.isHidden ? nil : face.image }
 
   private static func faceImage(for agent: AgentId) -> NSImage? {
     let side = AgentPaletteMetrics.resultsMascotSize
@@ -449,6 +450,8 @@ final class BolttyAISessionRowView: NSView {
     setPressed(bounds.contains(local))
   }
 
+  override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+
   override func mouseUp(with event: NSEvent) {
     if isControlClick {
       isControlClick = false
@@ -509,7 +512,6 @@ final class BolttyAISessionRowView: NSView {
 
   private func renderHighlight(animated: Bool) {
     syncTitleInk(animated: animated)
-    syncMore()
     guard let layer = background.gradientLayer else { return }
     let colors = highlightColors()
     let previous = layer.colors as? [CGColor] ?? []

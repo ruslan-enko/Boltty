@@ -98,7 +98,6 @@ final class ReadmeShotsOnScreen: XCTestCase {
         updatedAt: Date().addingTimeInterval(-ago * hour), state: state, hasUnread: unread)
     }
     let controller = AgentPaletteController(model: model, conversations: conversations)
-    (controller.window?.contentView as? AgentPaletteView)?.shellUsesClearGlass = true
     retained.append(conversations)
     return (controller, conversations)
   }

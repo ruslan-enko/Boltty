@@ -141,7 +141,7 @@ and in the panel. Whole points only, no tracking (`.kern`).
 |---|---|---|
 | 20 | `promptFontSize` | the panel's first screen |
 | 18 | `typePrimary` | a title, the top of the scale |
-| 15 | `typeSecondary`, `typeChat` | the transcript, secondary text |
+| 15 | `typeSecondary`, `typeChat` | the transcript, secondary text, and every word of the agent's work in it |
 | 13 | `typeMeta` | what is said about the content |
 | 11 | `typeFootnote` | the smallest: tags, footnotes |
 
@@ -176,6 +176,8 @@ Boltty speaks like a helpful person who respects your time.
   agent that isn't ready is refused out loud, never swapped.
 - **No exclamation marks, no emoji, no "AI magic".** A friendly word is allowed
   where it is earned: the first run ends on "Let's Go".
+- **A chat is a chat.** Never "conversation", "thread" or "session" where the person
+  reads it; a shortcut is never a "chord" or "hotkey".
 - **Mac conventions:** title case on buttons and menu items ("Show in Finder"), an
   ellipsis when a press asks something more ("Clear History…"), sentence case
   everywhere else. British spelling ("Behaviour").

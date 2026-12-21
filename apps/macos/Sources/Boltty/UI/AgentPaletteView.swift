@@ -106,7 +106,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onCancelQueuedPrompt: ((UUID) -> PromptDraft?)?
   var onOpenSettings: (() -> Void)?
   var onChooseAttachments: (() -> Void)?
-  var onAttachMenu: (() -> Void)?
   var onRegionEvent: ((RegionQuestion.Event) -> Void)?
   private let screenOutlines = ScreenSelectionOverlay()
   private let selectionPointerHint = ScreenSelectionPointerHint()
@@ -115,7 +114,13 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onWillShowSessions: (() -> Void)?
   var onOpenSession: ((UUID) -> Void)?
   var onSessionContextMenu: ((UUID, NSEvent, NSView) -> Void)?
-  var onSessionMoreMenu: ((UUID, NSView) -> Void)?
+  /// The open question of a chat that waits, for its card on the Now page.
+  var questionForSession: ((UUID) -> AgentQuestion?)?
+  /// An answer given on a Now card, without opening the chat.
+  var onAnswerFromList: ((UUID, AgentQuestion, CardAnswer) -> Void)?
+  var automationRowsProvider: (() -> [AutomationListRow])?
+  var onAutomationToggle: ((UUID, Bool) -> Void)?
+  var onStartSuggestion: ((AutomationSuggestion) -> Void)?
   var onContentSizeChange: (() -> Void)?
   var onVoiceToggle: (() -> Void)?
   var onVoiceCancel: (() -> Void)?
@@ -594,10 +599,29 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func chatPlaceholder(for preview: BolttyAISessionPreview) -> String {
     if finding != nil { return Self.findPlaceholder }
+    if !dictatesInChat, previewCard.chosenPlanStep != nil { return Self.noteStepPlaceholder }
+    if !dictatesInChat, !preview.isBusy, previewCard.hasOpenStep { return Self.askStepPlaceholder }
     return dictatesInChat ? Self.listeningPlaceholder : Self.composerPlaceholder(for: preview)
   }
 
   static let findPlaceholder = String(localized: "Find in Chat")
+  static let noteStepPlaceholder = String(localized: "Add a note to this step…")
+  static let steerPlaceholder = String(localized: "Steer the next step…")
+  static let askStepPlaceholder = String(localized: "Ask about this step…")
+
+  func quoteInComposer(_ words: String) {
+    applyIngest(.attachments([
+      PromptAttachment.quote(words, label: currentDraft.nextGeneratedLabel(for: .quote)),
+    ]))
+    onDraftChange?()
+    focusField(caretAtEnd: true)
+  }
+
+  var chosenPlanStep: String? { previewCard.chosenPlanStep }
+
+  func notePlanStep(_ words: String, delivered: Bool) -> String? {
+    previewCard.notePlanStep(words, delivered: delivered)
+  }
   private var regionQuestion = RegionQuestion() {
     didSet { if regionQuestion != oldValue { needsLayout = true } }
   }
@@ -606,14 +630,18 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var unifiedSurfaceFrameForTesting: CGRect { surfaceFrame }
   var surfaceFrameInView: CGRect { surfaceFrame }
 
-  private let resultsForeground = NSView()
+  private let resultsForeground = ReadingOrderView()
   private let resultsCapsule = NSView()
   private let previewForeground = NSView()
   private let previewCapsule = NSView()
   private let previewCard = BolttyAIPreviewCard()
   private let resultsScroll = NSScrollView()
   private let resultsStack = ResultsListView()
-  private let historyTabs = AgentHistoryTabStripView()
+  private let historyTabs = HistoryPageStripView()
+  private var nowCards: [UUID: HistoryNowCardView] = [:]
+  private var automationViews: [UUID: HistoryAutomationRowView] = [:]
+  private var shownHistoryPage: HistoryPage?
+  private var firstWaitingID: UUID?
   private var resultsScrollTop: NSLayoutConstraint!
   private let resultsTopEdge = CAGradientLayer()
   private var resultsOverlap: CGFloat = 0
@@ -692,7 +720,16 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private var promptRemeasureWorkItem: DispatchWorkItem?
   private var isPerformingLayout = false
 
-  private var picker = ChatPicker()
+  private var picker: ChatPicker = {
+    var made = ChatPicker()
+    let defaults = UserDefaults.standard
+    made.sort(
+      folders: defaults.string(forKey: AgentPaletteView.folderOrderKey).flatMap(AgentHistory.FolderOrder.init) ?? .mostChats,
+      chats: defaults.string(forKey: AgentPaletteView.chatOrderKey).flatMap(AgentHistory.ChatOrder.init) ?? .recent)
+    return made
+  }()
+  static let folderOrderKey = "boltty.history.folderOrder"
+  static let chatOrderKey = "boltty.history.chatOrder"
   private var shownRows: [BolttyAISessionItem] = []
   private var shownSections: [AgentHistory.Section] = []
   var searchTranscript: ((UUID) -> ConversationTranscript?)? {
@@ -736,7 +773,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       case let .file(candidate):
         let parent = (candidate.relativePath as NSString).deletingLastPathComponent
         return ComposerSuggestion(
-          icon: candidate.isDirectory ? .folder : .doc,
+          icon: .file(candidate.url, isDirectory: candidate.isDirectory),
           title: candidate.url.lastPathComponent,
           detail: parent.hasPrefix("/") ? (parent as NSString).abbreviatingWithTildeInPath : parent,
           section: String(localized: "suggestions.files", defaultValue: "Files", comment: "Heading over files in the @ list"))
@@ -1559,6 +1596,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if preview.question?.takesWordsAsAnswer == true {
       return String(localized: "Or type your own answer")
     }
+    if preview.isBusy, preview.question == nil { return steerPlaceholder }
     return teachesLists ? chatComposerListsPlaceholder : chatComposerPlaceholder
   }
 
@@ -1857,7 +1895,14 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   var resultsStackForTesting: ResultsListView { resultsStack }
-  var historyTabsForTesting: AgentHistoryTabStripView { historyTabs }
+  var historyTabsForTesting: HistoryPageStripView { historyTabs }
+  var folderHeadersForTesting: [AgentHistorySectionHeaderView] {
+    resultsStack.subviews.compactMap { $0 as? AgentHistorySectionHeaderView }.filter(\.isFolder)
+  }
+  func collapseAllFoldersForTesting() {
+    picker.setAllFolders(collapsed: true)
+    presentResults()
+  }
   var historyHeadingsForTesting: [String] {
     resultsStack.arrangedSubviews.compactMap {
       ($0 as? AgentHistorySectionHeaderView)?.title
@@ -2043,6 +2088,15 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if previewCard.superview == nil {
       previewCard.onClose = { [weak self] in self?.goBack() }
       previewCard.onAction = { [weak self] in self?.onChatAction?($0) }
+      previewCard.onPlanStepChosen = { [weak self] _ in
+        guard let self, let preview = self.addressedPreview else { return }
+        self.hintLabel.stringValue = self.chatPlaceholder(for: preview)
+      }
+      previewCard.onStepOpened = { [weak self] _ in
+        guard let self, let preview = self.addressedPreview else { return }
+        self.hintLabel.stringValue = self.chatPlaceholder(for: preview)
+      }
+      previewCard.onQuoteStep = { [weak self] words in self?.quoteInComposer(words) }
       previewCard.chatMenu = { [weak self] id in self?.chatMenu?(id) }
       previewCard.onRenameEnded = { [weak self] in _ = self?.focusField() }
       previewCard.repeatMenu = { [weak self] in self?.repeatMenu?($0) }
@@ -2131,16 +2185,15 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func presentResults() {
     let contentChanged = picker.rows != shownRows || picker.sections != shownSections
-      || picker.rows.isEmpty
+      || picker.rows.isEmpty || shownHistoryPage != shownPage
+    shownHistoryPage = shownPage
     shownRows = picker.rows
     shownSections = picker.sections
     historyTabs.setVisible(showsHistoryChrome)
     setResultsOverlap(showsHistoryChrome ? AgentPaletteMetrics.historyTabOverlap : 0)
     setHistoryFootVisible(mode == .picking)
     if showsHistoryChrome {
-      historyTabs.apply(
-        tabs: picker.tabs, activeAgent: activeHistoryAgent,
-        everyone: agentChoices)
+      historyTabs.apply(page: picker.page, badge: picker.nowBadge, animated: true)
     }
 
     if showInstallHintsIfNeeded() {
@@ -2150,8 +2203,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         renderAddressee()
       }
     } else {
-      let faces = showsHistoryChrome && activeHistoryAgent == nil
-      for row in rowsByConversation.values { row.setShowsFace(faces) }
+      for row in rowsByConversation.values { row.setShowsFace(rowsShowFaces) }
       applySelectionHighlight(animated: false)
       scrollSelectedResultVisible()
     }
@@ -2216,16 +2268,16 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if isResultsExpanded { presentResults() }
   }
 
-  private func selectHistoryAgent(_ agent: AgentId?) {
-    guard picker.choose(tab: agent) else { return }
+  private func selectHistoryPage(_ page: HistoryPage) {
+    guard picker.choose(page: page) else { return }
     showChosenTab()
   }
 
   private func stepHistoryTab(by delta: Int) {
-    guard picker.stepTab(by: delta, pointer: pointerLocation) else { return }
+    guard picker.stepPage(by: delta, pointer: pointerLocation) else { return }
     setResultHoverQuiet(true)
     showChosenTab()
-    announce(activeHistoryAgent?.shortDisplayName ?? String(localized: "All"))
+    announce(picker.page.title)
   }
 
   private func showChosenTab() {
@@ -2256,12 +2308,40 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     resultLineIndexByRow = []
     rowsByConversation = [:]
     headersByDay = [:]
+    nowCards = [:]
+    automationViews = [:]
+  }
+
+  private var shownPage: HistoryPage { showsHistoryChrome ? picker.page : .chats }
+
+  private var rowsShowFaces: Bool {
+    showsHistoryChrome && (activeHistoryAgent == nil || picker.page != .chats)
+  }
+
+  private var resultLineWidth: CGFloat {
+    let width = resultsStack.bounds.width - resultsStack.edgeInsets.left - resultsStack.edgeInsets.right
+    return width > 0 ? width : AgentPaletteMetrics.historySurfaceMinimumSize.width
+  }
+
+  private func setResultLines(_ lines: [ResultLine], rowLines: [Int] = []) {
+    resultLines = lines
+    resultLineIndexByRow = rowLines
+    resultsStack.setLines(lines.map(\.listLine)) { [weak self] index in
+      self?.resultLineView(at: index) ?? NSView()
+    }
   }
 
   private func syncResultRows() {
     isShowingInstallHints = false
+    if shownPage == .automations { return syncAutomationLines() }
 
-    guard !shownRows.isEmpty else {
+    guard !shownRows.isEmpty || shownSections.contains(where: \.collapsed) else {
+      if shownPage == .now {
+        setResultLines([.message(String(
+          localized: "history.now.empty", defaultValue: "Nothing needs you right now.",
+          comment: "The Now page with nothing waiting, working or unread"))])
+        return
+      }
       discardResultRows()
       resultsStack.addArrangedSubview(
         (showsHistoryChrome ? activeHistoryAgent : nil)
@@ -2276,36 +2356,100 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       row.removeFromSuperview()
       rowsByConversation.removeValue(forKey: id)
     }
+    for (id, card) in nowCards where !live.contains(id) {
+      card.removeFromSuperview()
+      nowCards.removeValue(forKey: id)
+    }
     let liveDays = Set(shownSections.map(\.id))
     for (day, header) in headersByDay where !liveDays.contains(day) {
       header.removeFromSuperview()
       headersByDay.removeValue(forKey: day)
     }
+    firstWaitingID = shownPage == .now ? shownRows.first(where: NowFeed.waits)?.id : nil
 
     var lines: [ResultLine] = []
     var rowLines: [Int] = []
     lines.reserveCapacity(shownRows.count + shownSections.count)
     rowLines.reserveCapacity(shownRows.count)
+    let width = resultLineWidth
     func appendRow(_ item: BolttyAISessionItem) {
       rowLines.append(lines.count)
-      lines.append(.row(item))
+      if shownPage == .now, NowFeed.waits(item) {
+        let question = questionForSession?(item.id)
+        lines.append(.nowCard(item, question: question,
+                              height: HistoryNowCardView.height(for: question, width: width)))
+      } else {
+        lines.append(.row(item))
+      }
     }
     if shownSections.isEmpty {
       shownRows.forEach(appendRow)
     } else {
       for section in shownSections {
-        lines.append(.heading(section, followsRows: !lines.isEmpty))
+        let followsRows: Bool = switch lines.last {
+        case .none, .heading: false
+        default: true
+        }
+        lines.append(.heading(section, followsRows: followsRows))
         section.items.forEach(appendRow)
       }
     }
-    resultLines = lines
-    resultLineIndexByRow = rowLines
-    resultsStack.setLines(lines.map(\.listLine)) { [weak self] index in
-      self?.resultLineView(at: index) ?? NSView()
-    }
+    setResultLines(lines, rowLines: rowLines)
 
     scrollSelectedResultVisible()
     syncResultRowHover()
+  }
+
+  private func syncAutomationLines() {
+    let rows = automationRowsProvider?() ?? []
+    let names = Set(rows.map(\.name))
+    let offered = AutomationSuggestion.all.filter { !names.contains($0.name) }
+    var lines: [ResultLine] = []
+    if rows.isEmpty {
+      lines.append(.message(String(
+        localized: "history.automations.empty", defaultValue: "Nothing repeats yet.",
+        comment: "The Automations page with no automation")))
+    } else {
+      lines.append(.heading(AgentHistory.Section(
+        id: "automations.scheduled",
+        title: String(localized: "history.automations.scheduled", defaultValue: "Scheduled",
+                      comment: "Heading over the automations on the Automations page"),
+        items: []), followsRows: false))
+      lines += rows.map { ResultLine.automation($0) }
+    }
+    if !offered.isEmpty {
+      lines.append(.heading(AgentHistory.Section(
+        id: "automations.suggestions",
+        title: String(localized: "history.automations.suggestions", defaultValue: "Suggestions",
+                      comment: "Heading over ready-made automations on the Automations page"),
+        items: []), followsRows: true))
+      lines += offered.map { ResultLine.suggestion($0) }
+    }
+    let live = Set(rows.map(\.id))
+    for (id, view) in automationViews where !live.contains(id) {
+      view.removeFromSuperview()
+      automationViews.removeValue(forKey: id)
+    }
+    setResultLines(lines)
+  }
+
+  var onNewChatInFolder: ((String) -> Void)?
+
+  private func startNewChat(in folder: String) {
+    guard startNewChatFromKeyboard() else { return }
+    onNewChatInFolder?(folder)
+  }
+
+  func toggleFolder(_ id: String) {
+    picker.toggleFolder(id)
+    presentResults()
+  }
+
+  private func sortList(folders: AgentHistory.FolderOrder, chats: AgentHistory.ChatOrder) {
+    UserDefaults.standard.set(folders.rawValue, forKey: Self.folderOrderKey)
+    UserDefaults.standard.set(chats.rawValue, forKey: Self.chatOrderKey)
+    picker.sort(folders: folders, chats: chats)
+    presentResults()
   }
 
   private func resultLineView(at index: Int) -> NSView {
@@ -2316,6 +2460,30 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         return header
       }
       let header = AgentHistorySectionHeaderView(section: section, followsRows: followsRows)
+      header.onToggle = { [weak self] id in self?.toggleFolder(id) }
+      header.onToggleAll = { [weak self] collapse in
+        guard let self else { return }
+        picker.setAllFolders(collapsed: collapse)
+        presentResults()
+      }
+      header.onNewChat = { [weak self] folder in self?.startNewChat(in: folder) }
+      header.onHover = { [weak self] id in
+        guard let self else { return }
+        let changed = self.picker.hoverFolder(id, pointer: self.pointerLocation)
+        self.setResultHoverQuiet(self.picker.hoverIsQuiet)
+        if changed { self.applySelectionHighlight(animated: true) }
+      }
+      header.sortOrder = { [weak self] in
+        guard let self else { return (.mostChats, .recent) }
+        return (self.picker.folderOrder, self.picker.chatOrder)
+      }
+      header.onSort = { [weak self] folders, chats in self?.sortList(folders: folders, chats: chats) }
+      header.isCoveredAt = { [weak self] point in
+        guard let self else { return false }
+        return self.isUnderHistoryTabs(point) || self.isOnHistoryFoot(point)
+      }
+      header.isChosen = picker.selectedFolder == section.id
+      header.hoverIsQuiet = picker.hoverIsQuiet
       headersByDay[section.id] = header
       return header
     case .row(let item):
@@ -2328,9 +2496,45 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         rowsByConversation[item.id] = row
       }
       bindSessionRowActions(row)
-      row.setShowsFace(showsHistoryChrome && activeHistoryAgent == nil)
+      row.setShowsFace(rowsShowFaces)
+      row.setStep(shownPage == .now && item.state == .running ? item.subtitle : nil)
       row.setHighlighted(item.id == selectedResultID, animated: false)
       return row
+    case .nowCard(let item, let question, _):
+      if let card = nowCards[item.id], card.item == item, card.question == question { return card }
+      nowCards[item.id]?.removeFromSuperview()
+      let card = HistoryNowCardView(item: item, question: question, takesCommandReturn: item.id == firstWaitingID)
+      card.onOpen = { [weak self] in self?.openResult(withID: item.id) }
+      card.onAnswer = { [weak self] answer in
+        guard let self, let question else { return }
+        self.onAnswerFromList?(item.id, question, answer)
+      }
+      nowCards[item.id] = card
+      return card
+    case .automation(let row):
+      let view: HistoryAutomationRowView
+      if let existing = automationViews[row.id] {
+        if existing.row != row { existing.apply(row: row) }
+        view = existing
+      } else {
+        view = HistoryAutomationRowView(row: row)
+        automationViews[row.id] = view
+      }
+      view.onToggle = { [weak self] isOn in self?.onAutomationToggle?(row.id, isOn) }
+      view.onOpen = { [weak self] in
+        if let chat = row.latestChat { self?.onOpenSession?(chat) }
+      }
+      view.onContextMenu = { [weak self, weak view] event in
+        guard let self, let view, let chat = row.latestChat else { return }
+        self.onSessionContextMenu?(chat, event, view)
+      }
+      return view
+    case .suggestion(let suggestion):
+      let view = HistorySuggestionRowView(suggestion: suggestion)
+      view.onStart = { [weak self] in self?.onStartSuggestion?(suggestion) }
+      return view
+    case .message(let text):
+      return HistoryPageMessageView(text)
     }
   }
 
@@ -2343,6 +2547,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let uncovered: NSPoint? = isUnderHistoryTabs(point) || isOnHistoryFoot(point) ? nil : point
     for row in rowsByConversation.values {
       row.syncHover(pointerInWindow: uncovered)
+    }
+    for header in headersByDay.values {
+      header.syncHover(pointerInWindow: uncovered)
     }
   }
 
@@ -2456,22 +2663,21 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let height = resultsScroll.bounds.height
     guard height > 0 else { return }
     let overlap = min(resultsOverlap, height)
-    let soft = AgentPaletteMetrics.previewScrollEdgeSoftness
     let flipped = resultsScroll.layer?.isGeometryFlipped ?? resultsScroll.isFlipped
     let gone = overlap * 0.25
     var stops: [(y: CGFloat, alpha: CGFloat)] = overlap > 0
-      ? ScrollEdgeBlur.smoothstep.map { (gone + (overlap - gone) * $0.t, $0.s) }
+      ? ScrollEdgeFade.ramp(from: gone, to: overlap, alpha: 0, 1)
       : [(0, 1)]
     if overlap > 0 { stops.insert((0, 0), at: 0) }
     if showsHistoryFoot {
       let whole = max(
         stops.last?.y ?? 0,
-        height - AgentPaletteMetrics.historyFootDiscInset - AgentPaletteMetrics.previewCloseDiameter
+        height - AgentPaletteMetrics.historyFootDiscInset - AgentPaletteMetrics.previewCloseDiameter * 1.5
           - AgentPaletteMetrics.previewScrollEdgeSoftness
       )
       let gone = min(height, max(whole, height - AgentPaletteMetrics.historyFootDiscInset
         - AgentPaletteMetrics.previewCloseDiameter / 2))
-      stops += ScrollEdgeBlur.smoothstep.map { (whole + (gone - whole) * $0.t, 1 - $0.s) }
+      stops += ScrollEdgeFade.ramp(from: whole, to: gone, alpha: 1, 0)
       if gone < height { stops.append((height, 0)) }
     } else {
       stops.append((height, 1))
@@ -2485,14 +2691,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     resultsTopEdge.colors = stops.map { NSColor.black.withAlphaComponent($0.alpha).cgColor }
     resultsTopEdge.locations = stops.map { NSNumber(value: Double(min(1, max(0, $0.y / height)))) }
     CATransaction.commit()
-
-    let blur = overlap > 0
-      ? ScrollEdgeBlur.ramp(from: 0, to: min(height, overlap + soft), strength: 1, 0)
-      : []
-    ScrollEdgeBlur.apply(
-      to: resultsScroll.layer, stops: blur, height: height,
-      radius: AgentPaletteMetrics.scrollEdgeBlurRadius
-    )
   }
 
   private func bindSessionRowActions(_ row: BolttyAISessionRowView) {
@@ -2506,9 +2704,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     row.onContextMenu = { [weak self, weak row] event in
       guard let self, let row else { return }
       self.onSessionContextMenu?(id, event, row)
-    }
-    if let onSessionMoreMenu {
-      row.onMore = { button in onSessionMoreMenu(id, button) }
     }
     row.hoverIsQuiet = picker.hoverIsQuiet
     row.isCoveredAt = { [weak self] point in
@@ -2527,6 +2722,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let selected = selectedResultID
     for row in rowsByConversation.values {
       row.setHighlighted(row.item.id == selected, animated: animated)
+    }
+    for (id, header) in headersByDay {
+      header.isChosen = picker.selectedFolder == id
     }
     if mode == .picking {
       renderAddressee()
@@ -2562,23 +2760,47 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func showHighlight(_ item: BolttyAISessionItem?) {
     guard let item else { return }
+    showHighlight(.chat(item.id), title: item.title)
+  }
+
+  private func showHighlight(_ stop: ChatPicker.Stop?) {
+    switch stop {
+    case nil: return
+    case let .chat(id):
+      showHighlight(stop, title: picker.rows.first { $0.id == id }?.title ?? "")
+    case let .folder(id):
+      showHighlight(stop, title: picker.sections.first { $0.id == id }?.title ?? "")
+    }
+  }
+
+  private func showHighlight(_ stop: ChatPicker.Stop?, title: String) {
     setResultHoverQuiet(true)
     applySelectionHighlight(animated: false)
     scrollSelectedResultVisible()
-    announce(item.title)
+    announce(title)
   }
 
   private func setResultHoverQuiet(_ quiet: Bool) {
     for row in rowsByConversation.values { row.hoverIsQuiet = quiet }
+    for header in headersByDay.values { header.hoverIsQuiet = quiet }
   }
 
   private func scrollSelectedResultVisible() {
-    guard let selectedResultIndex = picker.selectedIndex,
-          resultLineIndexByRow.indices.contains(selectedResultIndex) else { return }
+    let line: Int
+    if let folder = picker.selectedFolder {
+      guard let found = resultLines.firstIndex(where: {
+        if case let .heading(section, _) = $0 { return section.id == folder }
+        return false
+      }) else { return }
+      line = found
+    } else {
+      guard let selectedResultIndex = picker.selectedIndex,
+            resultLineIndexByRow.indices.contains(selectedResultIndex) else { return }
+      line = resultLineIndexByRow[selectedResultIndex]
+    }
     let clipView = resultsScroll.contentView
     resultsScroll.layoutSubtreeIfNeeded()
 
-    let line = resultLineIndexByRow[selectedResultIndex]
     let rowFrame = resultsStack.frameOfLine(at: line)
     var head = rowFrame
     if line > 0, case .heading = resultLines[line - 1] {
@@ -2662,6 +2884,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
     guard mode != .prompt else {
       onSubmit?(field.draft)
+      return
+    }
+    if let folder = picker.selectedFolder, mode != .search {
+      toggleFolder(folder)
       return
     }
     guard let selected = picker.selectedID else {
@@ -3099,6 +3325,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       case .steer: submitSteeringFromKeyboard()
       case .newChat: startNewChatFromKeyboard()
       case .find: beginFind()
+      case .showWork: previewCard.toggleLiveWork()
       }
     }
     previewCard.onFindCountChange = { [weak self] count in self?.findCountChanged(count) }
@@ -3391,6 +3618,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     resultsForeground.layer?.backgroundColor = NSColor.clear.cgColor
     resultsForeground.addSubview(resultsScroll)
     resultsForeground.addSubview(historyTabs)
+    resultsForeground.readsFirst = [historyTabs]
     resultsScroll.wantsLayer = true
     resultsScroll.layer?.mask = resultsTopEdge
     resultsScroll.postsFrameChangedNotifications = true
@@ -3403,8 +3631,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         self?.updateResultsTopEdge()
       }
     })
-    historyTabs.onSelect = { [weak self] agent in
-      self?.selectHistoryAgent(agent)
+    historyTabs.onSelect = { [weak self] page in
+      self?.selectHistoryPage(page)
     }
     let footInset = AgentPaletteMetrics.historyFootDiscInset
     for (disc, action, id) in [
@@ -3666,7 +3894,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let chat = addressedPreview != nil
     applyComposerGlyphSize(chat: chat)
     promptHost.apply(surfaceStyle: chat ? .bolttyAIComposer : .bolttyAI)
-    applySurfaceStyle(.bolttyAIPrompt(clearGlass: shellUsesClearGlass))
+    applySurfaceStyle(shellStyle)
     errorTopToPromptConstraint.constant = AgentPaletteMetrics.errorTopSpacing
     let height = promptCapsuleHeightConstraint.constant
     let grown = height > AgentPaletteMetrics.chatComposerHeight + 1
@@ -3745,17 +3973,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       + (chat ? AgentPaletteMetrics.surfaceStackSpacing : 0))
   }
 
+  private var shellStyle: PaletteSurfaceStyle {
+    let reads = (addressedPreview != nil || isResultsExpanded) && !showsCompactListening
+    return .bolttyAIPrompt(clearGlass: true, reading: reads)
+  }
   private var wantedSurfaceStyle = PaletteSurfaceStyle.bolttyAI
   private var surfaceStyleIsScheduled = false
-
-  var shellUsesClearGlass = true {
-    didSet {
-      guard shellUsesClearGlass != oldValue, surface.currentSurfaceStyle.wash != nil else { return }
-      let style = PaletteSurfaceStyle.bolttyAIPrompt(clearGlass: shellUsesClearGlass)
-      wantedSurfaceStyle = style
-      surface.apply(surfaceStyle: style)
-    }
-  }
 
   private func applySurfaceStyle(_ style: PaletteSurfaceStyle) {
     wantedSurfaceStyle = style
@@ -4271,7 +4494,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private var regionHintIsNeeded: Bool {
-    areaHintAsked || UserDefaults.standard.integer(forKey: AgentPaletteMetrics.regionsDrawnKey)
+    UserDefaults.standard.integer(forKey: AgentPaletteMetrics.regionsDrawnKey)
       < AgentPaletteMetrics.regionHintUses
   }
 
@@ -5254,13 +5477,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var isAttachVisibleForTesting: Bool { !attachRestDisc.isHidden }
 
   @objc private func attachButtonPressed() {
-    if actionPalette.isOpen {
-      actionPalette.close()
-    } else if let onAttachMenu {
-      onAttachMenu()
-    } else {
-      onChooseAttachments?()
-    }
+    if actionPalette.isOpen { actionPalette.close() }
+    onChooseAttachments?()
   }
 
   private lazy var actionPalette: ActionPalette = {
@@ -5269,7 +5487,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     palette.width = { [weak self] in self?.suggestionWidth() }
     palette.onClose = { [weak self] in
       guard let self else { return }
-      self.turnAttachButton(open: false)
       _ = self.focusField()
     }
     return palette
@@ -5277,7 +5494,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   var isActionPaletteOpen: Bool { actionPalette.isOpen }
 
-  func showActionPalette(_ actions: [PaletteAction], placeholder: String, fromAttach: Bool = false) {
+  func showActionPalette(_ actions: [PaletteAction], placeholder: String) {
     guard !actions.isEmpty else { return }
     PaletteHelpPresenter.shared.dismiss()
     mentionPicker.close()
@@ -5285,40 +5502,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     dismissSelectionBar()
     actionPalette.close()
     actionPalette.open(actions, placeholder: placeholder)
-    turnAttachButton(open: fromAttach)
   }
 
   func closeActionPalette() { actionPalette.close() }
-
-  private func turnAttachButton(open: Bool) {
-    attachRestDisc.wantsLayer = true
-    guard let layer = attachRestDisc.layer else { return }
-    let size = layer.bounds.size
-    let turn = open ? CGFloat.pi / 4 : 0
-    var transform = CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0)
-    transform = CATransform3DRotate(transform, turn, 0, 0, 1)
-    transform = CATransform3DTranslate(transform, -size.width / 2, -size.height / 2, 0)
-    let from = layer.presentation()?.transform ?? layer.transform
-    layer.transform = transform
-    guard !MotionPreferences.reduceMotion else { return }
-    let spin = CASpringAnimation(keyPath: "transform")
-    spin.fromValue = NSValue(caTransform3D: from)
-    spin.toValue = NSValue(caTransform3D: transform)
-    spin.damping = 18
-    spin.stiffness = 260
-    spin.duration = spin.settlingDuration
-    layer.add(spin, forKey: "attachTurn")
-  }
-
-  func showAreaHint() {
-    areaHintAsked = true
-    syncPointerWhereItIs()
-    DispatchQueue.main.asyncAfter(deadline: .now() + AgentPaletteMetrics.areaHintLifetime) { [weak self] in
-      self?.areaHintAsked = false
-    }
-  }
-
-  private var areaHintAsked = false
 
   func appendAttachments(_ urls: [URL]) {
     applyIngest(PasteboardIngest.attachments(for: urls, into: field.draft))
@@ -5928,7 +6114,7 @@ final class PaletteSurfaceMotion: NSObject {
   private var current = [CGFloat](repeating: 0, count: 4)
   private var velocity = [CGFloat](repeating: 0, count: 4)
   private var target = [CGFloat](repeating: 0, count: 4)
-  private var lastTime: CFTimeInterval = 0
+  private var lastTime: CFTimeInterval?
   private var initialized = false
   private let render: (CGRect) -> Void
   var response: CGFloat = AgentPaletteMetrics.surfaceResponse
@@ -5950,7 +6136,7 @@ final class PaletteSurfaceMotion: NSObject {
     guard next != target else { return false }
     target = next
     if link == nil {
-      lastTime = Motion.now
+      lastTime = nil
       let link = view.displayLink(target: self, selector: #selector(tick))
       link.preferredFrameRateRange = MotionPreferences.highFrameRateRange
       link.add(to: .main, forMode: .common)
@@ -5978,9 +6164,15 @@ final class PaletteSurfaceMotion: NSObject {
   @objc private func tick() {
     guard !MotionPreferences.reduceMotion else { settle(); return }
     let now = Motion.now
-    let dt = CGFloat(min(now - lastTime, 0.25))
+    let dt = Self.step(from: lastTime, to: now)
     lastTime = now
     advance(by: dt)
+  }
+
+  /// Time the main thread was held, building a long chat, is not time the shell has moved.
+  static func step(from last: CFTimeInterval?, to now: CFTimeInterval) -> CGFloat {
+    guard let last else { return 1.0 / 120 }
+    return CGFloat(min(max(0, now - last), 1.0 / 30))
   }
 
   func advance(by dt: CGFloat) {
@@ -6104,16 +6296,40 @@ final class PaletteResizeGrabberView: NSView {
 private enum ResultLine {
   case heading(AgentHistory.Section, followsRows: Bool)
   case row(BolttyAISessionItem)
+  case nowCard(BolttyAISessionItem, question: AgentQuestion?, height: CGFloat)
+  case automation(AutomationListRow)
+  case suggestion(AutomationSuggestion)
+  case message(String)
 
   var listLine: ResultsListView.Line {
     switch self {
     case .heading(let section, let followsRows):
       ResultsListView.Line(
         id: section.id,
-        height: AgentPaletteMetrics.historyHeaderHeight(followsRows: followsRows)
+        height: AgentPaletteMetrics.historyHeaderHeight(for: section, followsRows: followsRows)
       )
     case .row(let item):
       ResultsListView.Line(id: item.id, height: AgentPaletteMetrics.resultsRowHeight)
+    case .nowCard(let item, _, let height):
+      ResultsListView.Line(id: "card.\(item.id.uuidString)", height: height)
+    case .automation(let row):
+      ResultsListView.Line(id: "automation.\(row.id.uuidString)", height: HistoryListMetrics.automationRowHeight)
+    case .suggestion(let suggestion):
+      ResultsListView.Line(id: "suggestion.\(suggestion.id)", height: HistoryListMetrics.suggestionRowHeight)
+    case .message(let text):
+      ResultsListView.Line(id: "message.\(text)", height: HistoryListMetrics.messageLineHeight)
     }
+  }
+}
+
+/// Draws its subviews in their order, but VoiceOver reads `readsFirst` before the rest: the list's
+/// pages stand over its rows, so they come after them in the view tree.
+final class ReadingOrderView: NSView {
+  var readsFirst: [NSView] = []
+
+  override func accessibilityChildren() -> [Any]? {
+    guard let children = super.accessibilityChildren() else { return nil }
+    let isFirst = { (child: Any) in self.readsFirst.contains { $0 === child as AnyObject } }
+    return children.filter(isFirst) + children.filter { !isFirst($0) }
   }
 }

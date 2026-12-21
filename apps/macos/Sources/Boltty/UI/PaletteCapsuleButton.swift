@@ -7,6 +7,13 @@ final class GlassPillLabelButton: PaletteIconButton {
     didSet { if isPrimary != oldValue { applyChrome() } }
   }
 
+  var leadingIcon: BolttyIcon? {
+    didSet {
+      applyTitle()
+      invalidateIntrinsicContentSize()
+    }
+  }
+
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     configure()
@@ -65,6 +72,9 @@ final class GlassPillLabelButton: PaletteIconButton {
   var titleFontSize: CGFloat = AgentPaletteMetrics.glassButtonFontSize {
     didSet { applyTitle(); invalidateIntrinsicContentSize() }
   }
+  var horizontalPadding: CGFloat = GlassPillLabelButton.horizontalInset {
+    didSet { invalidateIntrinsicContentSize() }
+  }
   var height: CGFloat = AgentPaletteMetrics.paletteWordButtonHeight {
     didSet { invalidateIntrinsicContentSize() }
   }
@@ -77,6 +87,19 @@ final class GlassPillLabelButton: PaletteIconButton {
       colour = isHovered ? hoverTint : restingTint
     }
     let words = NSMutableAttributedString()
+    let font = roundedAppFont(size: titleFontSize, weight: .medium)
+    if let leadingIcon,
+       let picture = leadingIcon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.deckActionIcon), colour: colour) {
+      let attachment = NSTextAttachment()
+      attachment.image = picture
+      let side = picture.size.height
+      attachment.bounds = NSRect(x: 0, y: (font.capHeight - side) / 2, width: picture.size.width, height: side)
+      words.append(NSAttributedString(attachment: attachment))
+      let gap = NSTextAttachment()
+      gap.image = NSImage(size: NSSize(width: AgentPaletteMetrics.deckActionIconGap, height: 1))
+      gap.bounds = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.deckActionIconGap, height: 1)
+      words.append(NSAttributedString(attachment: gap))
+    }
     words.append(NSAttributedString(
       string: word,
       attributes: [.font: roundedAppFont(size: titleFontSize, weight: .medium), .foregroundColor: colour]
@@ -86,7 +109,7 @@ final class GlassPillLabelButton: PaletteIconButton {
 
   override var intrinsicContentSize: NSSize {
     NSSize(
-      width: super.intrinsicContentSize.width + Self.horizontalInset * 2,
+      width: super.intrinsicContentSize.width + horizontalPadding * 2,
       height: height
     )
   }

@@ -24,6 +24,15 @@ final class PromptTextView: NSTextView {
   private var trailingHintIsDue = false
   private(set) var isTrailingHintShown = false
 
+  // NSTextView sets the I-beam on every move over it, even faded out under the list.
+  override func mouseMoved(with event: NSEvent) {
+    if !isOutOfSight { super.mouseMoved(with: event) }
+  }
+
+  override func cursorUpdate(with event: NSEvent) {
+    if !isOutOfSight { super.cursorUpdate(with: event) }
+  }
+
   private(set) var usesExpandedStyle = false
   var maximumViewportHeight: CGFloat?
 

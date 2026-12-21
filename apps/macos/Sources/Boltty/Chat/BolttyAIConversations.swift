@@ -66,7 +66,6 @@ protocol BolttyAIConversations: AnyObject {
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID?
 
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error>
-  func fullOutput(of activityID: String, in id: UUID) async -> String?
   func undoChanges(_ id: UUID, from questionID: String) async -> String?
 
   func recordSentFiles(_ files: [SentFile], in id: UUID)
@@ -136,6 +135,15 @@ protocol BolttyAIConversations: AnyObject {
   func setRepeat(_ id: UUID, question messageID: String?, to schedule: AutomationSchedule?)
   func repeatSentRequest(_ id: UUID, named name: String?, request: String, on schedule: AutomationSchedule)
   func runAutomationNow(chat id: UUID)
+  func automationRows(now: Date) -> [AutomationListRow]
+  func setAutomation(_ id: UUID, isOn: Bool)
+  func runAutomation(_ id: UUID)
+}
+
+extension BolttyAIConversations {
+  func automationRows(now: Date) -> [AutomationListRow] { [] }
+  func setAutomation(_ id: UUID, isOn: Bool) {}
+  func runAutomation(_ id: UUID) {}
 }
 
 extension BolttyAIConversations {
@@ -549,9 +557,6 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     engine.canFork(id) ? engine.fork(id, after: messageID) : engine.carry(id, after: messageID)
   }
 
-  func fullOutput(of activityID: String, in id: UUID) async -> String? {
-    await engine.fullOutput(of: activityID, in: id)
-  }
 
   func branch(_ id: UUID, before questionID: String) -> UUID? { engine.branch(id, before: questionID) }
 

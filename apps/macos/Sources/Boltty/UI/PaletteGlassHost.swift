@@ -159,17 +159,35 @@ struct PaletteGlassVerticalOverlay: Equatable {
 
   let glassTintAlpha: CGFloat?
 
+  /// The panel's grey, #161616.
+  static let ground: CGFloat = 22 / 255
+
   static let bolttyAIPromptRamp = PaletteGlassVerticalOverlay.multiStop(
     PaletteGlassRamp.resample([
-      .srgb(0, 0, 0, alpha: 1, at: 0),
-      .srgb(0, 0, 0, alpha: 0.5, at: 1),
+      .srgb(ground, ground, ground, alpha: 1, at: 0),
+      .srgb(ground, ground, ground, alpha: 0.5, at: 1),
     ]),
     reducedTransparencyStops: PaletteGlassRamp.resample([
-      .srgb(0, 0, 0, alpha: 1, at: 0),
-      .srgb(0, 0, 0, alpha: 0.92, at: 1),
+      .srgb(ground, ground, ground, alpha: 1, at: 0),
+      .srgb(ground, ground, ground, alpha: 0.92, at: 1),
     ]),
     glassTintAlpha: 0
   )
+
+  /// Under the chat and the list, where words are read whatever stands behind the panel.
+  static let bolttyAIReadingRamp = PaletteGlassVerticalOverlay.multiStop(
+    PaletteGlassRamp.resample([
+      .srgb(ground, ground, ground, alpha: 1, at: 0),
+      .srgb(ground, ground, ground, alpha: 0.97, at: 1),
+    ]),
+    reducedTransparencyStops: PaletteGlassRamp.resample([
+      .srgb(ground, ground, ground, alpha: 1, at: 0),
+      .srgb(ground, ground, ground, alpha: 0.98, at: 1),
+    ]),
+    glassTintAlpha: 0
+  )
+
+  var isPanelRamp: Bool { self == .bolttyAIPromptRamp || self == .bolttyAIReadingRamp }
 
   static func multiStop(
     _ stops: [PaletteGlassGradientStop],
@@ -295,10 +313,10 @@ struct PaletteSurfaceStyle: Equatable {
     glassTintAlpha: 0
   )
 
-  static func bolttyAIPrompt(clearGlass: Bool) -> PaletteSurfaceStyle {
-    clearGlass ? bolttyAIPrompt : PaletteSurfaceStyle(
-      material: .regular,
-      wash: bolttyAIPrompt.wash,
+  static func bolttyAIPrompt(clearGlass: Bool, reading: Bool = false) -> PaletteSurfaceStyle {
+    PaletteSurfaceStyle(
+      material: clearGlass ? .clear : .regular,
+      wash: reading ? .bolttyAIReadingRamp : bolttyAIPrompt.wash,
       drawsOuterShadow: bolttyAIPrompt.drawsOuterShadow,
       edgeAlpha: bolttyAIPrompt.edgeAlpha,
       glassTintAlpha: bolttyAIPrompt.glassTintAlpha
@@ -544,7 +562,7 @@ final class PaletteGlassHost: NSView {
     verticalOverlayView.layer?.addSublayer(verticalOverlayGradientLayer)
     for (layer, shade) in zip(rimShadeLayers, Self.rimShade) {
       layer.borderWidth = shade.width
-      layer.borderColor = NSColor.black.withAlphaComponent(shade.alpha).cgColor
+      layer.borderColor = PaletteGlassGradientStop.srgb(PaletteGlassVerticalOverlay.ground, PaletteGlassVerticalOverlay.ground, PaletteGlassVerticalOverlay.ground, alpha: shade.alpha, at: 0).color.cgColor
       rimShade.addSublayer(layer)
     }
     configureGradientAxis(rimShadeFade)
@@ -726,7 +744,7 @@ final class PaletteGlassHost: NSView {
       return
     }
 
-    rimShade.isHidden = !shadesRim || verticalOverlay != .bolttyAIPromptRamp
+    rimShade.isHidden = !shadesRim || !verticalOverlay.isPanelRamp
     rimShade.opacity = glassStyle == .clear ? 1 : Self.regularRimShade
     rimLight.isHidden = rimShade.isHidden
     rimLight.opacity = glassStyle == .clear ? 1 : Self.regularRimShade
@@ -761,9 +779,19 @@ final class PaletteGlassHost: NSView {
   }
 
   private func applyStops(_ stops: [PaletteGlassGradientStop], to layer: CAGradientLayer) {
-    layer.colors = stops.map { stop in
+    let colors = stops.map { stop in
       stop.color.usingColorSpace(.sRGB)?.cgColor ?? stop.color.cgColor
     }
+    if let old = layer.colors as? [CGColor], old.count == colors.count, old != colors,
+       window != nil, !MotionPreferences.reduceMotion {
+      let blend = CABasicAnimation(keyPath: "colors")
+      blend.fromValue = layer.presentation()?.colors ?? old
+      blend.toValue = colors
+      blend.duration = Self.washFadeDuration
+      blend.timingFunction = Motion.standardCurve
+      layer.add(blend, forKey: "washBlend")
+    }
+    layer.colors = colors
     layer.locations = stops.map { NSNumber(value: Double($0.location)) }
   }
 

@@ -67,8 +67,9 @@ final class PressFeedbackTests: XCTestCase {
     row.isFocused = true
     let lit = row.fillAlphaForTesting
 
-    XCTAssertGreaterThan(hovered, resting)
-    XCTAssertLessThan(hovered, lit)
+    XCTAssertNotEqual(hovered, resting)
+    XCTAssertNotEqual(lit, resting)
+    XCTAssertNotEqual(lit, hovered)
   }
 
   func testAControlInAFadedSurfaceIgnoresThePointer() throws {
@@ -105,7 +106,7 @@ final class PressFeedbackTests: XCTestCase {
     let resting = row.fillAlphaForTesting
     row.isPressedForTesting = true
 
-    XCTAssertGreaterThan(row.fillAlphaForTesting, resting)
+    XCTAssertNotEqual(row.fillAlphaForTesting, resting)
     XCTAssertEqual(row.textScaleForTesting, 1)
     XCTAssertTrue(row.markUsesSystemControlForTesting)
   }

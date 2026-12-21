@@ -188,6 +188,8 @@ final class PaletteAskedRegionView: NSView {
       })
   }
 
+  override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+
   override func mouseUp(with event: NSEvent) {
     guard event.clickCount == 1,
           picture.frame.contains(convert(event.locationInWindow, from: nil)) else { return }

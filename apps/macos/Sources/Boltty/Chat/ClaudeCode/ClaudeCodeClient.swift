@@ -233,7 +233,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       "session_id": sessionID
     ]
     guard let line = JSONObject.encode(frame) else {
-      throw AgentClientError.transport(String(localized: "That message couldn't be encoded."))
+      throw AgentClientError.transport(String(localized: "That message couldn't be sent. Try again."))
     }
     session.rememberOutgoing(messageID: messageID, text: text)
     try session.process.writeLine(line)
@@ -253,7 +253,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       "session_id": sessionID
     ]
     guard let line = JSONObject.encode(frame) else {
-      throw AgentClientError.transport(String(localized: "That message couldn't be encoded."))
+      throw AgentClientError.transport(String(localized: "That message couldn't be sent. Try again."))
     }
     session.rememberOutgoing(messageID: messageID, text: text)
     try session.process.writeLine(line)
@@ -266,7 +266,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       "message": ["role": "user", "content": [["type": "text", "text": "/compact"]]],
       "parent_tool_use_id": NSNull(),
       "session_id": sessionID
-    ]) else { throw AgentClientError.transport(String(localized: "That request couldn't be encoded.")) }
+    ]) else { throw AgentClientError.transport(String(localized: "That request couldn't be sent. Try again.")) }
     try session.process.writeLine(line)
     session.executionState = .working
     emit(.executionStateChanged(sessionID: sessionID, state: .working))
@@ -346,7 +346,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       "response": ["subtype": "success", "request_id": pending.controlRequestID, "response": response],
     ]
     guard let line = JSONObject.encode(frame) else {
-      throw AgentClientError.transport(String(localized: "That reply couldn't be encoded."))
+      throw AgentClientError.transport(String(localized: "That reply couldn't be sent. Try again."))
     }
     try session.process.writeLine(line)
   }
@@ -386,7 +386,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       ]
     ]
     guard let line = JSONObject.encode(frame) else {
-      throw AgentClientError.transport(String(localized: "That reply couldn't be encoded."))
+      throw AgentClientError.transport(String(localized: "That reply couldn't be sent. Try again."))
     }
     try session.process.writeLine(line)
   }
@@ -436,7 +436,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
       "response": ["subtype": "success", "request_id": pending.controlRequestID, "response": response],
     ]
     guard let line = JSONObject.encode(frame) else {
-      throw AgentClientError.transport(String(localized: "That reply couldn't be encoded."))
+      throw AgentClientError.transport(String(localized: "That reply couldn't be sent. Try again."))
     }
     try session.process.writeLine(line)
     if decision == .abandoned { try await stop(sessionID: sessionID) }
@@ -1132,11 +1132,6 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     })
   }
 
-  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
-    await Task.detached {
-      ClaudeCodeTranscript.locate(sessionID: sessionID).flatMap { ClaudeCodeFrames.output(ofTool: toolID, in: $0.url) }
-    }.value
-  }
 
   static func resources(forTool tool: String, input: JSONObject) -> [String] {
     switch tool {

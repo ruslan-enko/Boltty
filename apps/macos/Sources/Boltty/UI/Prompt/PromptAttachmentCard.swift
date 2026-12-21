@@ -264,7 +264,7 @@ final class PromptAttachmentCard: NSView {
 
     surface.wantsLayer = true
     surface.layer?.masksToBounds = true
-    surface.layer?.backgroundColor = AgentPaletteMetrics.previewFileCardFill.cgColor
+    surface.layer?.backgroundColor = AgentPaletteMetrics.attachmentCardFill.cgColor
     surface.autoresizingMask = [.width, .height]
     surface.frame = bounds
     addSubview(surface)
@@ -390,6 +390,10 @@ final class PromptAttachmentCard: NSView {
 
   private var opens: Bool { !look.isMissing && look.quote == nil }
 
+  override func resetCursorRects() {
+    if opens { addCursorRect(bounds, cursor: .pointingHand) }
+  }
+
   override func mouseDown(with event: NSEvent) {
     guard opens else { return }
     setPressed(true)
@@ -456,8 +460,8 @@ final class PromptAttachmentCard: NSView {
     guard opens else { return }
     MotionPreferences.animate(duration: Motion.quick) {
       surface.layer?.backgroundColor = (shown
-        ? AgentPaletteMetrics.previewFileCardHoverFill
-        : AgentPaletteMetrics.previewFileCardFill).cgColor
+        ? AgentPaletteMetrics.attachmentCardHoverFill
+        : AgentPaletteMetrics.attachmentCardFill).cgColor
     }
   }
 

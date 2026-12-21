@@ -69,7 +69,7 @@ final class JSONRPCPeer: @unchecked Sendable {
       return counter
     }
     guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": id, "method": method, "params": params]) else {
-      throw AgentClientError.transport(String(localized: "That request couldn't be encoded."))
+      throw AgentClientError.transport(String(localized: "That request couldn't be sent. Try again."))
     }
     return try await withCheckedThrowingContinuation { continuation in
       lock.withLock { calls[id] = continuation }
@@ -95,7 +95,7 @@ final class JSONRPCPeer: @unchecked Sendable {
 
   func respond(to id: JSONRPCID, result: [String: Any]) throws {
     guard let line = JSONObject.encode(["jsonrpc": "2.0", "id": id.json, "result": result]) else {
-      throw AgentClientError.transport(String(localized: "That answer couldn't be encoded."))
+      throw AgentClientError.transport(String(localized: "That answer couldn't be sent. Try again."))
     }
     try channel.writeLine(line)
   }

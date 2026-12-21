@@ -3,7 +3,6 @@ import AppKit
 final class BolttyAIFailureCard: NSView {
   var onAction: ((ChatAction) -> Void)?
 
-  private let symbol = NSImageView()
   private let sentence = NSTextField(wrappingLabelWithString: "")
   private let retryButton = GlassPillButton.titled(String(localized: "Retry"))
   private let chooseModelButton = GlassPillButton.titled(String(localized: "Choose Model"))
@@ -18,12 +17,13 @@ final class BolttyAIFailureCard: NSView {
     self.signInButton.title = copied ? BolttyAIApprovalBar.copiedTitle : String(localized: "Copy Command")
   }
   private let detailsText = NSTextField(wrappingLabelWithString: "")
+  private let detailsBlock = NSView()
   private let column = NSStackView()
   private let controls = NSStackView()
   private var report: AgentFailureReport?
 
-  var visibleSentenceForTesting: String { sentence.stringValue }
-  var isShowingDetailsForTesting: Bool { !detailsText.isHidden }
+  var visibleSentenceForTesting: String { report?.sentence ?? "" }
+  var isShowingDetailsForTesting: Bool { !detailsBlock.isHidden }
   var detailsTextForTesting: String { detailsText.stringValue }
   var isRetryVisibleForTesting: Bool { !retryButton.isHidden }
   var shownReport: AgentFailureReport? { report }
@@ -38,13 +38,7 @@ final class BolttyAIFailureCard: NSView {
     layer?.applyPaletteCorner(radius: AgentPaletteMetrics.failureCardCornerRadius)
     layer?.backgroundColor = AgentPaletteMetrics.failureCardFill.cgColor
 
-    symbol.translatesAutoresizingMaskIntoConstraints = false
-    symbol.image = BolttyIcon.warning.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.failureSymbolSize))
-    symbol.contentTintColor = AgentPaletteMetrics.failureCardAccent
-    symbol.setContentHuggingPriority(.required, for: .horizontal)
-
     sentence.translatesAutoresizingMaskIntoConstraints = false
-    sentence.font = roundedAppFont(size: AgentPaletteMetrics.failureSentenceFontSize, weight: .medium)
     sentence.textColor = PaletteInk.primary
     sentence.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -89,7 +83,7 @@ final class BolttyAIFailureCard: NSView {
 
     controls.orientation = .horizontal
     controls.alignment = .centerY
-    controls.spacing = 12
+    controls.spacing = AgentPaletteMetrics.transcriptCardButtonGap
     controls.translatesAutoresizingMaskIntoConstraints = false
     controls.setViews(
       [chooseFolderButton, chooseModelButton, resumeButton, handOverButton, chooseAgentButton, signInButton, retryButton],
@@ -99,19 +93,27 @@ final class BolttyAIFailureCard: NSView {
     column.alignment = .leading
     column.spacing = AgentPaletteMetrics.serviceActionsGap
     column.translatesAutoresizingMaskIntoConstraints = false
-    column.setViews([symbol, sentence, detailsText, controls], in: .leading)
-    column.setCustomSpacing(AgentPaletteMetrics.failureSymbolGap, after: symbol)
-    column.setCustomSpacing(AgentPaletteMetrics.failureDetailsGap, after: sentence)
+    detailsBlock.translatesAutoresizingMaskIntoConstraints = false
+    detailsBlock.wantsLayer = true
+    detailsBlock.layer?.backgroundColor = AgentPaletteMetrics.deckWellFill.cgColor
+    detailsBlock.addSubview(detailsText)
+    column.setViews([sentence, detailsBlock, controls], in: .leading)
+    column.setCustomSpacing(AgentPaletteMetrics.transcriptCardHeadGap, after: sentence)
     addSubview(column)
+    let blockPad = AgentPaletteMetrics.transcriptBlockPadding
 
     let pad = AgentPaletteMetrics.failureCardPadding
     NSLayoutConstraint.activate([
       column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pad),
       column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -pad),
-      column.topAnchor.constraint(equalTo: topAnchor, constant: pad),
+      column.topAnchor.constraint(equalTo: topAnchor, constant: PaletteServiceStack.eyebrowTopInset),
       column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -pad),
       sentence.widthAnchor.constraint(equalTo: column.widthAnchor),
-      detailsText.widthAnchor.constraint(equalTo: column.widthAnchor),
+      detailsBlock.widthAnchor.constraint(equalTo: column.widthAnchor),
+      detailsText.leadingAnchor.constraint(equalTo: detailsBlock.leadingAnchor, constant: blockPad),
+      detailsText.trailingAnchor.constraint(equalTo: detailsBlock.trailingAnchor, constant: -blockPad),
+      detailsText.topAnchor.constraint(equalTo: detailsBlock.topAnchor, constant: blockPad - 2),
+      detailsText.bottomAnchor.constraint(equalTo: detailsBlock.bottomAnchor, constant: -(blockPad - 2)),
     ])
 
     setAccessibilityElement(true)
@@ -127,6 +129,7 @@ final class BolttyAIFailureCard: NSView {
   override func layout() {
     super.layout()
     wrapContents(inCardWidth: bounds.width)
+    detailsBlock.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.transcriptBlockCorner)
   }
 
   private func wrapContents(inCardWidth cardWidth: CGFloat) {
@@ -137,7 +140,7 @@ final class BolttyAIFailureCard: NSView {
       sentence.preferredMaxLayoutWidth = sentenceWidth
       sentence.invalidateIntrinsicContentSize()
     }
-    let detailsWidth = inner
+    let detailsWidth = inner - AgentPaletteMetrics.transcriptBlockPadding * 2
     if abs(detailsText.preferredMaxLayoutWidth - detailsWidth) > 0.5 {
       detailsText.preferredMaxLayoutWidth = detailsWidth
       detailsText.invalidateIntrinsicContentSize()
@@ -147,15 +150,13 @@ final class BolttyAIFailureCard: NSView {
   func apply(_ report: AgentFailureReport) {
     guard self.report != report else { return }
     self.report = report
-    sentence.stringValue = report.sentence
     let look = PaletteNoticeView.Look(report.kind)
-    symbol.image = look.icon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.failureSymbolSize))
-    symbol.contentTintColor = look.tint
+    sentence.attributedStringValue = TranscriptCardTitle.make(report.sentence, icon: look.icon, tint: look.tint)
     detailsText.stringValue = report.details
     detailsText.toolTip = report.details.isEmpty ? nil : report.details
-    detailsText.isHidden = report.details.isEmpty
+    detailsBlock.isHidden = report.details.isEmpty
     column.setCustomSpacing(
-      report.details.isEmpty ? AgentPaletteMetrics.serviceActionsGap : AgentPaletteMetrics.failureDetailsGap,
+      report.details.isEmpty ? AgentPaletteMetrics.transcriptCardActionsGap : AgentPaletteMetrics.transcriptCardHeadGap,
       after: sentence)
     retryButton.isHidden = !report.canRetry
     retryButton.button.isEnabled = report.canRetry
@@ -225,7 +226,22 @@ final class BolttyAIFailureCard: NSView {
 }
 
 final class PaletteServiceStack: NSStackView {
-  var fill = AgentPaletteMetrics.failureCardFill
+  private var styled = true
+  private var glassBack: DeckGlassBack?
+  var wearsGlass = false {
+    didSet {
+      guard wearsGlass != oldValue else { return }
+      if wearsGlass, glassBack == nil {
+        let back = DeckGlassBack()
+        back.casts = true
+        addSubview(back, positioned: .below, relativeTo: nil)
+        glassBack = back
+      }
+      glassBack?.isHidden = !wearsGlass
+      paint()
+      needsLayout = true
+    }
+  }
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
@@ -242,26 +258,63 @@ final class PaletteServiceStack: NSStackView {
     edgeInsets = NSEdgeInsets(
       top: styled ? Self.eyebrowTopInset : 0, left: inset,
       bottom: styled ? bottom ?? inset : 0, right: inset)
-    layer?.backgroundColor = (styled ? fill : .clear).cgColor
-    layer?.applyPaletteCorner(radius: AgentPaletteMetrics.failureCardCornerRadius)
+    self.styled = styled
+    paint()
+  }
+
+  private func paint() {
+    layer?.masksToBounds = false
+    layer?.backgroundColor = (styled && !wearsGlass ? AgentPaletteMetrics.transcriptCardFill : .clear).cgColor
+    layer?.applyPaletteCorner(radius: wearsGlass ? AgentPaletteMetrics.deckCardCornerRadius : AgentPaletteMetrics.failureCardCornerRadius)
+  }
+
+  override func layout() {
+    super.layout()
+    glassBack?.frame = bounds
   }
 
   static var eyebrowFont: NSFont { roundedAppFont(size: AgentPaletteMetrics.serviceEyebrowFontSize) }
 
-  static func makeEyebrow(_ words: String = "") -> NSTextField {
-    let eyebrow = NSTextField(labelWithString: words)
-    eyebrow.translatesAutoresizingMaskIntoConstraints = false
-    eyebrow.font = eyebrowFont
-    eyebrow.textColor = PaletteInk.secondary
-    eyebrow.lineBreakMode = .byTruncatingTail
-    eyebrow.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    return eyebrow
-  }
-
   static var eyebrowTopInset: CGFloat {
     AgentPaletteMetrics.inkInset(
-      AgentPaletteMetrics.failureCardPadding, less: AgentPaletteMetrics.capTrim(eyebrowFont))
+      AgentPaletteMetrics.failureCardPadding, less: AgentPaletteMetrics.capTrim(TranscriptCardTitle.font, lineHeight: AgentPaletteMetrics.previewBodyLineHeight))
   }
 
-  static var eyebrowHeight: CGFloat { AgentPaletteMetrics.labelHeight(eyebrowFont) }
+}
+
+enum TranscriptCardTitle {
+  static var font: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeChat, weight: .semibold) }
+  static var iconSide: CGFloat { AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityGlyphPointSize) }
+
+  static func make(_ text: String, icon: BolttyIcon?, tint: NSColor = PaletteInk.secondary) -> NSAttributedString {
+    let line = AgentPaletteMetrics.previewBodyLineHeight
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.minimumLineHeight = line
+    paragraph.maximumLineHeight = line
+    paragraph.lineBreakMode = .byWordWrapping
+    let out = NSMutableAttributedString()
+    if let icon, let picture = icon.image(size: iconSide, colour: tint) {
+      let room = AgentPaletteMetrics.transcriptCardIconGap
+      paragraph.headIndent = iconSide + room
+      let attachment = NSTextAttachment()
+      attachment.image = picture
+      attachment.bounds = NSRect(x: 0, y: ((font.capHeight - iconSide) / 2).rounded(), width: iconSide, height: iconSide)
+      out.append(NSAttributedString(attachment: attachment))
+      let gap = NSTextAttachment()
+      gap.image = NSImage(size: NSSize(width: room, height: 1))
+      gap.bounds = NSRect(x: 0, y: 0, width: room, height: 1)
+      out.append(NSAttributedString(attachment: gap))
+    }
+    out.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: PaletteInk.primary]))
+    out.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: out.length))
+    return out
+  }
+
+  static func icon(for kind: AgentQuestion.Kind) -> BolttyIcon {
+    switch kind {
+    case .permission: .lock
+    case .plan: .brain
+    case .question: .sparkles
+    }
+  }
 }

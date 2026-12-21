@@ -123,7 +123,7 @@ final class ConversationEngine: ObservableObject {
       try await client.setPermissionMode(resolved, sessionID: remote)
     } catch {
       notices[conversationID] = EngineNotice(
-        text: String(localized: "\(agentName(for: conversationID)) didn't take that change. It will apply to the next conversation."),
+        text: String(localized: "\(agentName(for: conversationID)) didn't take that change. It will apply to the next chat."),
         isBlocking: false
       )
     }
@@ -578,7 +578,7 @@ final class ConversationEngine: ObservableObject {
       try await client.compact(sessionID: remote)
     } catch {
       notices[conversationID] = EngineNotice(
-        text: String(localized: "\(agentName(for: conversationID)) couldn't compact this conversation: \(error.localizedDescription)"),
+        text: String(localized: "\(agentName(for: conversationID)) couldn't compact this chat: \(error.localizedDescription)"),
         isBlocking: false
       )
     }
@@ -639,7 +639,7 @@ final class ConversationEngine: ObservableObject {
         )
       )
       notices[conversationID] = EngineNotice(
-        text: String(localized: "This conversation is no longer on \(agentName(for: conversationID)). Its history is kept, but sending will start a new session."),
+        text: String(localized: "This chat is no longer on \(agentName(for: conversationID)). Its history is kept, but sending will start a new session."),
         isBlocking: false
       )
       return true
@@ -847,7 +847,7 @@ final class ConversationEngine: ObservableObject {
       )
       if sent {
         notices[conversationID] = EngineNotice(
-          text: String(localized: "\(agentName(for: conversationID)) had no record of this conversation, so Boltty started a new session and gave it the history above."),
+          text: String(localized: "\(agentName(for: conversationID)) had no record of this chat, so Boltty started a new session and gave it the history above."),
           isBlocking: false
         )
       }
@@ -937,7 +937,7 @@ final class ConversationEngine: ObservableObject {
         store.setExecutionState(.idle, for: conversationID)
       }
       notices[conversationID] = EngineNotice(
-        text: String(localized: "Boltty couldn't confirm whether that message was sent. Check the conversation before sending it again."),
+        text: String(localized: "Boltty couldn't confirm whether that message was sent. Check the chat before sending it again."),
         isBlocking: false
       )
       return true
@@ -1032,12 +1032,6 @@ final class ConversationEngine: ObservableObject {
       .firstIndex { $0.id == questionID }
   }
 
-  func fullOutput(of activityID: String, in conversationID: UUID) async -> String? {
-    guard let remote = store.conversation(id: conversationID)?.remoteSessionID,
-          let client = client(for: conversationID)
-    else { return nil }
-    return await client.fullOutput(ofTool: activityID, sessionID: remote)
-  }
 
   func previewUndo(_ conversationID: UUID, from questionID: String) async -> Result<FileUndo, Error> {
     guard canUndoChanges(conversationID),
@@ -1471,7 +1465,7 @@ final class ConversationEngine: ObservableObject {
 
   nonisolated static let untitled = "New conversation"
   static let secondCopyRefusal =
-    String(localized: "Another Boltty is already running and owns your conversations. Use that one to send.")
+    String(localized: "Another Boltty is already running and holds your chats. Send from that one.")
 
   static let readOnlyRefusal =
     "This chat is read-only: answer from what you can see, without changing files or running commands."

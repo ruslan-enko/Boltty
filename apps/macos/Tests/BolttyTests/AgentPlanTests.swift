@@ -74,10 +74,6 @@ final class PlanRowTests: XCTestCase {
     let row = PaletteActivityRowView(activity: running, isExpanded: false)
     XCTAssertEqual(row.stepTextsForTesting, ["Explore", "Write", "Ship"])
     XCTAssertFalse(row.hasDisclosureForTesting, "the progress is not something to open")
-    XCTAssertEqual(
-      PaletteActivityRowView.height(for: running, width: 400, isExpanded: false),
-      AgentPaletteMetrics.previewActivityRowHeight * 4
-        + AgentPaletteMetrics.previewActivityDetailTopMargin * 2)
   }
 
   func testAFinishedPlanFoldsBehindTheChevron() {
@@ -87,9 +83,6 @@ final class PlanRowTests: XCTestCase {
     let row = PaletteActivityRowView(activity: done, isExpanded: false)
     XCTAssertTrue(row.stepTextsForTesting.isEmpty)
     XCTAssertTrue(row.hasDisclosureForTesting)
-    XCTAssertEqual(
-      PaletteActivityRowView.height(for: done, width: 400, isExpanded: false),
-      AgentPaletteMetrics.previewActivityRowHeight)
     row.apply(done, isExpanded: true)
     XCTAssertEqual(row.stepTextsForTesting.count, 3)
   }

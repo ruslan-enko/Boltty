@@ -98,16 +98,14 @@ final class PermissionCardTextTests: XCTestCase {
 
   func testASingleChoiceFooterNamesConfirmAndNotSpace() {
     let footer = question(kind: .permission, multiple: false).keyboardFooter
-    XCTAssertTrue(footer.contains("↵ confirms"), footer)
-    XCTAssertTrue(footer.contains("click a row to confirm"), footer)
+    XCTAssertTrue(footer.contains("↵ Confirm"), footer)
     XCTAssertFalse(footer.contains("Space"), "Space does nothing here: \(footer)")
   }
 
   func testAMultipleChoiceFooterNamesSpace() {
     let footer = question(kind: .question, multiple: true).keyboardFooter
-    XCTAssertTrue(footer.contains("Space or 1 chooses"), footer)
-    XCTAssertTrue(footer.contains("↵ sends"), footer)
-    XCTAssertTrue(footer.contains("click a row to choose"), footer)
+    XCTAssertTrue(footer.contains("Space 1 Choose"), footer)
+    XCTAssertTrue(footer.contains("↵ Send"), footer)
   }
 
   func testATypedAnswerTakesNoNumbers() {

@@ -19,7 +19,7 @@ private struct AutomationsList: View {
     Form {
       Section {
         if store.automations.isEmpty {
-          SettingsNote(String(localized: "Press the clock at the top of a chat, or choose Repeat in its menu, and it runs again by itself."))
+          SettingsNote(String(localized: "Choose Repeat in a chat's menu, and it runs again by itself."))
         } else {
           ForEach(store.automations) { automation in
             AutomationRow(automation: automation, store: store, open: open)
@@ -83,6 +83,7 @@ private struct AutomationRow: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
+      .pointerStyle(.link)
       .help(String(localized: "Open Chat"))
 
       Picker("Repeat", selection: Binding(get: { frequency }, set: choose)) {
@@ -168,6 +169,7 @@ private struct SuggestionRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .pointerStyle(.link)
     .help(suggestion.request)
   }
 }

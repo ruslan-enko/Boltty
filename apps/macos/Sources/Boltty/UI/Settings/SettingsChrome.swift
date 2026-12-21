@@ -57,6 +57,7 @@ struct BolttyWordButtonStyle: ButtonStyle {
     BolttyWordButtonFace(primary: primary, isPressed: configuration.isPressed) {
       configuration.label
     }
+    .pointerStyle(.link)
   }
 }
 
@@ -126,6 +127,7 @@ struct SettingsPressStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .environment(\.settingsControlIsPressed, configuration.isPressed)
+      .pointerStyle(.link)
   }
 }
 
@@ -184,6 +186,7 @@ struct SettingsFilterField: View {
             .background(Circle().fill(Color.primary.opacity(0.08)))
         }
         .buttonStyle(.plain)
+        .pointerStyle(.link)
         .help("Clear the filter")
         .transition(.opacity)
       }

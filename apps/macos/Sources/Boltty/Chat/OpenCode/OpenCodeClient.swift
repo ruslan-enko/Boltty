@@ -458,13 +458,29 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     allowed.remove(charactersIn: "&+=?")
     guard let encoded = folder.addingPercentEncoding(withAllowedCharacters: allowed) else { return [] }
     let own = await needsOwnServer(directory: folder)
-    guard let payload: JSONValue = try? await perform(
-      path: "/api/skill?location%5Bdirectory%5D=\(encoded)", method: "GET",
-      body: Optional<EmptyBody>.none, on: own ? ownServer : server)
-    else { return [] }
-    let found = Self.skills(in: payload)
-    lock.withLock { skillsByFolder[folder] = (Date(), found) }
+    let found = await Self.settled {
+      guard let payload: JSONValue = try? await self.perform(
+        path: "/api/skill?location%5Bdirectory%5D=\(encoded)", method: "GET",
+        body: Optional<EmptyBody>.none, on: own ? self.ownServer : self.server)
+      else { return nil }
+      return Self.skills(in: payload)
+    }
+    if !found.isEmpty { lock.withLock { skillsByFolder[folder] = (Date(), found) } }
     return found
+  }
+
+  // A folder the server had not opened answers with none, then with some, before it has them all.
+  static func settled(
+    wait: Duration = .milliseconds(250), tries: Int = 8, read: () async -> [AgentCommand]?
+  ) async -> [AgentCommand] {
+    var last: [AgentCommand] = []
+    for attempt in 0..<tries {
+      if attempt > 0 { try? await Task.sleep(for: wait) }
+      guard let found = await read() else { return last }
+      if !found.isEmpty, found == last { return found }
+      last = found
+    }
+    return last
   }
 
   static func skills(in payload: JSONValue) -> [AgentCommand] {
@@ -1368,29 +1384,4 @@ extension OpenCodeClient {
     return folder
   }
 
-  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
-    if let shell = lock.withLock({ shells[toolID] }) {
-      var whole = ""
-      var cursor = 0
-      while whole.utf8.count < ClaudeCodeTranscript.readLimit,
-            let page = try? await shellOutput(shell.shellID, session: sessionID, from: cursor, limit: 1_000_000),
-            !page.output.isEmpty {
-        whole += page.output
-        cursor = page.cursor
-        if cursor >= page.size { break }
-      }
-      if !whole.isEmpty { return whole }
-    }
-    guard let messages = try? await allMessages(sessionID: sessionID) else { return nil }
-    for message in messages {
-      for part in message.content ?? [] where part.type == "tool" && part.id == toolID {
-        let exit = OpenCodeMapper.exitCode(part.state?.metadata)
-        let shown = OpenCodeMapper.output(part.state?.content?.compactMap(\.text) ?? [], exit: exit)
-        let saved = part.state?.metadata?["outputPath"]?.stringValue ?? shown.flatMap(OpenCodeMapper.savedOutputPath)
-        if let saved, let whole = try? String(contentsOfFile: saved, encoding: .utf8) { return whole }
-        return shown ?? part.state?.error?.message
-      }
-    }
-    return nil
-  }
 }

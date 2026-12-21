@@ -25,9 +25,9 @@ struct AgentFailureReport: Equatable, Sendable {
 
   var canRetry: Bool { retryPrompt != nil }
 
-  static let universalSentence = String(localized: "This turn didn't finish — your conversation is saved.")
+  static let universalSentence = String(localized: "This turn didn't finish. Your chat is saved.")
 
-  static let quitSentence = String(localized: "Boltty quit while this turn ran. Your conversation is saved.")
+  static let quitSentence = String(localized: "Boltty quit while this turn ran. Your chat is saved.")
 
   static let continueRequest = "Continue where you left off."
 
@@ -68,16 +68,16 @@ struct AgentFailureReport: Equatable, Sendable {
              "fetch failed", "connection refused", "connection reset", "timed out"]) {
       return .offline
     }
-    if says(["process exited", "exited (status", "crashed"]) { return .stopped }
+    if says(["process exited", "stopped unexpectedly", "exited (status", "crashed"]) { return .stopped }
     return nil
   }
 
   static func sentence(for reason: Reason, agent: String) -> String {
     switch reason {
-    case .signedOut: String(localized: "\(agent) isn't signed in. Your conversation is saved.")
-    case .busy: String(localized: "\(agent)'s servers are busy. Your conversation is saved.")
-    case .offline: String(localized: "\(agent) couldn't reach its server. Your conversation is saved.")
-    case .stopped: String(localized: "\(agent) stopped unexpectedly. Your conversation is saved.")
+    case .signedOut: String(localized: "\(agent) isn't signed in. Sign in from a terminal, then try again. Your chat is saved.")
+    case .busy: String(localized: "\(agent)'s servers are busy. Try again in a few minutes. Your chat is saved.")
+    case .offline: String(localized: "\(agent) couldn't reach its server. Check your connection, then try again. Your chat is saved.")
+    case .stopped: String(localized: "\(agent) stopped unexpectedly. Your chat is saved.")
     }
   }
 
@@ -153,7 +153,7 @@ struct AgentFailureReport: Equatable, Sendable {
         ?? latestHit.map { rateLimitSentence($0) } ?? (modelGone ? modelGoneSentence
           : cause.map { sentence(for: $0, agent: preview.agent.displayName) } ?? universalSentence),
       details: evidence.isEmpty
-        ? String(localized: "The agent reported a failure without saying anything about it.")
+        ? String(localized: "The agent stopped without giving a reason.")
         : evidence.joined(separator: "\n\n"),
       retryPrompt: !(limitHolds && handOver != nil) && reset == nil && signIn == nil ? preview.retryPrompt : nil,
       offersModelChoice: (modelGone || freeLimit) && preview.modelChip != nil,

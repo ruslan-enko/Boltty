@@ -76,6 +76,9 @@ class PaletteIconButton: NSButton {
   }
   private var isPressed = false
   private var trackingArea: NSTrackingArea?
+  var tracksInAnyWindow = false {
+    didSet { updateTrackingAreas() }
+  }
 
   var isHoveredForTesting: Bool { isHovered }
 
@@ -113,7 +116,7 @@ class PaletteIconButton: NSButton {
     }
     let area = NSTrackingArea(
       rect: bounds,
-      options: [.activeInKeyWindow, .mouseEnteredAndExited, .mouseMoved, .cursorUpdate],
+      options: [tracksInAnyWindow ? .activeAlways : .activeInKeyWindow, .mouseEnteredAndExited, .mouseMoved, .cursorUpdate],
       owner: self,
       userInfo: nil
     )
@@ -332,7 +335,10 @@ final class PaletteDisclosureButton: NSButton {
   }
 
   override var isEnabled: Bool {
-    didSet { if !isEnabled { isHovered = false } }
+    didSet {
+      if !isEnabled { isHovered = false }
+      window?.invalidateCursorRects(for: self)
+    }
   }
 
   override func updateTrackingAreas() {
@@ -353,6 +359,10 @@ final class PaletteDisclosureButton: NSButton {
   var onPress: ((Bool) -> Void)?
   private(set) var isPressed = false {
     didSet { if isPressed != oldValue { onPress?(isPressed) } }
+  }
+
+  override func resetCursorRects() {
+    if isEnabled { addCursorRect(bounds, cursor: .pointingHand) }
   }
 
   override func mouseDown(with event: NSEvent) {

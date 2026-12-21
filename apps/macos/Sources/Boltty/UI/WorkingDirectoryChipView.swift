@@ -358,7 +358,7 @@ final class PlanUsageRingView: PaletteIconButton {
     let offers = offersCompactForTesting
     PaletteHelpPresenter.shared.show(
       for: self, text: detailForTesting, pinned: true,
-      actionTitle: offers ? String(localized: "Compact conversation") : nil,
+      actionTitle: offers ? String(localized: "Compact Chat") : nil,
       action: offers ? { [weak self] in
         guard let self, self.offersCompactForTesting else { return }
         self.onCompact?()

@@ -67,6 +67,10 @@ final class BolttyAIOptionRow: NSView {
     isPressed = bounds.contains(convert(event.locationInWindow, from: nil))
   }
 
+  override func resetCursorRects() {
+    if onClick != nil { addCursorRect(bounds, cursor: .pointingHand) }
+  }
+
   override func mouseUp(with event: NSEvent) {
     isPressed = false
     guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
@@ -169,7 +173,7 @@ final class BolttyAIOptionRow: NSView {
     let lit = isFocused || isPressed
     let target = (lit
       ? PaletteInk.selectedFill
-      : isHovered ? PaletteInk.tertiaryFill : NSColor.clear).cgColor
+      : isHovered ? PaletteInk.fill : AgentPaletteMetrics.deckWellFill).cgColor
     let previous = layer.presentation()?.backgroundColor ?? layer.backgroundColor
     layer.backgroundColor = target
     guard animated, !MotionPreferences.reduceMotion else {
@@ -479,6 +483,10 @@ final class BolttyAIWellLink: NSTextField {
   override func mouseExited(with event: NSEvent) { isHovered = false }
   override func mouseDown(with event: NSEvent) {}
 
+  override func resetCursorRects() {
+    if onClick != nil { addCursorRect(bounds, cursor: .pointingHand) }
+  }
+
   override func mouseUp(with event: NSEvent) {
     guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
     onClick?()
@@ -494,7 +502,6 @@ final class BolttyAIWellLink: NSTextField {
 final class BolttyAIApprovalBar: NSView {
   static let buttonHeight = AgentPaletteMetrics.paletteWordButtonHeight
   static let buttonSpacing: CGFloat = 8
-  static var noteSpacing: CGFloat { AgentPaletteMetrics.serviceActionsGap }
 
   var onClick: ((Int) -> Void)?
 
@@ -520,7 +527,6 @@ final class BolttyAIApprovalBar: NSView {
   }
   private let row = NSStackView()
   private let spacer = NSView()
-  private let note = NSTextField(wrappingLabelWithString: "")
   private var rowHeight: NSLayoutConstraint?
   private var stackedWidths: [NSLayoutConstraint] = []
   private(set) var isStacked = false
@@ -544,7 +550,6 @@ final class BolttyAIApprovalBar: NSView {
     return order.indices.contains(next) ? order[next] : nil
   }
 
-  var noteForTesting: String? { note.isHidden ? nil : note.stringValue }
   func pressForTesting(_ index: Int) { onClick?(index) }
   var copyButtonForTesting: NSButton? { copyText == nil ? nil : copyButton }
   var rowTitlesForTesting: [String] {
@@ -570,6 +575,9 @@ final class BolttyAIApprovalBar: NSView {
       button.translatesAutoresizingMaskIntoConstraints = false
       button.setContentCompressionResistancePriority(.required, for: .horizontal)
       button.setAccessibilityLabel(option.detail.map { "\(option.label), \($0)" } ?? option.label)
+      if let detail = option.detail, !detail.isEmpty {
+        button.toolTip = String(localized: "\(option.label) applies \(detail).")
+      }
       button.heightAnchor.constraint(equalToConstant: Self.buttonHeight).isActive = true
       // Measured with the glass's bezel, so the lit one, a fill without it,
       // keeps its width as ← and → move it. Stacked, the row's width wins.
@@ -597,28 +605,16 @@ final class BolttyAIApprovalBar: NSView {
     row.translatesAutoresizingMaskIntoConstraints = false
     addSubview(row)
 
-    note.translatesAutoresizingMaskIntoConstraints = false
-    note.font = roundedAppFont(size: AgentPaletteMetrics.typeFootnote)
-    note.textColor = PaletteInk.secondary
-    note.stringValue = Self.noteText(options) ?? ""
-    note.isHidden = Self.noteText(options) == nil
-    addSubview(note)
 
     let height = row.heightAnchor.constraint(equalToConstant: Self.buttonHeight)
     rowHeight = height
     NSLayoutConstraint.activate([
-      note.leadingAnchor.constraint(equalTo: leadingAnchor),
-      note.trailingAnchor.constraint(equalTo: trailingAnchor),
-      note.topAnchor.constraint(equalTo: topAnchor),
+      row.topAnchor.constraint(equalTo: topAnchor),
       row.leadingAnchor.constraint(equalTo: leadingAnchor),
       row.trailingAnchor.constraint(equalTo: trailingAnchor),
       row.bottomAnchor.constraint(equalTo: bottomAnchor),
       height,
     ])
-    let top = note.isHidden
-      ? row.topAnchor.constraint(equalTo: topAnchor)
-      : row.topAnchor.constraint(equalTo: note.bottomAnchor, constant: Self.noteSpacing)
-    top.isActive = true
     refreshTitles()
     arrange(stacked: false)
   }
@@ -632,10 +628,6 @@ final class BolttyAIApprovalBar: NSView {
     let stacked = !Self.fitsInOneRow(
       options, copies: copyText != nil, returnReach: returnReach, width: bounds.width)
     if stacked != isStacked { arrange(stacked: stacked) }
-    if abs(note.preferredMaxLayoutWidth - bounds.width) > 0.5 {
-      note.preferredMaxLayoutWidth = bounds.width
-      note.invalidateIntrinsicContentSize()
-    }
   }
 
   private func arrange(stacked: Bool) {
@@ -650,13 +642,7 @@ final class BolttyAIApprovalBar: NSView {
       stackedWidths = (buttons + copy).map { $0.widthAnchor.constraint(equalTo: row.widthAnchor) }
       NSLayoutConstraint.activate(stackedWidths)
     } else {
-      var arranged: [NSView] = []
-      if buttons.count >= 3, let last = buttons.last {
-        arranged = [last] + copy + [spacer] + buttons.dropLast().reversed()
-      } else {
-        arranged = copy + [spacer] + buttons.reversed()
-      }
-      row.setViews(arranged, in: .leading)
+      row.setViews(buttons + copy + [spacer], in: .leading)
       row.orientation = .horizontal
       row.alignment = .centerY
     }
@@ -705,15 +691,6 @@ final class BolttyAIApprovalBar: NSView {
     defaultButton.map { options[$0.tag].label }
   }
 
-  static func isCaptioned(_ options: [AgentQuestion.Option]) -> Bool { noteText(options) != nil }
-
-  private static func noteText(_ options: [AgentQuestion.Option]) -> String? {
-    let notes = options.compactMap { option -> String? in
-      guard let detail = option.detail, !detail.isEmpty else { return nil }
-      return String(localized: "\(option.label) applies \(detail).")
-    }
-    return notes.isEmpty ? nil : notes.joined(separator: " · ")
-  }
 
   static func fitsInOneRow(
     _ options: [AgentQuestion.Option], copies: Bool = false, returnReach: Int? = nil,
@@ -761,12 +738,62 @@ final class BolttyAIApprovalBar: NSView {
   ) -> CGFloat {
     let stacked = !fitsInOneRow(options, copies: copies, returnReach: returnReach, width: width)
     let buttons = rowHeight(count: options.count + (copies ? 1 : 0), stacked: stacked)
-    guard let note = noteText(options) else { return buttons }
-    let bounds = (note as NSString).boundingRect(
-      with: CGSize(width: max(width, 1), height: .greatestFiniteMagnitude),
-      options: [.usesLineFragmentOrigin, .usesFontLeading],
-      attributes: [.font: roundedAppFont(size: AgentPaletteMetrics.typeFootnote)]
-    )
-    return buttons + noteSpacing + ceil(bounds.height)
+    return buttons
+  }
+}
+
+final class CardKeyHintsView: NSView {
+  typealias M = AgentPaletteMetrics
+  static let capSide: CGFloat = 20
+  static var height: CGFloat { capSide }
+
+  private let row = NSStackView()
+  private(set) var hints: [AgentQuestion.KeyHint] = []
+  var plainText: String { AgentQuestion.plain(hints) }
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    translatesAutoresizingMaskIntoConstraints = false
+    row.orientation = .horizontal
+    row.alignment = .centerY
+    row.spacing = M.cardKeyHintsGap
+    row.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(row)
+    NSLayoutConstraint.activate([
+      row.leadingAnchor.constraint(equalTo: leadingAnchor),
+      row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+      row.topAnchor.constraint(equalTo: topAnchor),
+      row.bottomAnchor.constraint(equalTo: bottomAnchor),
+      heightAnchor.constraint(equalToConstant: Self.height),
+    ])
+    setAccessibilityElement(true)
+    setAccessibilityRole(.staticText)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  func show(_ hints: [AgentQuestion.KeyHint]) {
+    guard hints != self.hints else { return }
+    self.hints = hints
+    let groups = hints.map { hint -> NSView in
+      let group = NSStackView()
+      group.orientation = .horizontal
+      group.alignment = .centerY
+      group.spacing = M.cardKeyHintsCapGap
+      for key in hint.keys { group.addArrangedSubview(PaletteKeycapView(key: key, side: Self.capSide)) }
+      if let last = group.arrangedSubviews.last { group.setCustomSpacing(M.cardKeyHintsWordsGap, after: last) }
+      let words = NSTextField(labelWithString: hint.words)
+      words.font = roundedAppFont(size: M.typeMeta)
+      words.textColor = PaletteInk.secondary
+      words.lineBreakMode = .byTruncatingTail
+      words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+      group.addArrangedSubview(words)
+      return group
+    }
+    row.setViews(groups, in: .leading)
+    setAccessibilityLabel(plainText)
   }
 }

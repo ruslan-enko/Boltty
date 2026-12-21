@@ -5,6 +5,7 @@ set -euo pipefail
 #   ./scripts/scene.sh --list                 # the scenes and what each shows
 #   ./scripts/scene.sh chat permission        # those scenes, into .scratch/scenes
 #   ./scripts/scene.sh -o /tmp/before all     # every scene, into a folder of your own
+# TEST_RUNNER_BOLTTY_SCENE_GROUND=page puts a white page of words behind the panel, not the sunset.
 # Scenes are in Tests/BolttyTests/SceneShots.swift; a new state of the panel gets one there.
 # It takes the screen for about 4 s a scene. The test runner needs Screen Recording.
 

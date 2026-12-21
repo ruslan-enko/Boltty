@@ -7,7 +7,6 @@ struct ACPAgent: Sendable {
   var arguments: [String]
   let capabilities: AgentCapabilities
   var history: (@Sendable (String) throws -> DiskTranscript?)?
-  var output: (@Sendable (_ sessionID: String, _ toolID: String) -> String?)?
   var recordedName: (@Sendable (String) -> String?)? = nil
   var usage: (method: String, read: @Sendable (JSONObject) -> AgentUsage?)? = nil
   var planMethod: String? = nil
@@ -49,7 +48,6 @@ struct ACPAgent: Sendable {
       .usageLimits, .commands, .planMode,
     ],
     history: { try GrokChatHistoryTranscript.transcript(sessionID: $0) },
-    output: { GrokChatHistoryTranscript.output(sessionID: $0, toolID: $1) },
     recordedName: { GrokChatHistoryTranscript.recordedName(sessionID: $0) },
     usage: ("_x.ai/billing", { AgentUsage.grok($0) }),
     planMethod: "x.ai/exit_plan_mode",
@@ -1074,10 +1072,6 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     return isPlan
   }
 
-  func fullOutput(ofTool toolID: String, sessionID: String) async -> String? {
-    guard let read = agent.output else { return nil }
-    return await Task.detached { read(sessionID, toolID) }.value
-  }
 
   func commands(folder: String) async -> [AgentCommand] {
     if let commands = agent.reads.commands {

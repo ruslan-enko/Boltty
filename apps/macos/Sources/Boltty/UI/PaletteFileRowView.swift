@@ -124,6 +124,13 @@ final class PaletteFileRowView: NSView {
     background.addSubview(row)
 
     let inset = AgentPaletteMetrics.previewFileCardInset
+    thumbnailInset = [
+      thumbnail.leadingAnchor.constraint(equalTo: tile.leadingAnchor),
+      tile.trailingAnchor.constraint(equalTo: thumbnail.trailingAnchor),
+      thumbnail.topAnchor.constraint(equalTo: tile.topAnchor),
+      tile.bottomAnchor.constraint(equalTo: thumbnail.bottomAnchor),
+    ]
+    NSLayoutConstraint.activate(thumbnailInset)
     NSLayoutConstraint.activate([
       heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewFileRowHeight),
       background.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -140,10 +147,6 @@ final class PaletteFileRowView: NSView {
       icon.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
       icon.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewFileIconSize),
       icon.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewFileIconSize),
-      thumbnail.leadingAnchor.constraint(equalTo: tile.leadingAnchor),
-      thumbnail.trailingAnchor.constraint(equalTo: tile.trailingAnchor),
-      thumbnail.topAnchor.constraint(equalTo: tile.topAnchor),
-      thumbnail.bottomAnchor.constraint(equalTo: tile.bottomAnchor),
       previewButton.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewFileButtonSize),
       previewButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewFileButtonSize),
       revealButton.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewFileButtonSize),
@@ -173,12 +176,24 @@ final class PaletteFileRowView: NSView {
     }
   }
 
+  private var thumbnailInset: [NSLayoutConstraint] = []
+  private var showsPage = false
+
   private func showThumbnail(_ image: CGImage) {
     guard let layer = thumbnail.layer, layer.contents == nil else { return }
     layer.contents = image
     icon.isHidden = true
+    let isPage = UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true
+    if isPage {
+      showsPage = true
+      needsLayout = true
+      layer.contentsGravity = .resizeAspect
+      layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+      for edge in thumbnailInset { edge.constant = AgentPaletteMetrics.previewFilePageInset }
+      layer.backgroundColor = nil
+    }
     guard window?.isVisible == true else { return }
-    if !MotionPreferences.reduceMotion, tile.bounds.width > 1,
+    if !isPage, !MotionPreferences.reduceMotion, tile.bounds.width > 1,
        let reveal = PaletteRevealView.make(
          image: image, cornerRadius: AgentPaletteMetrics.previewFileIconTileCornerRadius) {
       reveal.frame = tile.bounds
@@ -210,7 +225,7 @@ final class PaletteFileRowView: NSView {
     super.layout()
     background.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.previewFileCardCornerRadius)
     tile.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.previewFileIconTileCornerRadius)
-    thumbnail.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.previewFileIconTileCornerRadius)
+    thumbnail.layer?.applyPaletteCorner(radius: showsPage ? 0 : AgentPaletteMetrics.previewFileIconTileCornerRadius)
   }
 
   private func makeButton(
@@ -284,6 +299,8 @@ final class PaletteFileRowView: NSView {
     guard !isMissing else { return }
     setPressed(true)
   }
+
+  override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 
   override func mouseUp(with event: NSEvent) {
     guard isPressed else { return }
@@ -460,7 +477,10 @@ final class PaletteLightboxView: NSView {
   private var name: String
   private let caption = NSTextField(labelWithString: "")
   private let actions = NSStackView()
-  private weak var source: NSView?
+  private weak var source: NSView? {
+    didSet { if oldValue !== source { oldValue?.alphaValue = 1; leaveSourceEmpty() } }
+  }
+  private var emptiesSource = false
   private let room: CGRect
   private let scale: CGFloat
   private var natural: CGSize
@@ -591,6 +611,11 @@ final class PaletteLightboxView: NSView {
     share.button.target = self
     share.button.action = #selector(shareFile(_:))
     views.append(share)
+    for case let pill as GlassPillButton in views {
+      pill.button.tracksInAnyWindow = true
+      pill.button.restingBackground = AgentPaletteMetrics.lightboxActionFill
+      pill.button.hoverBackground = AgentPaletteMetrics.lightboxActionHoverFill
+    }
     actions.setViews(views, in: .center)
   }
 
@@ -861,6 +886,8 @@ final class PaletteLightboxView: NSView {
     let start = zooms ? sourceFrame : nil
     picture.frame = start ?? target
     picture.alphaValue = start == nil ? 0 : 1
+    emptiesSource = start != nil
+    leaveSourceEmpty()
     placeChrome(around: target)
     if start != nil { uncrop(from: crop, to: Self.whole, duration: AgentPaletteMetrics.lightboxDuration) }
     NSAnimationContext.runAnimationGroup { context in
@@ -916,9 +943,15 @@ final class PaletteLightboxView: NSView {
 
   private var isFinished = false
 
+  private func leaveSourceEmpty() {
+    guard emptiesSource, !isFinished else { return }
+    source?.alphaValue = 0
+  }
+
   private func finish() {
     guard !isFinished else { return }
     isFinished = true
+    source?.alphaValue = 1
     document?.close()
     onClosed?()
   }

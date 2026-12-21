@@ -243,6 +243,14 @@ final class BuiltInKeyCatalogTests: XCTestCase {
     XCTAssertEqual(KeyCapPart.parts(of: "@file"), [.cap("@file")])
   }
 
+  func testControlOOpensTheWorkAndCommandOStaysTheFolder() {
+    XCTAssertEqual(PanelChord(key: "o", modifiers: [.control]), .showWork)
+    XCTAssertNil(PanelChord(key: "o", modifiers: [.command]))
+    XCTAssertEqual(ComposerChord(key: "o", modifiers: [.command]), .folder)
+    XCTAssertNil(ComposerChord(key: "o", modifiers: [.control]))
+    XCTAssertTrue(sections().flatMap(\.keys).contains { $0.id == "showWork" && $0.keys == "⌃O" })
+  }
+
   func testEveryKeyHasAPlaceAmongTheTabs() {
     let places = Set(sections().map(\.place))
     XCTAssertEqual(places, [.panel, .chat, .askBoltty, .app])
@@ -256,8 +264,8 @@ final class BuiltInKeyCatalogTests: XCTestCase {
     func ids(_ agents: Int) -> Set<String> {
       Set(BuiltInKeyCatalog.sections(launchChord: "⌥Space", agents: agents).flatMap(\.keys).map(\.id))
     }
-    XCTAssertTrue(ids(2).isSuperset(of: ["agent", "listAgent"]))
-    XCTAssertTrue(ids(1).isDisjoint(with: ["agent", "listAgent"]))
+    XCTAssertTrue(ids(2).contains("agent"))
+    XCTAssertFalse(ids(1).contains("agent"))
   }
 
   func testEveryKeyHasANameAndKeysAndAUniqueID() {

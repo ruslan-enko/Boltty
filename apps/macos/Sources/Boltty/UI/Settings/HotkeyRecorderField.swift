@@ -224,12 +224,12 @@ private struct SuggestionAnchor: NSViewRepresentable {
     for suggestion: HotkeySuggestions.Suggestion,
     rejection: HotkeyRejection?,
     availability: HotkeyAvailability
-  ) -> String {
+  ) -> String? {
     if let rejection { return rejection.message }
     switch availability {
     case .free: return suggestion.rationale
     case .taken: return String(localized: "Already used by another app")
-    case .failed: return String(localized: "Carbon refused this chord")
+    case .failed: return String(localized: "macOS didn't accept this shortcut")
     case .needsInputMonitoring: return String(localized: "Needs Input Monitoring")
     }
   }

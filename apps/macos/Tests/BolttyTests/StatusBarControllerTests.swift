@@ -7,7 +7,7 @@ final class StatusBarControllerTests: XCTestCase {
     let controller = StatusBarController()
     controller.install()
     defer { controller.remove() }
-    let running = StatusBarSnapshot(iconState: .attention, accessibilityLabel: "Boltty — unread conversations")
+    let running = StatusBarSnapshot(iconState: .attention, accessibilityLabel: "Boltty — unread chats")
     controller.apply(snapshot: running)
     let built = controller.menuItemsForTesting.first
 
