@@ -26,7 +26,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     switch self {
     case .general: String(
       localized: "settings.terms.general",
-      defaultValue: "launch key, hotkey, language, appearance, glass, backdrop, app icon, Finder, sounds, updates, login",
+      defaultValue: "launch key, hotkey, language, appearance, backdrop, app icon, Finder, sounds, updates, login",
       comment: "Words Settings' search finds the General page by")
     case .agents: String(
       localized: "settings.terms.agents",

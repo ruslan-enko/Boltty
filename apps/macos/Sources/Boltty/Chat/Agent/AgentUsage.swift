@@ -237,7 +237,7 @@ enum AgentCompaction {
   static let toolName = "compact"
 
   static func activity(id: String, before: Int? = nil, after: Int? = nil) -> AgentActivity {
-    var summary = String(localized: "Compacted the conversation")
+    var summary = String(localized: "Compacted the chat")
     if let before, let after, before > after {
       summary += String(localized: " · \(tokens(before)) → \(tokens(after)) tokens")
     }

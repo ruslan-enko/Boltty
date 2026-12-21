@@ -462,10 +462,9 @@ The loop that must keep working:
 - **A composer button has its own key**, shown as keycaps on its help tag:
   ⌘D the microphone, ⌘O the folder, ⇧⌘A attach, ⇧⌘M the model (`ComposerChord`, through
   the field's `performKeyEquivalent`). A hidden or disabled button's key does
-  nothing. ⇧⌘A goes straight to the file picker; a press on + opens **Add to Message**
-  (`showAttachList`): Choose Files…, Area of the Screen (shows the drag hint), Files and
-  Chats (starts an `@`), Selected in Finder where the Finder switch is on. The + turns
-  into × while it is open.
+  nothing. ⇧⌘A and a press on + go straight to the file picker. A list of what could be
+  added (Add to Message: files, an area, `@`, Finder's selection) opened from + was there and
+  was removed: one more step before the picker the press was for.
 - **⌘K lists what can be done here** (`ActionPalette`, `PaletteAction`, `MenuActions`),
   as Raycast's ⌘K does: the `@` list's glass and rows, with a search line at its foot,
   in sections: This Chat (the chat's menu, or the chosen row's in the list), Composer
@@ -484,8 +483,8 @@ The loop that must keep working:
   were two defaults; a stop square while
   it stops). The foot's controls rest in `footInk` (white at 72%): at the 50% the
   transcript's Copy keeps, what is pressed was the dimmest thing in the panel. The ring is thin, from twelve o'clock
-  clockwise, in the group's inks, track and fill each one unbroken
-  stroke (cut into arcs, a track of dashes, or a nearly full fill of them, read as a spinner); from 80% used its arc is the accent on glass
+  clockwise, in the group's inks, track (white 22%, 13% of the ring's width) and fill each one
+  unbroken stroke (a faint track left the fill alone as an open arc, a spinner; cut into arcs, a track of dashes, or a nearly full fill of them, read as a spinner); from 80% used its arc is the accent on glass
   (`planRingWarningPercent`): in the ink, nearly full read as empty. An agent
   that reports no plan (OpenCode's free models) has the chat's context drawn
   there instead (`shownPercent`): an empty ring read as broken. The first screen keeps ring, folder and microphone together on the
@@ -554,7 +553,8 @@ The loop that must keep working:
   of its `.gitignore` left out; 40 000 entries or 2 s); where a file is gives way
   at whole folders from the front ("…/Screenshots", `SuggestionPlace`), or not at all; home, the default, and
   any folder holding it are Spotlight's, Library and dot-folders left out. A
-  bare `@` lists the newest: modified there, or used in the last 14 days, files before folders (a typed search puts a folder `FileMention.folderPenalty` lower, so a file named so comes first). A file or folder chosen for 0.9 s is previewed over its row (`MentionPreview`, on the list's own glass, 220 wide and only as tall as what it shows: a picture, PDF or video whole, at its own shape up to 120 high, its reveal in the same frame (at 0.4 s it flashed up as the arrows passed, and the reveal's centred crop gave way to a crop from the top), four lines of a text file or a folder's names, else the file's icon beside its name), its name and kind, size and pixels under it; on a help tag's grey with a fixed well it stood too large; it follows the choice at once after that, and stands under the row where above it would cover the shell. Chats have none. Not in
+  bare `@` lists the newest (each row wearing its kind, `BolttyIcon.file`: photo, film, code, folder,
+  doc): modified there, or used in the last 14 days, files before folders (a typed search puts a folder `FileMention.folderPenalty` lower, so a file named so comes first). A file or folder chosen for 0.9 s is previewed over its row (`MentionPreview`, on the list's own glass, 220 wide and only as tall as what it shows: a picture, PDF or video whole, at its own shape up to 120 high, its reveal in the same frame (at 0.4 s it flashed up as the arrows passed, and the reveal's centred crop gave way to a crop from the top), four lines of a text file or a folder's names, else the file's icon beside its name), its name and kind, size and pixels under it; on a help tag's grey with a fixed well it stood too large; it follows the choice at once after that, and stands inside the list at its trailing edge, level with the row (`place`): over the row it covered the answer above the list. Chats have none. Not in
   the list's search, while listening, or over a region. From two letters it also
   lists up to three of Boltty's chats whose name holds them, first
   (`ChatMention`, the open chat left out): chosen, the chat is a card tagged Chat
@@ -596,11 +596,11 @@ The loop that must keep working:
   is up. The placeholder stands beside cards: `isEmptyPrompt` means no words,
   `isWhollyEmpty` nothing at all.
 - **The black ramp** (`bolttyAIPrompt`) is on clear glass and runs from alpha
-  1 to 0.5; Settings › General › Appearance › Panel glass
-  (`boltty.panel.clearGlass`, on) puts it back on regular glass, same ramp,
-  chosen as the system's Liquid Glass setting is: the shell itself over the
-  stage's wallpaper (`StageWallpaper`), as a
-  Clear and a Frosted tile (`AppearancePicker`, `GlassSwatch`). Regular glass adds a neutral grey to what is behind it (about +30
+  1 to 0.5, and to 0.97 under the chat and the list (`bolttyAIReadingRamp`, blending as the shell changes),
+  in #161616 (`PaletteGlassVerticalOverlay.ground`, Raycast Agents' ground, the rim's shade too): pure black
+  was refused as too heavy;
+  at 0.5 a white page's words stood among the chat's own; the panel's glass is always clear (a choice of
+  Clear or Frosted, `boltty.panel.clearGlass`, was removed as the two came to look alike; its key is inert). Regular glass adds a neutral grey to what is behind it (about +30
   sRGB over a dark wallpaper), so bare at the foot it read as grey, and darkened
   to hide that it read as too black. The glass lights its own rim, strongest
   along the foot and thinning up the corners; through the ramp's thin end that
@@ -628,9 +628,9 @@ The loop that must keep working:
 
 ### The transcript
 
-- The question is a bubble of white at 12% with white words, round and with no tail
-  (`MessageBubbleView`: a capsule while it is one line, else the layer's
-  continuous corner of 18; a Messages tail was tried and removed; a white bubble with
+- The question is a bubble of the cards' own grey (`previewUserBubbleFill`) with white words, round and with no tail
+  (`MessageBubbleView`: a continuous corner of 12, 18 at the sides, 42 high on one line; a
+  capsule of one line was there; a Messages tail was tried and removed; a white bubble with
   black words was there and outshone the answer it asked for); the answer is prose on the
   glass, Codex's proportions (headings 1.5/1.25/1.125×, line 24 on 15). A
   turn's last answer always has Copy and, where it can be read, the speaker
@@ -648,8 +648,8 @@ The loop that must keep working:
   that holds a match is open while the find stands (`ChatTimeline.turns(mentioning:)`).
   Work rows and outputs are not searched.
   The open chat's header names it, centred at the top between the back disc and its mirror
-  (`headerTitle`, 15 semibold: at 13 it read as a caption over the answer's 15), the agent's line
-  under it (*A running turn is the Deck*); the name is a button (`HeaderMenuButton`, no chevron),
+  (`headerTitle`, 15 semibold: at 13 it read as a caption over the answer's 15), the agent's face
+  beside it (`headerFace`); the name is a button (`HeaderMenuButton`, no chevron),
   lit by a pill under the pointer, opening the chat's menu (the list row's, without Open Chat). Rename there edits the name in place,
   Return keeps it, Escape puts it back, and a click elsewhere keeps it (`beginRenaming`). A name the
   person gave is the chat's own (`Conversation.hasOwnName`), so no naming replaces it.
@@ -689,7 +689,7 @@ The loop that must keep working:
   no request before them), as a terminal agent (OpenCode, Claude Code) prints them: a run
   of work has no folded line over it (`PaletteActivityGroupView(showsHead: false)`), and its rows stand
   6 apart, with no thread. **A step that opens is a block as a code block is**: one card
-  on the code block's fill (white 8%, corner 10), its head inside it (36 high, icon, words,
+  on the code block's fill (`transcriptCardFill`, corner 10), its head inside it (36 high, icon, words,
   and its time or "+3 −1" at the far end) and what it shows under the head on the same
   fill (`PaletteActivityRowView.isBlock`). A head over a well of another colour read as
   two things. **A card only while it is open** (`isBlock(_:isExpanded:)`): a folded step, a
@@ -730,59 +730,56 @@ The loop that must keep working:
   ends with its first line of error. Output is cleaned of terminal escapes
   (`TerminalText`). Opened, a row's steps fade in (0.12 s) while its height snaps
   (sizes are arithmetic); pressed, its words dim at once. A subagent is one block, its
-  steps in it, its doing as the Now card's title.
-- **A running turn is the Deck** (`PaletteDeckView`, `ChatDeck`), the same for every agent:
-  the steps since the agent's last words fold into one or two **edges** over a **Now card**,
-  as cards in a stack. Steps of one kind in a row are one phrase with a count ("Read 3
-  files", "Thought 6s", "Edited Row.swift +12 −4", `ChatDeck.phrases`); past two, the
-  older ones join in the back edge. The Now card is the step at work: its title (the
-  thought's heading after "Thinking ·", else `AgentActivityGroup.progress`) in the agent's
-  light (`ShimmerLabel`), an arc turning beside it (`DeckSpinnerView`, still under Reduce
-  Motion), its time; under the title the thought's prose (four lines), the command and
-  its last four lines of output in a well, or an edit's first changed lines; and **Stop**
-  and **Skip this step** (`ChatAction.stopTurn`, `.skipStep`: a steer where the agent
-  steers, else queued words and a stop). A failed step wears the red warning and says
-  the agent will try again. What the CLI says about the turn itself, a retry, a server
-  that did not start, a status, is an `AgentNote` (`AgentEvent.note`,
-  `ConversationEngine.notes`): said as the Now card's title ("Retrying · …"), never
-  stored in the transcript. Every card is the system's glass with no stroke
-  (`DeckGlassBack`), the edges blurred through the Now card. A press on the edges, or
-  ⌃O (`PanelChord.showWork`), opens **Done so far · N steps**: the steps as rows, a
-  thought as a block, the Now card small under them. A permission or a question waiting
-  is the Now card (`PaletteServiceStack.wearsGlass`), its lit answer in the accent.
-  No text leaves its card: every line ends in "…". **While the agent writes words the
-  deck stands aside** (`isWriting`), keeping its room. When it goes at a turn's end the
-  transcript glides on the follow spring's time (`glideScroll`).
-- **The open chat's header** is the back disc, the chat's name centred at the top (a
-  press opens the chat's menu), and under it the agent's line: its eyes (`ThinkingEyesView`,
-  moving only while it works), its name and the state ("Working 0:18", "Waiting for you",
-  "Finished"; `PaletteAgentLineView`). The face beside the name was there and was
-  removed for the deck.
+  steps in it, its doing as the running line's words.
+- **A running turn is one line of its work** (`PaletteDeckView`, over the same
+  `PaletteTurnWorkView` a finished turn wears), as Claude Code's app shows it: an arc turning
+  (`DeckSpinnerView`, still under Reduce Motion), what it does now ("Running a command",
+  a thought's heading, else "Thinking"; `ChatTimeline.liveWords`) and its time, then a
+  chevron. A press, or ⌃O (`PanelChord.showWork`), opens the steps so far under it at once,
+  with no animation, as the finished turn's list. What the agent thinks is not shown under
+  the line: it is a step among the others. What the CLI says about the turn itself, a retry,
+  a server that did not start, a status, is an `AgentNote` (`AgentEvent.note`,
+  `ConversationEngine.notes`): said as the line's words ("Retrying · …"), never stored in the
+  transcript. Stop is the composer's. A Deck of cards was there and was removed: edges of
+  past steps over a Now card with the thought's prose, its output and Stop and Skip this step,
+  each on a frost; their icons and words stood crooked over one another, the frost lagged, and
+  it said more than the person read. A permission or a question waiting stands under the line
+  on its card. When the line goes at a turn's end the transcript glides on the follow spring's
+  time (`glideScroll`).
+- **The open chat's header** is the back disc, the agent's face and the chat's name beside it,
+  centred at the top (a press on the name opens the chat's menu). A line under the name with the
+  agent's eyes, its name and the state ("Codex CLI · Finished") was there and was removed: the face
+  says whose chat it is, and the deck says what it does.
 - Work the agent left running after its turn (Claude Code's background commands and
   agents, Codex's background terminals, OpenCode's background jobs; `AgentEvent.backgroundWork`,
-  `ConversationEngine.backgroundWork`) is a strip
+  `ConversationEngine.backgroundWork`) is a card
   at the chat's end while no turn runs (`PaletteBackgroundWorkView`), as a Live Activity
-  stands: on the card's fill, a row each, a small green dot, what it is (its command line,
-  its agent's task) and, where the agent declares `.backgroundStop`, its own Stop, a square in a circle (`stopCircle`),
-  which stops that one alone. One caption with Stop All was there and was removed: it said
+  stands, built as every card is: its title says how many and what ("2 tasks running in the
+  background", terminal or sparkles), then a block each (48 high, 8 apart): a small green dot,
+  the kind's icon, what it is (a command line in mono, an agent's task in the answer's face) and, where the agent declares `.backgroundStop`, its own Stop, a square in a circle (`stopCircle`),
+  which stops that one alone. A strip of 13-point rows with no title, every task under the same dot, was there and was
+  removed: it read as a log, not as a card. One caption with Stop All was there and was removed: it said
   how many, not which, and could stop only all of them. Not stored: it goes with the process.
-- **A finished turn is its words and one row of its work** (`PaletteTurnWork`,
-  `PaletteTurnWorkView`): the deck fades, the answer stands as prose with its files'
-  summary, and under them one glass row, the kinds of work it did as icons and "Worked 42s ·
-  9 steps". A press opens the turn's steps as rows (`TurnStepRow`: its kind, the verb in
-  secondary ink and what it was done to in primary, its time or "+12 −4"); a press on a
-  step opens it in place as a glass card (`TurnStepCard`): its title, "Step 6 · Exit 0 · 3s",
-  the command and its output or the edit's lines in a well, and **Ask About This Step** (the
-  step as a quote card in the composer, which then says "Ask about this step…") and
-  **Copy Output**. The steps are the turn's own record (`PaletteTurnWork.steps`): nothing
-  new is stored. A turn whose work stood open under "Worked for …", foldable to its last
-  prose, was there and was removed: the person read the work as small print. Forking stays
-  on a message, after it.
+- **A finished turn is its words and one line of its work** (`PaletteTurnWork`,
+  `PaletteTurnWorkView`): "Worked 42s · 9 steps" and a chevron, plain words with no fill, stand
+  between the question and the answer, as the work came before the words (Codex's app and Claude
+  Code show it there); the answer and its files' summary follow, Copy last. Under the answer,
+  Copy then 36 to the next question (`previewTurnGapAfterCopy`); the question stands 48 over what
+  answers it (`previewQuestionAnswerSpacing`), the row under the bubble its trailing ink on the
+  bubble's edge. The chevron is centred on the words' capitals, not the line box. A press opens the turn's
+  steps at once under it, with no animation, on one quiet fill with a rule between rows
+  (`TurnStepRow`: its kind, the verb in secondary ink and what it was done to in primary, its
+  time or "+12 −4"); a press on a step opens it in place (`TurnStepCard`): its title,
+  "Step 6 · Exit 0 · 3s", the command and its output or the edit's lines in a well, and **Ask
+  About This Step** (the step as a quote card in the composer, which then says "Ask about this
+  step…") and **Copy Output**. The steps are the turn's own record (`PaletteTurnWork.steps`):
+  nothing new is stored. A frosted row that grew its glass round the steps on a spring was there
+  and was removed: it read as crooked and moved too much. Forking stays on a message, after it.
 - **What the agent thinks is a row of its work** (`AgentActivityGroup.thought(id:text:)`,
   `reasoning`), as Codex's app shows it: titled by the reasoning's bold heading (Codex's
   summaries) or its first line, opened to the rest in the well, in prose rather than mono. A
   run of thinking with no tool is a folded "Thought" line of its own. While it thinks
-  and no tool has run since, the Now card says that title after "Thinking ·".
+  and no tool has run since, the running turn's line says that title.
 - **A reply grows in its own row**, one text view from its first word to its last
   (`ConversationMessage.growingForm`, `StreamingProse.shown`), set as markdown all the
   way, and keeps that row when the CLI's record names it anew: the turn's last reply
@@ -819,12 +816,13 @@ The loop that must keep working:
   It keeps a closing mark (". , ) »")
   a point off its well and an opening one before it, a space or a letter further
   (`roomAroundInlineCode`): at a fixed 8 it read "ends in (2) .". A list's items stand
-  5 apart, so a wrapped item ends where it is seen to. A code block names its fence's
-  language over the code beside its Copy (`CodeBlock`, `answerCodeBlockHeaderHeight`),
+  8 apart, paragraphs 20, so a wrapped item ends where it is seen to. A table's words are the answer's (15), and a table and a code
+  block stand a paragraph's gap from what follows. A code block names its fence's
+  language (13) over the code beside its Copy (`CodeBlock`, `answerCodeBlockHeaderHeight`),
   wraps at words, and is coloured quietly by a small scanner of Boltty's own
   (`CodeHighlighting`: comments, strings, numbers, keywords, calls, capitalised names, a
   diff's lines) only for languages it knows; no package. Output (a fence with no language,
-  a command's well, the Now card's last lines) colours what a person scans for
+  a command's well) colours what a person scans for
   (`outputSpans`): a line of errors or failures in the removed red, warnings in Waiting's
   orange, PASS or ok in the added green, a file with its line at a line's head in tertiary
   (a path with no space, holding a `/` or an extension: "Screenshot 2026-10-24" is a date);
@@ -841,7 +839,9 @@ The loop that must keep working:
   ACP's `diff` items).
 - **A finished turn that changed files ends in one summary of them**, as Codex's app
   does (`TurnChanges`, `PaletteChangeSummaryView`, under the turn's last message, folded
-  or not, above Copy): "3 files changed +62 −13", then a row per file, its folder
+  or not, above Copy), on a solid fill of the neutral scale (`DeckGlassBack`, `deckCardFill`: a
+  frost of its own lagged in a long chat), growing round a file's lines on a critically damped
+  spring (`GlassGrowth`), each coming in as its edge passes it: "3 files changed +62 −13", then a row per file, its folder
   (from the chat's) in secondary ink before its name, a doc icon before it (a chevron there
   was the last one in the chat), and its own "+41 −8"; a row opens to that file's lines from every edit of the turn, and its right click is the
   file's menu; ⌘-click opens the file in its editor at the first line the turn added,
@@ -855,8 +855,8 @@ The loop that must keep working:
   where the transcript is drawn): Codex `update_plan`, Grok `todo_write`, OpenCode
   `todowrite`, ACP `plan` updates, Claude Code's `TodoWrite` (`ClaudeCodeFrames.toolUse`)
   and any call whose input is `todos`. Claude Code's `TaskCreate` and `TaskUpdate` name one
-  task a call and are not read as a plan. **While a turn with one runs it hangs under the Now
-  card** (`PaletteDeckPlanView`, `DeckPlan`, `ChatTimeline.livePlan`): "Next in Codex's
+  task a call and are not read as a plan. **While a turn with one runs it hangs under the
+  running line** (`PaletteDeckPlanView`, `DeckPlan`, `ChatTimeline.livePlan`): "Next in Codex's
   plan", the steps not yet started, three and "+N more", an open circle each and no
   numbers, so it never reads as the person's own list. Every change to it is one plain
   message to the agent, shown at once and given way to by the agent's next plan: × drops a
@@ -866,9 +866,14 @@ The loop that must keep working:
   under it with a bar of the accent and "Codex has it" where the agent steers, else "Sends
   when this step starts" (queued, `ChatAction.steer`). With none chosen, words sent while a
   turn runs steer as before ("Steer the next step…").
-- Only what a turn **made for the person** gets a file card (`PaletteFileRowView`, with
-  its actions in reach; `ConversationMessage.fileCards`): a picture, a video, a PDF, a
-  document that is not text, an attachment. A text file it wrote or edited is a change
+- Only what a turn **made for the person** gets a file row (`PaletteFileRowView`, with
+  its actions in reach; `ConversationMessage.fileCards`), all of a turn's in one card of the
+  answer's width under its words, as the files changed are (`fileCard`, `previewFileListInset`:
+  the card's corner 30, a row's hover 20, its thumbnail 10, concentric); kept when the turn's
+  work folds (`PaletteTurnWork.words(of:)`). A PDF shows its first page whole, as a sheet. A card
+  of 300 per file, each on its own fill, was there and was removed: half the chat's width stood
+  empty beside them. What is made: a picture, a video, a PDF, a document that is not text, an
+  attachment. A text file it wrote or edited is a change
   and goes in the summary (`TurnChanges.isChange`); reads and searches leave activity
   rows only. Pictures get
   Quick Look thumbnails that resolve out of a blur. **A file opens over the
@@ -897,7 +902,10 @@ The loop that must keep working:
   way with one is Finder, which hides the panel. A file that is gone plays the system
   alert. The whole screen opens out of the region it holds (`crop`, the layer's
   `contentsRect`) and closes back into it: grown from the region's frame, it
-  stood squeezed. A file pressed outside the panel still goes to Quick Look's panel.
+  stood squeezed. While a picture is open its place in the chat stands empty (the source's alpha),
+  so it is seen to rise out of it and to land back in it. The pills under it stand on white at 16%
+  (`lightboxActionFill`): on the panel's 4% they were not seen over the dim. They light and wear the
+  hand though the lightbox's window is not key (`PaletteIconButton.tracksInAnyWindow`). A file pressed outside the panel still goes to Quick Look's panel.
 - What the person sent stands over their words as the cards it came as, in rows
   from the right (`AgentPaletteMetrics.sentCardFrames`; `Conversation.sentFiles`,
   `SentFile.lift`), stored on the conversation because providers re-file requests
@@ -920,16 +928,21 @@ The loop that must keep working:
 - A tool cut off with its turn (OpenCode's `error.type` `aborted`) is
   `AgentActivity.State.interrupted`: no warning and none of "Tool execution
   interrupted", since the turn's "Stopped" says it.
-- A failure card stands as a Mac's alert now does, every part on one leading edge: its mark
-  on top (24, 20 above the title, a used-up plan's the dashed circle in Waiting's orange), inside 20
-  of padding (16 read as cramped), the sentence under it as the title, at 16 medium, an answer's H3 (`failureSentenceFontSize`;
-  at the answer's 15 it read as one more line of prose, at 18 it shouted), the CLI's own words under it
-  (`AgentFailureReport.details`, 8 under it in the answer's rounded face, not mono, in secondary
-  ink, wrapping to three lines at most, the whole on the
-  help tag, Copy on the card's right click), then the buttons. A Details disclosure was there,
-  first in the buttons' row and then under them, and was removed: a click to read one line.
-  The mark beside the sentence read as four cards built differently. The queued message stands the same way: its eyebrow, the
-  words in primary ink, "Sends after this turn finishes." under them, Edit Message under all.
+- **Every card in a chat is built one way** (`transcriptCard*`, `transcriptBlock*`): a card on
+  the glass (the work's steps, the files changed, a permission, a question, a plan's answers, a
+  failure, the queued message) is one fill (`transcriptCardFill`, as a code block's; hovered, `transcriptCardHoverFill`),
+  20 of padding and the bubble's corner of 12 (30, concentric with its blocks, was there; a row lit inside it was cut by the curve, so a lit row is 4 in, corner 8); what stands inside it is a block (a command, the CLI's words,
+  an output, an option), on the wells' darker fill with a corner of 10 and 16 of padding; the chosen option lights, the rest stay on the well.
+  A code block on the glass is a block of the card's fill. Never a card in a card: an opened step
+  keeps its row as the head and shows its output and buttons under it, on the panel itself. A
+  card's head is its title in the answer's face (15 semibold) with its mark before it, 16, on the
+  capitals (`TranscriptCardTitle`: lock for a permission, sparkles for a question, the failure's
+  mark in its colour); a wrapped line stands under the words, not the mark. Then 14 to its blocks,
+  20 to its buttons, which stand from the leading edge, the default first and white, 8 apart. No
+  eyebrows and no captions: "Needs your approval", "Queued message", "Sends after this turn
+  finishes." and the reach of Always Allow were each a line over or under the card's words, and
+  said as a help tag or not at all. A failure's mark on top of the card, an eyebrow over each
+  card and buttons right to left from the default made five cards built five ways.
 - A failure belongs to the turn that produced it; once the agent speaks again
   it draws no card. A failure is never a bubble. One sentence serves every failure,
   but for a used-up plan, a free model's spent allowance (`saysFreeLimitIsUsed`) and a
@@ -984,6 +997,11 @@ The loop that must keep working:
   turn or after it, was tried and removed. Nor does it bounce past either end
   (`verticalScrollElasticity` `.none`): the trackpad's rubber band showed blank
   under the last words.
+- **A chat opens on its last page** (`BolttyAIPreviewCard.earlierItems`): 14 items back to a
+  question, the rest built a page at a time as the reader nears the top, whole for ⌘F. Built
+  whole, 391 messages held the main thread 2.7 s in Debug and the shell's morph never played.
+  Nor does the shell's spring count time the main thread was held (`PaletteSurfaceMotion.step`):
+  0.2 s spent building was most of its 0.3, and the chat stood open at once.
 - **The card stands in the panel at its width before it measures a chat**
   (`enterAddressing`). Measured with no width, the words wrapped narrow and the
   first long chat since launch opened on the blank under its end. A new width
@@ -995,8 +1013,8 @@ The loop that must keep working:
 - Asked the way a Mac asks: the sentence as title ("Run this command?"), what
   it is about verbatim in a well (tool name as a label, command in mono, long
   commands cut at six lines with "Show N More Lines"), the answers as dialog
-  buttons, right to left from the default. The reach of "Always Allow" is a
-  caption over the buttons, one sentence ("Always Allow applies to ls in this chat.",
+  buttons, from the leading edge with the default first. The reach of "Always Allow" is its
+  help tag, one sentence ("Always Allow applies to ls in this chat.",
   each adapter's reach written to follow "applies"); "Always Allow: …" read as a label.
 - **Return confirms the first answer**, as the CLIs do. Do not change this
   without a new reason. On an empty composer ← and → walk the lit answer
@@ -1012,7 +1030,9 @@ The loop that must keep working:
   stop, and queue the words). A refusal this press did not deliver stops and
   queues nothing and keeps the words.
 - Questions: digits answer on an empty composer (not on a permission); a
-  question that takes typed answers says so. Return with nothing chosen says so under the
+  question that takes typed answers says so. Its keys stand at the card's foot as keycaps with a
+  word each (`CardKeyHintsView`, `AgentQuestion.keyHints`: ↑ ↓ Move, ↵ Confirm, 1–3 Pick by
+  Number), as the help tags draw keys; a sentence of arrows and dots there read as a log line. Return with nothing chosen says so under the
   card with the system alert, and a second press shakes that line and alerts again
   (`refuse`, `shakeNotice`: even swings that die away over 0.4 s, as a Mac's password
   field shakes); the line goes with its question, with a choice made or a
@@ -1032,20 +1052,59 @@ The loop that must keep working:
   path any message takes. Another message or a Stop lets it go; a later read that
   lists the ask reopens it, as after a crash with the service up. Permissions and
   plans are never answered late: a yes to a tool no longer waiting means nothing.
-- All cards that ask or wait share one scale and one set of gaps
-  (`serviceEyebrow*`, `service*Gap`). A card that holds the turn stands on the
-  densest fill in the transcript (`askingCardFill`, 14%, the question's bubble 12%; a failure's
-  is 8%): with no borders, at a code block's fill it did not outrank one. Its corner
-  is concentric with its wells (`failureCardCornerRadius` = well + padding). It fades
-  in as it arrives (0.2 s); an answer takes it away at once, and one the agent takes
-  away fades out of a picture of itself (`leaveFading`, 0.12 s).
+- A card that asks or waits fades in as it arrives (0.2 s); an answer takes it away at once,
+  and one the agent takes away fades out of a picture of itself (`leaveFading`, 0.12 s).
 
 ### The chat list
 
-- Boltty's conversations only, grouped by day, with tabs: **All** (stored and
-  coded as Latest) then one per agent that is switched on and on this Mac
-  (`AgentHistory.listed`; signed out still counts). With one there is no All, and
-  its tab stands alone at its own size in the middle. An agent not listed is gone
+- **Three pages: Now · Chats · Automations** (`HistoryPage`, held by `ChatPicker.page`), in one
+  glass capsule centred over the list with a lens of brighter glass under the chosen page
+  (`HistoryPageStripView`); on a change the lens stretches over both pages and settles on the new
+  one, and under Reduce Motion it jumps. ←/→ on an empty field walk the pages. The list opens on
+  **Now** when a chat waits for the person or finished unread, else on Chats
+  (`HistoryPage.opening`), and never changes page by itself while open; typing searches Chats
+  from any page. Now's badge counts what waits and what is unread, not what works (`NowFeed`).
+- **Now** (`NowFeed`): Waiting for you, Working, Finished, unread. A waiting chat is a card
+  (`HistoryNowCardView`): a permission shows its command in a sunk well, at most three lines,
+  with Deny and Allow (⌘↩ on the first card, on its help tag); the state beside the title never
+  gives way, the title does; a longer command shows Review in Chat instead,
+  since nobody allows what they cannot read whole. A question is answered from the card only
+  when its few options say everything (no explanation, no own words, one choice); else Answer
+  in Chat…. Answers go the chat card's way (`PendingCards.answer`).
+- **Chats**: the rows as below, every listed agent's, with nothing over them: typing searches. A
+  search line always in view and a filter of the agents' faces under it were there and were
+  removed. They stand under Pinned, then under the folder each works in (`AgentHistory.sections`,
+  headed by the folder icon and `ChatFolder.label`: home is "Home", none is "No Folder"), the folder
+  with the most chats first. A folder's heading is a row of its own, as Codex's app lists projects: a row's
+  height, the folder icon in the faces' column and the name at the titles' size on their line,
+  so headings and chats read as one list (`historyHeaderHeight(for:followsRows:)`, a row's height
+  and 8 over it after chats). Under the pointer it wears a row's hover fill, shows the count (13, tertiary,
+  on the name's baseline) and a chevron on the capitals' middle after the name, + (New Chat Here: the first screen in that folder) and the sort icon,
+  a system menu (Sort Folders By: Most Chats, Name, Latest Activity; Sort Chats By: Latest
+  Activity, Name; `AgentHistory.FolderOrder`, `ChatOrder`, stored as `boltty.history.folderOrder`
+  and `boltty.history.chatOrder`). Its right click is its menu: New Chat Here, Collapse or Expand,
+  Collapse All Folders, Expand All Folders, Show in Finder, Copy Path. A ⋯ for that menu was there
+  and was removed. A folded folder keeps its count. A heading is a stop of the keys as a chat is
+  (`ChatPicker.stops`, `selectedFolder`): ↑ ↓ choose it, the pointer chooses it, Return folds or
+  opens it, and it lights as a chosen row does; its hover is read again on every scroll
+  (`syncHover`), as a row's is, so it goes with the pointer. A press anywhere on it folds the
+  folder to its heading or opens it, ⌥-press folds or opens them all (`ChatPicker.toggleFolder`,
+  `setAllFolders`; kept while Boltty runs). A small semibold heading with the chevron in the margin
+  before it, and before that folding to the newest three with "+5", were there and were removed. Headings of days, and a tag naming the folder at each row's end, were there and were
+  removed: the heading says it once. On Now a working chat's step stands at its row's end beside a
+  turning arc.
+- **Automations' rows open their chat**: the latest run, else the chat the automation was made
+  from (`AutomationListRow.latestChat`). A row and a suggestion take the press themselves
+  (`mouseDown`; left to the list, the press never came back) and light as a chat row does, darker
+  while pressed (`HistoryRowPress`).
+- **Automations** (`AutomationListRow`): one plain list, "Scheduled": face, name, schedule and next
+  run, and a switch of Boltty's own (`HistorySwitch`: the system's takes the person's accent; on is the
+  accent; off is `AutomationRun.Skip.byPerson`, and an automation paused by failures is off; on goes on
+  from now). The rest is in
+  the row's menu. Under it, Suggestions as rows with a plus (`AutomationSuggestion`).
+- Boltty's conversations only, grouped by folder. The agents that are switched on and on this Mac
+  (`AgentHistory.listed`; signed out still counts) are no longer tabs; the notes
+  below on tabs describe the old strip (`AgentHistoryTabStripView`), kept for Settings' faces. An agent not listed is gone
   from the tabs, the rows and the search, and from Limits, until it is switched on
   again; its chats stay on disk, and one still working is reached from the tray
   and the notch. Settings › Agents lists every agent, since that is where one is
@@ -1059,7 +1118,7 @@ The loop that must keep working:
   (`BolttyAISessionItem.askedRegionPath`), so one is told at a glance. A list of
   their own behind a foot capsule, and a tab of their own, were tried and removed.
 - **Nothing offers a choice with nothing to choose among.** With one agent there is
-  no All, no ⇧Tab or ←/→ in Settings › Shortcuts and none
+  no All, no ⇧Tab in Settings › Shortcuts and none
   suggested when it is not ready, no New Chats strip in Settings › Agents, and the first
   run's list and its walk do the same. Any number from two to five is All and that
   many tabs, sharing the strip.
@@ -1080,7 +1139,7 @@ The loop that must keep working:
   `agy` cannot keep no record: each name leaves one conversation, which is
   left alone. No name is no failure: the request stays, and
   the next turn tries again. Ask Boltty chats are not named, and what the
-  person typed is still found by search, off the transcript. A row's title is regular and rests in a quieter ink (`historyRowRestingInk`, label at 62%, made by `labelInk` to resolve in the panel's dark appearance: a system colour given an alpha is resolved where it is made, and on a light Mac the titles were black), as the tabs' names do; the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. A tab's badge is that blue, counting its chats unread or waiting (`setBadge`); a white dot there for work was removed: a white dot, a blue number and a blue row dot were three marks to learn, and work shows on its row. **A row is
+  person typed is still found by search, off the transcript. A row's title is regular, in an ink as strong as the answer's (`historyRowRestingInk`, label at 85%; at 62% the list was hard to read; made by `labelInk` to resolve in the panel's dark appearance: a system colour given an alpha is resolved where it is made, and on a light Mac the titles were black), as the tabs' names do; the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. A tab's badge is that blue, counting its chats unread or waiting (`setBadge`); a white dot there for work was removed: a white dot, a blue number and a blue row dot were three marks to learn, and work shows on its row. **A row is
   one line, the title**: a second line of preview or step was there and was
   removed (the preview and step are still searched and read out to VoiceOver).
   A working row's title has a band of the agent's light sweeping across it, as
@@ -1130,8 +1189,8 @@ The loop that must keep working:
   order pinned (`Conversation.pinnedAt`, `AgentHistory.pinnedID`); a new message does not
   move it. At most five (`pinLimit`): past that it is a second list. No mark on the row,
   the group says it. Keep chats never moves one to the Trash (`ConversationStore.chats(untouchedSince:)`).
-- A row under the pointer, or chosen, has a ⋯ at its end (`BolttyAISessionRowView.onMore`)
-  where its region or clock stands, opening the row's menu: the right click, found.
+- A row has no ⋯: one at its end over the region or clock was there and was removed. Its menu is
+  the right click and ⌘K.
 - Typing after ↓ searches. `/` and `@` are plain text there, with no list of their own.
 
 ### Selecting the screen
@@ -1266,8 +1325,9 @@ last few words blinked on every result). **An open chat never becomes the
 orb** (`dictatesInChat`): the transcript and composer stay, the words go
 straight into the field, and the composer's foot becomes the take
 (`ChatDictationBar`): × lets it go and puts the draft back, a neutral wave
-of the voice runs leftward (`DictationWaveView`, a bar a frame, gated as the
-glow is but quicker), the time it has run, and a lit microphone that ends the
+of the voice runs leftward (`DictationWaveView`, a bar of 3 every 1/20 s, 4 high at its
+quietest, and nothing where nothing was heard yet: faint 2-point dots there read as a dotted
+rule, gated as the glow is but quicker), the time it has run, and a lit microphone that ends the
 take and leaves its words to edit; Send stays Send and sends what was said.
 The empty field says "Listening…". Escape is ×, ⌘D is the microphone, the
 foot's other chords do nothing, and an empty Return is the alert. A pause
@@ -1276,7 +1336,8 @@ final text **as the orb**, then goes from the orb straight to the chat (or the
 prompt) in one move while the orb fades on the shell's spring
 (`voiceGlowOrbReleaseDuration`). The orb casts no shadow: the shell's shadows
 read as a dark rim round it. A long silence sends, but only after speech was
-heard. The face in the orb hears: it swells a little and widens its eyes with
+heard. Escape lets the take go and
+gives the prompt back with its draft, as in a chat; it does not hide the panel. The face in the orb hears: it swells a little and widens its eyes with
 the voice's level (`MascotMotion.hear`), so it is seen to listen before a word
 is recognised.
 
@@ -1560,9 +1621,8 @@ Codex's own is still never offered (*Adapter facts*).
   faded on the prompt while the switch is off, which says "Ask <the next chat's agent>"
   as the panel does),
   and dictation's words (`DictationSample`). Or the choice itself is tiles, each the thing in small
-  (`AppearancePicker`, on `RingedChoice` with a `tile`): Panel glass's Clear and
-  Frosted (`GlassSwatch`), then on a row of its own Backdrop's Standard, Sky,
-  Space and Black (`BackdropSwatch`, the sky a still from the backdrop's own
+  (`AppearancePicker`, on `RingedChoice` with a `tile`): Backdrop's Standard, Sky
+  and Space (`BackdropSwatch`, the sky a still from the backdrop's own
   renderer, `AgentBackdropRenderer.still`); side by side in one row the tiles
   were too small to hold the panel. A slider and three large stages there made
   General three screens long. A switch of behaviour with nothing to see has
@@ -1829,8 +1889,7 @@ Codex's own is still never offered (*Adapter facts*).
 - The listening orb is the shell's glass and draws no light of its own.
 - **Backdrops** (`AgentBackdropView`): what the chat list and the open chat
   wear behind their content, one choice for every agent in Settings › General ›
-  Appearance (`boltty.backdrop`): Standard (the glass), Sky, Space, Black (solid, no
-  glass through it, its clock stopped). The first
+  Appearance (`boltty.backdrop`): Standard (the glass), Sky, Space (Black was removed; stored, it reads as Standard). The first
   screen and the listening orb stay glass: a sky squeezed into them read as
   flattened. Its colours are the face shown (the chat's agent, the list tab's);
   the list's All tab wears a neutral grey sky (`AgentBackdropSky.slots(for: nil)`),
@@ -1953,9 +2012,11 @@ Codex's own is still never offered (*Adapter facts*).
   edges share a pixel**: what lies under the glass's edge runs
   `PaletteCorner.edgeOverlap` (2) under it. The pool's hole cut exactly at the
   edge left a light hairline round the foot where neither covered the desktop.
-- The transcript dissolves under floating controls (a gradient mask, and in the
-  history a private `variableBlur` filter); in a chat it is gone by the back
-  disc's middle, as the list's rows are by its foot discs'; the scroll indicator bends round the
+- The transcript and the list dissolve under floating controls by a plain gradient mask
+  (`ScrollEdgeFade`), as Raycast Agents' do: gone at the title's foot, whole at the header's foot;
+  at a chat's foot the words go on fading a little way under the composer's glass
+  (`scrollEdgeFootFade`), and the list's rows are gone by its foot discs' middle. A progressive blur
+  (a private `variableBlur` filter) was there and was refused; the scroll indicator bends round the
   shell's corners (`PaletteCornerScrollIndicator`).
 - **Type**: five sizes in `AgentPaletteMetrics` — 18, 15 (`typeSecondary` and
   `typeChat`), 13, 11; the first screen's 20 is the exception (key hints
@@ -1970,7 +2031,7 @@ Codex's own is still never offered (*Adapter facts*).
   the word buttons' fills and hairlines) and frosts the shell as Reduce Transparency does; the
   system's glass and label colours follow it themselves. With Differentiate Without
   Colour a nearly spent plan ring also wears a dot in its middle.
-- **Colour**: `PaletteInk` — system label colours (dynamic) and fills written as
+- **Colour**: `PaletteInk` — system label colours (dynamic; on dark, secondary is white at 68% and tertiary at 45%, the system's 55% and 25% being too faint to read) and fills written as
   values (they end up as `CGColor`). Pure white only for primary-action fills.
   **A colour with a hue is written in OKLCH** (`OKLCH(l, c, h)`, `Models/OKLCH.swift`),
   never as hex or RGB, and lands in Display P3, giving up chroma, never hue, past it.
@@ -1983,7 +2044,11 @@ Codex's own is still never offered (*Adapter facts*).
   same in every hue, its chroma peaks at 400–500 within Display P3, and Boltty's own colours are
   steps where they stood (the accent yellow 300, Waiting orange 400, a failure and a removed line
   red 400, an added line green 300, unread blue 500). A new solid colour takes a step; one that
-  must sit between steps is anchored in the script. Fills over glass stay white at an alpha,
+  must sit between steps is anchored in the script. **What stands on the panel's glass
+  is one grey, #5A5A5A at 40%** (`PaletteInk.surface`): the chat's cards, code blocks, inline code and
+  bubble, the list's row under the pointer and Now's cards; 60% for the chosen row and
+  a lit card (`surfaceLit`). A pointed row in the list at 25% was not seen. White at 8 to 14% and a solid grey were there and were refused. On the composer's
+  lighter glass that grey is not seen, so its chips (10%) and cards stay white at an alpha, as do other fills over glass,
   since what is under them varies; the faces, the backdrops and code's colours are their own.
 - **The accent is Boltty's, not the system's** (`BolttyBrand`, off the app icon;
   [BRAND.md](BRAND.md) says where it goes). `controlAccentColor` and
@@ -2019,7 +2084,10 @@ Codex's own is still never offered (*Adapter facts*).
   (`wearHand`, through `BackgroundCursor`), on every button, disc, chip and word button: the arrow
   alone, as a Mac's own buttons keep it, left the panel's controls reading as not pressable;
   `PaletteIconButton`, glass discs, word buttons (`GlassPillLabelButton`,
-  `BolttyWordButtonStyle`), or rows. Presses scale about the
+  `BolttyWordButtonStyle`), or rows. Whatever a press does something on wears the hand: a
+  view of its own adds it in `resetCursorRects` (a list row, a work row's `PaletteDisclosureButton`,
+  a file row, an attachment card that opens), and in Settings and setup `.pointerStyle(.link)` (every
+  button style of Boltty's, a plain button, a tile pressed by a tap, `GlassSegments`). Presses scale about the
   centre (`MotionPreferences.springScale`), by at most 4 pt of width
   (`controlPressedTravel`): 0.95 on a disc, about 0.98 on a wide pill, where 0.95 read
   as a jump. A menu button opens on press (`opensMenuOnPress`, the folder and model

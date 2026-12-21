@@ -57,6 +57,9 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
 
   func conversation(id: UUID) -> Conversation? { conversationsByID[id] }
 
+  var automations: [AutomationListRow] = []
+  func automationRows(now: Date) -> [AutomationListRow] { automations }
+
   var pinnedChats: [UUID] = []
   var deletableChats: Set<UUID> = []
   func setPinned(_ pinned: Bool, _ id: UUID) {
@@ -254,7 +257,7 @@ extension AgentPaletteView {
   ) {
     setSessions(
       rows.map {
-        BolttyAISessionItem(
+        var item = BolttyAISessionItem(
           id: $0.id,
           title: $0.title,
           subtitle: $0.subtitle,
@@ -263,6 +266,8 @@ extension AgentPaletteView {
           updatedAt: $0.updatedAt,
           state: $0.state
         )
+        item.workingDirectory = $0.workingDirectory
+        return item
       },
       transcripts: transcripts
     )

@@ -5,7 +5,7 @@ final class BolttyAIPreviewCard: NSView {
   func messageIdentityForTesting(_ id: String) -> ObjectIdentifier? { messageRows[id].map(ObjectIdentifier.init) }
   var bodyForTesting: String {
     guard bodyLabel.isHidden, let timeline else {
-      return bodyLabel.attributedStringValue.string
+      return bodyLabel.attributedStringValue.string.replacingOccurrences(of: "\u{FFFC}", with: "")
     }
     return timeline.visibleMessages.isEmpty && timeline.preview.question == nil ? timeline.preview.displayBody : ""
   }
@@ -58,14 +58,13 @@ final class BolttyAIPreviewCard: NSView {
   private let failureCard = BolttyAIFailureCard()
   var onCancelQueued: ((String) -> Void)?
   private let queuedRow = PaletteServiceStack(frame: .zero)
-  private let queuedTitle = PaletteServiceStack.makeEyebrow(String(localized: "Queued message"))
   private let queuedLabel = NSTextField(wrappingLabelWithString: "")
   private let cancelQueuedButton = GlassPillButton.titled(String(localized: "Edit Message"))
   private var queuedPrompt: String?
 
   var queuedTextForTesting: String? { queuedRow.isHidden ? nil : queuedLabel.stringValue }
   func cancelQueuedForTesting() { cancelQueued(cancelQueuedButton.button) }
-  var optionsFooterForTesting: String? { optionsFooter.isHidden ? nil : optionsFooter.stringValue }
+  var optionsFooterForTesting: String? { optionsFooter.isHidden ? nil : optionsFooter.plainText }
   var chosenRowsForTesting: [Int] { optionRows.indices.filter { optionRows[$0].isChosen } }
 
   var failureCardForTesting: BolttyAIFailureCard { failureCard }
@@ -111,7 +110,7 @@ final class BolttyAIPreviewCard: NSView {
       if isMinimal, statusLabel.stringValue == Self.noOutput { statusLabel.isHidden = true }
       headerTitle.isHidden = isMinimal
       headerMenuButton.isHidden = isMinimal
-      agentLine.isHidden = isMinimal
+      headerFace?.isHidden = isMinimal
       updateScrollEdge()
       needsLayout = true
     }
@@ -124,11 +123,13 @@ final class BolttyAIPreviewCard: NSView {
   var onRename: ((UUID, String) -> Void)?
   var chatMenu: ((UUID) -> NSMenu?)?
   private let headerMenuButton = HeaderMenuButton()
-  private let agentLine = PaletteAgentLineView()
   var onRenameEnded: (() -> Void)?
   var isCloseVisibleForTesting: Bool { !closeButton.isHidden }
   private var messageRows: [String: PaletteChatMessageView] = [:]
   private var turnWorks: [String: PaletteTurnWorkView] = [:]
+  private(set) var earlierItems = 0
+  private var earlierIsScheduled = false
+  private var earlierWait: TimeInterval = 0
   private var agentChanges: [String: PaletteAgentChangeView] = [:]
   private var timeCaptions: [String: PaletteAgentChangeView] = [:]
   private var openTurns: Set<String> = []
@@ -192,10 +193,11 @@ final class BolttyAIPreviewCard: NSView {
   private let scroll = TranscriptScrollView()
   var transcriptScroll: NSScrollView { scroll }
   private let content = FlippedStackView()
+  private let document = DeckFlippedView()
   private var timeline: ChatTimeline?
   private var displayedPreview: BolttyAISessionPreview? { timeline?.preview }
   private let options = NSStackView()
-  private let optionsFooter = NSTextField(labelWithString: "")
+  private let optionsFooter = CardKeyHintsView()
   private let permissionWell = BolttyAICommandWell(frame: .zero)
   private let approvalHost = NSView()
   private var approvalBar: BolttyAIApprovalBar?
@@ -258,12 +260,7 @@ final class BolttyAIPreviewCard: NSView {
     statusLabel.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize)
     bodyLabel.isSelectable = true
     bodyLabel.allowsEditingTextAttributes = true
-    optionsFooter.translatesAutoresizingMaskIntoConstraints = false
-    optionsFooter.font = roundedAppFont(size: AgentPaletteMetrics.previewFooterFontSize)
-    optionsFooter.textColor = AgentPaletteMetrics.previewFooterTextColor
-    optionsFooter.lineBreakMode = .byTruncatingTail
     optionsFooter.isHidden = true
-    optionsFooter.setAccessibilityRole(.staticText)
 
     queuedLabel.translatesAutoresizingMaskIntoConstraints = false
     queuedLabel.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize)
@@ -274,16 +271,12 @@ final class BolttyAIPreviewCard: NSView {
     cancelQueuedButton.button.action = #selector(cancelQueued(_:))
     cancelQueuedButton.setAccessibilityIdentifier("boltty.ask.chat.cancelQueued")
     cancelQueuedButton.button.setContentHuggingPriority(.required, for: .horizontal)
-    let queuedNote = NSTextField(labelWithString: String(localized: "Sends after this turn finishes."))
-    queuedNote.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
-    queuedNote.textColor = PaletteInk.secondary
     queuedRow.orientation = .vertical
     queuedRow.alignment = .leading
     queuedRow.spacing = AgentPaletteMetrics.serviceActionsGap
     queuedRow.translatesAutoresizingMaskIntoConstraints = false
-    queuedRow.setViews([queuedTitle, queuedLabel, queuedNote, cancelQueuedButton], in: .leading)
-    queuedRow.setCustomSpacing(AgentPaletteMetrics.serviceEyebrowGap, after: queuedTitle)
-    queuedRow.setCustomSpacing(AgentPaletteMetrics.serviceEyebrowGap, after: queuedLabel)
+    queuedRow.setViews([queuedLabel, cancelQueuedButton], in: .leading)
+    queuedRow.toolTip = String(localized: "Sends after this turn finishes.")
     queuedLabel.widthAnchor.constraint(equalTo: queuedRow.widthAnchor,
       constant: -AgentPaletteMetrics.failureCardPadding * 2).isActive = true
     queuedRow.isHidden = true
@@ -301,7 +294,6 @@ final class BolttyAIPreviewCard: NSView {
     approvalHost.isHidden = true
     questionSurface.setViews([questionTitle, bodyLabel, permissionWell,
                               options, optionsFooter, approvalHost], in: .leading)
-    questionSurface.fill = AgentPaletteMetrics.askingCardFill
     questionSurface.setStyled(false)
     content.setViews(
       [messages, deck, questionSurface, deckPlan, backgroundLine, queuedRow, statusLabel, failureCard, recoverButton],
@@ -312,8 +304,7 @@ final class BolttyAIPreviewCard: NSView {
       self?.needsLayout = true
       self?.superview?.needsLayout = true
     }
-    deck.onStop = { [weak self] in self?.onAction?(.stopTurn) }
-    deck.onSkip = { [weak self] in self?.onAction?(.skipStep) }
+    deck.onAsk = { [weak self] in self?.onQuoteStep?($0) }
     deckPlan.isHidden = true
     deckPlan.onResize = deck.onResize
     deckPlan.onSteer = { [weak self] in self?.onAction?(.steer($0)) }
@@ -327,7 +318,10 @@ final class BolttyAIPreviewCard: NSView {
     failureCard.onAction = { [weak self] action in
       if case let .retry(prompt) = action { self?.retry(prompt) } else { self?.onAction?(action) }
     }
-    scroll.documentView = content
+    document.translatesAutoresizingMaskIntoConstraints = false
+    document.wantsLayer = true
+    document.addSubview(content)
+    scroll.documentView = document
     scroll.contentView.scroll(to: restingScrollOrigin)
     scroll.translatesAutoresizingMaskIntoConstraints = false
     scroll.wantsLayer = true
@@ -377,15 +371,17 @@ final class BolttyAIPreviewCard: NSView {
     headerMenuButton.showsChevron = false
     addSubview(headerMenuButton)
     addSubview(headerTitle)
-    addSubview(agentLine)
     let titleRoom = AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter
       + AgentPaletteMetrics.previewHeaderTitleGap
     NSLayoutConstraint.activate([
-      headerTitle.centerXAnchor.constraint(equalTo: centerXAnchor),
-      headerTitle.topAnchor.constraint(equalTo: topAnchor, constant: AgentPaletteMetrics.headerTitleTop),
-      headerTitle.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.headerTitleHeight),
+      headerTitle.centerXAnchor.constraint(
+        equalTo: centerXAnchor,
+        constant: (AgentPaletteMetrics.headerFaceSize + AgentPaletteMetrics.headerFaceGap) / 2),
+      headerTitle.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
       headerTitle.leadingAnchor.constraint(
-        greaterThanOrEqualTo: leadingAnchor, constant: titleRoom + AgentPaletteMetrics.headerMenuPadding),
+        greaterThanOrEqualTo: leadingAnchor,
+        constant: titleRoom + AgentPaletteMetrics.headerFaceSize + AgentPaletteMetrics.headerFaceGap
+          + AgentPaletteMetrics.headerMenuPadding),
       headerTitle.trailingAnchor.constraint(
         lessThanOrEqualTo: trailingAnchor, constant: -titleRoom - AgentPaletteMetrics.headerMenuPadding),
       headerMenuButton.leadingAnchor.constraint(
@@ -393,11 +389,6 @@ final class BolttyAIPreviewCard: NSView {
       headerMenuButton.trailingAnchor.constraint(
         equalTo: headerTitle.trailingAnchor, constant: AgentPaletteMetrics.headerMenuPadding),
       headerMenuButton.centerYAnchor.constraint(equalTo: headerTitle.centerYAnchor),
-      agentLine.centerXAnchor.constraint(equalTo: centerXAnchor),
-      agentLine.topAnchor.constraint(
-        equalTo: headerTitle.bottomAnchor, constant: AgentPaletteMetrics.headerAgentLineGap),
-      agentLine.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: titleRoom),
-      agentLine.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -titleRoom),
       headerMenuButton.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.headerMenuHeight),
       closeButton.leadingAnchor.constraint(
         equalTo: leadingAnchor,
@@ -451,15 +442,18 @@ final class BolttyAIPreviewCard: NSView {
     setContentCompressionResistancePriority(.defaultLow, for: .vertical)
 
     NSLayoutConstraint.activate([
-      scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: horizontal),
-      scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -horizontal),
+      scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+      scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
       top,
       bottom,
 
-      content.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-      content.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
-      content.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
-      content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+      document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+      document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+      document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+      content.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: horizontal),
+      content.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -horizontal),
+      content.topAnchor.constraint(equalTo: document.topAnchor),
+      content.bottomAnchor.constraint(equalTo: document.bottomAnchor),
       questionSurface.widthAnchor.constraint(equalTo: content.widthAnchor),
       queuedRow.widthAnchor.constraint(equalTo: content.widthAnchor),
     ])
@@ -839,7 +833,7 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   private var scrollPlace: (clip: CGPoint?, document: CGPoint?) {
-    (scroll.contentView.layer?.bounds.origin, content.layer?.position)
+    (scroll.contentView.layer?.bounds.origin, document.layer?.position)
   }
 
   private func glideScroll(
@@ -847,7 +841,7 @@ final class BolttyAIPreviewCard: NSView {
   ) {
     for (layer, keyPath, start, end) in [
       (scroll.contentView.layer, "bounds.origin", before.clip, scroll.contentView.layer?.bounds.origin),
-      (content.layer, "position", before.document, content.layer?.position),
+      (document.layer, "position", before.document, document.layer?.position),
     ] {
       guard let layer, let start, let end, hypot(start.x - end.x, start.y - end.y) > 0.5 else { continue }
       layer.add(Self.glide(
@@ -948,6 +942,7 @@ final class BolttyAIPreviewCard: NSView {
       distanceFromEnd: distanceFromEnd,
       hasTranscript: displayedPreview?.messages.isEmpty == false)
     if case .person(stoppedEasing: true) = heard { stopEasing() }
+    scheduleEarlier()
   }
 
   @objc func scrollToLatest() {
@@ -1080,7 +1075,6 @@ final class BolttyAIPreviewCard: NSView {
     superview?.needsLayout = true
   }
 
-  private var deckAside = false
   private var gapUnderTranscript = AgentPaletteMetrics.previewOptionsTopSpacing
 
   private func spaceDeck() {
@@ -1099,6 +1093,7 @@ final class BolttyAIPreviewCard: NSView {
   func find(_ query: String) -> Int {
     findQuery = query
     findCurrent = nil
+    if !query.isEmpty { showEarlier(whole: true) }
     return light()
   }
 
@@ -1134,6 +1129,7 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   func jumpToQuestion(earlier: Bool) -> Bool {
+    if earlier { showEarlier(whole: false) }
     let clip = scroll.contentView
     let lead = scroll.contentInsets.top + AgentPaletteMetrics.questionJumpLead
     let top = clip.bounds.minY + lead
@@ -1171,25 +1167,8 @@ final class BolttyAIPreviewCard: NSView {
     glide(to: rect.midY - clip.bounds.height / 2)
   }
 
-  private func standAside(_ aside: Bool, animated: Bool) {
-    guard aside != deckAside else { return }
-    deckAside = aside
-    deck.setAccessibilityElement(!aside)
-    deck.layer?.removeAnimation(forKey: "opacity")
-    guard animated, window?.isVisible == true else {
-      deck.alphaValue = aside ? 0 : 1
-      return
-    }
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = Motion.quick
-      context.timingFunction = Motion.emphasizedCurve
-      deck.animator().alphaValue = aside ? 0 : 1
-    }
-  }
-
   private func applyDeck(_ timeline: ChatTimeline) {
     let preview = timeline.preview
-    let wasShown = !deck.isHidden
     let asks = preview.question.map { !$0.isLate } ?? false
     deck.isHidden = !preview.isBusy && !asks
     if deck.isHidden {
@@ -1199,15 +1178,12 @@ final class BolttyAIPreviewCard: NSView {
     } else {
       deckPlan.apply(steps: timeline.livePlan, agent: preview.agent)
     }
-    questionSurface.wearsGlass = asks && !deck.isHidden
     if !deck.isHidden {
       deck.apply(
-        work: timeline.liveWork, agent: preview.agent, hostsQuestion: asks,
-        canStop: preview.canStop && onAction != nil,
+        work: timeline.liveWork, hostsQuestion: asks,
         said: preview.note == nil ? nil : timeline.workingWords)
     }
     spaceDeck()
-    standAside(preview.isWriting && !deck.isHidden, animated: wasShown)
     let background = preview.isBusy || preview.question != nil ? [] : preview.backgroundWork
     backgroundLine.isHidden = background.isEmpty
     backgroundLine.apply(background, canStop: preview.canStopBackgroundWork && onAction != nil)
@@ -1288,29 +1264,17 @@ final class BolttyAIPreviewCard: NSView {
     let height = scroll.bounds.height
     guard height > 0 else { return }
     let soft = AgentPaletteMetrics.previewScrollEdgeSoftness
-    let titled = !headerTitle.isHidden && !headerTitle.stringValue.isEmpty
-    let topWhole = min(
-      height,
-      titled
-        ? AgentPaletteMetrics.previewHeaderHeight
-        : AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter + soft
-    )
+    let topGone = AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter / 2
+      + ceil(headerTitle.intrinsicContentSize.height / 2)
+    let topWhole = min(height, max(topGone, AgentPaletteMetrics.previewHeaderHeight))
     let band = chipBottomInset + composerBottomInset
     let edge = band > 0 ? max(0, band - AgentPaletteMetrics.surfaceStackSpacing) : 0
     let bottomWhole = max(topWhole, height - edge - soft)
-    let bottomGone = min(height, max(bottomWhole, height - edge + soft))
+    let bottomGone = min(height, max(bottomWhole, height - edge + min(edge, AgentPaletteMetrics.scrollEdgeFootFade)))
 
-    let titleHalf = titled ? ceil(headerTitle.intrinsicContentSize.height / 2) : 0
-    let topGone = min(
-      topWhole, AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter / 2 + titleHalf)
-    let curve = ScrollEdgeBlur.smoothstep
-    let gentle = (0...12).map { step -> (t: CGFloat, s: CGFloat) in
-      let t = CGFloat(step) / 12
-      return (t, t * t * (3 - 2 * t))
-    }
     var stops: [(y: CGFloat, alpha: CGFloat)] = [(0, 0)]
-    stops += gentle.map { (topGone + (topWhole - topGone) * $0.t, $0.s) }
-    stops += curve.map { (bottomWhole + (bottomGone - bottomWhole) * $0.t, 1 - $0.s) }
+    stops += ScrollEdgeFade.ramp(from: topGone, to: topWhole, alpha: 0, 1)
+    stops += ScrollEdgeFade.ramp(from: bottomWhole, to: bottomGone, alpha: 1, 0)
     stops.append((height, 0))
 
     CATransaction.begin()
@@ -1320,8 +1284,6 @@ final class BolttyAIPreviewCard: NSView {
     scrollEdge.colors = stops.map { NSColor.black.withAlphaComponent($0.alpha).cgColor }
     scrollEdge.locations = stops.map { NSNumber(value: Double(min(1, max(0, $0.y / height)))) }
     CATransaction.commit()
-
-    ScrollEdgeBlur.apply(to: scroll.layer, stops: [], height: height, radius: 0)
   }
 
   private func readingAnchor() -> (view: NSView, offset: CGFloat)? {
@@ -1344,13 +1306,31 @@ final class BolttyAIPreviewCard: NSView {
     NSPoint(x: 0, y: -scroll.contentInsets.top)
   }
 
-  private func applyAgentLine(_ preview: BolttyAISessionPreview) {
-    agentLine.isHidden = isMinimal
-    agentLine.show(preview)
+  private var headerFace: MascotNSView?
+  private var headerFaceOwner: (id: UUID, agent: AgentId)?
+
+  private func applyHeaderFace(_ preview: BolttyAISessionPreview) {
+    if headerFaceOwner?.id != preview.id || headerFaceOwner?.agent != preview.agent {
+      headerFace?.removeFromSuperview()
+      let face = MascotNSView(conversationID: preview.id, look: MascotLook.face(for: preview.agent))
+      face.translatesAutoresizingMaskIntoConstraints = false
+      addSubview(face)
+      let side = AgentPaletteMetrics.headerFaceSize
+      NSLayoutConstraint.activate([
+        face.widthAnchor.constraint(equalToConstant: side),
+        face.heightAnchor.constraint(equalToConstant: side),
+        face.trailingAnchor.constraint(equalTo: headerMenuButton.leadingAnchor, constant: -AgentPaletteMetrics.headerFaceGap),
+        face.centerYAnchor.constraint(equalTo: headerMenuButton.centerYAnchor),
+      ])
+      headerFace = face
+      headerFaceOwner = (preview.id, preview.agent)
+    }
+    headerFace?.emotion = MascotEmotion(reportedState: preview.state)
+    headerFace?.isHidden = isMinimal
   }
 
   func apply(_ preview: BolttyAISessionPreview) {
-    applyAgentLine(preview)
+    applyHeaderFace(preview)
     canFork = preview.canFork
     forkAgents = preview.forkAgents
     canUndo = preview.canUndo
@@ -1408,8 +1388,8 @@ final class BolttyAIPreviewCard: NSView {
       ? ""
       : (isTranscript ? preview.question?.prompt ?? "" : preview.displayBody)
     bodyLabel.isHidden = preview.withholdsAnswer || body.isEmpty
-    let bodyWeight: NSFont.Weight = preview.question == nil ? .regular : .semibold
-    let bodyText = Self.bodyText(body, color: PaletteInk.primary, weight: bodyWeight)
+    let bodyText = preview.question.map { TranscriptCardTitle.make(body, icon: TranscriptCardTitle.icon(for: $0.kind)) }
+      ?? Self.bodyText(body, color: PaletteInk.primary)
     if !bodyLabel.attributedStringValue.isEqual(to: bodyText) {
       bodyLabel.attributedStringValue = bodyText
     }
@@ -1492,13 +1472,17 @@ final class BolttyAIPreviewCard: NSView {
       case .time?, .agentChange?:
         opensTurn = true
       case .turnWork?:
-        return AgentPaletteMetrics.turnWorkTopGap
+        guard message.role == .user else { return AgentPaletteMetrics.turnWorkTopGap }
+        return max(0, AgentPaletteMetrics.previewQuestionAnswerSpacing - PaletteChatMessageView.questionMetaHeight(for: message))
       case nil:
         break
       }
       return PaletteChatMessageView.spacing(
         after: message, before: following, opensTurn: opensTurn, offersCopy: copies.contains(message.id))
-    case .turnWork, .agentChange, .time:
+    case .turnWork:
+      if case .message? = next { return AgentPaletteMetrics.turnWorkAnswerGap }
+      return AgentPaletteMetrics.previewTurnSpacing
+    case .agentChange, .time:
       return AgentPaletteMetrics.previewTurnHeaderSpacing
     }
   }
@@ -1508,7 +1492,13 @@ final class BolttyAIPreviewCard: NSView {
     revealsArrivals: Bool = false, sentID: String? = nil
   ) {
     let preview = timeline.preview
-    let items = timeline.items(openTurns: openTurns)
+    let whole = timeline.items(openTurns: openTurns)
+    if changedConversation {
+      earlierItems = Self.earlierItems(in: whole, shownFrom: whole.count)
+      earlierWait = CACurrentMediaTime() + Self.earlierDelay
+    }
+    earlierItems = min(earlierItems, max(0, whole.count - 1))
+    let items = Array(whole.dropFirst(earlierItems))
     let copies = ChatTimeline.copyOffers(in: items, isBusy: preview.isBusy)
     let changes = timeline.changes(in: items, undoes: canUndo && onAction != nil)
     let changedTurns = Set(changes.values.map(\.id))
@@ -1633,6 +1623,45 @@ final class BolttyAIPreviewCard: NSView {
     if !findQuery.isEmpty { relightFind() }
   }
 
+  private static let itemsPerPage = 14
+  private static let earlierReach: CGFloat = 900
+  private static let earlierDelay: TimeInterval = 0.5
+
+  /// How many items stay unbuilt above, a page further back, so that what is built begins with a question.
+  static func earlierItems(in items: [PaletteTranscriptItem], shownFrom end: Int) -> Int {
+    var start = min(end, items.count) - itemsPerPage
+    while start > 0 {
+      if case let .message(message, _) = items[start], message.role == .user { break }
+      start -= 1
+    }
+    if start > 0, case .time = items[start - 1] { start -= 1 }
+    return max(0, start)
+  }
+
+  private func scheduleEarlier() {
+    guard earlierItems > 0, !earlierIsScheduled, scroll.contentView.bounds.minY < Self.earlierReach else { return }
+    earlierIsScheduled = true
+    let wait = max(0, earlierWait - CACurrentMediaTime())
+    DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+      guard let self else { return }
+      self.earlierIsScheduled = false
+      guard self.earlierItems > 0, self.scroll.contentView.bounds.minY < Self.earlierReach else { return }
+      self.showEarlier(whole: false)
+    }
+  }
+
+  private func showEarlier(whole: Bool) {
+    guard earlierItems > 0, let timeline else { return }
+    let items = timeline.items(openTurns: openTurns)
+    earlierItems = whole ? 0 : Self.earlierItems(in: items, shownFrom: earlierItems)
+    let reading = readingAnchor()
+    let origin = scroll.contentView.bounds.origin
+    renderTranscript(timeline, changedConversation: false)
+    layoutSubtreeIfNeeded()
+    scroll.contentView.scroll(to: keptOrigin(origin, reading: reading))
+    scroll.reflectScrolledClipView(scroll.contentView)
+  }
+
   private struct ShownReply {
     let id: String
     let turn: Int
@@ -1671,7 +1700,6 @@ final class BolttyAIPreviewCard: NSView {
       MainActor.assumeIsolated {
         guard let self else { return }
         self.deck.tick()
-        self.agentLine.tick()
       }
     }
     RunLoop.main.add(timer, forMode: .common)
@@ -1694,7 +1722,7 @@ final class BolttyAIPreviewCard: NSView {
     self.question = question
     questionSurface.setStyled(
       question != nil, bottom: question.map(Self.serviceBottomInset(for:)))
-    questionTitle.isHidden = question == nil
+    questionTitle.isHidden = true
     questionTitle.stringValue = question.map(Self.title(of:)) ?? ""
     for constraint in questionWidthConstraints {
       constraint.constant = question == nil ? 0 : -AgentPaletteMetrics.failureCardPadding * 2
@@ -1737,9 +1765,7 @@ final class BolttyAIPreviewCard: NSView {
       approvalBar = bar
       approvalHost.isHidden = false
     }
-    optionsFooter.stringValue = wordsAreTheAnswer
-      ? AgentQuestion.typedAnswerFooter
-      : question.keyboardFooter
+    optionsFooter.show(wordsAreTheAnswer ? AgentQuestion.typedAnswerHints : question.keyHints)
     optionsFooter.isHidden = isPermission
 
     for (index, option) in question.options.enumerated() {
@@ -1779,17 +1805,14 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   enum ServicePiece: Equatable {
-    case eyebrow, title, well, options, footer
-    case actions(captioned: Bool)
+    case eyebrow, title, well, options, footer, actions
   }
 
   static func serviceGap(_ above: ServicePiece, _ below: ServicePiece) -> CGFloat {
     switch (above, below) {
-    case (.eyebrow, .title):
-      AgentPaletteMetrics.serviceEyebrowGap
-    case (.well, .actions(captioned: true)), (.options, .footer):
-      AgentPaletteMetrics.serviceCaptionGap
-    case (_, .actions(captioned: false)):
+    case (.options, .footer):
+      AgentPaletteMetrics.transcriptCardHeadGap
+    case (_, .actions):
       AgentPaletteMetrics.serviceActionsGap
     default:
       AgentPaletteMetrics.serviceContentGap
@@ -1797,21 +1820,13 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   static func serviceBottomInset(for question: AgentQuestion) -> CGFloat {
-    guard question.kind == .question else { return AgentPaletteMetrics.failureCardPadding }
-    return AgentPaletteMetrics.inkInset(
-      AgentPaletteMetrics.failureCardPadding,
-      less: AgentPaletteMetrics.baselineTrim(optionsFooterFont))
-  }
-
-  private static var optionsFooterFont: NSFont {
-    roundedAppFont(size: AgentPaletteMetrics.previewFooterFontSize)
+    AgentPaletteMetrics.failureCardPadding
   }
 
   private func applyServiceGaps() {
-    let captioned = question.map { BolttyAIApprovalBar.isCaptioned($0.options) } ?? false
     let pieces: [(NSView, ServicePiece)] = [
       (questionTitle, .eyebrow), (bodyLabel, .title), (permissionWell, .well),
-      (options, .options), (optionsFooter, .footer), (approvalHost, .actions(captioned: captioned)),
+      (options, .options), (optionsFooter, .footer), (approvalHost, .actions),
     ]
     let shown = pieces.filter { !$0.0.isHidden }
     for (above, below) in zip(shown, shown.dropFirst()) {
@@ -1822,9 +1837,9 @@ final class BolttyAIPreviewCard: NSView {
   static func serviceCardHeight(
     for question: AgentQuestion, width: CGFloat, wellExpanded: Bool
   ) -> CGFloat {
-    var pieces: [(ServicePiece, CGFloat)] = [(.eyebrow, PaletteServiceStack.eyebrowHeight)]
+    var pieces: [(ServicePiece, CGFloat)] = []
     if !question.prompt.isEmpty {
-      let title = bodyText(question.prompt, color: PaletteInk.primary, weight: .semibold)
+      let title = TranscriptCardTitle.make(question.prompt, icon: TranscriptCardTitle.icon(for: question.kind))
         .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
                       options: [.usesLineFragmentOrigin, .usesFontLeading])
       pieces.append((.title, ceil(title.height)))
@@ -1833,13 +1848,13 @@ final class BolttyAIPreviewCard: NSView {
       let rows = AgentPaletteMetrics.previewOptionsHeight(options: question.options, width: width)
         - AgentPaletteMetrics.previewOptionsTopSpacing
       pieces.append((.options, max(rows, 0)))
-      pieces.append((.footer, AgentPaletteMetrics.labelHeight(optionsFooterFont)))
+      pieces.append((.footer, CardKeyHintsView.height))
     } else {
       if let detail = question.detail, !detail.isEmpty {
         pieces.append((.well, BolttyAICommandWell.height(
           for: detail, width: width, expanded: wellExpanded)))
       }
-      pieces.append((.actions(captioned: BolttyAIApprovalBar.isCaptioned(question.options)),
+      pieces.append((.actions,
         BolttyAIApprovalBar.height(
           for: question.options, copies: question.copyText != nil,
           returnReach: question.returnReachableCount, width: width)))
@@ -1863,9 +1878,7 @@ final class BolttyAIPreviewCard: NSView {
     composerHasWords = hasWords
     approvalBar?.returnPressesAnAnswer = !hasWords
     if let question, question.takesWordsAsAnswer {
-      optionsFooter.stringValue = wordsAreTheAnswer
-        ? AgentQuestion.typedAnswerFooter
-        : question.keyboardFooter
+      optionsFooter.show(wordsAreTheAnswer ? AgentQuestion.typedAnswerHints : question.keyHints)
       refreshRows()
     }
   }
@@ -1936,11 +1949,12 @@ final class BolttyAIPreviewCard: NSView {
   static func bodyText(
     _ body: String,
     color: NSColor,
-    weight: NSFont.Weight = .regular
+    weight: NSFont.Weight = .regular,
+    lineHeight: CGFloat = AgentPaletteMetrics.previewBodyLineHeight
   ) -> NSAttributedString {
     let paragraph = NSMutableParagraphStyle()
-    paragraph.minimumLineHeight = AgentPaletteMetrics.previewBodyLineHeight
-    paragraph.maximumLineHeight = AgentPaletteMetrics.previewBodyLineHeight
+    paragraph.minimumLineHeight = lineHeight
+    paragraph.maximumLineHeight = lineHeight
     paragraph.lineBreakMode = .byWordWrapping
     return NSAttributedString(
       string: body,
@@ -2009,7 +2023,9 @@ extension BolttyAIPreviewCard: NSTextFieldDelegate {
 }
 
 final class PaletteBackgroundWorkView: NSView {
+  typealias M = AgentPaletteMetrics
   var onStop: (([String]) -> Void)?
+  private let title = NSTextField(labelWithString: "")
   private let rows = NSStackView()
   private var shown: [BackgroundTask] = []
   private var stoppable = false
@@ -2018,18 +2034,25 @@ final class PaletteBackgroundWorkView: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    layer?.cornerCurve = .continuous
+    title.translatesAutoresizingMaskIntoConstraints = false
+    title.maximumNumberOfLines = 0
+    title.isSelectable = false
+    title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     rows.translatesAutoresizingMaskIntoConstraints = false
     rows.orientation = .vertical
     rows.alignment = .leading
-    rows.spacing = 0
+    rows.spacing = M.backgroundWorkRowGap
+    addSubview(title)
     addSubview(rows)
-    let inset = AgentPaletteMetrics.backgroundWorkInset
+    let pad = M.transcriptCardPadding
     NSLayoutConstraint.activate([
-      rows.topAnchor.constraint(equalTo: topAnchor, constant: inset),
-      rows.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -inset),
-      rows.leadingAnchor.constraint(equalTo: leadingAnchor, constant: AgentPaletteMetrics.backgroundWorkLeadingInset),
-      rows.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
+      title.topAnchor.constraint(equalTo: topAnchor, constant: pad),
+      title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pad),
+      title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -pad),
+      rows.topAnchor.constraint(equalTo: title.bottomAnchor, constant: M.transcriptCardHeadGap),
+      rows.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -pad),
+      rows.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pad),
+      rows.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -pad),
     ])
   }
 
@@ -2039,14 +2062,18 @@ final class PaletteBackgroundWorkView: NSView {
   override var wantsUpdateLayer: Bool { true }
 
   override func updateLayer() {
-    layer?.backgroundColor = AgentPaletteMetrics.backgroundWorkFill.cgColor
-    layer?.cornerRadius = AgentPaletteMetrics.backgroundWorkCornerRadius
+    layer?.backgroundColor = M.transcriptCardFill.cgColor
+    layer?.applyPaletteCorner(radius: M.transcriptCardCorner)
   }
 
   func apply(_ tasks: [BackgroundTask], canStop: Bool) {
     guard tasks != shown || canStop != stoppable else { return }
     shown = tasks
     stoppable = canStop
+    let words = Self.words(for: tasks)
+    let agents = !tasks.isEmpty && tasks.allSatisfy { $0.kind == .agent }
+    title.attributedStringValue = TranscriptCardTitle.make(
+      words.prefix(1).uppercased() + words.dropFirst(), icon: agents ? .sparkles : .terminal)
     rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
     for task in tasks {
       let row = PaletteBackgroundTaskRow(task, canStop: canStop)
@@ -2054,7 +2081,7 @@ final class PaletteBackgroundWorkView: NSView {
       rows.addArrangedSubview(row)
       row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
     }
-    setAccessibilityLabel(Self.words(for: tasks))
+    setAccessibilityLabel(words)
   }
 
   static func words(for tasks: [BackgroundTask]) -> String {
@@ -2070,57 +2097,72 @@ final class PaletteBackgroundWorkView: NSView {
 }
 
 private final class PaletteBackgroundTaskRow: NSView {
+  typealias M = AgentPaletteMetrics
   var onStop: (() -> Void)?
   private let dot = MessageBubbleView()
+  private let kind = NSImageView()
   private let label = NSTextField(labelWithString: "")
   private let stopButton = PaletteIconButton()
 
   init(_ task: BackgroundTask, canStop: Bool) {
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
-    let side = AgentPaletteMetrics.backgroundWorkDotSize
+    wantsLayer = true
+    let side = M.backgroundWorkDotSize
     dot.translatesAutoresizingMaskIntoConstraints = false
-    dot.fill = AgentPaletteMetrics.backgroundWorkDotInk
+    dot.fill = M.backgroundWorkDotInk
     dot.radius = side / 2
+    let glyph = M.previewActivityGlyphPointSize
+    kind.translatesAutoresizingMaskIntoConstraints = false
+    kind.imageScaling = .scaleNone
+    kind.image = (task.kind == .agent ? BolttyIcon.sparkles : .terminal).image(size: glyph)
+    kind.contentTintColor = PaletteInk.secondary
+    kind.setAccessibilityElement(false)
     label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
-    label.textColor = PaletteInk.secondary
+    label.font = task.kind == .command
+      ? NSFont.monospacedSystemFont(ofSize: M.answerCodeFontSize, weight: .regular)
+      : roundedAppFont(size: M.typeChat)
+    label.textColor = PaletteInk.primary
     label.lineBreakMode = .byTruncatingTail
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     let words = task.summary.isEmpty ? PaletteBackgroundWorkView.words(for: [task]) : task.summary
     label.stringValue = words
     label.toolTip = words
     let title = String(localized: "Stop")
+    let stopSide = M.backgroundWorkStopSide
     stopButton.translatesAutoresizingMaskIntoConstraints = false
     stopButton.isBordered = false
     stopButton.title = ""
     stopButton.imagePosition = .imageOnly
-    stopButton.contentTintColor = .white
-    stopButton.restingTint = ComposerControlGroup.restingInk
-    stopButton.hoverTint = .white
-    stopButton.hoverBackground = .clear
+    stopButton.restingTint = PaletteInk.secondary
+    stopButton.hoverTint = PaletteInk.primary
+    stopButton.hoverBackground = PaletteInk.fill
+    stopButton.cornerRadius = stopSide / 2
     stopButton.toolTip = title
     stopButton.setAccessibilityLabel(title)
-    stopButton.image = BolttyIcon.stopCircle.image(
-      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: title)
+    stopButton.image = BolttyIcon.stopCircle.image(size: M.iconSide(glyph), description: title)
     stopButton.target = self
     stopButton.action = #selector(stop)
     stopButton.isHidden = !canStop
-    [dot, label, stopButton].forEach(addSubview)
-    let height = AgentPaletteMetrics.backgroundWorkRowHeight
+    [dot, kind, label, stopButton].forEach(addSubview)
+    let pad = M.transcriptBlockPadding
     NSLayoutConstraint.activate([
-      heightAnchor.constraint(equalToConstant: height),
-      dot.leadingAnchor.constraint(equalTo: leadingAnchor),
+      heightAnchor.constraint(equalToConstant: M.backgroundWorkRowHeight),
+      dot.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pad),
       dot.centerYAnchor.constraint(equalTo: centerYAnchor),
       dot.widthAnchor.constraint(equalToConstant: side),
       dot.heightAnchor.constraint(equalToConstant: side),
-      label.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: AgentPaletteMetrics.backgroundWorkDotGap),
+      kind.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: M.backgroundWorkDotGap),
+      kind.centerYAnchor.constraint(equalTo: centerYAnchor),
+      kind.widthAnchor.constraint(equalToConstant: glyph),
+      kind.heightAnchor.constraint(equalToConstant: glyph),
+      label.leadingAnchor.constraint(equalTo: kind.trailingAnchor, constant: M.transcriptCardIconGap),
       label.centerYAnchor.constraint(equalTo: centerYAnchor),
-      label.trailingAnchor.constraint(lessThanOrEqualTo: stopButton.leadingAnchor, constant: -4),
-      stopButton.trailingAnchor.constraint(equalTo: trailingAnchor),
+      label.trailingAnchor.constraint(lessThanOrEqualTo: stopButton.leadingAnchor, constant: -M.transcriptCardIconGap),
+      stopButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -(M.backgroundWorkRowHeight - stopSide) / 2),
       stopButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-      stopButton.widthAnchor.constraint(equalToConstant: height),
-      stopButton.heightAnchor.constraint(equalToConstant: height),
+      stopButton.widthAnchor.constraint(equalToConstant: stopSide),
+      stopButton.heightAnchor.constraint(equalToConstant: stopSide),
     ])
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
@@ -2130,10 +2172,17 @@ private final class PaletteBackgroundTaskRow: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  override var wantsUpdateLayer: Bool { true }
+
+  override func updateLayer() {
+    layer?.backgroundColor = M.deckWellFill.cgColor
+    layer?.applyPaletteCorner(radius: M.transcriptBlockCorner)
+  }
+
   @objc private func stop() {
     stopButton.isEnabled = false
     onStop?()
-    DispatchQueue.main.asyncAfter(deadline: .now() + AgentPaletteMetrics.backgroundStopGrace) { [weak self] in
+    DispatchQueue.main.asyncAfter(deadline: .now() + M.backgroundStopGrace) { [weak self] in
       self?.stopButton.isEnabled = true
     }
   }
@@ -2189,79 +2238,6 @@ final class HeaderMenuButton: PaletteIconButton {
   }
 }
 
-final class PaletteAgentLineView: NSView {
-  private let eyes = ThinkingEyesView()
-  private let label = NSTextField(labelWithString: "")
-  private var turnStart: Date?
-  private var name = ""
-  private var state = ""
-
-  override init(frame frameRect: NSRect) {
-    super.init(frame: frameRect)
-    translatesAutoresizingMaskIntoConstraints = false
-    eyes.translatesAutoresizingMaskIntoConstraints = false
-    label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = roundedAppFont(size: AgentPaletteMetrics.headerAgentLineFontSize).withMonospacedDigits
-    label.lineBreakMode = .byTruncatingTail
-    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    addSubview(eyes)
-    addSubview(label)
-    let box = AgentPaletteMetrics.headerAgentEyesBox
-    NSLayoutConstraint.activate([
-      heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.headerAgentLineHeight),
-      eyes.leadingAnchor.constraint(equalTo: leadingAnchor),
-      eyes.centerYAnchor.constraint(equalTo: centerYAnchor),
-      eyes.widthAnchor.constraint(equalToConstant: box.width),
-      eyes.heightAnchor.constraint(equalToConstant: box.height),
-      label.leadingAnchor.constraint(equalTo: eyes.trailingAnchor, constant: AgentPaletteMetrics.workingEyesGap),
-      label.trailingAnchor.constraint(equalTo: trailingAnchor),
-      label.centerYAnchor.constraint(equalTo: centerYAnchor),
-    ])
-    setAccessibilityElement(true)
-    setAccessibilityRole(.staticText)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  func show(_ preview: BolttyAISessionPreview) {
-    eyes.colours = MascotLook.face(for: preview.agent).palette.arrivalLight
-    eyes.moves = preview.isBusy
-    name = preview.agent.displayName
-    turnStart = preview.isBusy ? preview.messages.last(where: { $0.role == .user })?.createdAt ?? turnStart ?? Date() : nil
-    if preview.question.map({ !$0.isLate }) == true {
-      state = String(localized: "Waiting for you")
-    } else if preview.isBusy {
-      state = ""
-    } else if preview.state == .failed {
-      state = preview.statusLabel
-    } else {
-      state = String(localized: "Finished")
-    }
-    tick()
-  }
-
-  func tick() {
-    var words = state
-    if words.isEmpty, let turnStart {
-      let seconds = max(0, Int(Date().timeIntervalSince(turnStart)))
-      words = String(localized: "Working \(seconds / 60):\(String(format: "%02d", seconds % 60))")
-    }
-    let text = NSMutableAttributedString(
-      string: name, attributes: [.foregroundColor: PaletteInk.secondary])
-    if !words.isEmpty {
-      text.append(NSAttributedString(string: "  ·  ", attributes: [.foregroundColor: PaletteInk.tertiary]))
-      text.append(NSAttributedString(string: words, attributes: [.foregroundColor: PaletteInk.secondary]))
-    }
-    text.addAttribute(
-      .font, value: roundedAppFont(size: AgentPaletteMetrics.headerAgentLineFontSize).withMonospacedDigits,
-      range: NSRange(location: 0, length: text.length))
-    guard !label.attributedStringValue.isEqual(to: text) else { return }
-    label.attributedStringValue = text
-    setAccessibilityLabel(text.string)
-  }
-}
-
 final class PaletteAgentChangeView: NSView {
   private let label = NSTextField(labelWithString: "")
 
@@ -2303,109 +2279,6 @@ final class PaletteAgentChangeView: NSView {
   func apply(text: String) {
     label.stringValue = text
     setAccessibilityLabel(text)
-  }
-}
-
-final class ThinkingEyesView: NSView {
-  private let eyeLayers = [CAGradientLayer(), CAGradientLayer()]
-  var moves = true {
-    didSet { if moves != oldValue { resume() } }
-  }
-  private var link: CADisplayLink?
-  private var started = Motion.now
-  var colours: [NSColor] = [] {
-    didSet { if colours != oldValue { paint() } }
-  }
-
-  override init(frame frameRect: NSRect) {
-    super.init(frame: frameRect)
-    wantsLayer = true
-    for eye in eyeLayers {
-      eye.bounds = CGRect(origin: .zero, size: AgentPaletteMetrics.workingEyeSize)
-      eye.cornerRadius = AgentPaletteMetrics.workingEyeSize.width / 2
-      eye.cornerCurve = .continuous
-      layer?.addSublayer(eye)
-    }
-    setAccessibilityElement(false)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func layout() {
-    super.layout()
-    place(at: Motion.now)
-  }
-
-  override func viewDidMoveToWindow() {
-    super.viewDidMoveToWindow()
-    resume()
-  }
-
-  override func viewDidHide() {
-    super.viewDidHide()
-    resume()
-  }
-
-  override func viewDidUnhide() {
-    super.viewDidUnhide()
-    resume()
-  }
-
-  private func resume() {
-    let moves = self.moves && window != nil && !isHiddenOrHasHiddenAncestor && !MotionPreferences.reduceMotion
-    guard moves else {
-      link?.invalidate()
-      link = nil
-      place(at: started)
-      return
-    }
-    guard link == nil else { return }
-    started = Motion.now
-    let link = displayLink(target: self, selector: #selector(tick))
-    link.add(to: .main, forMode: .common)
-    self.link = link
-  }
-
-  @objc private func tick() {
-    guard window != nil else {
-      link?.invalidate()
-      link = nil
-      return
-    }
-    place(at: Motion.now)
-  }
-
-  private func paint() {
-    let shown = colours.isEmpty ? [PaletteInk.secondary, PaletteInk.secondary] : [colours[0], colours[colours.count - 1]]
-    for eye in eyeLayers {
-      eye.colors = OklabGradient.cgColors(shown)
-      eye.startPoint = CGPoint(x: 0.5, y: 1)
-      eye.endPoint = CGPoint(x: 0.5, y: 0)
-    }
-  }
-
-  private func place(at now: CFTimeInterval) {
-    let loop = AgentPaletteMetrics.workingEyesLoop
-    let t = ((now - started) / loop).truncatingRemainder(dividingBy: 1)
-    let angle = t * 2 * .pi + .pi / 4
-    let reach = AgentPaletteMetrics.workingEyesOrbit
-    let sphere = AgentPaletteMetrics.workingEyesSphere
-    let gaze = CGPoint(x: reach * cos(angle), y: reach * sin(angle))
-    let squeeze = 1 - 0.12 * abs(gaze.x) / reach
-    let half = (AgentPaletteMetrics.workingEyeSize.width + AgentPaletteMetrics.workingEyeSpacing) / 2 * squeeze
-    let lean = 0.5 * gaze.x * gaze.y / (sphere * sphere)
-    let blink = abs(t - 0.5) < 0.035 ? 0.15 + 0.85 * abs(t - 0.5) / 0.035 : 1
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    for (index, eye) in eyeLayers.enumerated() {
-      let side: CGFloat = index == 0 ? -1 : 1
-      eye.position = CGPoint(
-        x: bounds.midX + gaze.x + side * half * cos(lean),
-        y: bounds.midY + gaze.y + side * half * sin(lean))
-      eye.setAffineTransform(CGAffineTransform(rotationAngle: lean).scaledBy(x: squeeze, y: blink))
-    }
-    CATransaction.commit()
   }
 }
 
@@ -2464,4 +2337,3 @@ private final class TranscriptScrollView: NSScrollView {
     super.scrollWheel(with: event)
   }
 }
-

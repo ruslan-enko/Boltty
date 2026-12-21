@@ -342,7 +342,7 @@ final class AskBolttySessionTests: XCTestCase {
       chunks: [#"Open the file. Click Share in the top right. <point x="500" y="250"/>Then pick Mail."#])
     try await waitFor("two sentences") { self.voice.said.count == 2 }
     XCTAssertEqual(voice.said, ["Open the file.", "Click Share in the top right."])
-    XCTAssertNotNil(askBoltty.pointing, "the chat shows every sentence, so every mark is shown")
+    try await waitFor("the later sentence's mark") { self.askBoltty.pointing != nil }
     try await waitFor("the answer to settle") {
       self.store.conversation(id: self.askBoltty.conversationID!)?.lastKnownState == .idle
     }

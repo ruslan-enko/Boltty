@@ -71,6 +71,8 @@ OpenCode 2.0 renamed much of its API; one build of Boltty speaks both 2.0 and
   record gains `agent-switched` and `synthetic` entries.
 - Skills are `GET /api/skill?location[directory]=…` (2.3.2); a session made with
   no `location` is in home and cannot use a folder's skill ("Skill not found").
+  The first read of a folder the server has not opened answers with none, then some,
+  and all 0.3 s later (2.6.6), so it is read until two answers agree and none is kept.
   A request opening with `/id` goes as `skills: [{id}]` beside the rest of the
   words, and the record keeps them apart (`text`, `skills`); the mapper puts
   `/id` back in front. `/api/command` (init, review, goal) is not offered: the

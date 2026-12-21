@@ -11,6 +11,15 @@ final class OpenCodeTransportTests: XCTestCase {
     {"type":"error","error":{"type":"FreeTierError","message":"Error from provider (Console): OpenCode's free tier can only be used from within OpenCode"}}
     """#
 
+  func testSkillsAreReadUntilTheServerHasFoundThemAll() async {
+    func named(_ names: String...) -> [AgentCommand] {
+      names.map { AgentCommand(name: $0, summary: "", argumentHint: nil) }
+    }
+    var answers = [named(), named("a"), named("a", "b"), named("a", "b"), named("late")]
+    let found = await OpenCodeClient.settled(wait: .zero) { answers.removeFirst() }
+    XCTAssertEqual(found.map(\.name), ["a", "b"])
+  }
+
   func testAProviderErrorIsReadToTheEndRatherThanShownAsEscapedJSON() throws {
     let value = try errorValue([
       "type": "unknown",

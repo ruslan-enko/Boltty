@@ -185,9 +185,14 @@ struct PaletteTurnWork: Equatable {
   let endedAt: Date
   let steps: [AgentActivity]
   let isOpen: Bool
+  var liveWords: String? = nil
 
   var text: String {
     let seconds = max(1, Int(endedAt.timeIntervalSince(startedAt).rounded()))
+    if let liveWords {
+      return String(localized: "turn.live", defaultValue: "\(liveWords) \(Self.duration(seconds))",
+                    comment: "A running turn's line: what the agent does now and for how long")
+    }
     let count = String(localized: "\(steps.count) steps", comment: "How many steps a turn took")
     return String(localized: "Worked \(Self.duration(seconds)) · \(count)")
   }
@@ -231,6 +236,12 @@ struct PaletteTurnWork: Equatable {
       case .activity, .reasoning: false
       case .text, .attachment: true
       }
+    }
+    let attached = Set(kept.fileCards)
+    for path in message.fileCards where !attached.contains(path) {
+      let url = URL(fileURLWithPath: path)
+      kept.parts.append(.attachment(ConversationAttachment(
+        id: "made-\(path)", displayName: url.lastPathComponent, url: url, isAnalysable: false)))
     }
     return PaletteChatMessageView.draws(kept) ? kept : nil
   }
@@ -313,17 +324,18 @@ enum PaletteTranscript {
         items += work.map { .message($0, folded: false) }
         return
       }
-      items += work.compactMap(PaletteTurnWork.words(of:)).map { .message($0, folded: false) }
-      guard !(isLast && isBusy) else { return }
+      let words = work.compactMap(PaletteTurnWork.words(of:)).map { PaletteTranscriptItem.message($0, folded: false) }
       let steps = PaletteTurnWork.steps(of: work)
-      guard !steps.isEmpty else { return }
-      items.append(.turnWork(PaletteTurnWork(
-        id: request.id,
-        startedAt: request.createdAt,
-        endedAt: ended ?? request.createdAt,
-        steps: steps,
-        isOpen: openTurns.contains(request.id)
-      )))
+      if !(isLast && isBusy), !steps.isEmpty {
+        items.append(.turnWork(PaletteTurnWork(
+          id: request.id,
+          startedAt: request.createdAt,
+          endedAt: ended ?? request.createdAt,
+          steps: steps,
+          isOpen: openTurns.contains(request.id)
+        )))
+      }
+      items += words
     }
 
     for message in messages {

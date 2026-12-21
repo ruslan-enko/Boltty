@@ -142,7 +142,7 @@ final class BolttyAISessionListTests: XCTestCase {
       selectedID: nil
     )
 
-    XCTAssertEqual(items.map(\.subtitle), ["Working…", "Waiting for you", "Stopped with an error"])
+    XCTAssertEqual(items.map(\.subtitle), ["Working…", "Waiting for you", "Didn't finish"])
   }
 
   func testDamagedHistorySaysSo() {

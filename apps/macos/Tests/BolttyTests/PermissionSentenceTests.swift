@@ -74,7 +74,7 @@ final class PermissionDisclosureTests: XCTestCase {
   func testTheAnswersAreADialogsButtons() throws {
     let card = permissionCard()
     let bar = try XCTUnwrap(card.approvalBarForTesting)
-    XCTAssertEqual(bar.buttonTitlesForTesting, ["Deny", "Allow Once"])
+    XCTAssertEqual(bar.buttonTitlesForTesting, ["Allow Once", "Deny"])
     XCTAssertEqual(bar.returnTitleForTesting, "Allow Once")
 
     XCTAssertTrue(card.moveOptionFocus(by: 1))
@@ -92,8 +92,10 @@ final class PermissionDisclosureTests: XCTestCase {
     card.apply(Self.preview(PermissionCardContactSheet.external))
     card.layoutSubtreeIfNeeded()
     let bar = try XCTUnwrap(card.approvalBarForTesting)
-    XCTAssertEqual(bar.buttonTitlesForTesting, ["Deny", "Always Allow", "Allow Once"])
-    XCTAssertEqual(bar.noteForTesting, "Always Allow applies to /private/var/folders/98/tmp/* in this chat.")
+    XCTAssertEqual(bar.buttonTitlesForTesting, ["Allow Once", "Always Allow", "Deny"])
+    XCTAssertEqual(
+      bar.buttonForTesting("Always Allow")?.toolTip,
+      "Always Allow applies to /private/var/folders/98/tmp/* in this chat.")
     XCTAssertEqual(card.bodyForTesting, "Work outside the project folder?")
   }
 
@@ -540,11 +542,11 @@ final class PlanCardTests: XCTestCase {
 
   func testThePlanIsTitledByItsHeadingAndAnsweredWithButtons() throws {
     let card = card()
-    XCTAssertEqual(card.questionTitleForTesting, "Rename the tray")
+    XCTAssertNil(card.questionTitleForTesting, "the plan stands over the card; nothing names it twice")
     let bar = try XCTUnwrap(card.approvalBarForTesting)
-    XCTAssertEqual(bar.buttonTitlesForTesting, ["Quit", "Request Changes", "Approve"],
-                   "set right to left from the default, Quit apart at the leading edge")
-    XCTAssertEqual(bar.rowTitlesForTesting, ["Quit", "Copy", "Request Changes", "Approve"])
+    XCTAssertEqual(bar.buttonTitlesForTesting, ["Approve", "Request Changes", "Quit"],
+                   "set from the leading edge, the default first")
+    XCTAssertEqual(bar.rowTitlesForTesting, ["Approve", "Request Changes", "Quit", "Copy"])
     XCTAssertEqual(bar.returnTitleForTesting, "Approve")
   }
 
@@ -599,10 +601,9 @@ final class PlanCardTests: XCTestCase {
 
   func testAnEmptyPlanSaysSoAndKeepsItsAnswers() throws {
     let card = card(Self.plan(""))
-    XCTAssertEqual(card.questionTitleForTesting, "Plan")
     XCTAssertEqual(card.bodyForTesting, "No plan written yet")
     let bar = try XCTUnwrap(card.approvalBarForTesting)
-    XCTAssertEqual(bar.buttonTitlesForTesting, ["Quit", "Request Changes", "Approve"])
+    XCTAssertEqual(bar.buttonTitlesForTesting, ["Approve", "Request Changes", "Quit"])
     XCTAssertNil(bar.copyButtonForTesting, "nothing to copy")
   }
 

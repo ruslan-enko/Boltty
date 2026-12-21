@@ -195,7 +195,7 @@ final class CodexClient: AgentClient, @unchecked Sendable {
       response = try await request("thread/start", params: params, on: server)
     }
     guard let threadID = response.object("thread")?.string("id") ?? response.string("threadId")
-    else { throw AgentClientError.transport(String(localized: "Codex didn't return a thread id.")) }
+    else { throw AgentClientError.transport(String(localized: "Codex couldn't start this chat. Try again.")) }
     lock.withLock { wanted[threadID] = options.directory }
 
     lock.withLock {

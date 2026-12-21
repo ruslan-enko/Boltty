@@ -271,7 +271,7 @@ final class AgentFailureReportTests: XCTestCase {
     XCTAssertEqual(signedOut.sentence, AgentFailureReport.sentence(for: .signedOut, agent: "OpenCode"))
     XCTAssertEqual(AgentFailureReport.reason(in: ["API Error: 529 overloaded_error"]), .busy)
     XCTAssertEqual(AgentFailureReport.reason(in: ["fetch failed: ENOTFOUND api.anthropic.com"]), .offline)
-    XCTAssertEqual(AgentFailureReport.reason(in: ["The agent process exited (status 1)."]), .stopped)
+    XCTAssertEqual(AgentFailureReport.reason(in: ["The agent stopped unexpectedly (status 1)."]), .stopped)
     XCTAssertNil(AgentFailureReport.reason(in: ["Grok: unknown flag: --output-format"]))
   }
 

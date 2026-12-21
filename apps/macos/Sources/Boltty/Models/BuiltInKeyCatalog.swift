@@ -73,7 +73,7 @@ enum BuiltInKeyCatalog {
       BuiltInKeySection(
         title: section.title,
         place: section.place,
-        keys: section.keys.filter { choices || !["agent", "listAgent"].contains($0.id) })
+        keys: section.keys.filter { choices || $0.id != "agent" })
     }
   }
 
@@ -131,14 +131,11 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "Page Up and Page Down — fn↑ and fn↓ on a laptop")
         ),
         BuiltInKey(
-          id: "listAgent", title: String(localized: "Switch agent"), keys: "← →",
+          id: "listTab", title: String(localized: "Switch pages"), keys: "← →",
           detail: String(localized: "While the search field is empty")
         ),
         BuiltInKey(id: "listOpen", title: String(localized: "Open the chat"), keys: "↩", detail: nil),
-        BuiltInKey(
-          id: "listNew", title: String(localized: "New chat"), keys: PanelChord.newChat.display,
-          detail: String(localized: "With the chosen tab's agent; All picks one for you")
-        ),
+        BuiltInKey(id: "listNew", title: String(localized: "New chat"), keys: PanelChord.newChat.display, detail: nil),
         BuiltInKey(id: "listBack", title: String(localized: "Back"), keys: "Esc", detail: nil),
       ]),
       BuiltInKeySection(title: String(localized: "In a chat"), place: .chat, keys: [
@@ -148,7 +145,7 @@ enum BuiltInKeyCatalog {
         ),
         BuiltInKey(
           id: "steer", title: String(localized: "Add to the running turn"), keys: PanelChord.steer.display,
-          detail: String(localized: "Where the agent takes words mid-turn")
+          detail: String(localized: "Where the agent takes messages while it works")
         ),
         BuiltInKey(id: "stop", title: String(localized: "Stop the running turn"), keys: PanelChord.stop.display, detail: nil),
         BuiltInKey(
@@ -203,7 +200,7 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "On a question, with the field empty")
         ),
         BuiltInKey(
-          id: "answerTick", title: String(localized: "Tick an option"), keys: "Space",
+          id: "answerTick", title: String(localized: "Select an option"), keys: "Space",
           detail: String(localized: "Where several may be chosen")
         ),
       ]),
@@ -214,21 +211,14 @@ enum BuiltInKeyCatalog {
             ?? String(localized: "Open Boltty AI, drag across an area, and speak")
         ),
         BuiltInKey(
-          id: "askAgain", title: String(localized: "Ask more"), keys: launchChord ?? String(localized: "Off"),
-          detail: String(localized: "While the face is still there. Drag to choose another area")
-        ),
-        BuiltInKey(
           id: "askSend", title: String(localized: "Send the question"), keys: "↩",
           detail: String(localized: "Or stop speaking")
         ),
         BuiltInKey(
-          id: "askCancel", title: String(localized: "Close the question"), keys: "Esc",
-          detail: String(localized: "Before the question is sent")
+          id: "askCancel", title: String(localized: "Cancel dictation"), keys: "Esc",
+          detail: String(localized: "While the microphone is listening")
         ),
-        BuiltInKey(
-          id: "askStop", title: String(localized: "Stop the answer and put the face away"), keys: "Esc",
-          detail: String(localized: "Also just after it answers; it takes the drawings too")
-        ),
+        BuiltInKey(id: "askStop", title: String(localized: "Close the chat"), keys: "Esc", detail: nil),
       ]),
       BuiltInKeySection(title: String(localized: "Settings"), place: .app, keys: [
         BuiltInKey(id: "settingsBack", title: String(localized: "Back"), keys: "⌘[", detail: nil),

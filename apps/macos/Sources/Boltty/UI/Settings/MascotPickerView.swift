@@ -292,5 +292,6 @@ private struct MascotCellStyle: ButtonStyle {
           .animation(SettingsMotion.quick, value: isChosen)
       )
       .contentShape(Rectangle())
+      .pointerStyle(.link)
   }
 }

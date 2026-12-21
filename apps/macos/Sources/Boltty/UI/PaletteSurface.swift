@@ -155,7 +155,7 @@ struct PaletteSurface: Equatable {
   }
 
   var escape: EscapeStep {
-    if dictatesInChat { return .endDictation }
+    if dictatesInChat || (showsCompactListening && !asksByVoice && !hasRegion) { return .endDictation }
     if hasRegion { return .letGoOfRegion }
     if isRecalling { return .letRecallGo }
     if isFinding { return .endFind }

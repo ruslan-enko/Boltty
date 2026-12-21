@@ -7,10 +7,6 @@ final class GlassPillLabelButton: PaletteIconButton {
     didSet { if isPrimary != oldValue { applyChrome() } }
   }
 
-  var isAccent = false {
-    didSet { if isAccent != oldValue { applyChrome() } }
-  }
-
   var leadingIcon: BolttyIcon? {
     didSet {
       applyTitle()
@@ -40,12 +36,7 @@ final class GlassPillLabelButton: PaletteIconButton {
   }
 
   private func applyChrome() {
-    if isPrimary, isAccent {
-      restingBackground = BolttyBrand.accentOnGlass
-      hoverBackground = BolttyBrand.accentOnGlassHover
-      restingTint = .black
-      hoverTint = .black
-    } else if isPrimary {
+    if isPrimary {
       restingBackground = .white
       hoverBackground = NSColor.white.withAlphaComponent(0.85)
       restingTint = .black
@@ -67,8 +58,7 @@ final class GlassPillLabelButton: PaletteIconButton {
 
   override func applyTint() {
     if isPrimary {
-      let full: NSColor = isAccent ? BolttyBrand.accentOnGlass : .white
-      let fill: NSColor = isEnabled ? full : full.withAlphaComponent(0.4)
+      let fill: NSColor = isEnabled ? .white : NSColor.white.withAlphaComponent(0.4)
       if restingBackground != fill { restingBackground = fill }
     }
     super.applyTint()
@@ -106,6 +96,7 @@ final class GlassPillLabelButton: PaletteIconButton {
       attachment.bounds = NSRect(x: 0, y: (font.capHeight - side) / 2, width: picture.size.width, height: side)
       words.append(NSAttributedString(attachment: attachment))
       let gap = NSTextAttachment()
+      gap.image = NSImage(size: NSSize(width: AgentPaletteMetrics.deckActionIconGap, height: 1))
       gap.bounds = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.deckActionIconGap, height: 1)
       words.append(NSAttributedString(attachment: gap))
     }

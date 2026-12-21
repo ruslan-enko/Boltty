@@ -112,7 +112,15 @@ enum PaletteAnswerText {
       }
       separate(out)
       out.append(table(cells, columns: columns, color: color))
+      if index < all.count { out.append(gap(AgentPaletteMetrics.answerParagraphSpacing - AgentPaletteMetrics.answerTableCellVerticalPadding)) }
     }
+  }
+
+  private static func gap(_ height: CGFloat) -> NSAttributedString {
+    let style = NSMutableParagraphStyle()
+    style.minimumLineHeight = height
+    style.maximumLineHeight = height
+    return NSAttributedString(string: "\n", attributes: [.paragraphStyle: style, .font: roundedAppFont(size: 1)])
   }
 
   private static func kind(of block: AttributedSubstring) -> Kind {
@@ -249,8 +257,9 @@ enum PaletteAnswerText {
     }
     let style = NSMutableParagraphStyle()
     style.lineBreakMode = .byWordWrapping
-    style.minimumLineHeight = AgentPaletteMetrics.previewBodyLineHeight
-    style.maximumLineHeight = AgentPaletteMetrics.previewBodyLineHeight
+    style.minimumLineHeight = AgentPaletteMetrics.answerTableLineHeight
+    style.maximumLineHeight = AgentPaletteMetrics.answerTableLineHeight
+    if isLastRow { style.paragraphSpacing = AgentPaletteMetrics.answerParagraphSpacing }
     style.textBlocks = [block]
     return style
   }

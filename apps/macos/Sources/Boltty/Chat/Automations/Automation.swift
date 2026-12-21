@@ -77,6 +77,7 @@ struct AutomationRun: Codable, Equatable, Sendable {
     case agentSpent
     case folderGone
     case failedTooOften
+    case byPerson
   }
 
   var due: Date

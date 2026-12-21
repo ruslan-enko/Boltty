@@ -590,6 +590,33 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     XCTAssertFalse(card.turnClockIsRunningForTesting, "a turn that is over has no clock to start")
   }
 
+  func testALongChatOpensOnItsLastPageAndBuildsTheRestWhenAskedFor() {
+    let card = BolttyAIPreviewCard()
+    card.frame = NSRect(x: 0, y: 0, width: 520, height: 400)
+    let messages = (0..<60).flatMap { index in
+      [ConversationMessage(
+        id: "q\(index)", role: .user, createdAt: Date(), completedAt: Date(),
+        parts: [.text(TextPart(id: "qt\(index)", kind: .text, text: "Question \(index)"))]),
+       ConversationMessage(
+        id: "a\(index)", role: .agent, createdAt: Date(), completedAt: Date(),
+        parts: [.text(TextPart(id: "at\(index)", kind: .text, text: "Answer number \(index)"))])]
+    }
+    card.apply(BolttyAISessionPreview(
+      id: UUID(), title: "Long", agent: .claude, state: nil, body: "", messages: messages))
+    card.layoutSubtreeIfNeeded()
+
+    let opened = card.messageCountForTesting
+    XCTAssertLessThan(opened, 40)
+    XCTAssertNotNil(card.messageRowForTesting("a59"))
+    XCTAssertNil(card.messageRowForTesting("q0"))
+
+    XCTAssertTrue(card.jumpToQuestion(earlier: true))
+    XCTAssertGreaterThan(card.messageCountForTesting, opened)
+
+    XCTAssertEqual(card.find("Answer number 0"), 1)
+    XCTAssertEqual(card.messageCountForTesting, 120)
+  }
+
   private func makeScrollableTranscript() -> BolttyAIPreviewCard {
     let card = BolttyAIPreviewCard()
     card.frame = NSRect(x: 0, y: 0, width: 520, height: 220)
@@ -1501,24 +1528,6 @@ final class PaletteThinkingVocabularyTests: XCTestCase {
     let line = card.deckForTesting
     XCTAssertFalse(line.isHidden, "the deck stands under the running turn")
   }
-
-  func testTheDeckStandsAsideWhileWordsAreWritten() {
-    let question = ConversationMessage(
-      id: "u", role: .user, createdAt: Date(), completedAt: Date(),
-      parts: [.text(TextPart(id: "ut", kind: .text, text: "Питання"))])
-    func running(_ parts: [ConversationPart]) -> BolttyAISessionPreview {
-      BolttyAISessionPreview(
-        id: UUID(), title: "Chat", agent: .codex, state: .running, body: "",
-        messages: [question, ConversationMessage(id: "a", role: .agent, createdAt: Date(), parts: parts)])
-    }
-    let words = ConversationPart.text(TextPart(id: "t", kind: .text, text: "First lines"))
-    let tool = ConversationPart.activity(AgentActivity(id: "c", name: "shell", state: .running))
-    XCTAssertTrue(running([words]).isWriting)
-    XCTAssertFalse(running([words, tool]).isWriting, "work after the words brings the line back")
-    XCTAssertFalse(running([words, .reasoning(TextPart(id: "r", kind: .reasoning, text: "Hmm"))]).isWriting)
-    XCTAssertFalse(running([]).isWriting, "a reply with nothing yet is still thinking")
-    XCTAssertEqual(card(running([words])).deckForTesting.alphaValue, 0, "it keeps its room")
-  }
 }
 
 @MainActor
@@ -1752,11 +1761,11 @@ final class PaletteTranscriptTests: XCTestCase {
     return kept
   }
 
-  func testAFinishedTurnFoldsItsWorkIntoOneRowUnderItsWords() {
+  func testAFinishedTurnFoldsItsWorkIntoOneRowOverItsWords() {
     let items = PaletteTranscript.items(for: [user("u"), work("a")], isBusy: false)
 
     XCTAssertEqual(items.count, 3)
-    guard case let .message(words, _) = items[1], case let .turnWork(row) = items[2]
+    guard case let .turnWork(row) = items[1], case let .message(words, _) = items[2]
     else { return XCTFail("got \(items)") }
     XCTAssertEqual(words, wordsOnly(work("a")), "the words stand alone")
     XCTAssertFalse(row.isOpen)
@@ -1764,10 +1773,21 @@ final class PaletteTranscriptTests: XCTestCase {
     XCTAssertEqual(row.steps.map(\.id), ["ae", "ar"])
   }
 
+  func testWhatTheTurnMadeStaysUnderItsWordsWhenTheWorkFolds() {
+    var made = work("a")
+    var activity = AgentActivity(id: "am", name: "bash", state: .completed, kind: .command)
+    activity.made = ["/tmp/report.pdf"]
+    made.parts.append(.activity(activity))
+    let items = PaletteTranscript.items(for: [user("u"), made], isBusy: false)
+
+    guard case let .message(words, _) = items.last else { return XCTFail("got \(items)") }
+    XCTAssertEqual(words.fileCards, ["/tmp/report.pdf"])
+  }
+
   func testOpeningTheRowListsTheTurnsSteps() {
     let items = PaletteTranscript.items(for: [user("u"), work("a")], isBusy: false, openTurns: ["u"])
 
-    guard case let .turnWork(row) = items.last else { return XCTFail("got \(items)") }
+    guard case let .turnWork(row) = items[1] else { return XCTFail("got \(items)") }
     XCTAssertTrue(row.isOpen)
   }
 
@@ -1867,7 +1887,7 @@ final class PaletteTranscriptTests: XCTestCase {
     var done = messages
     done[4].completedAt = start.addingTimeInterval(9)
     let finished = PaletteTranscript.items(for: done, isBusy: false)
-    guard case let .message(words, _) = finished[1], case let .turnWork(row) = finished[2]
+    guard case let .turnWork(row) = finished[1], case let .message(words, _) = finished[2]
     else { return XCTFail("got \(finished)") }
     XCTAssertEqual(row.text, "Worked 9s · 6 steps")
     XCTAssertEqual(words.id, "s1")
@@ -1996,7 +2016,7 @@ final class PaletteTranscriptTests: XCTestCase {
       messages: [user("u"), work("a")]))
     card.layoutSubtreeIfNeeded()
 
-    XCTAssertEqual(card.transcriptOrderForTesting, ["u", "a", "turn:u"])
+    XCTAssertEqual(card.transcriptOrderForTesting, ["u", "turn:u", "a"])
     XCTAssertEqual(card.turnWorkTextsForTesting, ["Worked 8m 3s · 2 steps"])
     let row = try XCTUnwrap(card.turnWorkForTesting("u"))
     XCTAssertEqual(row.work?.isOpen, false)

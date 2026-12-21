@@ -458,13 +458,29 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
     allowed.remove(charactersIn: "&+=?")
     guard let encoded = folder.addingPercentEncoding(withAllowedCharacters: allowed) else { return [] }
     let own = await needsOwnServer(directory: folder)
-    guard let payload: JSONValue = try? await perform(
-      path: "/api/skill?location%5Bdirectory%5D=\(encoded)", method: "GET",
-      body: Optional<EmptyBody>.none, on: own ? ownServer : server)
-    else { return [] }
-    let found = Self.skills(in: payload)
-    lock.withLock { skillsByFolder[folder] = (Date(), found) }
+    let found = await Self.settled {
+      guard let payload: JSONValue = try? await self.perform(
+        path: "/api/skill?location%5Bdirectory%5D=\(encoded)", method: "GET",
+        body: Optional<EmptyBody>.none, on: own ? self.ownServer : self.server)
+      else { return nil }
+      return Self.skills(in: payload)
+    }
+    if !found.isEmpty { lock.withLock { skillsByFolder[folder] = (Date(), found) } }
     return found
+  }
+
+  // A folder the server had not opened answers with none, then with some, before it has them all.
+  static func settled(
+    wait: Duration = .milliseconds(250), tries: Int = 8, read: () async -> [AgentCommand]?
+  ) async -> [AgentCommand] {
+    var last: [AgentCommand] = []
+    for attempt in 0..<tries {
+      if attempt > 0 { try? await Task.sleep(for: wait) }
+      guard let found = await read() else { return last }
+      if !found.isEmpty, found == last { return found }
+      last = found
+    }
+    return last
   }
 
   static func skills(in payload: JSONValue) -> [AgentCommand] {

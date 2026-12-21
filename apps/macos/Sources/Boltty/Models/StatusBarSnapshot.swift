@@ -29,6 +29,7 @@ struct BolttyAISessionItem: Equatable, Identifiable, Sendable {
   var automationID: UUID? = nil
   var repeats = false
   var pinnedAt: Date? = nil
+  var workingDirectory: String? = nil
 }
 
 enum BolttyAISessionList {
@@ -65,7 +66,8 @@ enum BolttyAISessionList {
           ? conversation.sentFiles.last { $0.asked != nil }?.path : nil,
         automationID: conversation.automationID,
         repeats: conversation.automationID.map(repeating.contains) ?? false,
-        pinnedAt: conversation.pinnedAt
+        pinnedAt: conversation.pinnedAt,
+        workingDirectory: conversation.workingDirectory
       )
     }
     let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -95,9 +97,9 @@ enum BolttyAISessionList {
     switch conversation.lastKnownState {
     case .working: return liveStep(in: transcript) ?? String(localized: "Working…")
     case .waiting: return String(localized: "Waiting for you")
-    case .failed: return String(localized: "Stopped with an error")
+    case .failed: return String(localized: "Didn't finish")
     case .interrupted: return String(localized: "Interrupted when Boltty quit")
-    case .rateLimited: return String(localized: "Rate limited")
+    case .rateLimited: return String(localized: "Limit reached")
     case .idle: break
     }
     if conversation.isAskBoltty {

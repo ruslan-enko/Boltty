@@ -61,12 +61,53 @@ final class ChatPickerTests: XCTestCase {
     let rows = (0..<4).map { BolttyAISessionItem.row("row \($0)") }
     var picker = picker(rows)
     picker.open()
+    XCTAssertFalse(picker.isAtTop, "the folder's heading stands over the first chat")
+    XCTAssertEqual(picker.move(by: -1, pointer: still), .folder(AgentHistory.folderID("")))
     XCTAssertTrue(picker.isAtTop)
     XCTAssertNil(picker.move(by: -1, pointer: still))
-    XCTAssertEqual(picker.move(by: 10, pointer: still)?.id, rows[3].id)
+    XCTAssertEqual(picker.move(by: 10, pointer: still), .chat(rows[3].id))
     XCTAssertNil(picker.move(by: 1, pointer: still))
     XCTAssertEqual(picker.highlight(at: 0, pointer: still)?.id, rows[0].id)
-    XCTAssertTrue(picker.isAtTop)
+    XCTAssertNil(picker.selectedFolder)
+  }
+
+  func testTheKeysWalkFoldersAsTheyWalkChats() {
+    var work = BolttyAISessionItem.row("work")
+    work.workingDirectory = "/p/work"
+    var home = BolttyAISessionItem.row("home")
+    home.workingDirectory = "/p/home"
+    var picker = picker([work, home])
+    picker.open()
+    let workFolder = AgentHistory.folderID("/p/work")
+    let homeFolder = AgentHistory.folderID("/p/home")
+    XCTAssertEqual(picker.stops, [.folder(workFolder), .chat(work.id), .folder(homeFolder), .chat(home.id)])
+    XCTAssertEqual(picker.move(by: 1, pointer: still), .folder(homeFolder))
+    XCTAssertNil(picker.selectedID, "a chosen folder holds the selection alone")
+    picker.toggleFolder(homeFolder)
+    XCTAssertEqual(picker.selectedFolder, homeFolder, "folding keeps its heading chosen")
+    XCTAssertEqual(picker.stops.last, .folder(homeFolder))
+    XCTAssertTrue(picker.hover(work.id, pointer: CGPoint(x: 40, y: 40)))
+    XCTAssertNil(picker.selectedFolder)
+    XCTAssertTrue(picker.hoverFolder(workFolder, pointer: CGPoint(x: 50, y: 50)))
+    XCTAssertEqual(picker.selectedStop, .folder(workFolder))
+  }
+
+  func testTheListSortsFoldersAndChatsAsChosen() {
+    var b = BolttyAISessionItem.row("Beta")
+    b.workingDirectory = "/p/zeta"
+    var a = BolttyAISessionItem.row("Alpha")
+    a.workingDirectory = "/p/zeta"
+    var c = BolttyAISessionItem.row("Gamma")
+    c.workingDirectory = "/p/alpha"
+    var picker = picker([b, c, a])
+    picker.open()
+    XCTAssertEqual(picker.sections.map(\.title), ["zeta", "alpha"], "most chats first")
+    picker.sort(folders: .name, chats: .name)
+    XCTAssertEqual(picker.sections.map(\.title), ["alpha", "zeta"])
+    XCTAssertEqual(picker.sections.last?.items.map(\.title), ["Alpha", "Beta"])
+    picker.sort(folders: .recent, chats: .recent)
+    XCTAssertEqual(picker.sections.map(\.title), ["zeta", "alpha"])
+    XCTAssertEqual(picker.sections.first?.items.map(\.title), ["Beta", "Alpha"])
   }
 
   func testTabsFilterByAgentAndWalkAllThenEachListedAgent() {
@@ -87,14 +128,24 @@ final class ChatPickerTests: XCTestCase {
     XCTAssertEqual(picker.tabs.map(\.agent), [.claude, .codex])
   }
 
-  func testOneListedAgentIsItsOwnTabAndHidesTheOthersChats() {
+  func testOneListedAgentHasNoFilterAndHidesTheOthersChats() {
     let claude = BolttyAISessionItem.row("c", .claude)
     let codex = BolttyAISessionItem.row("x", .codex)
     var picker = picker([claude, codex], listed: [.claude])
     picker.open()
-    XCTAssertEqual(picker.tab, .claude)
+    XCTAssertNil(picker.tab)
     XCTAssertEqual(picker.rows.map(\.id), [claude.id])
-    XCTAssertFalse(picker.stepTab(by: -1, pointer: still))
+  }
+
+  func testAFilterGoesWhenItsAgentIsNoLongerListedOrAlone() {
+    var picker = picker([BolttyAISessionItem.row("c", .claude)], listed: [.claude, .codex, .grok])
+    picker.open()
+    XCTAssertTrue(picker.choose(tab: .codex))
+    picker.setListed([.claude, .grok])
+    XCTAssertNil(picker.tab)
+    XCTAssertTrue(picker.choose(tab: .claude))
+    picker.setListed([.claude])
+    XCTAssertNil(picker.tab, "one agent: nothing to choose among")
   }
 
   func testTheListOpensOnAllAndAChosenTabHoldsThroughUpdates() {

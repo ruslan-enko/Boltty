@@ -91,7 +91,7 @@ final class VoiceDictationService {
     let generation = generation
     if Self.localEngine?() != nil {
       guard usageDescription("NSMicrophoneUsageDescription")?.isEmpty == false else {
-        fail(String(localized: "Voice input is unavailable in this Boltty build. Please update or reinstall Boltty."))
+        fail(String(localized: "Voice input is unavailable in this copy of Boltty. Update or reinstall it."))
         return
       }
       state = .requestingPermission
@@ -99,7 +99,7 @@ final class VoiceDictationService {
       return
     }
     guard hasRequiredUsageDescriptions else {
-      fail(String(localized: "Voice input is unavailable in this Boltty build. Please update or reinstall Boltty."))
+      fail(String(localized: "Voice input is unavailable in this copy of Boltty. Update or reinstall it."))
       return
     }
 

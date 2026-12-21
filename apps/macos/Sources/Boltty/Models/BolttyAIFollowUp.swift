@@ -121,13 +121,6 @@ struct BolttyAISessionPreview: Equatable, Sendable {
     return messages.map { $0.role == .user || $0.completedAt != nil ? $0 : $0.growingForm }
   }
 
-  var isWriting: Bool {
-    guard isBusy, question == nil, let reply = messages.last, reply.role == .agent, reply.completedAt == nil,
-          let latest = reply.parts.last(where: { !$0.isEmpty }), case .text = latest
-    else { return false }
-    return true
-  }
-
   var displayBody: String {
     guard let question, !body.contains(question.prompt) else { return body }
     return body.isEmpty ? question.prompt : body + "\n\n" + question.prompt

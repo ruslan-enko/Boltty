@@ -50,6 +50,7 @@ final class PaletteChatMessageView: NSView {
   private var message: ConversationMessage
   var shownMessage: ConversationMessage { message }
   private var rowHeight: NSLayoutConstraint!
+  private var restingHeight: CGFloat = 0
   private let fileStack = NSStackView()
   private var fileRowsTop: NSLayoutConstraint!
   private var userBubbleTop: NSLayoutConstraint?
@@ -68,6 +69,8 @@ final class PaletteChatMessageView: NSView {
     didSet { changeSummary?.folder = folder }
   }
   private var fileRows: [PaletteFileRowView] = []
+  private let fileCard = NSView()
+  private let fileList = NSStackView()
   private var sentCards: [PromptAttachmentCard] = []
   private var askedView: PaletteAskedRegionView?
   var agent: AgentId? {
@@ -92,9 +95,15 @@ final class PaletteChatMessageView: NSView {
     blocks: [PaletteMessageBlock], of message: ConversationMessage
   ) -> NSAttributedString {
     guard message.role == .agent else {
-      return BolttyAIPreviewCard.bodyText(Self.flat(blocks), color: AgentPaletteMetrics.previewUserBubbleInk)
+      return BolttyAIPreviewCard.bodyText(
+        Self.flat(blocks), color: AgentPaletteMetrics.previewUserBubbleInk,
+        lineHeight: AgentPaletteMetrics.previewUserBubbleLineHeight)
     }
-    return PaletteAnswerText.attributed(blocks: blocks, color: PaletteInk.primary)
+    let words = blocks.filter { block in
+      if case let .attachment(attachment) = block { return attachment.url == nil }
+      return true
+    }
+    return PaletteAnswerText.attributed(blocks: words, color: PaletteInk.primary)
   }
 
   private static func flat(_ blocks: [PaletteMessageBlock]) -> String {
@@ -220,7 +229,22 @@ final class PaletteChatMessageView: NSView {
     fileStack.translatesAutoresizingMaskIntoConstraints = false
     fileStack.orientation = .vertical
     fileStack.alignment = .leading
-    fileStack.spacing = AgentPaletteMetrics.previewFileRowSpacing
+    fileStack.spacing = 0
+    fileList.orientation = .vertical
+    fileList.alignment = .leading
+    fileList.spacing = 0
+    fileList.translatesAutoresizingMaskIntoConstraints = false
+    fileCard.wantsLayer = true
+    fileCard.layer?.backgroundColor = AgentPaletteMetrics.transcriptCardFill.cgColor
+    fileCard.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.transcriptCardCorner)
+    fileCard.addSubview(fileList)
+    let listInset = AgentPaletteMetrics.previewFileListInset
+    NSLayoutConstraint.activate([
+      fileList.leadingAnchor.constraint(equalTo: fileCard.leadingAnchor, constant: listInset),
+      fileList.trailingAnchor.constraint(equalTo: fileCard.trailingAnchor, constant: -listInset),
+      fileList.topAnchor.constraint(equalTo: fileCard.topAnchor, constant: listInset),
+      fileList.bottomAnchor.constraint(equalTo: fileCard.bottomAnchor, constant: -listInset),
+    ])
     if !user { bubble.addSubview(fileStack) }
     if user {
       bubble.fill = AgentPaletteMetrics.previewUserBubbleFill
@@ -369,7 +393,7 @@ final class PaletteChatMessageView: NSView {
       questionMeta.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewQuestionMetaRowHeight),
       questionMeta.trailingAnchor.constraint(
         equalTo: bubble.trailingAnchor,
-        constant: inkInset - AgentPaletteMetrics.previewUserBubbleHorizontalPadding),
+        constant: inkInset),
     ])
     addTrackingArea(NSTrackingArea(
       rect: .zero,
@@ -388,7 +412,7 @@ final class PaletteChatMessageView: NSView {
   }
 
   private func applyQuestionStatus() {
-    let label = isAnswered ? String(localized: "Taken up by the agent") : String(localized: "Sent")
+    let label = isAnswered ? String(localized: "Seen by the agent") : String(localized: "Sent")
     questionStatus.image = Self.statusImage(answered: isAnswered)
     questionStatus.setAccessibilityLabel(label)
   }
@@ -779,7 +803,7 @@ final class PaletteChatMessageView: NSView {
   }
 
   func revealArrival() {
-    Self.reveal(bodyStack.arrangedSubviews + fileRows + [changeSummary].compactMap { $0 })
+    Self.reveal(bodyStack.arrangedSubviews + (fileRows.isEmpty ? [] : [fileCard]) + [changeSummary].compactMap { $0 })
   }
 
   private func applyBodySpacing(_ units: [Unit]) {
@@ -855,22 +879,33 @@ final class PaletteChatMessageView: NSView {
       return
     }
     for row in fileRows {
-      fileStack.removeArrangedSubview(row)
+      fileList.removeArrangedSubview(row)
       row.removeFromSuperview()
     }
-    fileRows = paths.enumerated().map { index, path in
+    fileRows = paths.map { path in
       let row = PaletteFileRowView(path: path, name: names[path])
       row.onUse = onUseFile
-      fileStack.insertArrangedSubview(row, at: index)
-      let preferred = row.widthAnchor.constraint(
-        equalToConstant: AgentPaletteMetrics.previewFileCardWidth)
-      preferred.priority = .defaultHigh
-      NSLayoutConstraint.activate([
-        preferred,
-        row.widthAnchor.constraint(lessThanOrEqualTo: fileStack.widthAnchor),
-      ])
+      fileList.addArrangedSubview(row)
+      row.widthAnchor.constraint(equalTo: fileList.widthAnchor).isActive = true
       return row
     }
+    if fileRows.isEmpty {
+      if fileCard.superview != nil {
+        fileStack.removeArrangedSubview(fileCard)
+        fileCard.removeFromSuperview()
+      }
+    } else if fileCard.superview == nil {
+      fileStack.insertArrangedSubview(fileCard, at: 0)
+      fileCard.widthAnchor.constraint(equalTo: fileStack.widthAnchor).isActive = true
+    }
+  }
+
+  private func showSummaryHeight() {
+    guard restingHeight > 0 else { return }
+    let height = restingHeight + (changeSummary?.shownDelta ?? 0)
+    guard abs(rowHeight.constant - height) > 0.01 else { return }
+    rowHeight.constant = height
+    superview?.needsLayout = true
   }
 
   private func syncChangeSummary() {
@@ -884,6 +919,7 @@ final class PaletteChatMessageView: NSView {
         summary.onUseFile = onUseFile
         summary.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
         summary.onUndo = { [weak self] request in self?.onAction?(.undo(from: request)) }
+        summary.onShownHeight = { [weak self] in self?.showSummaryHeight() }
         fileStack.addArrangedSubview(summary)
         summary.widthAnchor.constraint(equalTo: fileStack.widthAnchor).isActive = true
         changeSummary = summary
@@ -893,7 +929,7 @@ final class PaletteChatMessageView: NSView {
       changeSummary.removeFromSuperview()
       self.changeSummary = nil
     }
-    if let last = fileRows.last { fileStack.setCustomSpacing(AgentPaletteMetrics.previewChangesTopMargin, after: last) }
+    if !fileRows.isEmpty { fileStack.setCustomSpacing(AgentPaletteMetrics.previewChangesTopMargin, after: fileCard) }
     fileRowsTop.constant = Self.fileRowsTopMargin(cards: fileRows.count, changes: changes)
   }
 
@@ -955,7 +991,8 @@ final class PaletteChatMessageView: NSView {
     let height = Self.height(
       for: message, width: width, expanded: expandedActivities, folded: isFolded,
       offersCopy: offersCopy, changes: changes)
-    if abs(rowHeight.constant - height) > 0.5 { rowHeight.constant = height }
+    restingHeight = height
+    showSummaryHeight()
     if let userBubbleTop {
       let offset = Self.userBubbleOffset(for: message, width: width)
       if abs(userBubbleTop.constant - offset) > 0.5 { userBubbleTop.constant = offset }
@@ -1060,6 +1097,7 @@ final class PaletteChatMessageView: NSView {
     }
     let gap = opensTurn ? AgentPaletteMetrics.previewTurnSpacing : AgentPaletteMetrics.previewMessageSpacing
     guard message.role == .agent, offersCopy, !message.copyableText.isEmpty else { return gap }
+    if opensTurn { return AgentPaletteMetrics.previewTurnGapAfterCopy }
     return max(0, gap - AgentPaletteMetrics.previewCopyRowHeight)
   }
 
@@ -1071,8 +1109,7 @@ final class PaletteChatMessageView: NSView {
     let summary = changes.map { PaletteChangeSummaryView.height(for: $0, width: width, expanded: expanded) }
     var total = fileRowsTopMargin(cards: count, changes: changes)
     if count > 0 {
-      total += CGFloat(count) * AgentPaletteMetrics.previewFileRowHeight
-        + CGFloat(count - 1) * AgentPaletteMetrics.previewFileRowSpacing
+      total += AgentPaletteMetrics.previewFileListHeight(rows: count)
     }
     if let summary { total += summary + (count > 0 ? AgentPaletteMetrics.previewChangesTopMargin : 0) }
     return total

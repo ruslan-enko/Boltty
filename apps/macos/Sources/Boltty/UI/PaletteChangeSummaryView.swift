@@ -16,7 +16,19 @@ final class PaletteChangeSummaryView: NSView {
   private var rows: [PaletteChangeRowView] = []
   private var wells: [String: (well: NSView, text: NSTextField)] = [:]
   private let moreRow = PaletteChangeRowView()
+  private let glass = DeckGlassBack()
+  private let list = DeckFlippedView()
   private var summaryHeight: NSLayoutConstraint!
+  private var shownWidth: CGFloat = 464
+  private var springs = false
+  private lazy var growth = GlassGrowth(
+    host: self, value: Self.height(for: changes, width: shownWidth, expanded: expanded)
+  ) { [weak self] in self?.show(height: $0) }
+  var onShownHeight: (() -> Void)?
+
+  var shownDelta: CGFloat {
+    summaryHeight.constant - Self.height(for: changes, width: shownWidth, expanded: expanded)
+  }
 
   var titleForTesting: String { title.stringValue }
 
@@ -28,8 +40,12 @@ final class PaletteChangeSummaryView: NSView {
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    layer?.backgroundColor = AgentPaletteMetrics.previewChangesFill.cgColor
-    layer?.masksToBounds = true
+    layer?.masksToBounds = false
+    glass.cornerRadius = AgentPaletteMetrics.previewChangesCornerRadius
+    addSubview(glass)
+    list.wantsLayer = true
+    list.layer?.masksToBounds = true
+    addSubview(list)
 
     title.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .medium)
     title.textColor = PaletteInk.primary
@@ -51,7 +67,7 @@ final class PaletteChangeSummaryView: NSView {
       guard let self else { return }
       self.onToggle?(self.changes.allKey)
     }
-    addSubview(moreRow)
+    list.addSubview(moreRow)
 
     summaryHeight = heightAnchor.constraint(
       equalToConstant: Self.height(for: changes, width: 464, expanded: expanded))
@@ -66,6 +82,8 @@ final class PaletteChangeSummaryView: NSView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   func apply(_ value: TurnChanges, expanded ids: Set<String>) {
+    springs = ids != expanded && (value.shown(expanded: ids) != changes.shown(expanded: expanded)
+      || value.files.contains { $0.diff != nil && ids.contains(value.key(of: $0)) != expanded.contains(value.key(of: $0)) })
     let rowsChange = value.files != changes.files || value.id != changes.id
       || value.shown(expanded: ids) != changes.shown(expanded: expanded) || rows.isEmpty
     changes = value
@@ -80,12 +98,30 @@ final class PaletteChangeSummaryView: NSView {
     moreRow.showWords(
       more > 0 ? String(localized: "Show \(more) More Files") : String(localized: "Show Fewer Files"))
     needsLayout = true
+    setWidth(shownWidth)
   }
 
   func setWidth(_ width: CGFloat) {
+    guard width > 0 else { return }
+    let resized = abs(width - shownWidth) > 0.5
+    shownWidth = width
     let height = Self.height(for: changes, width: width, expanded: expanded)
-    if abs(summaryHeight.constant - height) > 0.5 { summaryHeight.constant = height }
+    let animates = springs && !resized && window?.isVisible == true && !MotionPreferences.reduceMotion
+    springs = false
+    if resized { growth.snap(to: height) } else { growth.move(to: height, animated: animates) }
     needsLayout = true
+  }
+
+  private func show(height: CGFloat) {
+    guard abs(summaryHeight.constant - height) > 0.01 else { return }
+    summaryHeight.constant = height
+    needsLayout = true
+    onShownHeight?()
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window == nil { growth.settle() }
   }
 
   private static func shownCount(_ changes: TurnChanges, expanded: Set<String>) -> Int {
@@ -118,7 +154,7 @@ final class PaletteChangeSummaryView: NSView {
         }
         return menu
       }
-      addSubview(row, positioned: .below, relativeTo: moreRow)
+      list.addSubview(row, positioned: .below, relativeTo: moreRow)
       return row
     }
     syncWells()
@@ -137,13 +173,13 @@ final class PaletteChangeSummaryView: NSView {
         let well = NSView()
         well.wantsLayer = true
         well.layer?.backgroundColor = AgentPaletteMetrics.previewChangesDiffFill.cgColor
+        well.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.turnWorkStepCornerRadius)
         let text = NSTextField(wrappingLabelWithString: "")
         text.isSelectable = true
         text.allowsEditingTextAttributes = true
         text.lineBreakMode = .byCharWrapping
         well.addSubview(text)
-        addSubview(well)
-        MotionPreferences.fadeIn(well, over: Motion.quick)
+        list.addSubview(well, positioned: .below, relativeTo: moreRow)
         return (well, text)
       }()
       made.text.attributedStringValue = PaletteActivityRowView.diffText(diff)
@@ -162,8 +198,9 @@ final class PaletteChangeSummaryView: NSView {
 
   override func layout() {
     super.layout()
-    layer?.applyPaletteCorner(radius: AgentPaletteMetrics.previewChangesCornerRadius)
     let width = bounds.width
+    let shown = summaryHeight.constant
+    glass.frame = NSRect(x: 0, y: 0, width: width, height: shown)
     let inset = AgentPaletteMetrics.previewChangesInset
     let header = AgentPaletteMetrics.previewChangesHeaderHeight
     let undoWidth = undoButton.isHidden ? 0 : ceil(undoButton.intrinsicContentSize.width)
@@ -176,20 +213,25 @@ final class PaletteChangeSummaryView: NSView {
     let titleWidth = min(Self.fullWidth(of: title), max(0, room - totalsWidth - Self.titleGap))
     title.frame = Self.centred(title, x: inset, width: titleWidth, in: 0, height: header)
     totals.frame = Self.centred(totals, x: inset + titleWidth + Self.titleGap, width: totalsWidth, in: 0, height: header)
-    var y = header
+    list.frame = NSRect(x: 0, y: header, width: width, height: max(0, shown - header))
+    let edge = AgentPaletteMetrics.turnWorkListInset
+    let inner = max(0, width - edge * 2)
+    var y: CGFloat = 0
     for row in rows {
-      row.frame = NSRect(x: 0, y: y, width: width, height: AgentPaletteMetrics.previewChangesRowHeight)
+      row.frame = NSRect(x: edge, y: y, width: inner, height: AgentPaletteMetrics.previewChangesRowHeight)
       y += AgentPaletteMetrics.previewChangesRowHeight
       guard let file = row.file, let made = wells[changes.key(of: file)], let diff = file.diff else { continue }
       let height = Self.diffHeight(diff, width: width)
-      made.well.frame = NSRect(x: 0, y: y, width: width, height: height)
+      made.well.frame = NSRect(x: edge, y: y, width: inner, height: height)
       let pad = AgentPaletteMetrics.previewChangesDiffInset
       made.text.preferredMaxLayoutWidth = Self.diffWidth(in: width)
       made.text.frame = NSRect(
-        x: Self.textX, y: pad, width: Self.diffWidth(in: width), height: max(0, height - pad * 2))
+        x: Self.textX - edge, y: pad, width: Self.diffWidth(in: width), height: max(0, height - pad * 2))
       y += height
     }
-    moreRow.frame = NSRect(x: 0, y: y, width: width, height: AgentPaletteMetrics.previewChangesRowHeight)
+    moreRow.frame = NSRect(x: edge, y: y, width: inner, height: AgentPaletteMetrics.previewChangesRowHeight)
+    let full = Self.height(for: changes, width: width, expanded: expanded) - header
+    GlassGrowth.reveal(list.subviews, upTo: shown - header, full: full, over: AgentPaletteMetrics.previewChangesRowHeight)
   }
 
   private static func centred(_ field: NSTextField, x: CGFloat, width: CGFloat, in top: CGFloat, height: CGFloat) -> NSRect {
@@ -335,11 +377,12 @@ final class PaletteChangeRowView: NSView {
     path.attributedStringValue = words
     glyph.contentTintColor = lit ? PaletteInk.primary : PaletteInk.secondary
     layer?.backgroundColor = (isHovered ? AgentPaletteMetrics.previewChangesRowHoverFill : .clear).cgColor
+    layer?.applyPaletteCorner(radius: AgentPaletteMetrics.turnWorkStepCornerRadius)
   }
 
   override func layout() {
     super.layout()
-    let inset = AgentPaletteMetrics.previewChangesInset
+    let inset = AgentPaletteMetrics.previewChangesInset - AgentPaletteMetrics.turnWorkListInset
     let side = AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityGlyphPointSize)
     let height = bounds.height
     glyph.frame = NSRect(x: inset, y: ((height - side) / 2).rounded(), width: side, height: side)
@@ -349,7 +392,7 @@ final class PaletteChangeRowView: NSView {
     counts.frame = NSRect(
       x: bounds.width - inset - countsWidth, y: ((height - countsHeight) / 2).rounded(),
       width: countsWidth, height: countsHeight)
-    let x = PaletteChangeSummaryView.textX
+    let x = PaletteChangeSummaryView.textX - AgentPaletteMetrics.turnWorkListInset
     let right = countsWidth > 0 ? counts.frame.minX - inset : bounds.width - inset
     path.frame = NSRect(x: x, y: ((height - lineHeight) / 2).rounded(), width: max(0, right - x), height: lineHeight)
   }
@@ -384,6 +427,8 @@ final class PaletteChangeRowView: NSView {
     isPressed = inside
     applyInk()
   }
+
+  override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 
   override func mouseUp(with event: NSEvent) {
     let pressed = isPressed && bounds.contains(convert(event.locationInWindow, from: nil))

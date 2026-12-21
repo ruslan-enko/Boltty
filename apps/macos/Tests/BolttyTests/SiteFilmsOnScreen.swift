@@ -171,11 +171,10 @@ final class SiteFilmsOnScreen: XCTestCase {
     try await Task.sleep(for: .seconds(1.2))
     view.expandResultsForTesting()
     try await Task.sleep(for: .seconds(1.8))
-    for agent in [AgentId.claude, .codex, .opencode, .grok] {
-      view.historyTabsForTesting.onSelect?(agent)
+    for page in [HistoryPage.now, .automations, .chats] {
+      view.historyTabsForTesting.onSelect?(page)
       try await Task.sleep(for: .seconds(1.4))
     }
-    view.historyTabsForTesting.onSelect?(nil)
     reel.waitUntilExit()
     controller.hide()
     try await Task.sleep(for: .seconds(0.5))
@@ -403,7 +402,7 @@ private func look(_ agent: AgentId) -> MascotLook { MascotLook.face(for: agent) 
 private struct FacesFilm: View {
   @State private var index = 0
   var body: some View {
-    PromptSample(clearGlass: false, look: look(agents[index % agents.count]))
+    PromptSample(look: look(agents[index % agents.count]))
       .frame(width: PromptSampleView.size.width, height: PromptSampleView.size.height)
       .task {
         while !Task.isCancelled {
@@ -417,7 +416,7 @@ private struct FacesFilm: View {
 private struct FinderFilm: View {
   @State private var attaches = false
   var body: some View {
-    FinderSelectionSample(attaches: attaches, agent: .claude, look: look(.claude), clearGlass: false)
+    FinderSelectionSample(attaches: attaches, agent: .claude, look: look(.claude))
       .frame(width: FinderSelectionSampleView.size.width, height: FinderSelectionSampleView.size.height)
       .task {
         while !Task.isCancelled {
@@ -433,7 +432,7 @@ private struct FinderFilm: View {
 private struct DictationFilm: View {
   @State private var phrase = SampleText.spoken
   var body: some View {
-    DictationSample(phrase: phrase, look: look(.claude), clearGlass: false)
+    DictationSample(phrase: phrase, look: look(.claude))
       .frame(width: DictationSampleView.size.width, height: DictationSampleView.size.height)
       .task {
         let phrases = [SampleText.spoken, "Turn this video into a GIF and drop it in Slack"]

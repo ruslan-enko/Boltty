@@ -106,10 +106,10 @@ extension AgentClient {
   func contextUsage(sessionID: String) async -> AgentContextUsage? { nil }
   func carry(_ turns: [CarriedHistory.Turn], into sessionID: String) async throws -> Bool { false }
   func steer(messageID: String, text: String, to sessionID: String) async throws {
-    throw AgentClientError.transport(String(localized: "This agent can't take words mid-turn."))
+    throw AgentClientError.transport(String(localized: "This agent can't take messages while it works."))
   }
   func compact(sessionID: String) async throws {
-    throw AgentClientError.transport(String(localized: "This agent can't compact a conversation."))
+    throw AgentClientError.transport(String(localized: "This agent can't compact a chat."))
   }
   func setConversationResolver(_ resolve: @escaping @Sendable (String) -> UUID?) {}
   func answerPlan(
@@ -477,11 +477,11 @@ enum AgentClientError: LocalizedError, Equatable {
     case .startupTimedOut:
       return String(localized: "The agent didn't become ready in time.")
     case let .processExited(code):
-      return String(localized: "The agent process exited (status \(code)).")
+      return String(localized: "The agent stopped unexpectedly (status \(code)).")
     case .unauthorized:
       return String(localized: "The agent rejected Boltty's credentials.")
     case .sessionNotFound:
-      return String(localized: "This conversation is no longer on the agent's server.")
+      return String(localized: "This chat is no longer on the agent's server.")
     case .requestGone:
       return String(localized: "That request is no longer open.")
     case let .indeterminate(detail):

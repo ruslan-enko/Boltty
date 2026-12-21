@@ -264,8 +264,8 @@ final class BuiltInKeyCatalogTests: XCTestCase {
     func ids(_ agents: Int) -> Set<String> {
       Set(BuiltInKeyCatalog.sections(launchChord: "⌥Space", agents: agents).flatMap(\.keys).map(\.id))
     }
-    XCTAssertTrue(ids(2).isSuperset(of: ["agent", "listAgent"]))
-    XCTAssertTrue(ids(1).isDisjoint(with: ["agent", "listAgent"]))
+    XCTAssertTrue(ids(2).contains("agent"))
+    XCTAssertFalse(ids(1).contains("agent"))
   }
 
   func testEveryKeyHasANameAndKeysAndAUniqueID() {

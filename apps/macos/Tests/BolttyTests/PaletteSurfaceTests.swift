@@ -22,6 +22,8 @@ final class PaletteSurfaceTests: XCTestCase {
     XCTAssertEqual(surface.shape, .listening)
     XCTAssertFalse(surface.composerIsUp)
     XCTAssertFalse(surface.acceptsScreenSelection)
+    XCTAssertEqual(surface.escape, .endDictation, "Escape lets the take go and leaves the panel up")
+    XCTAssertEqual(PaletteSurface(isListening: true, hasRegion: true).escape, .letGoOfRegion)
   }
 
   func testARegionIsDrawnOnlyFromTheFirstScreen() {

@@ -23,9 +23,10 @@ final class AgentHistoryTests: XCTestCase {
   private func row(
     _ agent: AgentId,
     _ title: String,
-    updated: Date
+    updated: Date,
+    folder: String? = nil
   ) -> BolttyAISessionItem {
-    BolttyAISessionItem(
+    var item = BolttyAISessionItem(
       id: UUID(),
       title: title,
       subtitle: "",
@@ -33,13 +34,15 @@ final class AgentHistoryTests: XCTestCase {
       isCurrent: false,
       updatedAt: updated
     )
+    item.workingDirectory = folder
+    return item
   }
 
   private func sections(
     _ items: [BolttyAISessionItem],
     agent: AgentId? = nil
   ) -> [AgentHistory.Section] {
-    AgentHistory.sections(items, agent: agent, now: now, calendar: calendar)
+    AgentHistory.sections(items, agent: agent)
   }
 
   func testPinnedChatsStandFirstInTheOrderTheyWerePinnedAndLeaveTheirDays() {
@@ -105,71 +108,61 @@ final class AgentHistoryTests: XCTestCase {
     XCTAssertTrue(AgentHistory.tabOrder.allSatisfy { sections([orphan], agent: $0).isEmpty })
   }
 
-  func testRowsFallIntoTheDayTheyWereLastTouched() {
+  func testRowsFallIntoTheFolderTheyWorkIn() {
     let result = sections([
-      row(.claude, "An hour ago", updated: at(0, hour: 11)),
-      row(.claude, "This morning", updated: at(0, hour: 9)),
-      row(.claude, "Yesterday", updated: at(1))
+      row(.claude, "Newest", updated: at(0, hour: 11), folder: "/p/boltty"),
+      row(.claude, "Elsewhere", updated: at(0, hour: 10), folder: "/p/falky"),
+      row(.claude, "Older", updated: at(1), folder: "/p/boltty/")
     ])
 
-    XCTAssertEqual(result.map(\.title), ["Today", "Yesterday"])
-    XCTAssertEqual(result[0].items.map(\.title), ["An hour ago", "This morning"])
-    XCTAssertEqual(result[1].items.map(\.title), ["Yesterday"])
+    XCTAssertEqual(result.map(\.title), ["boltty", "falky"])
+    XCTAssertEqual(result[0].items.map(\.title), ["Newest", "Older"])
+    XCTAssertEqual(result[1].items.map(\.title), ["Elsewhere"])
   }
 
   func testTheCallersOrderIsKept() {
     let result = sections([
-      row(.claude, "Older", updated: at(0, hour: 9)),
-      row(.claude, "Newer", updated: at(0, hour: 11))
+      row(.claude, "Older", updated: at(0, hour: 9), folder: "/p/a"),
+      row(.claude, "Newer", updated: at(0, hour: 11), folder: "/p/a")
     ])
 
     XCTAssertEqual(result[0].items.map(\.title), ["Older", "Newer"])
   }
 
-  func testARowOutOfOrderJoinsItsDayRatherThanOpeningASecondHeading() {
+  func testTheFolderWithMostChatsComesFirst() {
     let result = sections([
-      row(.claude, "Today A", updated: at(0, hour: 11)),
-      row(.claude, "Yesterday", updated: at(1)),
-      row(.claude, "Today B", updated: at(0, hour: 9))
+      row(.claude, "Newest", updated: at(0, hour: 11), folder: "/p/one"),
+      row(.claude, "A", updated: at(0, hour: 10), folder: "/p/two"),
+      row(.claude, "B", updated: at(0, hour: 9), folder: "/p/two")
     ])
 
-    XCTAssertEqual(result.map(\.title), ["Today", "Yesterday"])
-    XCTAssertEqual(result[0].items.map(\.title), ["Today A", "Today B"])
+    XCTAssertEqual(result.map(\.title), ["two", "one"])
   }
 
-  func testTheDayIsWhenItWasLastTouchedNotWhenItStarted() {
-    let longRunning = Conversation(
-      providerID: AgentId.claude.rawValue,
-      title: "Long-running",
-      workingDirectory: "/tmp",
-      createdAt: at(30),
-      updatedAt: at(0)
-    )
-    let rows = BolttyAISessionList.items(conversations: [longRunning], selectedID: nil)
+  func testACollapsedFolderKeepsItsHeadingAndCountButShowsNoChats() {
+    let rows = (0..<5).map { row(.claude, "Chat \($0)", updated: at(0, hour: 12 - $0), folder: "/p/boltty") }
+    let open = sections(rows)[0]
+    XCTAssertEqual(open.items.count, 5)
+    XCTAssertEqual(open.count, 5)
+    XCTAssertFalse(open.collapsed)
 
-    XCTAssertEqual(sections(rows).map(\.title), ["Today"])
+    let shut = AgentHistory.sections(rows, collapsed: [open.id])[0]
+    XCTAssertTrue(shut.items.isEmpty)
+    XCTAssertEqual(shut.count, 5)
+    XCTAssertTrue(shut.collapsed)
+    XCTAssertEqual(shut.folder, "/p/boltty")
   }
 
-  func testAHeadingNamesTheWeekdayWhileThatIsStillHowYouWouldSayIt() {
-    XCTAssertEqual(
-      AgentHistory.title(for: at(3), now: now, calendar: calendar), "Thursday"
-    )
+  func testAChatWithNoFolderStandsUnderNoFolder() {
+    XCTAssertEqual(sections([row(.claude, "A", updated: at(0))]).map(\.title), ["No Folder"])
   }
 
-  func testPastAWeekTheHeadingBecomesADateAndTheYearOnlyShowsWhenItDiffers() {
-    let thisYear = AgentHistory.title(for: at(30), now: now, calendar: calendar)
-    let lastYear = AgentHistory.title(for: at(400), now: now, calendar: calendar)
+  func testASectionIsIdentifiedByItsFolderRatherThanByItsHeading() {
+    let first = sections([row(.claude, "A", updated: at(0), folder: "/p/one/boltty")])[0]
+    let second = sections([row(.claude, "B", updated: at(0), folder: "/p/two/boltty")])[0]
 
-    XCTAssertTrue(thisYear.contains("August"), thisYear)
-    XCTAssertFalse(thisYear.contains("2026"), thisYear)
-    XCTAssertTrue(lastYear.contains("2025"), lastYear)
-  }
-
-  func testASectionIsIdentifiedByItsDayRatherThanByItsHeading() {
-    let today = sections([row(.claude, "A", updated: at(0))])[0]
-
-    XCTAssertEqual(today.id, "2026-09-20")
-    XCTAssertEqual(today.title, "Today")
+    XCTAssertNotEqual(first.id, second.id)
+    XCTAssertEqual(first.title, second.title)
   }
 
   func testNothingAtAllIsNoSectionsRatherThanAnEmptyOne() {

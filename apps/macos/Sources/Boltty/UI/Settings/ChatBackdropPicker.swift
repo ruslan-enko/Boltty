@@ -15,28 +15,9 @@ struct AppearancePicker: View {
 
   var body: some View {
     Group {
-      glass.padding(.vertical, 4)
       backdrop.padding(.vertical, 4)
       appIcon.padding(.vertical, 4)
     }
-  }
-
-  private var glass: some View {
-    cluster(String(localized: "Panel glass")) {
-      ForEach([true, false], id: \.self) { clear in
-        RingedChoice(
-          title: clear ? String(localized: "Clear") : String(localized: "Frosted"), isChosen: model.panelClearGlass == clear, tile: Self.tile
-        ) {
-          withAnimation(SettingsMotion.quick) { model.panelClearGlass = clear }
-        } picture: { _ in
-          SettingsStage(width: Self.tile.size.width, height: Self.tile.size.height, corner: Self.tile.corner) {
-            GlassSwatch(clearGlass: clear, look: look)
-          }
-        }
-        .accessibilityIdentifier("boltty.settings.panelGlass.\(clear ? "clear" : "frosted")")
-      }
-    }
-    .accessibilityIdentifier("boltty.settings.panelGlass")
   }
 
   private var backdrop: some View {
@@ -47,7 +28,7 @@ struct AppearancePicker: View {
         } picture: { _ in
           SettingsStage(width: Self.tile.size.width, height: Self.tile.size.height, corner: Self.tile.corner) {
             BackdropSwatch(
-              backdrop: backdrop, palette: look.palette, clearGlass: model.panelClearGlass,
+              backdrop: backdrop, palette: look.palette,
               corner: Self.tile.corner)
           }
         }

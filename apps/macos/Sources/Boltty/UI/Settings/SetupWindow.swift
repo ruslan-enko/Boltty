@@ -18,8 +18,8 @@ enum SetupStep: Int, CaseIterable {
     switch self {
     case .agents: [(String(localized: "The agents already on your Mac."), true), (String(localized: "\nPick the ones Boltty AI may use."), false)]
     case .mascots: [(String(localized: "Every agent wears its own."), true), (String(localized: "\nClick one to restyle it."), false)]
-    case .keys: [(String(localized: "One chord opens Boltty AI."), true), (String(localized: "\nThen drag across the screen to ask about it."), false)]
-    case .voice: [(String(localized: "Boltty listens with Apple’s dictation."), true), (String(localized: "\nAdd natural voices that run on this Mac."), false)]
+    case .keys: [(String(localized: "One shortcut opens Boltty AI."), true), (String(localized: "\nThen drag across the screen to ask about it."), false)]
+    case .voice: [(String(localized: "Boltty listens with Apple's dictation."), true), (String(localized: "\nAdd natural voices that run on this Mac."), false)]
     case .access: [(String(localized: "macOS asks for each once."), true), (String(localized: "\nYou can change them any time."), false)]
     }
   }
@@ -147,7 +147,7 @@ struct SetupView: View {
           .bolttyQuietButton()
           .controlSize(.extraLarge)
       } else {
-        Button(action: finish) { SetupButtonLabel(title: String(localized: "Let’s Go")) }
+        Button(action: finish) { SetupButtonLabel(title: String(localized: "Let's Go")) }
           .bolttyProminentButton()
           .controlSize(.extraLarge)
           .keyboardShortcut(.defaultAction)
@@ -227,7 +227,7 @@ private struct SetupAgentsVisual: View {
     if let failure = row?.install?.failure {
       return String(localized: "\(row?.agent.displayName ?? "") wasn't installed: \(failure)")
     }
-    return String(localized: "Install runs the agent’s own installer. You sign in to it afterwards.")
+    return String(localized: "Install runs the agent's own installer. You sign in to it afterwards.")
   }
 
   var body: some View {
@@ -291,6 +291,7 @@ private struct SetupAgentTile: View {
         ZStack { footnote }.frame(height: 22)
       }
     }
+    .pointerStyle(.link)
     .onTapGesture {
       guard row.isReady else { return }
       withAnimation(SettingsMotion.quick) { model.setEnabled(!row.enabled, for: row.agent) }
@@ -327,6 +328,7 @@ private struct SetupAgentTile: View {
     } else if isDefault {
       Button("Starts here") { model.sendNewChats(to: nil) }
         .buttonStyle(.plain)
+        .pointerStyle(.link)
         .font(.system(size: 11, weight: .semibold, design: .rounded))
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
@@ -334,6 +336,7 @@ private struct SetupAgentTile: View {
     } else if isOn && isHovered && offersDefault {
       Button("Start here") { model.sendNewChats(to: row.agent) }
         .buttonStyle(.plain)
+        .pointerStyle(.link)
         .font(.system(size: 11, weight: .medium, design: .rounded))
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)
@@ -698,6 +701,7 @@ private struct SetupVoiceTile: View {
       .padding(.vertical, 14)
     }
     .fixedSize(horizontal: false, vertical: true)
+    .pointerStyle(.link)
     .onTapGesture {
       guard !isHere else { return }
       withAnimation(SettingsMotion.quick) { model.toggleSetupVoice(id) }
