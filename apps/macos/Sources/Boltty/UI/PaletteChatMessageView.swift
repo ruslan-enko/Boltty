@@ -34,7 +34,7 @@ final class PaletteChatMessageView: NSView {
   private var codeViews: [PaletteCodeBlockView] = []
   private var activityRows: [PaletteActivityRowView] = []
   private var groupViews: [PaletteActivityGroupView] = []
-  private var shownKeys: [String] = []
+  private var shownUnits: [Unit] = []
   var revealsNewContent = false
   var arrives = false
   private var userMaxWidth: NSLayoutConstraint?
@@ -42,6 +42,8 @@ final class PaletteChatMessageView: NSView {
   private(set) var isFolded = false
   private var expandedActivities: Set<String> = []
   var onToggleActivity: ((String) -> Void)?
+  var onOpenActivities: (([String], Bool) -> Void)?
+  var onAskStep: ((String) -> Void)?
   var onAction: ((ChatMessageAction) -> Void)? {
     didSet { syncAnswerActions() }
   }
@@ -605,15 +607,13 @@ final class PaletteChatMessageView: NSView {
   func setExpandedActivities(_ ids: Set<String>) {
     guard ids != expandedActivities else { return }
     expandedActivities = ids
-    for row in activityRows {
-      row.apply(row.activity, isExpanded: PaletteActivityRowView.isOpen(row.activity, in: ids))
-    }
+    for row in activityRows { row.apply(row.activity, in: ids) }
     for group in groupViews { group.apply(group.activities, expanded: ids) }
     if let changes { changeSummary?.apply(changes, expanded: ids) }
     needsLayout = true
   }
 
-  fileprivate enum Unit {
+  fileprivate enum Unit: Equatable {
     case field([PaletteMessageBlock])
     case answer([PaletteMessageBlock])
     case code(CodeBlock)
@@ -680,19 +680,17 @@ final class PaletteChatMessageView: NSView {
   private func syncSegments(_ value: ConversationMessage) {
     let units = Self.units(of: value, folded: isFolded)
     let keys = units.map(\.key)
+    let shownKeys = shownUnits.map(\.key)
     if keys != shownKeys {
-      let kept = min(zip(keys, shownKeys).prefix { $0 == $1 }.count, bodyStack.arrangedSubviews.count)
-      for view in bodyStack.arrangedSubviews.dropFirst(kept) {
+      let room = min(keys.count, shownKeys.count, bodyStack.arrangedSubviews.count)
+      let tail = min(room, zip(units.reversed(), shownUnits.reversed()).prefix { $0 == $1 }.count)
+      let kept = min(room - tail, zip(keys, shownKeys).prefix { $0 == $1 }.count)
+      let before = bodyStack.arrangedSubviews
+      for view in before[kept..<(before.count - tail)] {
         bodyStack.removeArrangedSubview(view)
         view.removeFromSuperview()
       }
-      let staying = Set(bodyStack.arrangedSubviews.map(ObjectIdentifier.init))
-      textViews.removeAll { !staying.contains(ObjectIdentifier($0)) }
-      answerViews.removeAll { !staying.contains(ObjectIdentifier($0)) }
-      codeViews.removeAll { !staying.contains(ObjectIdentifier($0)) }
-      activityRows.removeAll { !staying.contains(ObjectIdentifier($0)) }
-      groupViews.removeAll { !staying.contains(ObjectIdentifier($0)) }
-      for unit in units.dropFirst(kept) {
+      for (place, unit) in units.enumerated().dropFirst(kept).dropLast(tail) {
         switch unit {
         case .field:
           let field = PaletteBubbleField(wrappingLabelWithString: "")
@@ -701,50 +699,51 @@ final class PaletteChatMessageView: NSView {
           field.isSelectable = true
           field.allowsEditingTextAttributes = true
           field.lineBreakMode = .byWordWrapping
-          bodyStack.addArrangedSubview(field)
+          bodyStack.insertArrangedSubview(field, at: place)
           field.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
-          textViews.append(field)
         case .answer:
           let view = PaletteAnswerTextView()
           view.extraMenuItems = { [weak self] in self?.forkMenuItems() ?? [] }
-          bodyStack.addArrangedSubview(view)
+          bodyStack.insertArrangedSubview(view, at: place)
           view.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
-          answerViews.append(view)
         case .code:
           let view = PaletteCodeBlockView()
-          bodyStack.addArrangedSubview(view)
+          bodyStack.insertArrangedSubview(view, at: place)
           view.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
-          codeViews.append(view)
         case .note:
           let note = NSTextField(labelWithString: "")
           note.translatesAutoresizingMaskIntoConstraints = false
-          note.font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
+          note.font = roundedAppFont(size: AgentPaletteMetrics.workLineFontSize)
           note.textColor = PaletteInk.secondary
-          bodyStack.addArrangedSubview(note)
+          bodyStack.insertArrangedSubview(note, at: place)
           note.heightAnchor.constraint(
-            equalToConstant: AgentPaletteMetrics.previewActivityRowHeight).isActive = true
+            equalToConstant: AgentPaletteMetrics.workLineHeight).isActive = true
         case let .activity(activity):
-          let row = PaletteActivityRowView(
-            activity: activity, isExpanded: PaletteActivityRowView.isOpen(activity, in: expandedActivities)
-          )
+          let row = PaletteActivityRowView(activity: activity, toggled: expandedActivities)
           row.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
-          bodyStack.addArrangedSubview(row)
+          row.onAsk = { [weak self] words in self?.onAskStep?(words) }
+          bodyStack.insertArrangedSubview(row, at: place)
           row.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
-          activityRows.append(row)
         case let .group(activities):
-          let group = PaletteActivityGroupView(activities: activities, expanded: expandedActivities, showsHead: false)
+          let group = PaletteActivityGroupView(activities: activities, expanded: expandedActivities)
           group.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
-          bodyStack.addArrangedSubview(group)
+          group.onAsk = { [weak self] words in self?.onAskStep?(words) }
+          bodyStack.insertArrangedSubview(group, at: place)
           group.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
-          groupViews.append(group)
         }
       }
+      let shown = bodyStack.arrangedSubviews
+      textViews = shown.compactMap { $0 as? PaletteBubbleField }
+      answerViews = shown.compactMap { $0 as? PaletteAnswerTextView }
+      codeViews = shown.compactMap { $0 as? PaletteCodeBlockView }
+      activityRows = shown.compactMap { $0 as? PaletteActivityRowView }
+      groupViews = shown.compactMap { $0 as? PaletteActivityGroupView }
       applyBodySpacing(units)
       pinCopyButton()
-      let added = Array(bodyStack.arrangedSubviews.dropFirst(kept))
+      let added = Array(shown.dropFirst(kept).dropLast(tail))
       Self.reveal(revealsNewContent ? added : added.filter { $0 is PaletteCodeBlockView })
-      shownKeys = keys
     }
+    shownUnits = units
 
     for (unit, view) in zip(units, bodyStack.arrangedSubviews) {
       switch unit {
@@ -758,8 +757,7 @@ final class PaletteChatMessageView: NSView {
       case let .code(code):
         (view as? PaletteCodeBlockView)?.apply(code)
       case let .activity(activity):
-        (view as? PaletteActivityRowView)?.apply(
-          activity, isExpanded: PaletteActivityRowView.isOpen(activity, in: expandedActivities))
+        (view as? PaletteActivityRowView)?.apply(activity, in: expandedActivities)
       case let .group(activities):
         (view as? PaletteActivityGroupView)?.apply(activities, expanded: expandedActivities)
       case let .note(text):
@@ -769,14 +767,14 @@ final class PaletteChatMessageView: NSView {
     needsLayout = true
   }
 
-  static func reveal(_ views: [NSView]) {
+  static func reveal(_ views: [NSView], staggers: Bool = true) {
     guard let window = views.first?.window, window.isVisible else { return }
     let starting = views.filter { view in
       view.alphaValue > 0 && (view.layer?.presentation()?.opacity ?? 1) >= 0.99
     }
     for (index, view) in starting.enumerated() {
       view.alphaValue = 0
-      let beat = min(index, AgentPaletteMetrics.previewRevealStaggerSteps)
+      let beat = staggers ? min(index, AgentPaletteMetrics.previewRevealStaggerSteps) : 0
       DispatchQueue.main.asyncAfter(
         deadline: .now() + Motion.scaled(AgentPaletteMetrics.previewRevealStagger * Double(beat))
       ) { [weak view] in
@@ -802,8 +800,10 @@ final class PaletteChatMessageView: NSView {
     text.arrival.add(fresh.enumerated().map { WordArrival.Word(range: $1, born: start + step * Double($0)) })
   }
 
-  func revealArrival() {
-    Self.reveal(bodyStack.arrangedSubviews + (fileRows.isEmpty ? [] : [fileCard]) + [changeSummary].compactMap { $0 })
+  func revealArrival(staggers: Bool) {
+    Self.reveal(
+      bodyStack.arrangedSubviews + (fileRows.isEmpty ? [] : [fileCard]) + [changeSummary].compactMap { $0 },
+      staggers: staggers)
   }
 
   private func applyBodySpacing(_ units: [Unit]) {
@@ -826,12 +826,8 @@ final class PaletteChatMessageView: NSView {
   }
 
   private static func gap(between here: Unit, and next: Unit) -> CGFloat {
-    if case .group = next { return AgentPaletteMetrics.previewWorkPillSpacingAbove }
-    if case .group = here { return AgentPaletteMetrics.previewWorkPillSpacingBelow }
     if here.isText, next.isText { return AgentPaletteMetrics.answerParagraphSpacing }
-    return here.isText || next.isText
-      ? AgentPaletteMetrics.previewActivityRowsTopMargin
-      : AgentPaletteMetrics.previewActivityBlockSpacing
+    return here.isText || next.isText ? AgentPaletteMetrics.workRunGap : AgentPaletteMetrics.workListGap
   }
 
   private func syncAskedRegion(_ message: ConversationMessage) -> Bool {
@@ -918,6 +914,7 @@ final class PaletteChatMessageView: NSView {
         summary.folder = folder
         summary.onUseFile = onUseFile
         summary.onToggle = { [weak self] id in self?.onToggleActivity?(id) }
+        summary.onOpen = { [weak self] ids, open in self?.onOpenActivities?(ids, open) }
         summary.onUndo = { [weak self] request in self?.onAction?(.undo(from: request)) }
         summary.onShownHeight = { [weak self] in self?.showSummaryHeight() }
         fileStack.addArrangedSubview(summary)
@@ -978,14 +975,11 @@ final class PaletteChatMessageView: NSView {
     userMaxWidth?.constant = AgentPaletteMetrics.previewBubbleMaxWidth(in: width)
     for row in activityRows {
       row.setWidth(inner, height: PaletteActivityRowView.height(
-        for: row.activity, width: inner,
-        isExpanded: PaletteActivityRowView.isOpen(row.activity, in: expandedActivities)
-      ))
+        for: row.activity, width: inner, toggled: expandedActivities))
     }
     for group in groupViews {
       group.setWidth(inner, height: PaletteActivityGroupView.height(
-        for: group.activities, width: inner, expanded: expandedActivities, showsHead: false
-      ), expanded: expandedActivities)
+        for: group.activities, width: inner, expanded: expandedActivities))
     }
     changeSummary?.setWidth(inner)
     let height = Self.height(
@@ -1023,14 +1017,11 @@ final class PaletteChatMessageView: NSView {
       case let .code(code):
         total += PaletteCodeBlockView.height(for: code, width: width)
       case let .activity(activity):
-        total += PaletteActivityRowView.height(
-          for: activity, width: width, isExpanded: PaletteActivityRowView.isOpen(activity, in: expanded)
-        )
+        total += PaletteActivityRowView.height(for: activity, width: width, toggled: expanded)
       case let .group(activities):
-        total += PaletteActivityGroupView.height(
-          for: activities, width: width, expanded: expanded, showsHead: false)
+        total += PaletteActivityGroupView.height(for: activities, width: width, expanded: expanded)
       case .note:
-        total += AgentPaletteMetrics.previewActivityRowHeight
+        total += AgentPaletteMetrics.workLineHeight
       }
       guard index < units.count - 1 else { continue }
       total += gap(between: unit, and: units[index + 1])
@@ -1087,9 +1078,10 @@ final class PaletteChatMessageView: NSView {
     if message.role == .agent, let next, next.role == .agent {
       if let last = units(of: message, folded: false).last, !last.isText,
          let first = units(of: next, folded: false).first, !first.isText {
-        return AgentPaletteMetrics.previewActivityBlockSpacing
+        return AgentPaletteMetrics.workListGap
       }
-      return AgentPaletteMetrics.previewAgentMessageSpacing
+      let isWork = units(of: message, folded: false).last?.isText == false || units(of: next, folded: false).first?.isText == false
+      return isWork ? AgentPaletteMetrics.workRunGap : AgentPaletteMetrics.previewAgentMessageSpacing
     }
     if message.role == .user {
       let gap = opensTurn ? AgentPaletteMetrics.previewTurnSpacing : AgentPaletteMetrics.previewQuestionAnswerSpacing

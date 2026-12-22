@@ -337,7 +337,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       ringHasReading: planRing.holdsSlot,
       pendingRepeat: pendingRepeat,
       notesPlanStep: previewCard.chosenPlanStep != nil,
-      asksAboutStep: previewCard.hasOpenStep,
       teachesLists: Self.teachesLists,
       listIsOverWords: mentionPicker.isOpen || commandPicker.isOpen,
       asksInRegion: asksInRegion,
@@ -847,7 +846,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     promptHost = PaletteGlassHost(
       content: NSView(),
       cornerRadius: AgentPaletteMetrics.cornerRadius,
-      style: .init(material: .regular, drawsOuterShadow: false),
+      style: .init(drawsOuterShadow: false),
       hostsContentInGlass: true
     )
     (promptScroll, field) = PromptTextView.makeInScrollView()
@@ -1933,9 +1932,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       previewCard.onClose = { [weak self] in self?.goBack() }
       previewCard.onAction = { [weak self] in self?.onChatAction?($0) }
       previewCard.onPlanStepChosen = { [weak self] _ in
-        self?.syncFoot()
-      }
-      previewCard.onStepOpened = { [weak self] _ in
         self?.syncFoot()
       }
       previewCard.onQuoteStep = { [weak self] words in self?.quoteInComposer(words) }
@@ -3135,7 +3131,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private var shellStyle: PaletteSurfaceStyle {
     let reads = (addressedPreview != nil || isResultsExpanded) && !showsCompactListening
-    return .bolttyAIPrompt(clearGlass: true, reading: reads)
+    return reads ? .bolttyAIReading(ChatBackdrop.chosen()) : .bolttyAIPrompt
   }
   private var wantedSurfaceStyle = PaletteSurfaceStyle.bolttyAI
   private var surfaceStyleIsScheduled = false

@@ -96,7 +96,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`; what the shell is, the chat beside a region (`RegionChat`, one value held by `RegionSession`, which the view only draws), what the field is for (`ComposerUse`) and what every key does in `UI/PaletteSurface.swift` (`PaletteSurface.steps(for:in:)`: the view turns a selector into a `PaletteKey` and carries out the `PaletteKeyStep`s, a rule of keys is added there); every chord in `Models/PanelChord.swift`; the composer's foot (Send and Stop, which chips stand, the placeholder and the key hints) is one value, `Models/ComposerFoot.swift`, applied in the view's one `syncFoot`; a dictation take's words in the field: `Models/DictationTake.swift` |
 | Chat list: which rows, which page, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); `UI/ChatListView.swift` holds the picker and draws it, its pages, rows and foot, reads what it lacks through `ChatListReads` and says what was done as one `ChatListEvent` |
 | Answering a card from the keys: the lit answer, chosen options, what Return does | `Models/CardAnswering.swift` (its `Step`; the card and the composer both ask it) |
-| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what the open chat asks for, one `ChatAction` (a message's `ChatMessageAction` among them) up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
+| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what the open chat asks for, one `ChatAction` (a message's `ChatMessageAction` among them) up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; a turn's work: its words in `Models/ChatDeck.swift`, its lines `UI/PaletteWorkLine.swift`, `UI/PaletteActivityRowView.swift`, a step opened `UI/PaletteStepCard.swift`, an edit's lines `UI/PaletteDiffView.swift`; the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
 | Notch face | `UI/NotchMascotController.swift` |
 | What is told to the person (banner, unread, read aloud, the words for a state) | `Models/Attention.swift` (`Attention`, `Attention.Notice`) |
@@ -235,7 +235,8 @@ no adapter; never offer a toggle for them.
 or working, waiting or chosen, are read at launch (`ConversationStore.warmAge`); the
 rest are read from disk when asked for and let go when the panel hides
 (`letColdTranscriptsGo`). A transcript keeps only what is shown: 4 000 characters of
-reasoning, a tool's output to 40 lines and 16 000 characters, the rest counted, and no
+reasoning, a tool's output to 40 lines and 16 000 characters (a command's last, `showsItsEnd`, `hiddenBefore`;
+another's first), the rest counted, and no
 carried `<earlier-conversation>` in a request
 (`keepOnlyWhatIsShown`, `AgentActivity.hiddenLines`); the CLI's record has it all.
 Streamed deltas change the transcript in place (`warmTranscripts` is not `@Published`;
@@ -596,14 +597,17 @@ The loop that must keep working:
   (corner 13), both concentric with their shells; it is nothing while the list
   is up. The placeholder stands beside cards: `isEmptyPrompt` means no words,
   `isWhollyEmpty` nothing at all.
-- **The black ramp** (`bolttyAIPrompt`) is on clear glass and runs from alpha
-  1 to 0.5, and to 0.97 under the chat and the list (`bolttyAIReadingRamp`, blending as the shell changes),
+- **One background everywhere** (`bolttyAIPrompt`, `bolttyAIPromptRamp`): the first screen,
+  the orb, the list, the chat, the `@`, `/` and ⌘K lists and setup stand on the system's regular
+  glass, the one it calls Tinted, under one ramp, dark at the top and open at the foot: alpha 1,
+  0.94 at 0.4, 0.72 at 0.7, 0.34 at the foot, so the dark holds under the words and the foot shows
+  what is behind. A straight fade to 0.42 read as grey over a white page, one to 0.9 as no
+  gradient at all. Only the Dark, Sky and Space backdrops put another under the chat and the
+  list (`bolttyAIDarkRamp`, 1 to 0.97, blending as the shell changes). It is
   in #161616 (`PaletteGlassVerticalOverlay.ground`, Raycast Agents' ground, the rim's shade too): pure black
-  was refused as too heavy;
-  at 0.5 a white page's words stood among the chat's own; the panel's glass is always clear (a choice of
-  Clear or Frosted, `boltty.panel.clearGlass`, was removed as the two came to look alike; its key is inert). Regular glass adds a neutral grey to what is behind it (about +30
-  sRGB over a dark wallpaper), so bare at the foot it read as grey, and darkened
-  to hide that it read as too black. The glass lights its own rim, strongest
+  was refused as too heavy. Regular glass blurs what is behind it past reading; on clear glass, which
+  was there and was refused, a white page's words stood among the chat's own at 0.5. A choice of
+  Clear or Frosted (`boltty.panel.clearGlass`) was removed; its key is inert. The glass lights its own rim, strongest
   along the foot and thinning up the corners; through the ramp's thin end that
   crescent read as a second, tighter corner inside the shell's, so the ramp is
   denser over the rim, at the foot and fading up the corners (`rimShade`). Shaded
@@ -646,7 +650,8 @@ The loop that must keep working:
   questions, answers and code stand on white at 20%, the current one on the accent
   under black words, and "— 2 of 7" follows the typed words at once; Return or ↓ goes
   to the next, ⇧Return or ↑ to the one before, the chat gliding there. A folded turn
-  that holds a match is open while the find stands (`ChatTimeline.turns(mentioning:)`).
+  that holds a match is open while the find stands (`ChatTimeline.turns(mentioning:)`); it folds
+  again as the find ends, but for the turn of the match last stood on.
   Work rows and outputs are not searched.
   The open chat's header names it, centred at the top between the back disc and its mirror
   (`headerTitle`, 15 semibold: at 13 it read as a caption over the answer's 15), the agent's face
@@ -686,58 +691,58 @@ The loop that must keep working:
   read as markup left half done. It follows its words as the
   transcript moves under them. A press elsewhere, a scroll or a key typed takes the
   bar away, and Escape takes only the bar; the selection stays for ⌘C.
-- **In Done so far every step of the work is a block of its own** (and in messages with
-  no request before them), as a terminal agent (OpenCode, Claude Code) prints them: a run
-  of work has no folded line over it (`PaletteActivityGroupView(showsHead: false)`), and its rows stand
-  6 apart, with no thread. **A step that opens is a block as a code block is**: one card
-  on the code block's fill (`transcriptCardFill`, corner 10), its head inside it (36 high, icon, words,
-  and its time or "+3 −1" at the far end) and what it shows under the head on the same
-  fill (`PaletteActivityRowView.isBlock`). A head over a well of another colour read as
-  two things. **A card only while it is open** (`isBlock(_:isExpanded:)`): a folded step, a
-  read or search among them, is one line of 28, its icon in the cards' icon column, and one
-  that opens shows the card's fill under the pointer. A stack of cards holding only their heads
-  read as clumsy. No chevron anywhere in the work: a press on the head folds or opens it.
-  **A picture the step read, viewed or got stands in its card** (`picture(of:)`: a read, a
-  visit or another tool, never an edit, whose file is a picture on disk), opened by itself, up
-  to 240 high at its own shape, 10 under any words; a press opens it over the panel. Its words are the answer's (15), and it wears its kind once it
-  is done (`PaletteActivityRowView.icon(for:)`: doc, magnifier, terminal, pencil, link,
-  sparkles, brain): every finished row wearing the same tick said nothing of what was
-  done. Running, failed and stopped rows wear their state. What the agent thought, a
-  command and its output, an edit and its lines, and anything that failed **stand open
-  by themselves** (`opensByItself`); reads, searches and visits stay one line. A press
-  flips a row's own default (`isOpen(_:in:)`: `expandedActivities` holds the rows
-  pressed, not the rows open). Output is a code block's mono, 13 on 19.5, in the card, wrapping at words with the
-  lines after the first under what ran, cut at 12 lines and ended by "… 10 more lines".
-  Nothing opens the rest: Show All Output, which read it again from the CLI's record
-  (`AgentClient.fullOutput`) into a text file over the panel, was there and was removed; it
-  only broke the block. A thought is the answer's prose (15 on 24) in its card. **A chat has two faces of type**:
-  the answer's (15) for every word, the work's heads and thoughts and the files' summary
-  included, and a code block's mono (13) for code and output; 14 and 12 beside them read as
-  a third and fourth. Every icon in the transcript is 16 (`previewActivityGlyphPointSize`). An open
-  command's head names its kind ("Ran 1 command", "Running a command…",
-  `PaletteActivityRowView.headline(for:isExpanded:)`), since `$ <line>` stands under it;
-  folded, the head is the command line. Messages with no words of their own join the next
-  (`PaletteTranscript.joined`), so every agent's turn draws alike. A tool
-  id with no description of its own is read as words (`run_command` → "Run
+- **The work is lines, and only what is opened is a card** (`PaletteWorkLine`,
+  `PaletteActivityGroupView`, `PaletteActivityRowView`, `PaletteStepCard`), as Codex's app shows
+  it. A run of work between two pieces of prose is one line, 28 high: the kind of its first call
+  as an icon, what was done in all of it ("Edited 2 files, ran 2 commands",
+  `AgentActivityGroup.summary`: each file counted once, thoughts left out) and a chevron after
+  the words. Opened, its steps stand under it, a line each, in from a thin thread that falls from
+  the icon (`workThreadFill`). A run of one call has no line over it: it is that step
+  (`hasHead`). A step says what was done to what (`ChatDeck.words`: "Created a.py", "Edited
+  b.py", "Read c.md", "Searched …", "Visited …", "Ran npm test") and, right after the words, never
+  at the far edge, its one fact: "+14 −3" (both numbers, a nought too: "+14 −0"), "9s", "Exit 2" in the removed red. Its chevron comes
+  with the pointer and stays while it is open; one with nothing more to show has none and takes
+  no press. A web search is a search, not a visit (`AgentActivityGroup.kind`: what was looked for
+  is no address), a read or a search made by a command line is that line (`runsInShell`), and a
+  call over several files is a step for each (`AgentActivity.perFile`).
+  **An opened step is a card as a code block is**: the cards' fill, corner 10, a head of 36
+  with a label in 13 (the file and its counts, "Shell", a page's host) and two icon buttons, **Ask
+  About This Step** (the step as a quote card in the composer) and **Copy**; what it shows is on
+  the wells' darker fill to the card's edges. A file is `PaletteDiffView` (*An edit shows what it
+  changed*); a command is `$ <line>`, its output in secondary ink in a code block's mono (13 on
+  19.5), and how it ended at the foot ("✓ Success", "✕ Exit 2"). The line keeps to "Created
+  file" while its card names the file. Steps stand folded, whatever they hold: nothing opens
+  itself but **a picture the step read, viewed or got** (`picture(of:)`: a read, a visit or
+  another tool, never an edit, whose file is a picture on disk), up to 240 high at its own shape;
+  a press opens it over the panel. `expandedActivities` holds the rows pressed, not the rows
+  open (`isOpen(_:in:)`). Output is cut at 12 lines: a command's to its last,
+  under "… 10 earlier lines", since a result and an error come at the end, anything else's to its
+  first, ended by "… 10 more lines". Nothing opens the rest: Show All Output, which read it again from the CLI's record
+  (`AgentClient.fullOutput`), was there and was removed. Heights are arithmetic and snap; the
+  card fades in (0.12 s) and the chevron turns, still under Reduce Motion.
+  Every step a card of its own, standing open with its head inside it and no chevron, and before
+  the answer a panel of rows with a rule between them and two word buttons under each, were there
+  and were removed: a turn's work outweighed its answer, and a step said its words three times,
+  on its row, in its card and on a help tag. A line's help tag shows only words it cut.
+  **A chat has two faces of type**: the answer's (15) for every word, the work's lines and
+  thoughts included, and a code block's mono (13) for code and output, with 13 for a card's label;
+  14 and 12 beside them read as a third and fourth. Every icon in the transcript is 16. Messages with
+  no words of their own join the next (`PaletteTranscript.joined`), so every agent's turn draws
+  alike. A tool id with no description of its own is read as words (`run_command` → "Run
   command"), and a bare id of a known kind as that kind ("execute" → "Ran 1
   command", `saysOnlyItsName`); Antigravity's calls fall back to their command
-  and file, OpenCode's `shell` to its command line (its record keeps no title).
-  Work rows of two messages in a row stand as close as rows of one. **What a call
+  and file, OpenCode's `shell` to its command line (its record keeps no title). **What a call
   is, is the adapter's to say** (`AgentActivity.kind`, from each CLI's own tool
   names); a name is guessed at only where none was said, by whole words
-  (`AgentActivityGroup.words(in:)`: "thread" is not "read"). A row keeps what was
-  run (`input`: a command line, a pattern, a URL, an agent's prompt), shown over
-  its output, and its exit code and time ("Exit 1 · 3 s"); a failed row's line
-  ends with its first line of error. Output is cleaned of terminal escapes
-  (`TerminalText`). Opened, a row's steps fade in (0.12 s) while its height snaps
-  (sizes are arithmetic); pressed, its words dim at once. A subagent is one block, its
-  steps in it, its doing as the running line's words.
-- **A running turn is one line of its work** (`PaletteDeckView`, over the same
-  `PaletteTurnWorkView` a finished turn wears), as Claude Code's app shows it: an arc turning
+  (`AgentActivityGroup.words(in:)`: "thread" is not "read"). Output is cleaned of terminal
+  escapes (`TerminalText`). A subagent is one step, its own steps in its card, its doing as the
+  running line's words.
+- **A running turn is one line of its work** (`PaletteDeckView`, the same
+  `PaletteActivityGroupView` a finished run wears, its head live), as Claude Code's app shows it: an arc turning
   (`DeckSpinnerView`, still under Reduce Motion), what it does now ("Running a command",
   a thought's heading, else "Thinking"; `ChatTimeline.liveWords`) and its time, then a
-  chevron. A press, or ⌃O (`PanelChord.showWork`), opens the steps so far under it at once,
-  with no animation, as the finished turn's list. What the agent thinks is not shown under
+  chevron. A press, or ⌃O (`PanelChord.showWork`), opens the steps so far on its thread,
+  as a finished run's. What the agent thinks is not shown under
   the line: it is a step among the others. What the CLI says about the turn itself, a retry,
   a server that did not start, a status, is an `AgentNote` (`AgentEvent.note`,
   `ConversationEngine.notes`): said as the line's words ("Retrying · …"), never stored in the
@@ -761,25 +766,27 @@ The loop that must keep working:
   which stops that one alone. A strip of 13-point rows with no title, every task under the same dot, was there and was
   removed: it read as a log, not as a card. One caption with Stop All was there and was removed: it said
   how many, not which, and could stop only all of them. Not stored: it goes with the process.
-- **A finished turn is its words and one line of its work** (`PaletteTurnWork`,
-  `PaletteTurnWorkView`): "Worked 42s · 9 steps" and a chevron, plain words with no fill, stand
-  between the question and the answer, as the work came before the words (Codex's app and Claude
-  Code show it there); the answer and its files' summary follow, Copy last. Under the answer,
+- **A finished turn folds to its answer** (`PaletteTurnWork`, `PaletteTurnWorkView`,
+  `PaletteTranscript.items`): "Worked for 9m 43s" and a chevron, plain secondary words with no
+  fill and no count of steps, stand between the question and the answer; then the last words said
+  (`PaletteTurnWork.answer(of:)`, with every file the turn made for the person), the files it
+  edited and Copy. What was said on the way folds with the work. A press opens the turn as it
+  happened: its prose whole, and each run of work between as one line. The answer stays the view it
+  was, so it does not blink, and the rest fades in together over it (`syncSegments` keeps the parts
+  that end a message as it keeps those that begin it). A turn of one run opens
+  with that run's steps in sight (`ChatTimeline.onlyRun`). A turn that ends while the reader is
+  scrolled up stays open until they are back at the end (`foldHeldTurnsAtTheEnd`), so the words
+  being read are not taken away. Under the answer,
   Copy then 36 to the next question (`previewTurnGapAfterCopy`); the question stands 48 over what
   answers it (`previewQuestionAnswerSpacing`), the row under the bubble its trailing ink on the
-  bubble's edge. The chevron is centred on the words' capitals, not the line box. A press opens the turn's
-  steps at once under it, with no animation, on one quiet fill with a rule between rows
-  (`TurnStepRow`: its kind, the verb in secondary ink and what it was done to in primary, its
-  time or "+12 −4"); a press on a step opens it in place (`TurnStepCard`): its title,
-  "Step 6 · Exit 0 · 3s", the command and its output or the edit's lines in a well, and **Ask
-  About This Step** (the step as a quote card in the composer, which then says "Ask about this
-  step…") and **Copy Output**. The steps are the turn's own record (`PaletteTurnWork.steps`):
-  nothing new is stored. A frosted row that grew its glass round the steps on a spring was there
-  and was removed: it read as crooked and moved too much. Forking stays on a message, after it.
+  bubble's edge. A chevron is centred on the words' capitals, not the line box. Nothing new is
+  stored. Keeping every word said on the way in view, with the steps in a list over it, was there
+  and was removed: the answer stood last under a page of "Now I'll check…". Forking stays on a
+  message, after it.
 - **What the agent thinks is a row of its work** (`AgentActivityGroup.thought(id:text:)`,
   `reasoning`), as Codex's app shows it: titled by the reasoning's bold heading (Codex's
-  summaries) or its first line, opened to the rest in the well, in prose rather than mono. A
-  run of thinking with no tool is a folded "Thought" line of its own. While it thinks
+  summaries) or its first line, opened to the rest under its line in the answer's prose (15 on 24), with no card. A
+  run of thinking with no tool is a line of its own. While it thinks
   and no tool has run since, the running turn's line says that title.
 - **A reply grows in its own row**, one text view from its first word to its last
   (`ConversationMessage.growingForm`, `StreamingProse.shown`), set as markdown all the
@@ -828,27 +835,37 @@ The loop that must keep working:
   orange, PASS or ok in the added green, a file with its line at a line's head in tertiary
   (a path with no space, holding a `/` or an extension: "Screenshot 2026-10-24" is a date);
   "0 errors" is not an error.
-- **An edit shows what it changed** (`AgentActivity.diff`, `FileDiff`): its row says
-  "+3 −1" at its head's far end, in green and red written in OKLCH, and opens to the lines
-  with two of context and ⋯ between hunks (`previewActivityDiffLineCap` 80; 200 kept).
-  It is built from the call's input where the CLI gives old and new text (Claude Code
-  `Edit`/`Write`/`MultiEdit`, Grok `search_replace`/`write`, OpenCode `edit`/`write`,
+- **An edit shows what it changed** (`AgentActivity.diff`, `FileDiff`, `PaletteDiffView`): "+3 −1"
+  after its line's words, in green and red written in OKLCH, and opened, the lines to the card's
+  edges: a bar of the line's colour at the leading edge, its number in that colour, a tint of it
+  (`stepDiffTint`) under the code, which is coloured as a code block's; ⋯ between hunks. The first
+  12 lines, then "Show 30 More Lines" (200 kept). The numbers are the file's own
+  (`FileDiff.hunks`), from what the CLI gives (Claude Code, Codex, OpenCode, Grok, Antigravity's
+  record), never looked for in the file, which may have changed since; where it gives only old and
+  new text there are none, and the gutter holds + and −, as it does under Differentiate Without
+  Color. It is built from the call's input where the CLI gives old and new text (Claude Code
+  `Edit`/`Write`/`MultiEdit`, Grok `search_replace`/`write`, OpenCode `write` and an `edit` not yet done,
   Antigravity's calls) and read as given where it gives a diff (Codex `fileChange`
   `changes[].diff`, a rollout's `apply_patch`, ACP `diff` content). A failed edit shows
   its error instead. A call that edits several files keeps each one's diff as well
   (`AgentActivity.fileDiffs`: Codex's `changes`, a patch's `*** Update File:` sections,
   ACP's `diff` items).
-- **A finished turn that changed files ends in one summary of them**, as Codex's app
+- **A finished turn that changed files ends in one card of them**, as Codex's app
   does (`TurnChanges`, `PaletteChangeSummaryView`, under the turn's last message, folded
-  or not, above Copy), on a solid fill of the neutral scale (`DeckGlassBack`, `deckCardFill`: a
-  frost of its own lagged in a long chat), growing round a file's lines on a critically damped
-  spring (`GlassGrowth`), each coming in as its edge passes it: "3 files changed +62 −13", then a row per file, its folder
-  (from the chat's) in secondary ink before its name, a doc icon before it (a chevron there
-  was the last one in the chat), and its own "+41 −8"; a row opens to that file's lines from every edit of the turn, and its right click is the
-  file's menu; ⌘-click opens the file in its editor at the first line the turn added,
-  where that editor takes a line in a URL (Cursor, VS Code, VSCodium, Windsurf, Zed:
-  `EditorLink`), else in its app. Past five files, four show and "Show 3 More Files". **Undo…** stands in
-  its head only on the latest turn, where the agent declares `.fileUndo`, and is Undo
+  or not, above Copy), on the cards' fill. Its head (68) is a tile with ±, "Edited 5 files" over
+  "+188 −6", and at the far end **Undo** (bare, its arrow after the word) and **View Changes**,
+  which opens every file's lines and then says Hide Changes. A row per file stands on the wells'
+  darker fill, edge to edge: its folder (from the chat's) in secondary ink before its name, its
+  own "+41 −8" at the end, no icon; a chevron after the name comes with the pointer. A row opens
+  to that file's lines from every edit of the turn (`PaletteDiffView`), each file's on a critically
+  damped spring of its own (`PaletteDiffOpening`, `GlassGrowth`): the lines are uncovered from under
+  their row and push the rows below, and closed, the rows draw up over them, always on whole pixels: between them each strip uncovered
+  left a hairline across the lines' bar. With the rows put at
+  their places at once and the card growing after them, opening read as a cut. Its
+  right click is the file's menu; ⌘-click opens the file in its editor at the first line the turn
+  added, where that editor takes a line in a URL (Cursor, VS Code, VSCodium, Windsurf, Zed:
+  `EditorLink`), else in its app. Past four files, three show and the card's foot says "Show 2 More
+  Files". Undo stands only on the latest turn, where the agent declares `.fileUndo`, and is Undo
   Changes from Here… from that turn's question. A card per edited file, with its size
   and an empty thumbnail, was there and was removed: it said nothing of the change and
   stood taller than the answer.
@@ -930,12 +947,12 @@ The loop that must keep working:
   `AgentActivity.State.interrupted`: no warning and none of "Tool execution
   interrupted", since the turn's "Stopped" says it.
 - **Every card in a chat is built one way** (`transcriptCard*`, `transcriptBlock*`): a card on
-  the glass (the work's steps, the files changed, a permission, a question, a plan's answers, a
-  failure, the queued message) is one fill (`transcriptCardFill`, as a code block's; hovered, `transcriptCardHoverFill`),
+  the glass (an opened step, the files changed, a permission, a question, a plan's answers, a
+  failure, the queued message) is one fill (`transcriptCardFill`, as a code block's),
   20 of padding and the bubble's corner of 12 (30, concentric with its blocks, was there; a row lit inside it was cut by the curve, so a lit row is 4 in, corner 8); what stands inside it is a block (a command, the CLI's words,
   an output, an option), on the wells' darker fill with a corner of 10 and 16 of padding; the chosen option lights, the rest stay on the well.
-  A code block on the glass is a block of the card's fill. Never a card in a card: an opened step
-  keeps its row as the head and shows its output and buttons under it, on the panel itself. A
+  A code block on the glass is a block of the card's fill. Never a card in a card: an opened step's
+  card and the files' card hold a well that runs to their edges, not a block. A
   card's head is its title in the answer's face (15 semibold) with its mark before it, 16, on the
   capitals (`TranscriptCardTitle`: lock for a permission, sparkles for a question, the failure's
   mark in its colour); a wrapped line stands under the words, not the mark. Then 14 to its blocks,
@@ -1119,6 +1136,10 @@ The loop that must keep working:
   no ⇧Tab in Settings › Shortcuts and none
   suggested when it is not ready, no New Chats strip in Settings › Agents, and the first
   run's list and its walk do the same.
+- **A working chat's face is alive in its row** (`BolttyAISessionRowView.liveFace`), thinking as
+  the open chat's header face does: it wakes out of the row's picture over 0.3 s as the turn
+  starts and returns to it as the turn ends. Every other row is a picture, which draws nothing;
+  so is every row under Reduce Motion.
 - Rows are built lazily near the viewport (`ResultsListView`); a filtered row is
   hidden in place. A row's preview stops at 400 characters.
 - A row's title is the chat's name once it has one, until then the first
@@ -1296,7 +1317,7 @@ folder's menu under it.
 ### Listening
 
 Pressing the microphone on the first screen collapses the shell into an
-orb of the panel's own glass under its black ramp, and the prompt's face
+orb of the panel's own glass under its dark ramp, and the prompt's face
 **flies into it** (`beginFaceFlight`, 0.55 s on a
 small arc, from its place and size on the prompt to 48 in the 84 orb). The
 orb draws nothing of its own: a black orb, lit gradients and an aurora were
@@ -1615,8 +1636,8 @@ Codex's own is still never offered (*Adapter facts*).
   faded on the prompt while the switch is off, which says "Ask <the next chat's agent>"
   as the panel does),
   and dictation's words (`DictationSample`). Or the choice itself is tiles, each the thing in small
-  (`AppearancePicker`, on `RingedChoice` with a `tile`): Backdrop's Standard, Sky
-  and Space (`BackdropSwatch`, the sky a still from the backdrop's own
+  (`AppearancePicker`, on `RingedChoice` with a `tile`): Backdrop's Glass, Dark,
+  Sky and Space (`BackdropSwatch`, the sky a still from the backdrop's own
   renderer, `AgentBackdropRenderer.still`); side by side in one row the tiles
   were too small to hold the panel. A slider and three large stages there made
   General three screens long. A switch of behaviour with nothing to see has
@@ -1883,7 +1904,7 @@ Codex's own is still never offered (*Adapter facts*).
 - The listening orb is the shell's glass and draws no light of its own.
 - **Backdrops** (`AgentBackdropView`): what the chat list and the open chat
   wear behind their content, one choice for every agent in Settings › General ›
-  Appearance (`boltty.backdrop`): Standard (the glass), Sky, Space (Black was removed; stored, it reads as Standard). The first
+  Appearance (`boltty.backdrop`): Glass (stored `standard`: the panel's one background, the desktop seen through its foot, blurred), Dark (nearly solid), Sky, Space (Black was removed; stored, it reads as Glass). The first
   screen and the listening orb stay glass: a sky squeezed into them read as
   flattened. Its colours are the face shown (the chat's agent);
   the list wears a neutral grey sky (`AgentBackdropSky.slots(for: nil)`),
@@ -1891,9 +1912,8 @@ Codex's own is still never offered (*Adapter facts*).
   drifts at 1.6× its scene clock (`AgentBackdropView.pace`) and fades both in and
   out. It was a choice per agent for open chats only;
   `boltty.chatBackdrop.<agent>` is retired, inert. Matrix was removed; a stored
-  `matrix` reads as Standard. Standard is the default, and nothing stores
-  another for the person. Settings chooses it on tiles in the row under the
-  panel's glass, each an open chat in small over the stage's wallpaper wearing that
+  `matrix` reads as Glass. Glass is the default, and nothing stores
+  another for the person. Settings chooses it on tiles, each an open chat in small over the stage's wallpaper wearing that
   backdrop (`BackdropSwatch`): the backdrop's own renderer, not a mock-up. It
   was `GlassSegments` over a large live chat (a
   dark capsule with one thumb of the system's glass, untinted, stretching toward
@@ -1968,8 +1988,8 @@ Codex's own is still never offered (*Adapter facts*).
   side), a solid one smaller still, so they weigh alike; no ink comes nearer the edge
   than 1, and a slant is 0°, 45° or 90°.
   Icons stand still: a movement as the pointer came to a button was tried and removed.
-- **Glass is the system's**, in four kinds: the shell (`PaletteGlassHost`, bare
-  clear glass under a black ramp), controls (regular
+- **Glass is the system's**, in four kinds: the shell (`PaletteGlassHost`,
+  regular glass under a dark ramp), controls (regular
   glass), glass discs (`NSButton` with `.glass` bezel — `GlassCircleButton`),
   and the list's page lens. Help tags are not glass (*Help tags*). Density goes *over* the
   glass, never into its tint. The system's Tinted/Clear setting is respected.
@@ -1987,8 +2007,8 @@ Codex's own is still never offered (*Adapter facts*).
   with white words, no hairline: white with a hairline stood weaker than the grey quiet
   ones beside it. Icon discs, Send, chips and rows stay glass or flat.
 - The shell casts two shadows: a tight contact one and a pool behind the
-  glass with the shell's shape cut out. Close and dense, not spread: at radius 50
-  the pool read as a haze.
+  glass with the shell's shape cut out. Close and dense, not spread, as Siri's: at radius 50
+  the pool read as a haze, and at 28 it was still too diffuse (now 16, the contact one 6).
 - **One corner for the shell's edge** (`PaletteCorner`): the glass host works it
   out (`PaletteGlassHost.renderedCorner`, radius and curve) and every layer on
   the edge takes it whole — ramp, rim shades, backdrop, content masks, listening
@@ -2245,7 +2265,7 @@ Codex's own is still never offered (*Adapter facts*).
 - The README's pictures (`.github/readme/`) are stills of the real panel and overlay
   over Boltty's own sunset, taken by `ReadmeShotsOnScreen`
   (`TEST_RUNNER_BOLTTY_README_SHOTS=<dir>`; it takes the screen for about 40 s, and
-  shows the Standard backdrop on clear glass whatever this Mac chose). The PNGs go in
+  shows the Glass backdrop whatever this Mac chose). The PNGs go in
   as WebP: `cwebp -q 92 -m 6 -sharp_yuv -metadata icc`.
 - **Updates** (`AppUpdater`): `GET api.github.com/repos/ruslan-enko/boltty/releases/latest`
   at launch and hourly when a day has passed, switchable in Settings. Settings › General

@@ -180,7 +180,7 @@ enum AntigravityTranscript {
             files: call?.files ?? [],
             startedAt: run?.started,
             endedAt: run?.ended,
-            diff: input.flatMap { FileDiff.forTool(name, input: $0.raw) },
+            diff: diff(ofTool: name, input: input, answer: run?.output),
             kind: kind(ofTool: name) ?? (call?.input == nil ? nil : .command),
             input: call?.input,
             exitCode: run?.exit
@@ -268,6 +268,23 @@ enum AntigravityTranscript {
   }
 
 
+  static func diff(ofTool name: String, input: JSONObject?, answer: String?) -> FileDiff? {
+    if let answer, let start = answer.range(of: "[diff_block_start]"),
+       let end = answer.range(of: "[diff_block_end]", range: start.upperBound..<answer.endIndex) {
+      let patch = answer[start.upperBound..<end.lowerBound].drop(while: \.isNewline)
+      if let diff = FileDiff.unified(String(patch)) { return diff }
+    }
+    guard let input else { return nil }
+    if answer?.contains(#/(^|\n)Created file[ .]/#) == true, let content = input.string("CodeContent") ?? input.string("Content") {
+      return FileDiff.between(nil, content, isNewFile: true)
+    }
+    if let old = input.string("Target"), let new = input.string("Replacement"),
+       let line = answer?.firstMatch(of: #/Made 1 replacement in .* starting at line (\d+)/#).flatMap({ Int($0.1) }) {
+      return FileDiff.between(old, new, at: .init(old: line, new: line))
+    }
+    return FileDiff.forTool(name, input: input.raw)
+  }
+
   static func kind(ofTool name: String) -> AgentActivity.Kind? {
     switch name {
     case "run_command", "send_command_input", "command_status": .command
@@ -285,10 +302,10 @@ enum AntigravityTranscript {
   ) -> (summary: String?, input: String?, files: [String]) {
     let command = arguments.string("CommandLine")
     let file = arguments.string("TargetFile") ?? arguments.string("AbsolutePath")
-      ?? arguments.string("DirectoryPath") ?? arguments.string("SearchPath")
+      ?? arguments.string("Path") ?? arguments.string("DirectoryPath") ?? arguments.string("SearchPath")
     let summary = arguments.string("toolAction") ?? arguments.string("toolSummary")
       ?? command.map { $0.split(whereSeparator: \.isNewline).first.map(String.init) ?? $0 }
-    return (summary, command, file.map { [$0] } ?? [])
+    return (summary, command, file.flatMap { AntigravityClient.isPlanFile($0) ? nil : [$0] } ?? [])
   }
 
   private static func date(from timestamp: ProtoFields) -> Date? {

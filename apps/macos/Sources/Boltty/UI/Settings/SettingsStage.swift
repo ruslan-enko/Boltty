@@ -187,7 +187,7 @@ final class BackdropSwatchView: NSView {
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
   func show(_ backdrop: ChatBackdrop, palette: MascotPalette, corner: CGFloat) {
-    host.apply(surfaceStyle: .bolttyAIPrompt(clearGlass: true, reading: true))
+    host.apply(surfaceStyle: .bolttyAIReading(backdrop))
     self.backdrop = backdrop
     self.palette = palette
     self.corner = corner

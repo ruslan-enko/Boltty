@@ -36,7 +36,13 @@ could not ask, so Boltty decided every call.
 - Model and effort are config options: `set_config_option model` takes the base id
   (`gemini-3.8-flash`), `thought_level` the level. `session/new` lists ids with the level
   in them (`gemini-3.8-flash-high`).
-- Edits come with a `diff` in `tool_call_update`.
+- Edits come with a `diff` in `tool_call_update`: old and new text, no line numbers. The record has
+  them, in what the model read back (140.2.1; `AntigravityTranscript.diff`). Two sets of tools are
+  in use: `replace_file_content` (`TargetFile`, `TargetContent`, `ReplacementContent`) answers with a
+  patch between `[diff_block_start]` and `[diff_block_end]`; `edit_file` (`Path`, `Target`,
+  `Replacement`, or `Edits` of them) says "Made 1 replacement in … starting at line 136", and for
+  several edits no place at all. `write_to_file` (`CodeContent`) and `write_file` (`Content`) say
+  "Created file". A plan file is its card's, never a changed file.
 - A call's run is step 132 (1.5.25): the command's own output at 140.2.3.10.3.4, its exit code at
   .3, the whole output's file at 140.2.7, started 5.6, ended 5.8 (`AntigravityTranscript.run`).
   Over ACP a command's output comes only when it ends, after "Command exited with code N.

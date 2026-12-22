@@ -14,7 +14,6 @@ struct ComposerFoot: Equatable {
     var ringHasReading = false
     var pendingRepeat: AutomationSchedule?
     var notesPlanStep = false
-    var asksAboutStep = false
     var teachesLists = false
     var listIsOverWords = false
     var asksInRegion = false
@@ -107,7 +106,6 @@ struct ComposerFoot: Equatable {
     if facts.surface.isFinding { return String(localized: "Find in Chat") }
     if facts.surface.dictatesInChat { return String(localized: "Listening…") }
     if facts.notesPlanStep { return String(localized: "Add a note to this step…") }
-    if !chat.isBusy, facts.asksAboutStep { return String(localized: "Ask about this step…") }
     if let question = chat.question {
       let agent = chat.agent.shortDisplayName
       if question.planWordsOption != nil { return String(localized: "Or tell \(agent) what to change") }

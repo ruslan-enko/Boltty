@@ -70,8 +70,8 @@ final class AgentBackdropView: MTKView, MTKViewDelegate {
   static let paletteBlend: CFTimeInterval = 0.6
 
   func show(_ backdrop: ChatBackdrop, palette: MascotPalette?) {
-    let target: CGFloat = backdrop == .standard ? 0 : 1
-    if backdrop != .standard {
+    let target: CGFloat = backdrop.drawsScene ? 1 : 0
+    if backdrop.drawsScene {
       let recolours = palette != self.palette
       let showing = !isHidden && targetOpacity > 0 && backdrop == self.backdrop
       if backdrop != self.backdrop || recolours {
@@ -254,7 +254,7 @@ final class AgentBackdropRenderer {
   static func still(
     of backdrop: ChatBackdrop, palette: MascotPalette, scene: CGSize, scale: CGFloat
   ) -> CGImage? {
-    guard backdrop != .standard, scene.width > 0, scene.height > 0 else { return nil }
+    guard backdrop.drawsScene, scene.width > 0, scene.height > 0 else { return nil }
     let key = "\(backdrop.rawValue).\(palette.id).\(Int(scene.width))x\(Int(scene.height)).\(scale)"
     if let cached = stills[key] { return cached }
     let u = uniforms(

@@ -860,7 +860,7 @@ final class PaletteKeyHints: NSView {
   private let row = NSStackView()
   private let filledRow = NSStackView()
   private let glass = PaletteGlassHost(
-    content: NSView(), cornerRadius: 0, style: .bolttyAIPrompt(clearGlass: false))
+    content: NSView(), cornerRadius: 0, style: .bolttyAIPrompt)
   private let clip = NSView()
   private let fill = CAGradientLayer()
   private let front = CALayer()

@@ -34,8 +34,16 @@ enum ClaudeCodeFrames {
       name: "",
       state: (block.bool("is_error") ?? false) ? .failed : .completed,
       detail: block.toolOutput("content"),
-      endedAt: date
+      endedAt: date,
+      diff: meta.flatMap(patch(in:))
     )
+  }
+
+  private static func patch(in meta: JSONObject) -> FileDiff? {
+    if meta.string("type") == "create", let content = meta.string("content") {
+      return FileDiff.between(nil, content, isNewFile: true)
+    }
+    return FileDiff.patched(meta.array("structuredPatch"))
   }
 
   static func kind(ofTool tool: String) -> AgentActivity.Kind? {

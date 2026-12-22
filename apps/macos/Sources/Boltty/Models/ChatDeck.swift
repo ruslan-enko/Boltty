@@ -7,75 +7,73 @@ enum ChatDeck {
     return seconds >= 1 && seconds < 24 * 3600 ? seconds : nil
   }
 
-  static func title(of step: AgentActivity) -> String {
-    if step.state == .failed { return AgentActivityGroup.sentence(for: step) }
-    return AgentActivityGroup.progress(for: step)
+  static func words(of step: AgentActivity, isOpen: Bool = false) -> String {
+    if step.isThought || !AgentActivityGroup.isGroupable(step) { return step.headline }
+    if step.state == .running || step.state == .pending { return AgentActivityGroup.progress(for: step) }
+    let kind = AgentActivityGroup.runsInShell(step) ? .command : AgentActivityGroup.kind(of: step)
+    let name = step.files.first.map { ($0 as NSString).lastPathComponent }
+    let input = step.input?.split(whereSeparator: \.isNewline).first
+      .map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "  ", with: " · ") }
+    switch kind {
+    case .edit:
+      guard let name else { break }
+      let isNew = step.diff?.isNewFile == true
+      if isOpen, showsDiff(step) { return isNew ? String(localized: "Created file") : String(localized: "Edited file") }
+      return isNew ? String(localized: "Created \(name)") : String(localized: "Edited \(name)")
+    case .read:
+      guard let name = name ?? (step.headline.contains(" ") ? nil : step.summary) else { break }
+      return String(localized: "step.readFile", defaultValue: "Read \(name)", comment: "A step: the agent read this file")
+    case .search:
+      guard let input else { break }
+      return String(localized: "Searched \(input)")
+    case .browse:
+      guard let input else { break }
+      return String(localized: "Visited \(place(of: input))")
+    case .command:
+      let summary = step.summary ?? ""
+      if let first = summary.first, first.isUppercase, summary != step.input { return step.headline }
+      return String(localized: "Ran \(input ?? step.headline)")
+    case .agent, .other:
+      break
+    }
+    return AgentActivityGroup.sentence(for: step)
   }
 
-  static func verbAndObject(_ step: AgentActivity) -> (verb: String, object: String) {
-    if step.isThought {
-      let title = step.summary == String(localized: "Thought") ? "" : step.summary ?? ""
-      return (String(localized: "Thought"), title)
-    }
-    let kind = AgentActivityGroup.kind(of: step)
-    let verb: String = switch kind {
-    case .read: String(localized: "step.read", defaultValue: "Read", comment: "A step's verb: a file was read")
-    case .search: String(localized: "Searched")
-    case .command: String(localized: "Ran")
-    case .edit: String(localized: "Edited")
-    case .browse: String(localized: "Visited")
-    case .agent: String(localized: "Asked an agent")
-    case .other: ""
-    }
-    if let file = step.files.first { return (verb, (file as NSString).lastPathComponent) }
-    if let input = step.input?.split(whereSeparator: \.isNewline).first, kind != .agent {
-      return (verb, String(input))
-    }
-    let said = AgentActivityGroup.sentence(for: step)
-    return verb.isEmpty || !said.hasPrefix(verb + " ") ? (kind == .other ? "" : verb, said) : (verb, String(said.dropFirst(verb.count + 1)))
+  static func place(of address: String) -> String {
+    guard let scheme = address.range(of: "://") else { return address }
+    var place = address[scheme.upperBound...]
+    if place.hasPrefix("www.") { place = place.dropFirst(4) }
+    if place.hasSuffix("/") { place = place.dropLast() }
+    return String(place)
   }
 
-  static func meta(of step: AgentActivity) -> String {
-    if let diff = step.diff, diff.added + diff.removed > 0 {
-      return [diff.added > 0 ? "+\(diff.added)" : nil, diff.removed > 0 ? "\u{2212}\(diff.removed)" : nil]
-        .compactMap { $0 }.joined(separator: " ")
-    }
-    return seconds(of: step).map(PaletteTurnWork.duration) ?? ""
-  }
-
-  static func facts(of step: AgentActivity, number: Int) -> String {
-    var facts = [String(localized: "Step \(number)")]
-    if let exit = step.exitCode { facts.append(String(localized: "Exit \(exit)")) }
-    if let seconds = seconds(of: step) { facts.append(PaletteTurnWork.duration(seconds)) }
-    return facts.joined(separator: " · ")
+  static func showsDiff(_ step: AgentActivity) -> Bool {
+    guard let diff = step.diff, !diff.lines.isEmpty, step.plan == nil else { return false }
+    return step.state != .failed
   }
 
   static func copyText(of step: AgentActivity) -> String? {
+    if showsDiff(step), let diff = step.diff {
+      guard diff.removed == 0, diff.hunks == [FileDiff.Hunk(old: 0, new: 1)] else { return diff.lines }
+      return diff.lines.split(separator: "\n", omittingEmptySubsequences: false)
+        .map { $0.dropFirst() }.joined(separator: "\n")
+    }
     var pieces: [String] = []
-    if let input = step.input { pieces.append(AgentActivityGroup.kind(of: step) == .command ? "$ " + input : input) }
+    if let input = step.input { pieces.append(AgentActivityGroup.runsInShell(step) ? "$ " + input : input) }
     if let detail = step.detail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
       pieces.append(TerminalText.clean(detail))
-    } else if let diff = step.diff {
-      pieces.append(diff.lines)
     }
     return pieces.isEmpty ? nil : pieces.joined(separator: "\n")
   }
 
-  static func quote(of step: AgentActivity, number: Int) -> String {
-    let title = AgentActivityGroup.sentence(for: step)
-    guard let body = copyText(of: step) else { return "Step \(number): \(title)" }
-    let lines = body.split(separator: "\n", omittingEmptySubsequences: false).prefix(40)
-    return "Step \(number): \(title)\n" + lines.joined(separator: "\n")
-  }
-
-  static func outputLines(of step: AgentActivity, count: Int) -> [String] {
-    guard let detail = step.detail else { return [] }
-    return TerminalText.clean(detail)
-      .split(whereSeparator: \.isNewline)
-      .map { String($0).trimmingCharacters(in: .whitespaces) }
-      .filter { !$0.isEmpty }
-      .suffix(count)
-      .map { $0 }
+  static func quote(of step: AgentActivity) -> String {
+    let title = words(of: step)
+    guard let body = copyText(of: step) else { return title }
+    let lines = body.split(separator: "\n", omittingEmptySubsequences: false)
+    guard step.showsItsEnd, let command = lines.first, lines.count > 40 || step.hiddenBefore != nil else {
+      return title + "\n" + lines.prefix(40).joined(separator: "\n")
+    }
+    return title + "\n" + ([command, "…"] + lines.dropFirst().suffix(38)).joined(separator: "\n")
   }
 }
 

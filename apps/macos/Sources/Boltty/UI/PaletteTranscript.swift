@@ -80,10 +80,26 @@ enum AgentActivityGroup {
   }
 
   static func kind(of activity: AgentActivity) -> Kind {
+    let kind = declaredKind(of: activity)
+    guard kind == .browse, let input = activity.input, !isAddress(input) else { return kind }
+    return .search
+  }
+
+  private static func declaredKind(of activity: AgentActivity) -> Kind {
     if let kind = activity.kind { return kind }
     let named = kind(ofName: activity.name)
     if named != .other { return named }
     return activity.summary.map(kind(ofName:)) ?? .other
+  }
+
+  static func runsInShell(_ activity: AgentActivity) -> Bool {
+    let kind = kind(of: activity)
+    return kind == .command
+      || (kind == .read || kind == .search) && activity.input != nil && self.kind(ofName: activity.name) == .command
+  }
+
+  private static func isAddress(_ input: String) -> Bool {
+    input.contains("://") || input.hasPrefix("www.") || (!input.contains(" ") && input.contains("."))
   }
 
   static func kind(ofName raw: String) -> Kind {
@@ -129,19 +145,26 @@ enum AgentActivityGroup {
   }
 
   static func summary(of activities: [AgentActivity]) -> String {
-    var phrases: [String] = activities.contains(where: \.isThought) ? [String(localized: "Thought")] : []
-    var stretch: [AgentActivity] = []
-    func close() {
-      defer { stretch = [] }
-      guard let first = stretch.first else { return }
-      phrases.append(stretch.count == 1 ? sentence(for: first) : kind(of: first).counted(stretch.count))
+    let calls = activities.filter { !$0.isThought }
+    if calls.isEmpty { return activities.first?.headline ?? "" }
+    if calls.count == 1 { return ChatDeck.words(of: calls[0]) }
+    var order: [Kind] = []
+    var counts: [Kind: Int] = [:]
+    var files: [Kind: Set<String>] = [:]
+    for call in calls {
+      let kind = kind(of: call)
+      if counts[kind] == nil { order.append(kind) }
+      let isSeen = kind == .edit || kind == .read
+        ? call.files.first.map { !files[kind, default: []].insert($0).inserted } ?? false : false
+      counts[kind, default: 0] += isSeen ? 0 : 1
     }
-    for activity in activities where !activity.isThought {
-      if let first = stretch.first, kind(of: first) != kind(of: activity) { close() }
-      stretch.append(activity)
+    return order.enumerated().reduce("") { said, next in
+      let phrase = next.element.counted(counts[next.element] ?? 1)
+      guard next.offset > 0 else { return phrase }
+      let rest = phrase.prefix(1).lowercased() + phrase.dropFirst()
+      return String(localized: "run.joined", defaultValue: "\(said), \(rest)",
+                    comment: "What a run of work did, one phrase after another: Edited 2 files, ran 2 commands")
     }
-    close()
-    return phrases.joined(separator: " • ")
   }
 
   static func sentence(for activity: AgentActivity) -> String {
@@ -156,7 +179,7 @@ enum AgentActivityGroup {
   static func progress(for activity: AgentActivity) -> String {
     if let doing = activity.subagent?.doing { return doing }
     let kind = kind(of: activity)
-    if kind == .command {
+    if runsInShell(activity) {
       let line = activity.headline
       if let first = line.first, first.isUppercase { return line }
       if line.contains(where: { $0 == " " || $0 == "/" }) { return String(localized: "Running \(line)") }
@@ -177,6 +200,15 @@ extension AgentActivity {
   var isThought: Bool { name == AgentActivityGroup.thoughtName }
 
   var saysOnlyItsName: Bool { (summary ?? "").isEmpty && files.isEmpty }
+
+  var perFile: [AgentActivity] {
+    guard let fileDiffs, files.count > 1, state != .failed else { return [self] }
+    return files.map { path in
+      AgentActivity(
+        id: "\(id)#\(path)", name: name, state: state, files: [path],
+        startedAt: startedAt, endedAt: endedAt, diff: fileDiffs[path], kind: .edit)
+    }
+  }
 }
 
 struct PaletteTurnWork: Equatable {
@@ -185,25 +217,10 @@ struct PaletteTurnWork: Equatable {
   let endedAt: Date
   let steps: [AgentActivity]
   let isOpen: Bool
-  var liveWords: String? = nil
 
   var text: String {
     let seconds = max(1, Int(endedAt.timeIntervalSince(startedAt).rounded()))
-    if let liveWords {
-      return String(localized: "turn.live", defaultValue: "\(liveWords) \(Self.duration(seconds))",
-                    comment: "A running turn's line: what the agent does now and for how long")
-    }
-    let count = String(localized: "\(steps.count) steps", comment: "How many steps a turn took")
-    return String(localized: "Worked \(Self.duration(seconds)) · \(count)")
-  }
-
-  var kinds: [AgentActivity.Kind?] {
-    var seen: [AgentActivity.Kind?] = []
-    for step in steps {
-      let kind: AgentActivity.Kind? = step.isThought ? nil : AgentActivityGroup.kind(of: step)
-      if !seen.contains(kind) { seen.append(kind) }
-    }
-    return Array(seen.prefix(5))
+    return String(localized: "Worked for \(Self.duration(seconds))")
   }
 
   static func duration(_ seconds: Int) -> String {
@@ -217,12 +234,12 @@ struct PaletteTurnWork: Equatable {
 
   static func steps(of messages: [ConversationMessage]) -> [AgentActivity] {
     messages.flatMap { message in
-      message.parts.compactMap { part -> AgentActivity? in
+      message.parts.flatMap { part -> [AgentActivity] in
         switch part {
-        case let .activity(activity) where activity.plan == nil: return activity
+        case let .activity(activity) where activity.plan == nil: return activity.perFile
         case let .reasoning(reasoning) where !part.isEmpty:
-          return AgentActivityGroup.thought(id: reasoning.id, text: reasoning.text)
-        case .activity, .reasoning, .text, .attachment: return nil
+          return [AgentActivityGroup.thought(id: reasoning.id, text: reasoning.text)]
+        case .activity, .reasoning, .text, .attachment: return []
         }
       }
     }
@@ -244,6 +261,33 @@ struct PaletteTurnWork: Equatable {
         id: "made-\(path)", displayName: url.lastPathComponent, url: url, isAnalysable: false)))
     }
     return PaletteChatMessageView.draws(kept) ? kept : nil
+  }
+
+  static func answer(of work: [ConversationMessage]) -> ConversationMessage? {
+    let said = work.compactMap(words(of:))
+    guard var answer = said.last(where: { !$0.copyableText.isEmpty }) ?? said.last else { return nil }
+    if let whole = work.first(where: { $0.id == answer.id }) {
+      let isText = { (part: ConversationPart) in if case .text = part { !part.isEmpty } else { false } }
+      let isWork = { (part: ConversationPart) in
+        switch part {
+        case .activity, .reasoning: true
+        case .text, .attachment: false
+        }
+      }
+      if let last = whole.parts.lastIndex(where: isText),
+         let before = whole.parts[..<last].lastIndex(where: isWork) {
+        let earlier = Set(whole.parts[..<before].filter(isText).map(\.id))
+        answer.parts.removeAll { isText($0) && earlier.contains($0.id) }
+      }
+    }
+    var seen = Set(answer.fileCards)
+    let made = said.filter { $0.id != answer.id }.flatMap(\.parts).filter { part in
+      guard case let .attachment(attachment) = part, let path = attachment.url?.path else { return false }
+      return seen.insert(path).inserted
+    }
+    answer.parts += made
+    answer.failure = work.last?.failure ?? answer.failure
+    return answer
   }
 }
 
@@ -324,18 +368,20 @@ enum PaletteTranscript {
         items += work.map { .message($0, folded: false) }
         return
       }
-      let words = work.compactMap(PaletteTurnWork.words(of:)).map { PaletteTranscriptItem.message($0, folded: false) }
       let steps = PaletteTurnWork.steps(of: work)
-      if !(isLast && isBusy), !steps.isEmpty {
-        items.append(.turnWork(PaletteTurnWork(
-          id: request.id,
-          startedAt: request.createdAt,
-          endedAt: ended ?? request.createdAt,
-          steps: steps,
-          isOpen: openTurns.contains(request.id)
-        )))
+      guard !(isLast && isBusy), !steps.isEmpty else {
+        items += work.compactMap(PaletteTurnWork.words(of:)).map { .message($0, folded: false) }
+        return
       }
-      items += words
+      let isOpen = openTurns.contains(request.id)
+      items.append(.turnWork(PaletteTurnWork(
+        id: request.id,
+        startedAt: request.createdAt,
+        endedAt: ended ?? request.createdAt,
+        steps: steps,
+        isOpen: isOpen
+      )))
+      items += (isOpen ? work : [PaletteTurnWork.answer(of: work)].compactMap { $0 }).map { .message($0, folded: false) }
     }
 
     for message in messages {

@@ -308,7 +308,7 @@ final class ComposerSuggestionList: NSView {
     super.init(frame: .zero)
     let glass = PaletteGlassHost(
       content: content, cornerRadius: AgentPaletteMetrics.mentionCornerRadius,
-      style: .bolttyAIPrompt(clearGlass: false))
+      style: .bolttyAIPrompt)
     addSubview(glass)
     NSLayoutConstraint.activate([
       glass.leadingAnchor.constraint(equalTo: leadingAnchor),

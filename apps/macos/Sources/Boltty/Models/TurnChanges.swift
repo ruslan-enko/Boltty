@@ -8,6 +8,8 @@ struct TurnChanges: Equatable {
     var diff: FileDiff?
     var added = 0
     var removed = 0
+
+    var language: String { (path as NSString).pathExtension.lowercased() }
   }
 
   let id: String
@@ -16,7 +18,7 @@ struct TurnChanges: Equatable {
   var removed: Int
   var undoFrom: ConversationMessage?
 
-  static let shownFiles = 5
+  static let shownFiles = 4
 
   init?(id: String, messages: [ConversationMessage]) {
     var files: [File] = []
@@ -52,6 +54,8 @@ struct TurnChanges: Equatable {
   func key(of file: File) -> String { "changes:\(id):\(file.path)" }
 
   var allKey: String { "changes:\(id)" }
+
+  var diffKeys: [String] { files.filter { $0.diff != nil }.map(key(of:)) }
 
   func shown(expanded: Set<String>) -> [File] {
     guard files.count > Self.shownFiles, !expanded.contains(allKey) else { return files }

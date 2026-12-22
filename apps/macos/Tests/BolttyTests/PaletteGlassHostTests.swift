@@ -60,4 +60,13 @@ final class PaletteGlassHostTests: XCTestCase {
     XCTAssertTrue(host.hasVerticalOverlayForTesting, "and comes back with it")
     XCTAssertEqual(host.verticalOverlayColorsForTesting.count, PaletteGlassRamp.resolution)
   }
+
+  func testTheBackdropIsTheStoredOneAndARetiredOneReadsAsGlass() {
+    let defaults = isolatedDefaults("backdrop")
+    XCTAssertEqual(ChatBackdrop.chosen(defaults: defaults), .standard)
+    for (stored, read) in [("dark", ChatBackdrop.dark), ("sky", .sky), ("black", .standard), ("matrix", .standard)] {
+      defaults.set(stored, forKey: ChatBackdrop.storageKey)
+      XCTAssertEqual(ChatBackdrop.chosen(defaults: defaults), read)
+    }
+  }
 }

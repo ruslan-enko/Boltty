@@ -162,32 +162,21 @@ struct PaletteGlassVerticalOverlay: Equatable {
   /// The panel's grey, #161616.
   static let ground: CGFloat = 22 / 255
 
-  static let bolttyAIPromptRamp = PaletteGlassVerticalOverlay.multiStop(
-    PaletteGlassRamp.resample([
-      .srgb(ground, ground, ground, alpha: 1, at: 0),
-      .srgb(ground, ground, ground, alpha: 0.5, at: 1),
-    ]),
-    reducedTransparencyStops: PaletteGlassRamp.resample([
-      .srgb(ground, ground, ground, alpha: 1, at: 0),
-      .srgb(ground, ground, ground, alpha: 0.92, at: 1),
-    ]),
-    glassTintAlpha: 0
-  )
+  /// Dark under the words, open at the foot: the one background of every state of the panel.
+  static let bolttyAIPromptRamp = panelRamp([(0, 1), (0.4, 0.94), (0.7, 0.72), (1, 0.34)])
 
-  /// Under the chat and the list, where words are read whatever stands behind the panel.
-  static let bolttyAIReadingRamp = PaletteGlassVerticalOverlay.multiStop(
-    PaletteGlassRamp.resample([
-      .srgb(ground, ground, ground, alpha: 1, at: 0),
-      .srgb(ground, ground, ground, alpha: 0.97, at: 1),
-    ]),
-    reducedTransparencyStops: PaletteGlassRamp.resample([
-      .srgb(ground, ground, ground, alpha: 1, at: 0),
-      .srgb(ground, ground, ground, alpha: 0.98, at: 1),
-    ]),
-    glassTintAlpha: 0
-  )
+  /// The Dark backdrop's, under the chat and the list.
+  static let bolttyAIDarkRamp = panelRamp([(0, 1), (1, 0.97)])
 
-  var isPanelRamp: Bool { self == .bolttyAIPromptRamp || self == .bolttyAIReadingRamp }
+  var isPanelRamp: Bool { self == .bolttyAIPromptRamp || self == .bolttyAIDarkRamp }
+
+  private static func panelRamp(_ points: [(at: CGFloat, alpha: CGFloat)]) -> PaletteGlassVerticalOverlay {
+    func ramp(_ points: [(at: CGFloat, alpha: CGFloat)]) -> [PaletteGlassGradientStop] {
+      PaletteGlassRamp.resample(points.map { .srgb(ground, ground, ground, alpha: $0.alpha, at: $0.at) })
+    }
+    return multiStop(
+      ramp(points), reducedTransparencyStops: ramp([(0, 1), (1, 0.98)]), glassTintAlpha: 0)
+  }
 
   static func multiStop(
     _ stops: [PaletteGlassGradientStop],
@@ -272,26 +261,18 @@ fileprivate final class PaletteGlassContentView: NSView {
   override var allowsVibrancy: Bool { false }
 }
 
-enum PaletteGlassMaterialStyle: Equatable, Sendable {
-  case regular
-  case clear
-}
-
 struct PaletteSurfaceStyle: Equatable {
-  let material: PaletteGlassMaterialStyle
   let wash: PaletteGlassVerticalOverlay?
   let drawsOuterShadow: Bool
   let edgeAlpha: CGFloat
   let glassTintAlpha: CGFloat?
 
   init(
-    material: PaletteGlassMaterialStyle,
     wash: PaletteGlassVerticalOverlay? = nil,
     drawsOuterShadow: Bool = true,
     edgeAlpha: CGFloat = PaletteGlassHost.edgeHighlightAlpha,
     glassTintAlpha: CGFloat? = nil
   ) {
-    self.material = material
     self.wash = wash
     self.drawsOuterShadow = drawsOuterShadow
     self.edgeAlpha = edgeAlpha
@@ -299,35 +280,27 @@ struct PaletteSurfaceStyle: Equatable {
   }
 
   static let bolttyAI = PaletteSurfaceStyle(
-    material: .regular,
     drawsOuterShadow: false,
     edgeAlpha: 0,
     glassTintAlpha: 0
   )
 
-  static let bolttyAIPrompt = PaletteSurfaceStyle(
-    material: .clear,
-    wash: .bolttyAIPromptRamp,
-    drawsOuterShadow: false,
-    edgeAlpha: 0,
-    glassTintAlpha: 0
-  )
+  static let bolttyAIPrompt = panel(.bolttyAIPromptRamp)
 
-  static func bolttyAIPrompt(clearGlass: Bool, reading: Bool = false) -> PaletteSurfaceStyle {
+  static func bolttyAIReading(_ backdrop: ChatBackdrop) -> PaletteSurfaceStyle {
+    backdrop == .standard ? bolttyAIPrompt : panel(.bolttyAIDarkRamp)
+  }
+
+  private static func panel(_ wash: PaletteGlassVerticalOverlay) -> PaletteSurfaceStyle {
     PaletteSurfaceStyle(
-      material: clearGlass ? .clear : .regular,
-      wash: reading ? .bolttyAIReadingRamp : bolttyAIPrompt.wash,
-      drawsOuterShadow: bolttyAIPrompt.drawsOuterShadow,
-      edgeAlpha: bolttyAIPrompt.edgeAlpha,
-      glassTintAlpha: bolttyAIPrompt.glassTintAlpha
-    )
+      wash: wash, drawsOuterShadow: false, edgeAlpha: 0, glassTintAlpha: 0)
   }
 
   static let bolttyAIControl = bolttyAI
 
   static let bolttyAIComposer = bolttyAI
 
-  static let plain = PaletteSurfaceStyle(material: .regular)
+  static let plain = PaletteSurfaceStyle()
 }
 
 final class PaletteGlassHost: NSView {
@@ -391,7 +364,6 @@ final class PaletteGlassHost: NSView {
 
   private var style: PaletteSurfaceStyle
   private var drawsOuterShadow: Bool
-  private var glassStyle: PaletteGlassMaterialStyle
   private var verticalOverlay: PaletteGlassVerticalOverlay?
   private var fadingOutOverlay: PaletteGlassVerticalOverlay?
   private var washFadeGeneration = 0
@@ -403,7 +375,7 @@ final class PaletteGlassHost: NSView {
   private let rimShadeFade = CAGradientLayer()
   private let rimShadeLayers = PaletteGlassHost.rimShade.map { _ in CALayer() }
   static let rimShade: [(width: CGFloat, alpha: CGFloat)] = [(0.5, 0.25), (1, 0.23), (1.5, 0.07)]
-  static let regularRimShade: Float = 0.7
+  static let rimOpacity: Float = 0.7
   private let rimLight = CALayer()
   private let rimLightFade = CAGradientLayer()
   private let rimLightLayers = PaletteGlassHost.rimLight.map { _ in CALayer() }
@@ -424,7 +396,6 @@ final class PaletteGlassHost: NSView {
     self.effectIsInteractive = false
     self.style = style
     self.drawsOuterShadow = style.drawsOuterShadow
-    self.glassStyle = style.material
     self.verticalOverlay = hostsContentInGlass ? nil : style.wash
     super.init(frame: .zero)
 
@@ -528,7 +499,7 @@ final class PaletteGlassHost: NSView {
     ])
 
     let glass = NSGlassEffectView()
-    glass.style = glassStyle == .clear ? .clear : .regular
+    glass.style = .regular
     glass.cornerRadius = cornerRadius
     glass.translatesAutoresizingMaskIntoConstraints = false
     if hostsContentInGlass {
@@ -666,7 +637,6 @@ final class PaletteGlassHost: NSView {
     let previousWash = verticalOverlay
     style = surfaceStyle
     drawsOuterShadow = surfaceStyle.drawsOuterShadow
-    glassStyle = surfaceStyle.material
     verticalOverlay = surfaceStyle.wash
     prepareWashFade(from: previousWash, to: surfaceStyle.wash)
     renderBackgroundStyle()
@@ -728,8 +698,6 @@ final class PaletteGlassHost: NSView {
   private func applyAppearance() {
     applyVerticalOverlayColors()
     if let glass = effectView as? NSGlassEffectView {
-      let material: NSGlassEffectView.Style = glassStyle == .clear ? .clear : .regular
-      if glass.style != material { glass.style = material }
       let tint = effectiveGlassTintAlpha
       glass.tintColor = tint > 0 ? NSColor.black.withAlphaComponent(tint) : nil
     }
@@ -745,9 +713,9 @@ final class PaletteGlassHost: NSView {
     }
 
     rimShade.isHidden = !shadesRim || !verticalOverlay.isPanelRamp
-    rimShade.opacity = glassStyle == .clear ? 1 : Self.regularRimShade
+    rimShade.opacity = Self.rimOpacity
     rimLight.isHidden = rimShade.isHidden
-    rimLight.opacity = glassStyle == .clear ? 1 : Self.regularRimShade
+    rimLight.opacity = Self.rimOpacity
 
     if let base = verticalOverlay.baseFillColor {
       verticalOverlayView.layer?.backgroundColor =
@@ -817,13 +785,13 @@ final class PaletteGlassHost: NSView {
     layer.shadowPath = renderedCorner.path(in: bounds)
   }
 
-  static let floatingShadowOpacity: Float = 0.45
-  static let floatingShadowRadius: CGFloat = 10
-  static let floatingShadowOffset = CGSize(width: 0, height: -4)
+  static let floatingShadowOpacity: Float = 0.4
+  static let floatingShadowRadius: CGFloat = 6
+  static let floatingShadowOffset = CGSize(width: 0, height: -2)
 
   static let ambientShadowOpacity: Float = 0.45
-  static let ambientShadowRadius: CGFloat = 28
-  static let ambientShadowOffset = CGSize(width: 0, height: -14)
+  static let ambientShadowRadius: CGFloat = 16
+  static let ambientShadowOffset = CGSize(width: 0, height: -8)
 
   nonisolated static let edgeHighlightAlpha: CGFloat = 0.20
 

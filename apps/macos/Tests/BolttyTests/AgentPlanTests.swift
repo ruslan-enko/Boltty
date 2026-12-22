@@ -71,7 +71,7 @@ final class PlanRowTests: XCTestCase {
   ])
 
   func testARunningPlanShowsItsStepsWithoutADisclosure() {
-    let row = PaletteActivityRowView(activity: running, isExpanded: false)
+    let row = PaletteActivityRowView(activity: running, toggled: [])
     XCTAssertEqual(row.stepTextsForTesting, ["Explore", "Write", "Ship"])
     XCTAssertFalse(row.hasDisclosureForTesting, "the progress is not something to open")
   }
@@ -80,10 +80,10 @@ final class PlanRowTests: XCTestCase {
     let done = AgentPlan.activity(id: "p", steps: running.plan!.map {
       PlanStep(text: $0.text, status: .completed)
     })
-    let row = PaletteActivityRowView(activity: done, isExpanded: false)
+    let row = PaletteActivityRowView(activity: done, toggled: [])
     XCTAssertTrue(row.stepTextsForTesting.isEmpty)
     XCTAssertTrue(row.hasDisclosureForTesting)
-    row.apply(done, isExpanded: true)
+    row.apply(done, in: ["p"])
     XCTAssertEqual(row.stepTextsForTesting.count, 3)
   }
 }

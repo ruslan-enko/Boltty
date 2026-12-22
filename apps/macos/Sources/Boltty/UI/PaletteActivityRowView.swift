@@ -2,228 +2,96 @@ import AppKit
 import ImageIO
 
 final class PaletteActivityRowView: NSView {
+  typealias M = AgentPaletteMetrics
+
   var onToggle: ((String) -> Void)?
+  var onAsk: ((String) -> Void)? {
+    didSet { card?.onAsk = onAsk }
+  }
 
   private(set) var activity: AgentActivity
   private(set) var isExpanded: Bool
+  private var showsAll = false
 
-  private let glyph = NSImageView()
-  private let headline = NSTextField(labelWithString: "")
-  private let counts = NSTextField(labelWithString: "")
-  private let detail = NSTextField(wrappingLabelWithString: "")
-  private let card = NSView()
-  private let picture = PaletteStepPictureView()
-  private let steps = NSStackView()
-  private let button = PaletteDisclosureButton()
+  private let line = PaletteWorkLine()
+  private var card: PaletteStepCardView?
+  private var prose: PaletteAnswerTextView?
+  private var picture: PaletteStepPictureView?
+  private var plan: NSStackView?
   private var rowHeight: NSLayoutConstraint!
-  private var headHeight: NSLayoutConstraint!
-  private var buttonHeight: NSLayoutConstraint!
 
-  var headlineForTesting: String { headline.stringValue }
-  var detailForTesting: String { detail.attributedStringValue.string }
-  var isDetailVisibleForTesting: Bool { !detail.isHidden }
-  var hasDisclosureForTesting: Bool { button.isEnabled }
+  var headlineForTesting: String { line.content.words }
+  var detailForTesting: String { card?.textForTesting ?? prose?.string ?? "" }
+  var isDetailVisibleForTesting: Bool { card != nil || prose != nil }
+  var hasDisclosureForTesting: Bool { line.content.opens }
   var stepTextsForTesting: [String] {
-    steps.isHidden ? [] : steps.arrangedSubviews.compactMap {
-      ($0.subviews.first { $0 is NSTextField } as? NSTextField)?.stringValue
-    }
+    plan?.arrangedSubviews.compactMap { ($0.subviews.first { $0 is NSTextField } as? NSTextField)?.stringValue } ?? []
   }
   func pressForTesting() { didPress() }
 
-  init(activity: AgentActivity, isExpanded: Bool) {
+  override var isFlipped: Bool { true }
+
+  init(activity: AgentActivity, toggled: Set<String>) {
     self.activity = activity
-    self.isExpanded = isExpanded
+    isExpanded = Self.isOpen(activity, in: toggled)
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
-
-    glyph.translatesAutoresizingMaskIntoConstraints = false
-    glyph.imageScaling = .scaleProportionallyDown
-
-    headline.translatesAutoresizingMaskIntoConstraints = false
-    headline.font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
-    headline.lineBreakMode = .byTruncatingTail
-    headline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    headline.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
-
-    counts.translatesAutoresizingMaskIntoConstraints = false
-    counts.setContentHuggingPriority(.required, for: .horizontal)
-    counts.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-    detail.translatesAutoresizingMaskIntoConstraints = false
-    detail.lineBreakMode = .byWordWrapping
-    detail.isSelectable = true
-    detail.allowsEditingTextAttributes = true
-    card.translatesAutoresizingMaskIntoConstraints = false
-    card.wantsLayer = true
-    card.layer?.backgroundColor = AgentPaletteMetrics.previewActivityBlockFill.cgColor
-
-    button.translatesAutoresizingMaskIntoConstraints = false
-    button.isBordered = false
-    button.title = ""
-    button.target = self
-    button.action = #selector(didPress)
-    button.onHover = { [weak self] _ in self?.applyInk() }
-    button.onPress = { [weak self] _ in self?.applyInk() }
-
-    let head = NSStackView(views: [glyph, headline, counts])
-    head.translatesAutoresizingMaskIntoConstraints = false
-    head.orientation = .horizontal
-    head.alignment = .centerY
-    head.spacing = AgentPaletteMetrics.previewActivityRowSpacing * 2
-    steps.translatesAutoresizingMaskIntoConstraints = false
-    steps.orientation = .vertical
-    steps.alignment = .leading
-    steps.spacing = 0
-    addSubview(card)
-    addSubview(head)
-    addSubview(detail)
-    addSubview(steps)
-    addSubview(picture)
-    addSubview(button)
-
-    let inset = AgentPaletteMetrics.previewActivityBlockInset
-    headHeight = head.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewActivityRowHeight)
-    buttonHeight = button.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewActivityRowHeight)
-    NSLayoutConstraint.activate([
-      card.leadingAnchor.constraint(equalTo: leadingAnchor),
-      card.trailingAnchor.constraint(equalTo: trailingAnchor),
-      card.topAnchor.constraint(equalTo: topAnchor),
-      card.bottomAnchor.constraint(equalTo: bottomAnchor),
-      head.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-      head.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
-      head.topAnchor.constraint(equalTo: topAnchor),
-      headHeight,
-      glyph.widthAnchor.constraint(
-        equalToConstant: AgentPaletteMetrics.previewActivityGlyphSize),
-      glyph.heightAnchor.constraint(
-        equalToConstant: AgentPaletteMetrics.previewActivityGlyphSize),
-      button.leadingAnchor.constraint(equalTo: leadingAnchor),
-      button.trailingAnchor.constraint(equalTo: trailingAnchor),
-      button.topAnchor.constraint(equalTo: topAnchor),
-      buttonHeight,
-      detail.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-      detail.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
-      detail.topAnchor.constraint(equalTo: head.bottomAnchor),
-      steps.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-      steps.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
-      steps.topAnchor.constraint(equalTo: head.bottomAnchor),
-    ])
-
-    rowHeight = heightAnchor.constraint(
-      equalToConstant: AgentPaletteMetrics.previewActivityRowHeight)
+    line.onPress = { [weak self] in self?.didPress() }
+    addSubview(line)
+    rowHeight = heightAnchor.constraint(equalToConstant: M.workLineHeight)
     rowHeight.isActive = true
-
-    setAccessibilityElement(true)
-    apply(activity, isExpanded: isExpanded)
+    setAccessibilityElement(false)
+    apply(activity, in: toggled)
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  override func layout() {
-    super.layout()
-    card.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.previewActivityBlockCornerRadius)
-    if let url = picture.url {
-      let size = Self.pictureSize(url, width: Self.detailWidth(in: bounds.width))
-      picture.frame = NSRect(
-        x: AgentPaletteMetrics.previewActivityBlockInset, y: AgentPaletteMetrics.previewActivityBlockInset,
-        width: size.width, height: size.height)
-    }
-  }
-
-  private func applyInk() {
-    let lit = button.isHovered && !button.isPressed
-    headline.textColor = activity.state == .failed
-      ? Self.tint(for: .failed)
-      : button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
-    let isBlock = Self.isBlock(activity, isExpanded: isExpanded)
-    card.isHidden = !isBlock && !(lit && button.isEnabled)
-    card.layer?.backgroundColor = (lit
-      ? AgentPaletteMetrics.previewActivityBlockHoverFill : AgentPaletteMetrics.previewActivityBlockFill).cgColor
-  }
-
-  @objc private func didPress() {
+  private func didPress() {
     guard Self.opens(activity) else { return }
     onToggle?(activity.id)
   }
 
-  static func isCut(_ activity: AgentActivity) -> Bool {
-    guard !showsDiff(activity), activity.subagent == nil, !activity.isThought, let detail = activity.detail
-    else { return false }
-    if (activity.hiddenLines ?? 0) > 0 || detail.utf8.count >= AgentActivity.keptDetailCharacters { return true }
-    return detail.split(separator: "\n", omittingEmptySubsequences: false).count
-      > AgentPaletteMetrics.previewActivityDetailLineCap
-  }
+  static func moreKey(of id: String) -> String { id + "#lines" }
 
   static func opensByItself(_ activity: AgentActivity) -> Bool {
-    guard activity.plan == nil, opens(activity) else { return false }
-    if picture(of: activity) != nil { return true }
-    if activity.isThought || activity.state == .failed || showsDiff(activity) { return true }
-    return AgentActivityGroup.kind(of: activity) == .command
+    activity.plan == nil && picture(of: activity) != nil
   }
 
   static func isOpen(_ activity: AgentActivity, in toggled: Set<String>) -> Bool {
     opensByItself(activity) != toggled.contains(activity.id)
   }
 
+  static func showsAll(_ activity: AgentActivity, in toggled: Set<String>) -> Bool {
+    toggled.contains(moreKey(of: activity.id))
+  }
+
   static func opens(_ activity: AgentActivity) -> Bool {
     if let plan = activity.plan, !plan.isEmpty { return activity.state == .completed }
-    if showsDiff(activity) || activity.input != nil || picture(of: activity) != nil { return true }
-    if let run = activity.subagent, !run.steps.isEmpty || run.result != nil { return true }
-    return !(activity.detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    if activity.isThought { return !(activity.detail ?? "").isEmpty }
+    return StepCardContent.content(for: activity) != nil || picture(of: activity) != nil
   }
 
-  static func facts(_ activity: AgentActivity) -> NSAttributedString {
-    let font = NSFont.monospacedDigitSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .medium)
-    var pieces: [NSAttributedString] = []
+  static func fact(of activity: AgentActivity) -> NSAttributedString {
+    if ChatDeck.showsDiff(activity), let diff = activity.diff {
+      return PaletteChangeSummaryView.counts(added: diff.added, removed: diff.removed)
+    }
     if let exit = activity.exitCode, exit != 0 {
-      pieces.append(NSAttributedString(
-        string: String(localized: "Exit \(exit)"),
-        attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.previewDiffRemovedInk]))
+      return quietFact(String(localized: "Exit \(exit)"), ink: M.previewDiffRemovedInk)
     }
-    if activity.state != .running, let start = activity.startedAt, let end = activity.endedAt {
-      let seconds = end.timeIntervalSince(start)
-      if seconds >= 1, seconds < 24 * 3600 {
-        pieces.append(NSAttributedString(
-          string: PaletteTurnWork.duration(Int(seconds.rounded())),
-          attributes: [.font: font, .foregroundColor: PaletteInk.secondary]))
-      }
+    switch activity.state {
+    case .failed: return quietFact(String(localized: "Failed"), ink: M.previewDiffRemovedInk)
+    case .interrupted: return quietFact(String(localized: "Stopped"))
+    case .completed:
+      return ChatDeck.seconds(of: activity).map { quietFact(PaletteTurnWork.duration($0)) } ?? NSAttributedString()
+    case .pending, .running: return NSAttributedString()
     }
-    let words = NSMutableAttributedString()
-    for piece in pieces {
-      if words.length > 0 { words.append(NSAttributedString(string: "  ", attributes: [.font: font])) }
-      words.append(piece)
-    }
-    return words
   }
 
-  static func failureReason(_ activity: AgentActivity) -> String? {
-    guard activity.state == .failed, activity.kind != .command, let detail = activity.detail else { return nil }
-    let line = detail.split(whereSeparator: \.isNewline)
-      .map { $0.trimmingCharacters(in: .whitespaces) }
-      .first { !$0.isEmpty }
-    return line.map { String($0.prefix(120)) }
-  }
-
-  static func showsDiff(_ activity: AgentActivity) -> Bool {
-    guard let diff = activity.diff, !diff.lines.isEmpty, activity.plan == nil else { return false }
-    return activity.state != .failed
-  }
-
-  static func diffCounts(_ diff: FileDiff) -> NSAttributedString {
-    let font = NSFont.monospacedDigitSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .medium)
-    let words = NSMutableAttributedString()
-    if diff.added > 0 {
-      words.append(NSAttributedString(
-        string: "+\(diff.added)", attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.previewDiffAddedInk]))
-    }
-    if diff.removed > 0 {
-      if words.length > 0 { words.append(NSAttributedString(string: " ", attributes: [.font: font])) }
-      words.append(NSAttributedString(
-        string: "\u{2212}\(diff.removed)",
-        attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.previewDiffRemovedInk]))
-    }
-    return words
+  static func quietFact(_ words: String, ink: NSColor = PaletteInk.tertiary) -> NSAttributedString {
+    NSAttributedString(string: words, attributes: [
+      .font: roundedAppFont(size: M.stepCardFontSize).withMonospacedDigits, .foregroundColor: ink,
+    ])
   }
 
   static func showsSteps(_ activity: AgentActivity, isExpanded: Bool) -> Bool {
@@ -231,250 +99,130 @@ final class PaletteActivityRowView: NSView {
     return isExpanded || activity.state != .completed
   }
 
-  func apply(_ value: AgentActivity, isExpanded expanded: Bool) {
+  func apply(_ value: AgentActivity, in toggled: Set<String>) {
+    let wasOpen = isExpanded && !line.content.words.isEmpty
+    let expanded = Self.isOpen(value, in: toggled)
     activity = value
     isExpanded = expanded
-
-    let tint = Self.tint(for: value.state)
-    let isCompaction = value.name == AgentCompaction.toolName
-    let icon = isCompaction ? BolttyIcon.compact : Self.icon(for: value)
-    glyph.image = icon.image(
-      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityGlyphPointSize),
-      description: value.state.rawValue
-    )
-    glyph.contentTintColor = tint
-
+    showsAll = Self.showsAll(value, in: toggled)
     let opens = Self.opens(value)
-    let isBlock = Self.isBlock(value, isExpanded: expanded)
-    headline.stringValue = Self.headline(for: value, isExpanded: expanded)
-    headline.toolTip = value.files.first ?? value.name
-
-    button.isEnabled = opens
-    let head = isBlock ? AgentPaletteMetrics.previewActivityBlockHeadHeight : AgentPaletteMetrics.previewActivityRowHeight
-    headHeight.constant = head
-    buttonHeight.constant = head
-    applyInk()
-
-    let showsSteps = Self.showsSteps(value, isExpanded: expanded)
-    steps.isHidden = !showsSteps
-    steps.arrangedSubviews.forEach { $0.removeFromSuperview() }
-    if showsSteps {
-      for step in value.plan ?? [] { steps.addArrangedSubview(Self.stepRow(step)) }
-    }
-    if Self.showsDiff(value), let diff = value.diff {
-      counts.attributedStringValue = Self.diffCounts(diff)
-    } else {
-      counts.attributedStringValue = Self.facts(value)
-    }
-    counts.isHidden = counts.attributedStringValue.length == 0
-    let wasShut = detail.isHidden
-    detail.isHidden = value.plan != nil || !(opens && expanded)
-    if wasShut, !detail.isHidden {
-      MotionPreferences.fadeIn(detail, over: Motion.quick)
-    }
-    detail.attributedStringValue = detail.isHidden ? NSAttributedString() : Self.wellText(for: value)
-    picture.show(expanded ? Self.picture(of: value) : nil)
-    setAccessibilityRole(opens ? .disclosureTriangle : .staticText)
-    setAccessibilityLabel(headline.stringValue)
-    setAccessibilityValue(opens ? (expanded ? String(localized: "expanded") : String(localized: "collapsed")) : nil)
+    let isOpen = opens && expanded || Self.showsSteps(value, isExpanded: expanded)
+    line.show(PaletteWorkLine.Content(
+      icon: Self.icon(for: value),
+      iconInk: value.state == .failed ? M.failureCardAccent : PaletteInk.secondary,
+      words: ChatDeck.words(of: value, isOpen: isOpen),
+      fact: isOpen && ChatDeck.showsDiff(value) ? NSAttributedString() : Self.fact(of: value),
+      opens: opens, isOpen: isOpen, keepsChevron: false))
+    var fresh: [NSView] = []
+    syncCard(isOpen: isOpen, fresh: &fresh)
+    syncProse(isOpen: isOpen, fresh: &fresh)
+    syncPicture(isOpen: isOpen)
+    syncPlan(isOpen: Self.showsSteps(value, isExpanded: expanded), fresh: &fresh)
+    if !wasOpen { for view in fresh { MotionPreferences.fadeIn(view, over: Motion.quick) } }
     needsLayout = true
   }
 
-  static func isBlock(_ activity: AgentActivity, isExpanded: Bool) -> Bool {
-    if showsSteps(activity, isExpanded: isExpanded) { return true }
-    return isExpanded && opens(activity)
+  private func syncCard(isOpen: Bool, fresh: inout [NSView]) {
+    guard isOpen, StepCardContent.content(for: activity) != nil else {
+      card?.removeFromSuperview()
+      card = nil
+      return
+    }
+    let shown = card ?? {
+      let made = PaletteStepCardView()
+      made.onAsk = onAsk
+      made.onMore = { [weak self] in
+        guard let self else { return }
+        self.onToggle?(Self.moreKey(of: self.activity.id))
+      }
+      addSubview(made)
+      card = made
+      fresh.append(made)
+      return made
+    }()
+    shown.show(activity, showsAll: showsAll)
   }
 
-  static func headline(for activity: AgentActivity, isExpanded: Bool) -> String {
-    let kind = AgentActivityGroup.kind(of: activity)
-    let said: String
-    if isExpanded, activity.input != nil, kind == .command, opens(activity) {
-      said = activity.state == .running ? kind.progressive : kind.counted(1)
-    } else {
-      said = activity.saysOnlyItsName && !activity.isThought
-        ? AgentActivityGroup.sentence(for: activity) : activity.headline
+  private func syncProse(isOpen: Bool, fresh: inout [NSView]) {
+    guard isOpen, activity.isThought else {
+      prose?.removeFromSuperview()
+      prose = nil
+      return
     }
-    return failureReason(activity).map { "\(said) · \($0)" } ?? said
+    let shown = prose ?? {
+      let made = PaletteAnswerTextView()
+      addSubview(made)
+      prose = made
+      fresh.append(made)
+      return made
+    }()
+    shown.attributedStringValue = StepWords.thought(activity)
+  }
+
+  private func syncPicture(isOpen: Bool) {
+    guard isOpen, let url = Self.picture(of: activity) else {
+      picture?.removeFromSuperview()
+      picture = nil
+      return
+    }
+    let shown = picture ?? {
+      let made = PaletteStepPictureView()
+      addSubview(made)
+      picture = made
+      return made
+    }()
+    shown.show(url)
+  }
+
+  private func syncPlan(isOpen: Bool, fresh: inout [NSView]) {
+    plan?.removeFromSuperview()
+    let wasShown = plan != nil
+    plan = nil
+    guard isOpen, let steps = activity.plan else { return }
+    let list = NSStackView(views: steps.map(Self.stepRow))
+    list.orientation = .vertical
+    list.alignment = .leading
+    list.spacing = 0
+    addSubview(list)
+    plan = list
+    if !wasShown { fresh.append(list) }
+  }
+
+  override func layout() {
+    super.layout()
+    let width = bounds.width
+    line.frame = NSRect(x: 0, y: 0, width: width, height: M.workLineHeight)
+    var y = M.workLineHeight + M.stepCardTop
+    if let card {
+      let height = PaletteStepCardView.height(for: activity, showsAll: showsAll, width: width)
+      card.frame = NSRect(x: 0, y: y, width: width, height: height)
+      y += height + M.stepPictureGap
+    }
+    if let prose {
+      let room = Self.proseWidth(in: width)
+      prose.place(at: NSPoint(x: M.workLineIndent, y: M.workLineHeight), width: room)
+    }
+    if let picture, let url = picture.url {
+      picture.frame = NSRect(origin: NSPoint(x: 0, y: y), size: Self.pictureSize(url, width: width))
+    }
+    if let plan {
+      plan.frame = NSRect(
+        x: M.workLineIndent, y: M.workLineHeight, width: max(0, width - M.workLineIndent),
+        height: CGFloat(activity.plan?.count ?? 0) * M.workLineHeight)
+    }
   }
 
   func setWidth(_ width: CGFloat, height: CGFloat) {
-    detail.preferredMaxLayoutWidth = Self.detailWidth(in: width)
     guard abs(rowHeight.constant - height) > 0.5 else { return }
     rowHeight.constant = height
     needsLayout = true
   }
 
-  static func shown(_ detail: String, hiddenLines: Int = 0) -> String {
-    let trimmed = TerminalText.clean(detail).trimmingCharacters(in: .whitespacesAndNewlines)
-    let lines = trimmed.split(separator: "\n", omittingEmptySubsequences: false)
-    let cap = AgentPaletteMetrics.previewActivityDetailLineCap
-    let more = max(0, lines.count - cap) + hiddenLines
-    guard more > 0 else { return trimmed }
-    let kept = lines.prefix(cap).joined(separator: "\n")
-    return kept + "\n… " + String(localized: "\(more) more lines")
-  }
-
-  private static func wellText(for activity: AgentActivity) -> NSAttributedString {
-    if showsDiff(activity), let diff = activity.diff { return diffText(diff) }
-    let text = NSMutableAttributedString()
-    func add(_ piece: NSAttributedString) {
-      guard piece.length > 0 else { return }
-      if text.length > 0 { text.append(NSAttributedString(string: "\n", attributes: piece.attributes(at: 0, effectiveRange: nil))) }
-      text.append(piece)
-    }
-    if let input = activity.input { add(inputText(input, kind: AgentActivityGroup.kind(of: activity))) }
-    if let run = activity.subagent {
-      add(runText(run))
-    } else if let detail = activity.detail, !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      add(detailText(
-        detail, hiddenLines: activity.hiddenLines ?? 0, isProse: activity.isThought, isCut: isCut(activity)))
-    }
-    return text
-  }
-
-  private static func indent(of text: String, font: NSFont) -> CGFloat {
-    ceil((text as NSString).size(withAttributes: [.font: font]).width)
-  }
-
-  private static func inputText(_ input: String, kind: AgentActivityGroup.Kind) -> NSAttributedString {
-    let paragraph = NSMutableParagraphStyle()
-    paragraph.lineBreakMode = .byWordWrapping
-    paragraph.paragraphSpacing = AgentPaletteMetrics.previewActivityInputSpacing
-    let isCode = kind == .command || kind == .search
-    let font = isCode
-      ? NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .medium)
-      : roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
-    let lineHeight = isCode
-      ? AgentPaletteMetrics.previewActivityDetailLineHeight : AgentPaletteMetrics.previewActivityThoughtLineHeight
-    paragraph.minimumLineHeight = lineHeight
-    paragraph.maximumLineHeight = lineHeight
-    if kind == .command { paragraph.headIndent = indent(of: "$ ", font: font) }
-    let lines = input.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n", omittingEmptySubsequences: false)
-    var shown = lines.prefix(AgentPaletteMetrics.previewActivityInputLineCap).joined(separator: "\n")
-    if lines.count > AgentPaletteMetrics.previewActivityInputLineCap { shown += " …" }
-    return NSAttributedString(
-      string: kind == .command ? "$ " + shown : shown,
-      attributes: [
-        .font: font,
-        .foregroundColor: isCode ? PaletteInk.primary : PaletteInk.tertiary,
-        .paragraphStyle: paragraph,
-      ])
-  }
-
-  private static func runText(_ run: SubagentRun) -> NSAttributedString {
-    let paragraph = NSMutableParagraphStyle()
-    paragraph.lineBreakMode = .byWordWrapping
-    paragraph.minimumLineHeight = AgentPaletteMetrics.previewActivityThoughtLineHeight
-    paragraph.maximumLineHeight = AgentPaletteMetrics.previewActivityThoughtLineHeight
-    let font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
-    let text = NSMutableAttributedString()
-    var lines = run.steps.map { "· " + $0 }
-    if let doing = run.doing, doing != run.steps.last { lines.append("· " + doing + "…") }
-    text.append(NSAttributedString(
-      string: lines.joined(separator: "\n"),
-      attributes: [.font: font, .foregroundColor: PaletteInk.secondary, .paragraphStyle: paragraph]))
-    if let result = run.result?.trimmingCharacters(in: .whitespacesAndNewlines), !result.isEmpty {
-      let spaced = paragraph.mutableCopy() as! NSMutableParagraphStyle
-      spaced.paragraphSpacingBefore = lines.isEmpty ? 0 : AgentPaletteMetrics.previewActivityInputSpacing
-      text.append(NSAttributedString(
-        string: (lines.isEmpty ? "" : "\n") + shown(result),
-        attributes: [.font: font, .foregroundColor: PaletteInk.primary, .paragraphStyle: spaced]))
-    }
-    return text
-  }
-
-  static func diffText(_ diff: FileDiff) -> NSAttributedString {
-    let paragraph = NSMutableParagraphStyle()
-    paragraph.lineBreakMode = .byWordWrapping
-    paragraph.minimumLineHeight = AgentPaletteMetrics.previewActivityDetailLineHeight
-    paragraph.maximumLineHeight = AgentPaletteMetrics.previewActivityDetailLineHeight
-    let font = NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular)
-    paragraph.headIndent = indent(of: "  ", font: font)
-    let lines = diff.lines.split(separator: "\n", omittingEmptySubsequences: false)
-    let cap = AgentPaletteMetrics.previewActivityDiffLineCap
-    let text = NSMutableAttributedString()
-    for (index, line) in lines.prefix(cap).enumerated() {
-      let ink: NSColor
-      var shown = String(line)
-      if line == FileDiff.hunkBreak {
-        ink = PaletteInk.tertiary
-        shown = "\u{22EF}"
-      } else if line.hasPrefix("+") {
-        ink = AgentPaletteMetrics.previewDiffAddedInk
-      } else if line.hasPrefix("-") {
-        ink = AgentPaletteMetrics.previewDiffRemovedInk
-      } else {
-        ink = PaletteInk.secondary
-      }
-      text.append(NSAttributedString(
-        string: (index > 0 ? "\n" : "") + shown,
-        attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]))
-    }
-    let more = max(0, lines.count - cap) + diff.hiddenLines
-    if more > 0 {
-      text.append(NSAttributedString(
-        string: "\n… " + String(localized: "\(more) more lines"),
-        attributes: [.font: font, .foregroundColor: PaletteInk.secondary, .paragraphStyle: paragraph]))
-    }
-    return text
-  }
-
-  private static func detailText(
-    _ raw: String, hiddenLines: Int = 0, isProse: Bool = false, isCut: Bool = false
-  ) -> NSAttributedString {
-    let font = isProse
-      ? roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
-      : NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.previewActivityDetailFontSize, weight: .regular)
-    let paragraph = NSMutableParagraphStyle()
-    paragraph.lineBreakMode = .byWordWrapping
-    let lineHeight = isProse
-      ? AgentPaletteMetrics.previewActivityThoughtLineHeight : AgentPaletteMetrics.previewActivityDetailLineHeight
-    paragraph.minimumLineHeight = lineHeight
-    paragraph.maximumLineHeight = lineHeight
-    if !isProse { paragraph.headIndent = indent(of: "  ", font: font) }
-    var words = shown(raw, hiddenLines: hiddenLines)
-    if isCut, words == TerminalText.clean(raw).trimmingCharacters(in: .whitespacesAndNewlines) { words += "\n…" }
-    let text = NSMutableAttributedString(
-      string: words,
-      attributes: [
-        .font: font,
-        .foregroundColor: PaletteInk.secondary,
-        .paragraphStyle: paragraph,
-      ]
-    )
-    guard !isProse else { return text }
-    for (range, ink) in CodeHighlighting.outputSpans(in: text.string as NSString) {
-      text.addAttribute(.foregroundColor, value: ink.color, range: range)
-    }
-    return text
-  }
-
   static func icon(for activity: AgentActivity) -> BolttyIcon {
-    switch activity.state {
-    case .pending: return .circleDotted
-    case .running: return .circleDashed
-    case .failed: return .warning
-    case .interrupted: return .circle
-    case .completed: break
-    }
+    if activity.state == .failed { return .warning }
+    if activity.name == AgentCompaction.toolName { return .compact }
     if activity.isThought { return .brain }
-    switch AgentActivityGroup.kind(of: activity) {
-    case .edit: return .pencil
-    case .browse: return .link
-    case .read: return .doc
-    case .search: return .magnifier
-    case .command: return .terminal
-    case .agent: return .sparkles
-    case .other: return .checkCircle
-    }
-  }
-
-  private static func tint(for state: AgentActivity.State) -> NSColor {
-    switch state {
-    case .failed: return AgentPaletteMetrics.failureCardAccent
-    case .completed: return PaletteInk.secondary
-    case .pending, .running, .interrupted: return PaletteInk.tertiary
-    }
+    return DeckIcons.icon(for: AgentActivityGroup.kind(of: activity))
   }
 
   private static func stepRow(_ step: PlanStep) -> NSView {
@@ -487,11 +235,11 @@ final class PaletteActivityRowView: NSView {
     glyph.translatesAutoresizingMaskIntoConstraints = false
     glyph.imageScaling = .scaleProportionallyDown
     glyph.image = icon.image(
-      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityGlyphPointSize), description: step.status.rawValue)
+      size: M.workLineIconSide, description: step.status.rawValue)
     glyph.contentTintColor = tint
     let label = NSTextField(labelWithString: step.text)
     label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
+    label.font = roundedAppFont(size: M.workLineFontSize)
     label.textColor = tint
     label.lineBreakMode = .byTruncatingTail
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -499,12 +247,12 @@ final class PaletteActivityRowView: NSView {
     let row = NSStackView(views: [glyph, label])
     row.orientation = .horizontal
     row.alignment = .centerY
-    row.spacing = AgentPaletteMetrics.previewActivityRowSpacing * 2
+    row.spacing = M.workLineIconGap
     row.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
-      row.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewActivityRowHeight),
-      glyph.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewActivityGlyphSize),
-      glyph.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewActivityGlyphSize),
+      row.heightAnchor.constraint(equalToConstant: M.workLineHeight),
+      glyph.widthAnchor.constraint(equalToConstant: M.workLineIconSide),
+      glyph.heightAnchor.constraint(equalToConstant: M.workLineIconSide),
     ])
     row.setAccessibilityElement(true)
     let status = switch step.status {
@@ -516,26 +264,21 @@ final class PaletteActivityRowView: NSView {
     return row
   }
 
-  private static func detailWidth(in width: CGFloat) -> CGFloat {
-    max(width - AgentPaletteMetrics.previewActivityBlockInset * 2, 1)
-  }
+  private static func proseWidth(in width: CGFloat) -> CGFloat { max(1, width - M.workLineIndent) }
 
-  static func height(for activity: AgentActivity, width: CGFloat, isExpanded: Bool) -> CGFloat {
-    guard isBlock(activity, isExpanded: isExpanded) else { return AgentPaletteMetrics.previewActivityRowHeight }
-    let head = AgentPaletteMetrics.previewActivityBlockHeadHeight
-    let foot = AgentPaletteMetrics.previewActivityBlockInset
+  static func height(for activity: AgentActivity, width: CGFloat, toggled: Set<String>) -> CGFloat {
+    let head = M.workLineHeight
+    let isExpanded = isOpen(activity, in: toggled)
     if showsSteps(activity, isExpanded: isExpanded) {
-      return head + CGFloat(activity.plan?.count ?? 0) * AgentPaletteMetrics.previewActivityRowHeight + foot
+      return head + CGFloat(activity.plan?.count ?? 0) * M.workLineHeight + M.stepCardBottom
     }
     guard isExpanded, opens(activity) else { return head }
-    let text = wellText(for: activity)
-    let measured = text.length == 0 ? 0 : ceil(text.boundingRect(
-      with: NSSize(width: detailWidth(in: width), height: .greatestFiniteMagnitude),
-      options: [.usesLineFragmentOrigin, .usesFontLeading]
-    ).height)
-    guard let url = picture(of: activity) else { return head + measured + foot }
-    let gap = measured > 0 ? AgentPaletteMetrics.previewActivityPictureGap : 0
-    return head + measured + gap + pictureSize(url, width: detailWidth(in: width)).height + foot
+    if activity.isThought {
+      return head + PaletteAnswerText.height(of: StepWords.thought(activity), width: proseWidth(in: width)) + M.stepCardBottom
+    }
+    let card = PaletteStepCardView.height(for: activity, showsAll: showsAll(activity, in: toggled), width: width)
+    let shown = picture(of: activity).map { pictureSize($0, width: width).height } ?? 0
+    return head + M.stepCardTop + card + (card > 0 && shown > 0 ? M.stepPictureGap : 0) + shown + M.stepCardBottom
   }
 
   private static var pixelSizes: [String: CGSize] = [:]
@@ -571,7 +314,7 @@ final class PaletteActivityRowView: NSView {
     guard let pixels = pixelSize(of: url) else { return .zero }
     let scale = NSScreen.main?.backingScaleFactor ?? 2
     let natural = CGSize(width: pixels.width / scale, height: pixels.height / scale)
-    let fit = min(1, width / natural.width, AgentPaletteMetrics.previewActivityPictureMaxHeight / natural.height)
+    let fit = min(1, width / natural.width, AgentPaletteMetrics.stepPictureMaxHeight / natural.height)
     return CGSize(width: floor(natural.width * fit), height: floor(natural.height * fit))
   }
 }
@@ -600,7 +343,7 @@ final class PaletteStepPictureView: NSView {
     guard let value else { return }
     setAccessibilityLabel(value.lastPathComponent)
     toolTip = nil
-    FileThumbnails.shared.thumbnail(of: value, side: AgentPaletteMetrics.previewActivityPictureMaxHeight * 2) {
+    FileThumbnails.shared.thumbnail(of: value, side: AgentPaletteMetrics.stepPictureMaxHeight * 2) {
       [weak self] image in
       guard let self, self.url == value else { return }
       self.layer?.contents = image
@@ -610,7 +353,7 @@ final class PaletteStepPictureView: NSView {
 
   override func layout() {
     super.layout()
-    layer?.applyPaletteCorner(radius: AgentPaletteMetrics.previewActivityPictureCornerRadius)
+    layer?.applyPaletteCorner(radius: AgentPaletteMetrics.stepPictureCornerRadius)
   }
 
   override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
@@ -628,197 +371,134 @@ final class PaletteStepPictureView: NSView {
 }
 
 final class PaletteActivityGroupView: NSView {
+  typealias M = AgentPaletteMetrics
+
   var onToggle: ((String) -> Void)?
+  var onAsk: ((String) -> Void)? {
+    didSet { for row in rows { row.onAsk = onAsk } }
+  }
 
   private(set) var activities: [AgentActivity]
   private(set) var isExpanded = false
   private(set) var rows: [PaletteActivityRowView] = []
+  private var expanded: Set<String> = []
+  private var live: PaletteWorkLine.Content?
 
-  private let chevron = NSImageView()
-  private let warning = NSImageView()
-  private let headline = NSTextField(labelWithString: "")
-  private let button = PaletteDisclosureButton()
-  private let list = NSStackView()
+  static let liveID = "live"
+
+  private let line = PaletteWorkLine()
   private let thread = NSView()
   private var rowHeight: NSLayoutConstraint!
-  private var headlineLeading: NSLayoutConstraint!
-  private var listTop: NSLayoutConstraint!
-  private let showsHead: Bool
 
-  var groupID: String { AgentActivityGroup.id(of: activities) }
-  var headlineForTesting: String { headline.stringValue }
-  var isOpenForTesting: Bool { !list.isHidden }
+  var groupID: String { live == nil ? AgentActivityGroup.id(of: activities) : Self.liveID }
+  var headlineForTesting: String { AgentActivityGroup.summary(of: activities) }
+  var isOpenForTesting: Bool { isExpanded }
   func pressForTesting() { didPress() }
 
-  init(activities: [AgentActivity], expanded: Set<String>, showsHead: Bool = true) {
+  override var isFlipped: Bool { true }
+
+  init(activities: [AgentActivity], expanded: Set<String>) {
     self.activities = activities
-    self.showsHead = showsHead
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
-
-    thread.translatesAutoresizingMaskIntoConstraints = false
     thread.wantsLayer = true
-    thread.layer?.backgroundColor = AgentPaletteMetrics.previewWorkThreadFill.cgColor
-
-    headline.translatesAutoresizingMaskIntoConstraints = false
-    let font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
-    headline.font = font
-    headline.lineBreakMode = .byTruncatingTail
-    headline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    for glyph in [chevron, warning] {
-      glyph.translatesAutoresizingMaskIntoConstraints = false
-      glyph.imageScaling = .scaleProportionallyDown
-    }
-    warning.image = BolttyIcon.warning.image(
-      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityGlyphPointSize), description: String(localized: "Something failed"))
-    warning.contentTintColor = AgentPaletteMetrics.failureCardAccent
-
-    button.translatesAutoresizingMaskIntoConstraints = false
-    button.isBordered = false
-    button.title = ""
-    button.target = self
-    button.action = #selector(didPress)
-    button.onHover = { [weak self] _ in self?.applyInk() }
-    button.onPress = { [weak self] _ in self?.applyInk() }
-
-    list.translatesAutoresizingMaskIntoConstraints = false
-    list.orientation = .vertical
-    list.alignment = .leading
-    list.spacing = AgentPaletteMetrics.previewActivityBlockSpacing
-
-    for view in [thread, chevron, warning, headline, list, button] as [NSView] { addSubview(view) }
-    let middle = AgentPaletteMetrics.previewWorkPillHeight / 2
-    headlineLeading = headline.leadingAnchor.constraint(
-      equalTo: leadingAnchor, constant: AgentPaletteMetrics.previewWorkPillTextInset)
-    NSLayoutConstraint.activate([
-      chevron.leadingAnchor.constraint(
-        equalTo: headline.trailingAnchor, constant: AgentPaletteMetrics.previewWorkPillChevronGap),
-      chevron.trailingAnchor.constraint(
-        lessThanOrEqualTo: trailingAnchor, constant: -AgentPaletteMetrics.previewWorkPillTrailingInset),
-      chevron.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewWorkPillChevronWidth),
-      chevron.centerYAnchor.constraint(equalTo: topAnchor, constant: middle),
-      warning.leadingAnchor.constraint(
-        equalTo: leadingAnchor, constant: AgentPaletteMetrics.previewWorkPillTextInset),
-      warning.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewActivityGlyphSize),
-      warning.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
-      headlineLeading,
-      headline.firstBaselineAnchor.constraint(
-        equalTo: topAnchor, constant: middle + font.capHeight / 2),
-      button.leadingAnchor.constraint(equalTo: leadingAnchor),
-      button.trailingAnchor.constraint(equalTo: chevron.trailingAnchor),
-      button.topAnchor.constraint(equalTo: topAnchor),
-      button.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewWorkPillHeight),
-      thread.leadingAnchor.constraint(
-        equalTo: leadingAnchor, constant: AgentPaletteMetrics.previewWorkThreadX),
-      thread.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewWorkThreadWidth),
-      thread.topAnchor.constraint(equalTo: list.topAnchor),
-      thread.bottomAnchor.constraint(equalTo: bottomAnchor),
-      list.leadingAnchor.constraint(
-        equalTo: leadingAnchor, constant: Self.listInset(showsHead: showsHead)),
-      list.trailingAnchor.constraint(
-        equalTo: trailingAnchor, constant: -AgentPaletteMetrics.previewWorkPillTrailingInset),
-    ])
-    listTop = list.topAnchor.constraint(equalTo: topAnchor, constant: Self.listTop(showsHead: showsHead))
-    listTop.isActive = true
-    for head in [chevron, warning, headline, button] as [NSView] { head.isHidden = !showsHead }
-    if !showsHead { setAccessibilityElement(false) }
-    rowHeight = heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.previewWorkPillHeight)
+    thread.layer?.backgroundColor = M.workThreadFill.cgColor
+    line.onPress = { [weak self] in self?.didPress() }
+    addSubview(thread)
+    addSubview(line)
+    rowHeight = heightAnchor.constraint(equalToConstant: M.workLineHeight)
     rowHeight.isActive = true
-    if showsHead {
-      setAccessibilityElement(true)
-      setAccessibilityRole(.disclosureTriangle)
-    }
+    setAccessibilityElement(false)
     apply(activities, expanded: expanded)
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  @objc private func didPress() { onToggle?(groupID) }
+  private func didPress() { onToggle?(groupID) }
 
-  private func applyInk() {
-    let lit = button.isHovered && !button.isPressed
-    headline.textColor = button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
-    chevron.contentTintColor = lit ? PaletteInk.secondary : PaletteInk.tertiary
+  static func hasHead(_ activities: [AgentActivity]) -> Bool {
+    activities.lazy.filter { !$0.isThought }.count > 1
   }
 
-  func apply(_ value: [AgentActivity], expanded: Set<String>) {
+  static func drawn(_ activities: [AgentActivity]) -> [AgentActivity] {
+    let said = activities.filter { !$0.isThought || PaletteActivityRowView.opens($0) || $0.summary != String(localized: "Thought") }
+    return said.isEmpty ? Array(activities.prefix(1)) : said
+  }
+
+  func apply(_ value: [AgentActivity], expanded ids: Set<String>, live head: PaletteWorkLine.Content? = nil) {
     activities = value
-    isExpanded = !showsHead || expanded.contains(groupID)
-
-    let failed = value.contains { $0.state == .failed }
-    warning.isHidden = !failed || !showsHead
-    headlineLeading.constant = AgentPaletteMetrics.previewWorkPillTextInset
-      + (failed ? AgentPaletteMetrics.previewActivityGlyphSize + AgentPaletteMetrics.previewActivityRowSpacing * 3 : 0)
-    headline.stringValue = AgentActivityGroup.summary(of: value)
-    headline.toolTip = value.filter { !$0.isThought }.map(\.headline).joined(separator: "\n")
-    chevron.image = (isExpanded ? BolttyIcon.chevronUp : .chevronDown).image(
-      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewWorkPillChevronPointSize),
-      description: isExpanded ? String(localized: "Hide steps") : String(localized: "Show steps")
-    )
-    applyInk()
-
-    if rows.map(\.activity.id) != value.map(\.id) {
-      rows.forEach { $0.removeFromSuperview() }
-      rows = value.map { activity in
-        let row = PaletteActivityRowView(
-          activity: activity, isExpanded: PaletteActivityRowView.isOpen(activity, in: expanded))
+    expanded = ids
+    live = head
+    let hasHead = head != nil || Self.hasHead(value)
+    let wasShut = !isExpanded
+    isExpanded = head?.isOpen ?? (!hasHead || ids.contains(groupID))
+    line.isHidden = !hasHead
+    if let head {
+      line.show(head)
+    } else if hasHead {
+      let first = value.first { !$0.isThought } ?? value[0]
+      line.show(PaletteWorkLine.Content(
+        icon: DeckIcons.icon(for: AgentActivityGroup.kind(of: first)),
+        words: AgentActivityGroup.summary(of: value), isOpen: isExpanded))
+    }
+    thread.isHidden = !hasHead || !isExpanded
+    let shown = isExpanded ? Self.drawn(value) : []
+    if rows.map(\.activity.id) != shown.map(\.id) {
+      let kept = Dictionary(rows.map { ($0.activity.id, $0) }, uniquingKeysWith: { first, _ in first })
+      let ids = Set(shown.map(\.id))
+      for row in rows where !ids.contains(row.activity.id) { row.removeFromSuperview() }
+      rows = shown.map { activity in
+        if let row = kept[activity.id] { return row }
+        let row = PaletteActivityRowView(activity: activity, toggled: expanded)
+        row.translatesAutoresizingMaskIntoConstraints = true
         row.onToggle = { [weak self] id in self?.onToggle?(id) }
-        list.addArrangedSubview(row)
-        row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+        row.onAsk = onAsk
+        addSubview(row)
+        MotionPreferences.fadeIn(row, over: Motion.quick)
         return row
       }
+      if wasShut, hasHead { MotionPreferences.fadeIn(thread, over: Motion.quick) }
     }
-    for (row, activity) in zip(rows, value) {
-      row.apply(activity, isExpanded: PaletteActivityRowView.isOpen(activity, in: expanded))
-    }
-    let wasShut = list.isHidden
-    list.isHidden = !isExpanded
-    thread.isHidden = !isExpanded || !showsHead
-    if wasShut, isExpanded {
-      MotionPreferences.fadeIn(list, over: Motion.quick)
-      if showsHead { MotionPreferences.fadeIn(thread, over: Motion.quick) }
-    }
-    setAccessibilityLabel(headline.stringValue)
-    setAccessibilityValue(isExpanded ? String(localized: "expanded") : String(localized: "collapsed"))
+    for (row, activity) in zip(rows, shown) { row.apply(activity, in: expanded) }
     needsLayout = true
   }
 
-  func setWidth(_ width: CGFloat, height: CGFloat, expanded: Set<String>) {
-    let inner = Self.listWidth(in: width, showsHead: showsHead)
+  override func layout() {
+    super.layout()
+    let hasHead = !line.isHidden
+    line.frame = NSRect(x: 0, y: 0, width: bounds.width, height: M.workLineHeight)
+    let inset = hasHead ? M.workLineIndent : 0
+    let width = max(0, bounds.width - inset)
+    var y = hasHead ? M.workLineHeight + M.workListTop : 0
+    let top = y
     for row in rows {
-      row.setWidth(inner, height: PaletteActivityRowView.height(
-        for: row.activity, width: inner, isExpanded: PaletteActivityRowView.isOpen(row.activity, in: expanded)))
+      let height = PaletteActivityRowView.height(for: row.activity, width: width, toggled: expanded)
+      row.setWidth(width, height: height)
+      row.frame = NSRect(x: inset, y: y, width: width, height: height)
+      y += height + M.workListGap
     }
+    let x = (M.workLineIconSide - M.workThreadWidth) / 2
+    thread.frame = NSRect(x: x, y: top, width: M.workThreadWidth, height: max(0, y - M.workListGap - top))
+    thread.layer?.applyPaletteCorner(radius: M.workThreadWidth / 2)
+  }
+
+  func setWidth(_ width: CGFloat, height: CGFloat) {
     guard abs(rowHeight.constant - height) > 0.5 else { return }
     rowHeight.constant = height
     needsLayout = true
   }
 
-  private static func listInset(showsHead: Bool) -> CGFloat {
-    showsHead ? AgentPaletteMetrics.previewWorkListInset : 0
-  }
-
-  private static func listWidth(in width: CGFloat, showsHead: Bool) -> CGFloat {
-    width - listInset(showsHead: showsHead) - AgentPaletteMetrics.previewWorkPillTrailingInset
-  }
-
-  private static func listTop(showsHead: Bool) -> CGFloat {
-    showsHead ? AgentPaletteMetrics.previewWorkPillListTop : AgentPaletteMetrics.workingLineListTop
-  }
-
   static func height(
-    for activities: [AgentActivity], width: CGFloat, expanded: Set<String>, showsHead: Bool = true
+    for activities: [AgentActivity], width: CGFloat, expanded: Set<String>, live: PaletteWorkLine.Content? = nil
   ) -> CGFloat {
-    let head = AgentPaletteMetrics.previewWorkPillHeight
-    guard !showsHead || expanded.contains(AgentActivityGroup.id(of: activities)) else { return head }
-    let inner = listWidth(in: width, showsHead: showsHead)
-    let rows = activities.reduce(CGFloat(0)) {
-      $0 + PaletteActivityRowView.height(
-        for: $1, width: inner, isExpanded: PaletteActivityRowView.isOpen($1, in: expanded))
+    let hasHead = live != nil || hasHead(activities)
+    guard live?.isOpen ?? (!hasHead || expanded.contains(AgentActivityGroup.id(of: activities))) else {
+      return M.workLineHeight
     }
-    return listTop(showsHead: showsHead) + rows
-      + CGFloat(max(activities.count - 1, 0)) * AgentPaletteMetrics.previewActivityBlockSpacing
-      + AgentPaletteMetrics.previewWorkPillListBottomInset
+    let shown = drawn(activities)
+    let inner = width - (hasHead ? M.workLineIndent : 0)
+    let rows = shown.reduce(CGFloat(0)) { $0 + PaletteActivityRowView.height(for: $1, width: inner, toggled: expanded) }
+    return (hasHead ? M.workLineHeight + M.workListTop : 0) + rows + CGFloat(max(shown.count - 1, 0)) * M.workListGap
   }
 }

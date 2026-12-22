@@ -25,7 +25,7 @@ final class MentionPreview: NSView {
     super.init(frame: frame)
     let glass = PaletteGlassHost(
       content: content, cornerRadius: AgentPaletteMetrics.mentionCornerRadius,
-      style: .bolttyAIPrompt(clearGlass: false))
+      style: .bolttyAIPrompt)
     addSubview(glass)
     NSLayoutConstraint.activate([
       glass.leadingAnchor.constraint(equalTo: leadingAnchor),

@@ -535,12 +535,13 @@ final class ConversationStore: ObservableObject {
     in conversationID: UUID,
     openInteractions: [PendingInteraction]
   ) {
-    let messages = messages.map { message -> ConversationMessage in
+    let read = messages.map { message -> ConversationMessage in
       var kept = message
       kept.keepOnlyWhatIsShown()
       return kept
     }
     var transcript = transcript(id: conversationID)
+    let messages = ConversationMessage.keepingEditPlaces(read, seenIn: transcript.messages)
     let carrying = messages.filter { $0.carriedFrom != nil }
     let carried = carrying.isEmpty ? transcript.messages.filter { $0.carriedFrom != nil } : carrying
     var byID = Dictionary(

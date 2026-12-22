@@ -24,6 +24,11 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   keeps no tool results. 1.x sessions in `~/.grok/sessions` are still read there; one
   without `rewind_points.jsonl` does not load in 2.0 ("Path not found"), so its chat goes
   on in a new session.
+- A finished edit says where it stands: its `diff` content carries `_meta.details`
+  (`old_string`, `old_line`, `new_string`, `new_line`, counted from 1; all 101 in 1.x's
+  `updates.jsonl`, not yet recorded on 2.0), read by `ACPToolCall.diff(of:)`; an empty `old_string`
+  is a new file. The update before it has the texts alone, and so has 1.x's `chat_history.jsonl`,
+  so a re-read keeps the place seen live (`ConversationMessage.keepingEditPlaces`).
 - Grok mints session ids (`session/new`). `session/load` replays history as
   notifications into the asking process and is **not** a read. 2.0.25 offers `resume`,
   `close` and `list` in `initialize`'s `sessionCapabilities`: `session/resume` loads with no

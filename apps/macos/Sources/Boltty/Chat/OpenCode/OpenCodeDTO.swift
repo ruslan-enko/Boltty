@@ -190,6 +190,7 @@ enum OpenCodeDTO {
     var output: String?
     var error: StringOrObject?
     var input: JSONValue?
+    var metadata: JSONValue?
     var attachments: [EventPart]?
   }
 

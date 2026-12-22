@@ -14,6 +14,17 @@ final class GlassPillLabelButton: PaletteIconButton {
     }
   }
 
+  var trailingIcon: BolttyIcon? {
+    didSet {
+      applyTitle()
+      invalidateIntrinsicContentSize()
+    }
+  }
+
+  var isBare = false {
+    didSet { if isBare != oldValue { applyChrome() } }
+  }
+
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     configure()
@@ -41,6 +52,11 @@ final class GlassPillLabelButton: PaletteIconButton {
       hoverBackground = NSColor.white.withAlphaComponent(0.85)
       restingTint = .black
       hoverTint = .black
+    } else if isBare {
+      restingBackground = .clear
+      hoverBackground = NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.06))
+      restingTint = PaletteInk.secondary
+      hoverTint = .white
     } else {
       restingBackground = NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.04))
       hoverBackground = NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.09))
@@ -88,23 +104,33 @@ final class GlassPillLabelButton: PaletteIconButton {
     }
     let words = NSMutableAttributedString()
     let font = roundedAppFont(size: titleFontSize, weight: .medium)
-    if let leadingIcon,
-       let picture = leadingIcon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.deckActionIcon), colour: colour) {
-      let attachment = NSTextAttachment()
-      attachment.image = picture
-      let side = picture.size.height
-      attachment.bounds = NSRect(x: 0, y: (font.capHeight - side) / 2, width: picture.size.width, height: side)
-      words.append(NSAttributedString(attachment: attachment))
-      let gap = NSTextAttachment()
-      gap.image = NSImage(size: NSSize(width: AgentPaletteMetrics.deckActionIconGap, height: 1))
-      gap.bounds = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.deckActionIconGap, height: 1)
-      words.append(NSAttributedString(attachment: gap))
+    if let icon = leadingIcon.flatMap({ Self.picture(of: $0, colour: colour, font: font) }) {
+      words.append(icon)
+      words.append(Self.gap)
     }
-    words.append(NSAttributedString(
-      string: word,
-      attributes: [.font: roundedAppFont(size: titleFontSize, weight: .medium), .foregroundColor: colour]
-    ))
+    words.append(NSAttributedString(string: word, attributes: [.font: font, .foregroundColor: colour]))
+    if let icon = trailingIcon.flatMap({ Self.picture(of: $0, colour: colour, font: font) }) {
+      words.append(Self.gap)
+      words.append(icon)
+    }
     attributedTitle = words
+  }
+
+  private static func picture(of icon: BolttyIcon, colour: NSColor, font: NSFont) -> NSAttributedString? {
+    guard let picture = icon.image(
+      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.deckActionIcon), colour: colour) else { return nil }
+    let attachment = NSTextAttachment()
+    attachment.image = picture
+    let side = picture.size.height
+    attachment.bounds = NSRect(x: 0, y: (font.capHeight - side) / 2, width: picture.size.width, height: side)
+    return NSAttributedString(attachment: attachment)
+  }
+
+  private static var gap: NSAttributedString {
+    let gap = NSTextAttachment()
+    gap.image = NSImage(size: NSSize(width: AgentPaletteMetrics.deckActionIconGap, height: 1))
+    gap.bounds = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.deckActionIconGap, height: 1)
+    return NSAttributedString(attachment: gap)
   }
 
   override var intrinsicContentSize: NSSize {

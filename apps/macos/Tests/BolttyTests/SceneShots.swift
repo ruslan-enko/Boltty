@@ -167,15 +167,38 @@ struct Scene {
       scroll.reflectScrolledClipView(clip)
       try await Task.sleep(for: .seconds(0.4))
     },
-    Scene(name: "chat-turn-open", summary: "a finished turn's work row opened: its steps, one opened in place") { stage in
-      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
-      try await Task.sleep(for: .seconds(0.3))
-      guard let row = SceneViews.first(PaletteTurnWorkView.self, in: stage.view) else { return }
-      row.pressForTesting()
+    Scene(name: "chat-turn", summary: "a long finished turn folded: Worked for, the final answer, the files it edited") { stage in
+      stage.open(SceneTurn.mesh(in: stage)) { $0.canUndo = true }
+    },
+    Scene(name: "chat-turn-open", summary: "that turn open: what was said between its runs, one folded, one open at a command that failed") { stage in
+      try await SceneTurn.open(in: stage)
+      try await SceneTurn.press(["x3"], in: stage)
+    },
+    Scene(name: "chat-turn-steps", summary: "that turn open at its first run: a file it created and a command it ran, both open") { stage in
+      try await SceneTurn.open(in: stage)
+      try await SceneTurn.press(["w1", "x1"], in: stage)
+      let scroll = stage.view.previewCardForTesting.transcriptScroll
+      scroll.contentView.scroll(to: NSPoint(x: 0, y: 130))
+      scroll.reflectScrolledClipView(scroll.contentView)
       try await Task.sleep(for: .seconds(0.2))
-      SceneViews.all(TurnStepRow.self, in: stage.view).last?.accessibilityPerformPress()
+    },
+    Scene(name: "chat-turn-changes", summary: "the edited-files card with two files open to their lines") { stage in
+      stage.open(SceneTurn.mesh(in: stage)) { $0.canUndo = true }
       try await Task.sleep(for: .seconds(0.3))
+      for name in ["profile_mesh.py", "walls.py"] {
+        let rows = SceneViews.all(PaletteChangeRowView.self, in: stage.view)
+        guard let row = rows.first(where: { $0.file?.path.hasSuffix(name) == true }) else { continue }
+        ScenePointer.click(row)
+        try await Task.sleep(for: .seconds(0.6))
+      }
+      try await Task.sleep(for: .seconds(0.8))
       stage.view.previewCardForTesting.scrollToLatestForTesting()
+    },
+    Scene(name: "chat-turn-hover", summary: "that turn's run open, the pointer over a folded step: its chevron and lit words") { stage in
+      try await SceneTurn.open(in: stage)
+      try await SceneTurn.press(["x1"], in: stage)
+      let rows = SceneViews.all(PaletteActivityRowView.self, in: stage.view)
+      if let row = rows.first(where: { $0.activity.id == "w1" }) { ScenePointer.move(to: row) }
     },
     Scene(name: "chat-changes", summary: "a finished turn that edited files: the summary's +added −removed") { stage in
       var (id, messages, state) = stage.chat(state: .finished, reply: SceneText.answer, done: true)
@@ -232,7 +255,7 @@ struct Scene {
       }
       try await Task.sleep(for: .seconds(1))
     },
-    Scene(name: "chat-work-cards", summary: "a finished turn's work open: a thought, a read on one line, a command with output, an edit's diff") { stage in
+    Scene(name: "chat-work-cards", summary: "a turn of one run open: a thought, a read, a command with its output, an edit with its lines") { stage in
       let start = Date().addingTimeInterval(-48)
       func ran(_ id: String, _ command: String, _ output: String?, _ at: TimeInterval, _ took: TimeInterval) -> ConversationPart {
         .activity(AgentActivity(
@@ -262,11 +285,10 @@ struct Scene {
       stage.conversations.conversationsByID[id] = Conversation(
         id: id, providerID: AgentId.claude.rawValue, title: SceneText.request, workingDirectory: NSHomeDirectory())
       stage.open((id, messages, .finished))
-      try await Task.sleep(for: .seconds(0.3))
-      stage.view.previewCardForTesting.transcriptScroll.contentView.scroll(to: .zero)
-      try await Task.sleep(for: .seconds(0.2))
+      try await SceneTurn.unfold(in: stage)
+      try await SceneTurn.press(["thought:r1", "t1", "e1"], in: stage)
     },
-    Scene(name: "chat-work-picture", summary: "reads folded to lines, a picture the agent looked at standing in its block") { stage in
+    Scene(name: "chat-work-picture", summary: "a turn open: reads as lines, the picture the agent looked at standing under its line") { stage in
       let start = Date().addingTimeInterval(-30)
       let shot = try XCTUnwrap(Bundle.main.url(forResource: "stage-wallpaper", withExtension: "webp"))
       func read(_ id: String, _ command: String, _ kind: AgentActivity.Kind) -> ConversationPart {
@@ -293,9 +315,9 @@ struct Scene {
       stage.conversations.conversationsByID[id] = Conversation(
         id: id, providerID: AgentId.codex.rawValue, title: "Hover styles", workingDirectory: NSHomeDirectory())
       stage.open((id, messages, .finished))
-      try await Task.sleep(for: .seconds(0.8))
+      try await SceneTurn.unfold(in: stage)
     },
-    Scene(name: "chat-work-output", summary: "a long command standing open by itself: wrapped lines, the preview cut") { stage in
+    Scene(name: "chat-work-output", summary: "a long command opened: wrapped lines, its output cut") { stage in
       let start = Date().addingTimeInterval(-20)
       let command = "git status --short && rg -n -C 3 \"work-reel|role=.*button|tabindex|data-media-has-detail\" assets/js index.html | sed -n '1,260p'"
       let output = [
@@ -337,12 +359,13 @@ struct Scene {
       stage.conversations.conversationsByID[id] = Conversation(
         id: id, providerID: AgentId.claude.rawValue, title: SceneText.request, workingDirectory: NSHomeDirectory())
       stage.open((id, messages, .finished))
-      try await Task.sleep(for: .seconds(0.4))
+      try await SceneTurn.unfold(in: stage)
+      try await SceneTurn.press(["t1"], in: stage)
     },
-    Scene(name: "chat-working", summary: "a turn at work: the deck under the question, its edges over the Now card") { stage in
+    Scene(name: "chat-working", summary: "a turn at work: one line of what it does now and for how long") { stage in
       stage.open(stage.chat(state: .running, reply: nil, done: false), canStop: true)
     },
-    Scene(name: "chat-working-open", summary: "a turn at work: a command running in the Now card, Stop and Skip this step") { stage in
+    Scene(name: "chat-working-open", summary: "a turn at work, its line open: the steps so far, the running one's output") { stage in
       var (id, messages, state) = stage.chat(state: .running, reply: nil, done: false)
       messages[1].parts.insert(.reasoning(TextPart(
         id: "r1", kind: .reasoning,
@@ -352,8 +375,9 @@ struct Scene {
         detail: "Screenshot 2026-10-24 at 18.02.11.png → 2026-10-24 18.02.11.png", startedAt: Date())))
       stage.open((id, messages, state), canStop: true)
       try await Task.sleep(for: .seconds(0.4))
+      try await SceneTurn.press(["t3"], in: stage)
     },
-    Scene(name: "chat-working-plan", summary: "a turn at work with the agent's plan under the Now card, a note on a step") { stage in
+    Scene(name: "chat-working-plan", summary: "a turn at work with the agent's plan under its line, a note on a step") { stage in
       var (id, messages, state) = stage.chat(state: .running, reply: nil, done: false)
       messages[1].parts.append(.activity(AgentPlan.activity(id: "plan", steps: [
         PlanStep(text: "Read the screenshots' dates", status: .completed),
@@ -374,7 +398,7 @@ struct Scene {
       _ = stage.view.notePlanStep("keep the original names in a list", delivered: true)
       try await Task.sleep(for: .seconds(0.3))
     },
-    Scene(name: "chat-streaming", summary: "a reply still growing, the deck stood aside") { stage in
+    Scene(name: "chat-streaming", summary: "a reply still growing over the turn's line") { stage in
       stage.open(stage.chat(state: .running, reply: SceneText.partial, done: false), canStop: true)
     },
     Scene(name: "chat-queued", summary: "a turn at work with a follow-up queued behind it") { stage in
@@ -686,6 +710,121 @@ enum SceneScreen {
   }
 }
 
+@MainActor
+enum SceneTurn {
+  static func mesh(in stage: SceneStage) -> (UUID, [ConversationMessage], AgentReportedState) {
+    let id = UUID()
+    stage.conversations.conversationsByID[id] = Conversation(
+      id: id, providerID: AgentId.codex.rawValue, title: "Printing the bracket", workingDirectory: NSHomeDirectory())
+    return (id, messages, .finished)
+  }
+
+  static var messages: [ConversationMessage] {
+    let start = Date().addingTimeInterval(-600)
+    func said(_ id: String, _ text: String) -> ConversationPart { .text(TextPart(id: id, kind: .text, text: text)) }
+    func ran(_ id: String, _ command: String, _ output: String, at: TimeInterval, took: TimeInterval, exit: Int = 0) -> ConversationPart {
+      .activity(AgentActivity(
+        id: id, name: "bash", summary: command, state: exit == 0 ? .completed : .failed, detail: output,
+        startedAt: start.addingTimeInterval(at), endedAt: start.addingTimeInterval(at + took),
+        kind: .command, input: command, exitCode: exit))
+    }
+    func edited(_ id: String, _ path: String, _ old: String?, _ new: String) -> ConversationPart {
+      .activity(AgentActivity(
+        id: id, name: old == nil ? "write" : "edit", state: .completed, files: [path],
+        diff: FileDiff.between(old, new, isNewFile: old == nil), kind: .edit))
+    }
+    let analyze = """
+    import bpy, sys
+    from mathutils import Vector
+
+    path = "/Users/me/Downloads/bracket.stl"
+    bpy.ops.wm.stl_import(filepath=path)
+    mesh = bpy.context.object.data
+
+    lo = Vector((min(v.co[i] for v in mesh.vertices) for i in range(3)))
+    hi = Vector((max(v.co[i] for v in mesh.vertices) for i in range(3)))
+    print("size", [round(x, 2) for x in hi - lo])  # millimetres
+    for face in mesh.polygons:
+        if face.normal.z < -0.7 and face.area > 20:
+            print("overhang", face.index, round(face.area, 1))
+    print("faces", len(mesh.polygons))
+    """
+    func lines(_ count: Int, _ word: String) -> String {
+      (1...count).map { "\(word)_\($0) = profile[\($0)]" }.joined(separator: "\n")
+    }
+    let blender = "blender -b --python /tmp/analyze_mesh.py"
+    return [
+      ConversationMessage(id: "u1", role: .user, createdAt: start, parts: [
+        said("u1-text", "Look at bracket.stl: which way up should I print it, and with what settings?"),
+      ]),
+      ConversationMessage(id: "a1", role: .agent, createdAt: start.addingTimeInterval(4), parts: [
+        said("s1", "I'll measure the part first, then look at where it would need support."),
+      ]),
+      ConversationMessage(id: "a2", role: .agent, createdAt: start.addingTimeInterval(20), parts: [
+        edited("w1", "/tmp/analyze_mesh.py", nil, analyze),
+        ran("x1", blender, "size [84.0, 32.0, 41.5]\noverhang 118 212.4\noverhang 342 96.0\nfaces 1284\nBlender quit", at: 22, took: 9),
+        edited("w2", "/tmp/profile_mesh.py", nil, lines(10, "layer")),
+        ran("x2", "blender -b --python /tmp/profile_mesh.py", "layers 208", at: 40, took: 8),
+        said("s2", "The flat back is the largest face, and only two faces overhang when it lies on it. Next I'll check the walls round the screw holes."),
+      ]),
+      ConversationMessage(id: "a3", role: .agent, createdAt: start.addingTimeInterval(200), parts: [
+        .activity(AgentActivity(
+          id: "b1", name: "webSearch", summary: "Searched PETG bracket wall thickness screw holes", state: .completed,
+          kind: .browse, input: "PETG bracket wall thickness screw holes")),
+        edited("w3", "/tmp/walls.py", "a = 1\nb = 2\n", lines(24, "wall")),
+        edited("w4", "/tmp/settings.json", nil, lines(41, "setting")),
+        edited("w5", "/tmp/slice.sh", "slice --infill 20\nslice --walls 3\nslice --layer 0.2\nslice --brim 0\n", lines(99, "slice")),
+        ran("x3", "sh /tmp/slice.sh", "error: no profile named PETG", at: 420, took: 3, exit: 2),
+      ]),
+      ConversationMessage(id: "a4", role: .agent, createdAt: start.addingTimeInterval(560),
+        completedAt: start.addingTimeInterval(583), parts: [
+          said("s4", """
+          Print it lying on its flat back, with no supports.
+
+          - **Layer height:** 0.2 mm
+          - **Walls:** 5, so the screw holes are solid all the way round
+          - **Infill:** 30% gyroid
+
+          The two small overhangs are under 45° and bridge cleanly.
+          """),
+        ]),
+    ]
+  }
+
+  static func open(in stage: SceneStage) async throws {
+    stage.open(mesh(in: stage)) { $0.canUndo = true }
+    try await unfold(in: stage)
+  }
+
+  static func unfold(in stage: SceneStage) async throws {
+    try await Task.sleep(for: .seconds(0.3))
+    if let turn = SceneViews.first(PaletteTurnWorkView.self, in: stage.view) { ScenePointer.click(turn) }
+    try await Task.sleep(for: .seconds(0.3))
+    let scroll = stage.view.previewCardForTesting.transcriptScroll
+    scroll.contentView.scroll(to: .zero)
+    scroll.reflectScrolledClipView(scroll.contentView)
+    try await Task.sleep(for: .seconds(0.3))
+  }
+
+  static func press(_ steps: [String], in stage: SceneStage) async throws {
+    func runs() -> [PaletteActivityGroupView] {
+      SceneViews.all(PaletteActivityGroupView.self, in: stage.view)
+        .filter { run in steps.contains { step in run.activities.contains { $0.id == step } } }
+    }
+    for run in runs() where !run.isOpenForTesting {
+      if let line = SceneViews.first(PaletteWorkLine.self, in: run) { ScenePointer.click(line) }
+      try await Task.sleep(for: .seconds(0.2))
+    }
+    for id in steps {
+      guard let row = runs().flatMap(\.rows).first(where: { $0.activity.id == id }),
+            let line = SceneViews.first(PaletteWorkLine.self, in: row) else { continue }
+      ScenePointer.click(line)
+      try await Task.sleep(for: .seconds(0.2))
+    }
+    try await Task.sleep(for: .seconds(0.4))
+  }
+}
+
 enum SceneText {
   static let request = "Rename the screenshots on my Desktop by the date they were taken"
   static let answer = """
@@ -747,7 +886,8 @@ final class SceneShots: XCTestCase {
     guard ProcessInfo.processInfo.environment["BOLTTY_SCENE"] != nil else {
       throw XCTSkip("run scripts/scene.sh to photograph the panel in a named state")
     }
-    ChatBackdrop.chosenForTesting = .standard
+    ChatBackdrop.chosenForTesting = ProcessInfo.processInfo.environment["BOLTTY_SCENE_BACKDROP"]
+      .flatMap(ChatBackdrop.init(rawValue:)) ?? .standard
     let screen = try XCTUnwrap(NSScreen.main)
     let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
@@ -876,6 +1016,42 @@ enum SceneReading {
         .replacingOccurrences(of: "\n", with: " ⏎ "))
     }
     for child in children { walk(child, depth: words.isEmpty ? depth : depth + 1, into: &lines) }
+  }
+}
+
+@MainActor
+enum ScenePointer {
+  @discardableResult
+  static func click(_ view: NSView, flags: NSEvent.ModifierFlags = []) -> Bool {
+    view.window?.contentView?.layoutSubtreeIfNeeded()
+    _ = view.scrollToVisible(view.bounds)
+    let seen = view.visibleRect.intersection(view.bounds)
+    guard let window = view.window, let root = window.contentView?.superview, !seen.isEmpty else { return false }
+    let point = view.convert(NSPoint(x: seen.midX, y: seen.midY), to: nil)
+    guard let hit = root.hitTest(root.convert(point, from: nil)), hit.isDescendant(of: view),
+          let down = event(.leftMouseDown, at: point, flags, in: window),
+          let up = event(.leftMouseUp, at: point, flags, in: window) else { return false }
+    if hit is NSControl { NSApp.postEvent(up, atStart: false) }
+    window.sendEvent(down)
+    if !(hit is NSControl) { window.sendEvent(up) }
+    return true
+  }
+
+  static func move(to view: NSView) {
+    guard let window = view.window, let top = NSScreen.screens.first?.frame.maxY else { return }
+    let place = window.convertPoint(toScreen: view.convert(NSPoint(x: 90, y: view.bounds.midY), to: nil))
+    let point = CGPoint(x: place.x, y: top - place.y)
+    CGWarpMouseCursorPosition(point)
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?
+      .post(tap: .cghidEventTap)
+  }
+
+  private static func event(
+    _ type: NSEvent.EventType, at point: NSPoint, _ flags: NSEvent.ModifierFlags, in window: NSWindow
+  ) -> NSEvent? {
+    NSEvent.mouseEvent(
+      with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
   }
 }
 

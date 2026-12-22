@@ -1132,6 +1132,7 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
                 : (output?.isEmpty == false ? output : nil),
               files: Array(Set(files)).sorted(),
               endedAt: date(),
+              diff: OpenCodeMapper.diff(in: data["metadata"]),
               input: OpenCodeMapper.calls(in: data["metadata"]),
               exitCode: exit
             )
