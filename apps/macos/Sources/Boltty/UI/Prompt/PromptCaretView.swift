@@ -11,8 +11,8 @@ final class PromptCaretView: NSView {
   private let barLayer = CALayer()
   private var look: Look?
 
-  var color: NSColor = .white {
-    didSet { barLayer.backgroundColor = color.cgColor }
+  var color: NSColor = PaletteInk.solid {
+    didSet { barLayer.paint(color) }
   }
 
   override init(frame frameRect: NSRect) {
@@ -25,7 +25,7 @@ final class PromptCaretView: NSView {
     }
     blinkLayer.addSublayer(barLayer)
     layer?.addSublayer(blinkLayer)
-    barLayer.backgroundColor = color.cgColor
+    barLayer.paint(color)
   }
 
   @available(*, unavailable)

@@ -86,7 +86,6 @@ enum BranchMenu {
       switcher.badge = NSMenuItemBadge(string: String(localized: "Asks \(agent)"))
       let submenu = NSMenu(title: switchTitle)
       submenu.autoenablesItems = false
-      submenu.appearance = NSAppearance(named: .darkAqua)
       for name in others {
         submenu.addItem(WorkingDirectoryMenuItem(title: name) { switchTo(name) })
       }

@@ -1279,7 +1279,6 @@ final class BolttyAIPreviewCard: NSView {
 
   @objc private func showChatMenu() {
     guard !renaming, let id = displayedPreview?.id, let menu = chatMenu?(id) else { return }
-    menu.appearance = NSAppearance(named: .darkAqua)
     headerMenuButton.isMenuOpen = true
     let anchor = headerMenuButton
     menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.height + 4 : -4), in: anchor)
@@ -2069,7 +2068,7 @@ final class PaletteBackgroundWorkView: NSView {
   override var wantsUpdateLayer: Bool { true }
 
   override func updateLayer() {
-    layer?.backgroundColor = M.transcriptCardFill.cgColor
+    layer?.paint(M.transcriptCardFill)
     layer?.applyPaletteCorner(radius: M.transcriptCardCorner)
   }
 
@@ -2182,7 +2181,7 @@ private final class PaletteBackgroundTaskRow: NSView {
   override var wantsUpdateLayer: Bool { true }
 
   override func updateLayer() {
-    layer?.backgroundColor = M.deckWellFill.cgColor
+    layer?.paint(M.deckWellFill)
     layer?.applyPaletteCorner(radius: M.transcriptBlockCorner)
   }
 
@@ -2324,7 +2323,7 @@ final class MessageBubbleView: NSView {
   private func applyFill() {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    layer?.backgroundColor = fill?.cgColor
+    layer?.paint(fill)
     CATransaction.commit()
   }
 

@@ -110,13 +110,13 @@ final class DeckGlassBack: NSView {
     didSet { shadowLayer.isHidden = !casts }
   }
 
-  private func paint() { card.backgroundColor = AgentPaletteMetrics.deckCardFill.cgColor }
+  private func paint() { card.paint(AgentPaletteMetrics.deckCardFill) }
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     wantsLayer = true
     layer?.masksToBounds = false
-    shadowLayer.shadowColor = NSColor.black.cgColor
+    shadowLayer.paint(PaletteGlassHost.shadowInk, .shadowColor)
     shadowLayer.shadowOpacity = AgentPaletteMetrics.deckShadowOpacity
     shadowLayer.shadowRadius = AgentPaletteMetrics.deckShadowRadius / 2
     shadowLayer.shadowOffset = CGSize(width: 0, height: -AgentPaletteMetrics.deckShadowOffset)
@@ -193,7 +193,7 @@ final class DeckSpinnerView: NSView {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     effectiveAppearance.performAsCurrentDrawingAppearance {
-      arc.strokeColor = PaletteInk.primary.cgColor
+      arc.paint(PaletteInk.primary, .strokeColor)
     }
     arc.frame = bounds
     let inset: CGFloat = 2
@@ -469,7 +469,7 @@ final class DeckPlanRow: NSView {
     super.init(frame: frameRect)
     wantsLayer = true
     fill.wantsLayer = true
-    fill.layer?.backgroundColor = M.deckPlanChosenFill.cgColor
+    fill.layer?.paint(M.deckPlanChosenFill)
     fill.isHidden = true
     mark.image = BolttyIcon.circle.image(size: M.iconSide(M.deckGlyph))
     mark.imageScaling = .scaleProportionallyDown
@@ -489,7 +489,7 @@ final class DeckPlanRow: NSView {
     caption.font = roundedAppFont(size: M.headerAgentLineFontSize)
     caption.textColor = PaletteInk.tertiary
     bar.wantsLayer = true
-    bar.layer?.backgroundColor = BolttyBrand.accentOnGlass.cgColor
+    bar.layer?.paint(BolttyBrand.accent)
     noteLabel.lineBreakMode = .byTruncatingTail
     noteState.font = roundedAppFont(size: M.headerAgentLineFontSize)
     noteState.textColor = PaletteInk.secondary

@@ -390,7 +390,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     button.restingBackground = fill
     if button.isHovered {
       button.layer?.removeAnimation(forKey: "hoverBackground")
-      button.layer?.backgroundColor = button.hoverBackground.cgColor
+      button.layer?.paint(button.hoverBackground)
     }
   }
   private let recordingHoverSensor = HoverSensor()
@@ -798,8 +798,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   var presentationLayer: CALayer? { layer }
 
-  static let promptTypingTextColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-  static let promptIconTintColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+  static let promptTypingTextColor = PaletteInk.solid
+  static let promptIconTintColor = PaletteInk.solid
   var previewCardForTesting: BolttyAIPreviewCard { previewCard }
   var addressedPreviewForTesting: BolttyAISessionPreview? { addressedPreview }
   var shellUsesGlassForTesting: Bool { surface.isUsingGlassForTesting }
@@ -1222,7 +1222,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     panel.animationBehavior = .none
     panel.hidesOnDeactivate = false
     panel.isReleasedWhenClosed = false
-    panel.appearance = parent.appearance
+    panel.appearance = NSAppearance(named: .darkAqua)
     Motion.applyTimeScale(to: panel)
     var room = CGRect(origin: .zero, size: parent.frame.size)
     room.size.height -= topReserve
@@ -1336,7 +1336,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   func showWorkingDirectoryMenu(_ menu: NSMenu) {
-    menu.appearance = NSAppearance(named: .darkAqua)
     let gap: CGFloat = 4
     let below = NSPoint(
       x: 0,
@@ -1345,7 +1344,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   func showBranchMenu(_ menu: NSMenu) {
-    menu.appearance = NSAppearance(named: .darkAqua)
     let gap: CGFloat = 4
     let below = NSPoint(
       x: 0,
@@ -1428,13 +1426,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   @objc private func modelChipPressed() { onModelMenu?() }
 
   func showMenu(_ menu: NSMenu, under source: NSView) {
-    menu.appearance = NSAppearance(named: .darkAqua)
     let gap: CGFloat = 4
     menu.popUp(positioning: nil, at: NSPoint(x: 0, y: source.isFlipped ? source.bounds.maxY + gap : -gap), in: source)
   }
 
   func showModelMenu(_ menu: NSMenu) {
-    menu.appearance = NSAppearance(named: .darkAqua)
     let gap: CGFloat = 4
     let below = NSPoint(
       x: 0,
@@ -1682,7 +1678,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       ?? MascotPalette.face(for: agentForNewPrompt)
     voiceGlow.apply(palette: palette)
     if let look = selectedAgentImage.mascotLook { listeningFace.apply(look: look) }
-    listeningWords.colors = VoiceEdgeGlowLayout.rayColors(from: palette)
+    listeningWords.colors = palette.arrivalLight
   }
 
   /// `CADisplayLink` retains its target, so a spring in flight when the view is
@@ -2135,7 +2131,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   func showSessionMenu(_ menu: NSMenu, with event: NSEvent, for row: NSView) {
-    menu.appearance = NSAppearance(named: .darkAqua)
     NSMenu.popUpContextMenu(menu, with: event, for: row)
   }
 
@@ -2701,12 +2696,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     repeatChipButton.wantsLayer = true
     repeatChipButton.restingBackground = AgentPaletteMetrics.folderChipFill
     repeatChipButton.hoverBackground = AgentPaletteMetrics.folderChipFill
-    repeatChipButton.layer?.backgroundColor = AgentPaletteMetrics.folderChipFill.cgColor
+    repeatChipButton.layer?.paint(AgentPaletteMetrics.folderChipFill)
     repeatChipButton.cornerRadius = AgentPaletteMetrics.folderChipCornerRadius(chat: true)
     modelChipButton.wantsLayer = true
     modelChipButton.restingBackground = AgentPaletteMetrics.folderChipFill
     modelChipButton.hoverBackground = AgentPaletteMetrics.folderChipFill
-    modelChipButton.layer?.backgroundColor = AgentPaletteMetrics.folderChipFill.cgColor
+    modelChipButton.layer?.paint(AgentPaletteMetrics.folderChipFill)
     modelChipButton.cornerRadius = AgentPaletteMetrics.folderChipCornerRadius(chat: true)
     ComposerControlGroup.styleSendDisc(sendButton.button)
     recordingControls.translatesAutoresizingMaskIntoConstraints = false
@@ -4281,7 +4276,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
     layer.masksToBounds = false
     layer.applyCorner(corner)
-    layer.shadowColor = NSColor.black.cgColor
+    layer.paint(PaletteGlassHost.shadowInk, .shadowColor)
     layer.shadowOpacity = PaletteGlassHost.floatingShadowOpacity
     layer.shadowRadius = PaletteGlassHost.floatingShadowRadius
     layer.shadowOffset = PaletteGlassHost.floatingShadowOffset
@@ -4320,7 +4315,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func applyAmbientShadow(in container: CALayer, corner: PaletteCorner) {
     if ambientShadow.superlayer !== container {
-      ambientShadow.shadowColor = NSColor.black.cgColor
+      ambientShadow.paint(PaletteGlassHost.shadowInk, .shadowColor)
       ambientShadow.shadowOpacity = PaletteGlassHost.ambientShadowOpacity
       ambientShadow.shadowRadius = PaletteGlassHost.ambientShadowRadius
       ambientShadow.shadowOffset = PaletteGlassHost.ambientShadowOffset
@@ -5415,11 +5410,11 @@ final class PaletteResizeGrabberView: NSView {
   }
 
   private func applyInk(animated: Bool = true) {
-    let ink = (isHovered || isEngaged
-      ? AgentPaletteMetrics.resizeGrabberLitInk
-      : AgentPaletteMetrics.resizeGrabberRestingInk).cgColor
     let previous = arc.presentation()?.strokeColor ?? arc.strokeColor
-    arc.strokeColor = ink
+    arc.paint(isHovered || isEngaged
+      ? AgentPaletteMetrics.resizeGrabberLitInk
+      : AgentPaletteMetrics.resizeGrabberRestingInk, .strokeColor)
+    let ink = arc.strokeColor
     arc.shadowOpacity = isHovered || isEngaged ? 0.35 : 0
     guard animated, !MotionPreferences.reduceMotion else { return }
     let fade = CABasicAnimation(keyPath: "strokeColor")

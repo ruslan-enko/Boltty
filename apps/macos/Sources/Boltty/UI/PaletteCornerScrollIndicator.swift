@@ -10,7 +10,7 @@ final class PaletteCornerScrollIndicator: NSView {
     super.init(frame: frameRect)
     wantsLayer = true
     thumb.fillColor = nil
-    thumb.strokeColor = AgentPaletteMetrics.scrollIndicatorInk.cgColor
+    thumb.paint(AgentPaletteMetrics.scrollIndicatorInk, .strokeColor)
     thumb.lineWidth = AgentPaletteMetrics.scrollIndicatorWidth
     thumb.lineCap = .round
     thumb.opacity = 0

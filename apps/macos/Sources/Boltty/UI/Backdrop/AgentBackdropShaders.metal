@@ -51,7 +51,14 @@ static inline float backdropFBM(float2 p, int octaves) {
 
 static inline float backdropFBM(float2 p) { return backdropFBM(p, 5); }
 
-static float3 backdropSky(float2 local, float2 size, float t, constant float4 *lab) {
+// Under dark words: every tone of the scene in the top fifth of lightness, paler still behind the header.
+static inline float3 backdropDaylight(float3 c, float h) {
+  const float up = smoothstep(0.55, 1.0, h);
+  const float level = smoothstep(0.2, 0.95, c.x);
+  return float3(mix(mix(0.845, 0.98, level), 0.98, up * 0.8), c.yz * mix(0.46, 0.2, up));
+}
+
+static float3 backdropSky(float2 local, float2 size, float t, constant float4 *lab, float light) {
   const float h = local.y / size.y;
   const float2 uv = local / 420.0;
   const float3 zenith = lab[0].xyz;
@@ -97,13 +104,14 @@ static float3 backdropSky(float2 local, float2 size, float t, constant float4 *l
     const float3 shade = mix(under, color, 0.5);
     const float3 lowLight = mix(sunlight, glow, 0.3 + sun * 0.3 + (1.0 - smoothstep(0.0, 0.5, h)) * 0.25);
     const float3 skyLight = float3(min(color.x * 1.47 + 0.05, 0.97), color.yz);
-    const float3 light = mix(lowLight, skyLight, smoothstep(0.5, 0.85, h) * 0.85);
-    float3 body = mix(shade, light, lit * mix(1.0, 0.6, thick));
-    body += light * (1.0 - thick) * lit * 0.3;
+    const float3 bright = mix(lowLight, skyLight, smoothstep(0.5, 0.85, h) * 0.85);
+    float3 body = mix(shade, bright, lit * mix(1.0, 0.6, thick));
+    body += bright * (1.0 - thick) * lit * 0.3;
     body = mix(body, color, haze[layer]);
     color = mix(color, body, cloud);
   }
 
+  if (light > 0.5) { return oklabToSRGB(backdropDaylight(color, h)); }
   return oklabToSRGB(oklabCeiling(color, 0.39, 0.62));
 }
 
@@ -151,7 +159,7 @@ static float3 backdropStarLayer(
   return oklabToLight(backdropStarTint(backdropHash(cell + seed + 5.3), face)) * light;
 }
 
-static float3 backdropSpace(float2 local, float2 size, float t, float pixel, constant float4 *lab) {
+static float3 backdropSpace(float2 local, float2 size, float t, float pixel, constant float4 *lab, float light) {
   const float h = local.y / size.y;
   const float x = local.x / size.x;
   const float3 zenith = lab[0].xyz;
@@ -169,16 +177,15 @@ static float3 backdropSpace(float2 local, float2 size, float t, float pixel, con
   const float chroma = length(hue.yz);
   const float2 toward = chroma > 1e-4 ? hue.yz / chroma : float2(0.0);
   const float depth = 0.105 + 0.02 * breath;
-  float3 light = oklabToLight(float3(depth, toward * min(chroma * 0.22, 0.026)));
+  float3 lit = oklabToLight(float3(depth, toward * min(chroma * 0.22, 0.026)));
   const float centre = exp(-r * r * 1.8);
   const float3 soft = float3(heart.x, heart.yz * 0.35);
-  light += oklabToLight(soft) * centre * asLight(0.06 + 0.02 * breath);
+  lit += oklabToLight(soft) * centre * asLight(0.06 + 0.02 * breath);
 
   float3 stars = backdropStarLayer(local, 7.0, 0.11, 0.3, 0.5, 0.0, 0.15, false, 0.45, t, pixel, face);
   stars += backdropStarLayer(local, 16.0, 0.13, 0.5, 0.9, 17.0, 0.15, false, 0.75, t, pixel, face);
   stars += backdropStarLayer(local, 38.0, 0.12, 0.8, 1.5, 41.0, 0.2, false, 1.1, t, pixel, face);
   stars += backdropStarLayer(local, 84.0, 0.26, 1.1, 2.4, 73.0, 0.25, true, 1.15, t, pixel, face);
-  light += stars;
 
   const float period = 11.0;
   const float which = floor(t / period);
@@ -195,10 +202,19 @@ static float3 backdropSpace(float2 local, float2 size, float t, float pixel, con
     const float streak = tail * smoothstep(0.9 + pixel, 0.0, across);
     const float fade = smoothstep(0.0, 0.1, age) * smoothstep(0.9, 0.55, age);
     const float3 white = oklch(1.0, 0.0, 0.0);
-    light += oklabToLight(mix(white, float3(white.x, face.yz), 0.25)) * streak * fade * asLight(0.8);
+    stars += oklabToLight(mix(white, float3(white.x, face.yz), 0.25)) * streak * fade * asLight(0.8);
   }
 
-  float3 color = oklabCeiling(linearToOklab(light), 0.35, 0.565);
+  if (light > 0.5) {
+    // Dawn: the last stars in white over the face's colour, where dark ones read as dust.
+    const float up = smoothstep(0.55, 1.0, h);
+    const float3 dawn = float3(mix(0.875, 0.9, smoothstep(0.1, 0.9, g)) + 0.02 * breath, hue.yz * mix(0.34, 0.26, g));
+    const float3 sky = mix(dawn, float3(0.965, dawn.yz * 0.4), up);
+    const float coverage = clamp(max(stars.r, max(stars.g, stars.b)) * 2.6, 0.0, 1.0);
+    return oklabToSRGB(mix(sky, float3(1.0, 0.0, 0.0), coverage));
+  }
+
+  float3 color = oklabCeiling(linearToOklab(lit + stars), 0.35, 0.565);
   color.x *= mix(1.0, 0.557, smoothstep(0.62, 1.0, h));
   return oklabToSRGB(color);
 }
@@ -214,10 +230,10 @@ fragment float4 agentBackdropFragment(
 
   float3 color;
   if (u.scene > 1.5) {
-    color = backdropSpace(in.local, size, t, u.pixelSize, u.sky);
+    color = backdropSpace(in.local, size, t, u.pixelSize, u.sky, u.light);
   } else {
-    color = backdropSky(in.local, size, t, u.sky);
-    color *= mix(1.0, 0.45, smoothstep(0.62, 1.0, h));
+    color = backdropSky(in.local, size, t, u.sky, u.light);
+    if (u.light < 0.5) { color *= mix(1.0, 0.45, smoothstep(0.62, 1.0, h)); }
   }
   color += (backdropHash(in.position.xy + fract(t)) - 0.5) / 255.0;
 

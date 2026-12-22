@@ -180,7 +180,7 @@ final class VoiceLevelMeter: NSView {
     wantsLayer = true
     bars = (0..<AgentPaletteMetrics.voiceMeterBarCount).map { _ in
       let bar = CALayer()
-      bar.backgroundColor = NSColor.white.cgColor
+      bar.paint(PaletteInk.solid)
       bar.anchorPoint = CGPoint(x: 0.5, y: 0.5)
       layer?.addSublayer(bar)
       return bar
@@ -393,7 +393,7 @@ final class DictationWaveView: NSView {
       bars.forEach { $0.removeFromSuperlayer() }
       bars = (0..<count).map { _ in
         let bar = CALayer()
-        bar.backgroundColor = ComposerControlGroup.hoverInk.cgColor
+        bar.paint(ComposerControlGroup.hoverInk)
         layer?.addSublayer(bar)
         return bar
       }

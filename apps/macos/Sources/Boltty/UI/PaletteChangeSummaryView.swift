@@ -47,14 +47,14 @@ final class PaletteChangeSummaryView: NSView {
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
     card.wantsLayer = true
-    card.layer?.backgroundColor = M.transcriptCardFill.cgColor
+    card.layer?.paint(M.transcriptCardFill)
     card.layer?.masksToBounds = true
     addSubview(card)
     list.wantsLayer = true
-    list.layer?.backgroundColor = M.stepCardWellFill.cgColor
+    list.layer?.paint(M.stepCardWellFill)
     list.layer?.masksToBounds = true
     tile.wantsLayer = true
-    tile.layer?.backgroundColor = M.stepCardWellFill.cgColor
+    tile.layer?.paint(M.stepCardWellFill)
     mark.image = BolttyIcon.plusMinus.image(size: M.iconSide(M.previewChangesGlyph))
     mark.contentTintColor = PaletteInk.secondary
     mark.setAccessibilityElement(false)
@@ -434,7 +434,7 @@ final class PaletteChangeRowView: NSView {
         chevron.animator().alphaValue = alpha
       }
     }
-    layer?.backgroundColor = (isHovered ? M.previewChangesRowHoverFill : .clear).cgColor
+    layer?.paint(isHovered ? M.previewChangesRowHoverFill : .clear)
     layer?.applyPaletteCorner(radius: M.previewChangesRowCornerRadius)
     setAccessibilityValue(
       file?.diff == nil ? nil : isOpen ? String(localized: "expanded") : String(localized: "collapsed"))

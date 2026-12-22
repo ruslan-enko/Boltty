@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     guard !Self.isHostingUnitTests else { return }
 
+    AppThemeWearer.shared.start()
     setupModel()
     LaunchTrace.mark("setupModel")
 

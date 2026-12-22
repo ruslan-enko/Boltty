@@ -30,21 +30,25 @@ struct MascotPalette: Identifiable, Equatable, Hashable, Sendable {
   }
 
   var arrivalLight: [NSColor] {
-    let stops = colors.map(Oklab.init)
+    let stops = stops.map(\.oklab)
     let hues = stops.map(\.hue)
     let centre = Self.circularMean(hues)
     let offsets = hues.map { Self.signedAngle(from: centre, to: $0) }
     guard let low = offsets.min(), let high = offsets.max(),
           high - low < Self.arrivalHueSpread, stops.count > 1
-    else { return light(atLeast: Self.arrivalLightness) }
+    else { return stops.map(Self.arriving) }
     let drift: Double = offsets.last! >= offsets.first! ? 1 : -1
     return stops.enumerated().map { index, stop in
       let place = Double(index) / Double(stops.count - 1) - 0.5
-      return Oklab(
+      return Self.arriving(Oklab(
         hue: centre + drift * place * Self.arrivalHueSpread,
-        chroma: max(stop.chroma, Self.arrivalMinimumChroma), l: max(stop.l, Self.arrivalLightness)
-      ).color(fitting: true)
+        chroma: max(stop.chroma, Self.arrivalMinimumChroma), l: stop.l))
     }
+  }
+
+  private static func arriving(_ stop: Oklab) -> NSColor {
+    func at(_ lightness: Double) -> NSColor { Oklab(l: lightness, a: stop.a, b: stop.b).color(fitting: true) }
+    return .themed(light: at(min(stop.l, arrivalDarkness)), dark: at(max(stop.l, arrivalLightness)))
   }
 
   static let arrivalHueSpread = 80.0
@@ -68,6 +72,7 @@ struct MascotPalette: Identifiable, Equatable, Hashable, Sendable {
   }
 
   static let arrivalLightness = 0.8
+  static let arrivalDarkness = 0.62
 
   static func mix(_ from: NSColor, _ to: NSColor, _ t: CGFloat) -> NSColor {
     let a = Oklab(from), b = Oklab(to), t = Double(min(1, max(0, t)))

@@ -105,6 +105,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Boltty's icons | `UI/BolttyIcon.swift`, `Resources/Icons`, drawn by `scripts/render-icons.py` and judged by `scripts/check-icons.py` |
 | Brand colours | `UI/Appearance/BolttyBrand.swift`, [BRAND.md](BRAND.md) |
 | Shader effects | `UI/Effects/` |
+| Theme (light, dark, the Mac's) | `Models/AppTheme.swift`, `UI/Appearance/AppThemeWearer.swift` (`CALayer.paint`), chosen in `UI/Settings/ChatBackdropPicker.swift` |
 | Backdrops | `UI/Backdrop/`, `Models/ChatBackdrop.swift`, chosen under the panel's glass in `UI/Settings/ChatBackdropPicker.swift` (`AppearancePicker`) |
 | First run | `UI/FirstRunShowController.swift`, `UI/Settings/SetupWindow.swift` |
 | Permissions window | `Services/AccessPermissions.swift`, `UI/Settings/AccessPermissionsWindow.swift` |
@@ -599,12 +600,12 @@ The loop that must keep working:
   `isWhollyEmpty` nothing at all.
 - **One background everywhere** (`bolttyAIPrompt`, `bolttyAIPromptRamp`): the first screen,
   the orb, the list, the chat, the `@`, `/` and ⌘K lists and setup stand on the system's regular
-  glass, the one it calls Tinted, under one ramp, dark at the top and open at the foot: alpha 1,
-  0.94 at 0.4, 0.72 at 0.7, 0.34 at the foot, so the dark holds under the words and the foot shows
-  what is behind. A straight fade to 0.42 read as grey over a white page, one to 0.9 as no
-  gradient at all. Only the Dark, Sky and Space backdrops put another under the chat and the
-  list (`bolttyAIDarkRamp`, 1 to 0.97, blending as the shell changes). It is
-  in #161616 (`PaletteGlassVerticalOverlay.ground`, Raycast Agents' ground, the rim's shade too): pure black
+  glass, the one it calls Tinted, under one ramp, dense at the top and open at the foot: alpha 1,
+  0.94 at 0.4, 0.72 at 0.7, 0.34 at the foot, so the ground holds under the words and the foot shows
+  what is behind (light: 1, 0.95, 0.8, 0.5, since dark words are lost over a dark desktop sooner). A straight fade to 0.42 read as grey over a white page, one to 0.9 as no
+  gradient at all. Only the Solid, Sky and Space backdrops put another under the chat and the
+  list (`bolttyAISolidRamp`, 1 to 0.97, blending as the shell changes). It is
+  in #161616, on the light theme #FAFAFA (`PaletteGlassVerticalOverlay.ground`, Raycast Agents' ground, the rim's shade too): pure black
   was refused as too heavy. Regular glass blurs what is behind it past reading; on clear glass, which
   was there and was refused, a white page's words stood among the chat's own at 0.5. A choice of
   Clear or Frosted (`boltty.panel.clearGlass`) was removed; its key is inert. The glass lights its own rim, strongest
@@ -613,7 +614,7 @@ The loop that must keep working:
   denser over the rim, at the foot and fading up the corners (`rimShade`). Shaded
   all the way round, with the glass half a point inside the ramp, the edge was a
   black line: the glass runs to the shell's very edge. Over the shade lies a light
-  rim of Boltty's own, as Siri's panel has (`rimLight`: white at 0.18 and 0.065, half a
+  rim of Boltty's own, as Siri's panel has (`rimLight`: white at 0.18 and 0.065, on light 0.9 and 0.4, half a
   point and a point): full at the top and the foot, fading over about a corner's
   radius to nothing down the sides, the same whether the panel is key or not. Only
   where the rim is shaded. It is worn by the shell
@@ -633,7 +634,7 @@ The loop that must keep working:
 
 ### The transcript
 
-- The question is a bubble of the cards' own grey (`previewUserBubbleFill`) with white words, round and with no tail
+- The question is a bubble of the cards' own grey (`previewUserBubbleFill`) with primary words, round and with no tail
   (`MessageBubbleView`: a continuous corner of 12, 18 at the sides, 42 high on one line; a
   capsule of one line was there; a Messages tail was tried and removed; a white bubble with
   black words was there and outshone the answer it asked for); the answer is prose on the
@@ -988,8 +989,8 @@ The loop that must keep working:
   Retry's place, since signing in is the person's, in a terminal.
   Retry takes the card away as it is pressed; it comes back if no turn starts within 3 s.
 - **An error's mark says how bad it is** (`PaletteNoticeView.Look`, `AgentFailureReport.Kind`),
-  in Boltty's own two colours on glass (`BolttyBrand.failureOnGlass`, a coral red, the diff's
-  removed ink; `waitingOnGlass`, a warm orange between it and the honey accent): something broke
+  in Boltty's own two colours on glass (`BolttyBrand.failure`, a coral red, the diff's
+  removed ink; `waiting`, a warm orange between it and the honey accent): something broke
   is the red warning (a turn, a capture, a tool); something waits on the person or on time is
   Waiting's colour with what it waits for (a lock to sign in or to allow, a clock for a limit, the folder,
   power for an agent not ready, a warning for a gone model); a hint is in secondary ink (an
@@ -1038,7 +1039,7 @@ The loop that must keep working:
   without a new reason. On an empty composer ← and → walk the lit answer
   across the buttons in the order they stand (`moveApprovalFocus`), and Return
   presses the lit one; with words typed the arrows stay with the words.
-  The lit one is white with black words (`GlassPillLabelButton.isPrimary`).
+  The lit one is white with black words, near-black with white on light (`GlassPillLabelButton.isPrimary`).
   A glass bezel's `bezelColor` drops while the panel is not key, so the fill
   is the button's own. The quiet answers keep the same inset, so nothing
   moves as the light does. Titles are title case, as
@@ -1155,7 +1156,7 @@ The loop that must keep working:
   `agy` cannot keep no record: each name leaves one conversation, which is
   left alone. No name is no failure: the request stays, and
   the next turn tries again. Ask Boltty chats are not named, and what the
-  person typed is still found by search, off the transcript. A row's title is regular, in an ink as strong as the answer's (`historyRowRestingInk`, label at 85%; at 62% the list was hard to read; made by `labelInk` to resolve in the panel's dark appearance: a system colour given an alpha is resolved where it is made, and on a light Mac the titles were black); the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. Now's badge is that blue (`HistoryPageBadge`); a white dot there for work was removed: a white dot, a blue number and a blue row dot were three marks to learn, and work shows on its row. **A row is
+  person typed is still found by search, off the transcript. A row's title is regular, in an ink as strong as the answer's (`historyRowRestingInk`, white at 85%, on light black at 72%; at 62% the list was hard to read; never a system colour given an alpha, which is resolved where it is made); the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. A tab's badge is that blue, counting its chats unread or waiting (`setBadge`); a white dot there for work was removed: a white dot, a blue number and a blue row dot were three marks to learn, and work shows on its row. **A row is
   one line, the title**: a second line of preview or step was there and was
   removed (the preview and step are still searched and read out to VoiceOver).
   A working row's title has a band of the agent's light sweeping across it, as
@@ -1317,7 +1318,7 @@ folder's menu under it.
 ### Listening
 
 Pressing the microphone on the first screen collapses the shell into an
-orb of the panel's own glass under its dark ramp, and the prompt's face
+orb of the panel's own glass under its ramp, and the prompt's face
 **flies into it** (`beginFaceFlight`, 0.55 s on a
 small arc, from its place and size on the prompt to 48 in the 84 orb). The
 orb draws nothing of its own: a black orb, lit gradients and an aurora were
@@ -1636,8 +1637,9 @@ Codex's own is still never offered (*Adapter facts*).
   faded on the prompt while the switch is off, which says "Ask <the next chat's agent>"
   as the panel does),
   and dictation's words (`DictationSample`). Or the choice itself is tiles, each the thing in small
-  (`AppearancePicker`, on `RingedChoice` with a `tile`): Backdrop's Glass, Dark,
-  Sky and Space (`BackdropSwatch`, the sky a still from the backdrop's own
+  (`AppearancePicker`, on `RingedChoice` with a `tile`): Theme's Light, Dark and Auto
+  (`ThemeSwatch`, Auto a tile cut down the middle), then Backdrop's Glass, Solid,
+  Sky and Space (`BackdropSwatch`, in the theme worn, the sky a still from the backdrop's own
   renderer, `AgentBackdropRenderer.still`); side by side in one row the tiles
   were too small to hold the panel. A slider and three large stages there made
   General three screens long. A switch of behaviour with nothing to see has
@@ -1666,7 +1668,8 @@ Codex's own is still never offered (*Adapter facts*).
   in Icon Composer, light along the top and foot and shade down the sides, over its layers
   too, but not of a picture handed to it, so that light is laid on here: added to the
   colours as ictool adds it to a grey fill (half a level off on yellow and purple), from
-  `edge-light` and `edge-dark`. The look worn is the system's icon style, not dark mode and
+  `edge-light` and `edge-dark`. The look worn is the system's icon style, not dark mode,
+  not Boltty's theme (`AppleInterfaceStyle` is read, since `NSApp`'s appearance is the theme's) and
   not the person's
   (`SystemIconStyle`): System Settings › Appearance › Icon & widget style is SkyLight's
   (`SLSIconAppearanceConfiguration`'s `appearanceTheme`: 1 Light, 2 Dark, else dark
@@ -1904,7 +1907,7 @@ Codex's own is still never offered (*Adapter facts*).
 - The listening orb is the shell's glass and draws no light of its own.
 - **Backdrops** (`AgentBackdropView`): what the chat list and the open chat
   wear behind their content, one choice for every agent in Settings › General ›
-  Appearance (`boltty.backdrop`): Glass (stored `standard`: the panel's one background, the desktop seen through its foot, blurred), Dark (nearly solid), Sky, Space (Black was removed; stored, it reads as Glass). The first
+  Appearance (`boltty.backdrop`): Glass (stored `standard`: the panel's one background, the desktop seen through its foot, blurred), Solid (stored `dark`, its name until there was a dark theme), Sky, Space (Black was removed; stored, it reads as Glass). The first
   screen and the listening orb stay glass: a sky squeezed into them read as
   flattened. Its colours are the face shown (the chat's agent);
   the list wears a neutral grey sky (`AgentBackdropSky.slots(for: nil)`),
@@ -1919,7 +1922,7 @@ Codex's own is still never offered (*Adapter facts*).
   dark capsule with one thumb of the system's glass, untinted, stretching toward
   the choice and swelling while pressed; the system's segmented `Picker` drew the
   person's blue, and `NSSegmentedControl` has no glass thumb outside a toolbar). Over the glass, under the
-  transcript, dark at the top for the white prose. Each face has its own sky
+  transcript, dark at the top for the white prose (light, on light). Each face has its own sky
   (`AgentBackdropSky`: zenith, horizon, cloud light, cloud shade, middle,
   glow, written in OKLCH), the feeling of the face's colour rather than a wall
   of it: a soft gradient through a few related shades, leaning across the chat
@@ -1940,7 +1943,10 @@ Codex's own is still never offered (*Adapter facts*).
   (a near-black field with one blurred glow in a corner read as a stain; the
   same field coloured from that corner, as too loud), and stars in four depths: gathered in loose drifts, mostly faint, white,
   bluish, warm or in the face's light, the brightest with a halo and faint
-  rays. No clouds, no milky way (each was tried and refused). The sky is after
+  rays. No clouds, no milky way (each was tried and refused). **On the light theme** both are the
+  same scene in daylight (`u.light`): Sky's tones lifted into the top of the lightness, paler
+  still behind the header (`backdropDaylight`), and Space a pale dawn of the face's colours with
+  white stars; stars in dark ink read as dust. The sky is after
   Messages' (read off `DynamicBackgroundPosterExtension`'s `clouds.vfx`:
   sprites warped by two scrolling noises, edges choked, ramp-tinted, three
   depths), with noise in place of their textures. **The corner is the
@@ -1989,7 +1995,7 @@ Codex's own is still never offered (*Adapter facts*).
   than 1, and a slant is 0°, 45° or 90°.
   Icons stand still: a movement as the pointer came to a button was tried and removed.
 - **Glass is the system's**, in four kinds: the shell (`PaletteGlassHost`,
-  regular glass under a dark ramp), controls (regular
+  regular glass under its ramp), controls (regular
   glass), glass discs (`NSButton` with `.glass` bezel — `GlassCircleButton`),
   and the list's page lens. Help tags are not glass (*Help tags*). Density goes *over* the
   glass, never into its tint. The system's Tinted/Clear setting is respected.
@@ -2045,8 +2051,22 @@ Codex's own is still never offered (*Adapter facts*).
   the word buttons' fills and hairlines) and frosts the shell as Reduce Transparency does; the
   system's glass and label colours follow it themselves. With Differentiate Without
   Colour a nearly spent plan ring also wears a dot in its middle.
-- **Colour**: `PaletteInk` — system label colours (dynamic; on dark, secondary is white at 68% and tertiary at 45%, the system's 55% and 25% being too faint to read) and fills written as
-  values (they end up as `CGColor`). Pure white only for primary-action fills.
+- **Theme** (`AppTheme`, `boltty.theme`: `light`, `dark`, `auto`; absent is `auto`, the Mac's):
+  Settings › General › Appearance. It is worn by the whole app as `NSApp.appearance`, so no panel,
+  menu or window sets one of its own, and it changes with the panel open. Always dark, since they
+  stand on something dark: the notch face, the lightbox and the first run's film.
+  **Every colour on a surface is written for both themes** (`NSColor.themed(light:dark:)`,
+  `PaletteInk.tint` and `.ink`), and **a layer is given it with `CALayer.paint`**, never as a
+  `.cgColor`: a layer holds a resolved colour, so `paint` keeps the themed one beside it, resolves
+  it in the nearest view's appearance, and `AppThemeWearer` paints every window again when the theme
+  changes. What draws by hand (a rendered picture, a shader, a cached still) redraws in
+  `viewDidChangeEffectiveAppearance`. Light is dark turned over, not greyed: near-white ground,
+  black inks, cards a grey over it, the primary near-black with white words. The alphas in this file
+  are the dark theme's; the light ones stand beside them in the code. Both themes are photographed
+  for a change to the panel (`TEST_RUNNER_BOLTTY_SCENE_THEME=light`; `switch` turns one into the
+  other with the panel open).
+- **Colour**: `PaletteInk` — the system's label colour (on dark, secondary is white at 68% and tertiary at 45%, the system's 55% and 25% being too faint to read; on light, black at 60% and 42%) and fills written as
+  values. Pure white (near-black on light, `PaletteInk.action`) only for primary-action fills.
   **A colour with a hue is written in OKLCH** (`OKLCH(l, c, h)`, `Models/OKLCH.swift`),
   never as hex or RGB, and lands in Display P3, giving up chroma, never hue, past it.
   White, black, greys and the system's colours stay as they are. **Colours are mixed in
@@ -2059,7 +2079,7 @@ Codex's own is still never offered (*Adapter facts*).
   steps where they stood (the accent yellow 300, Waiting orange 400, a failure and a removed line
   red 400, an added line green 300, unread blue 500). A new solid colour takes a step; one that
   must sit between steps is anchored in the script. **What stands on the panel's glass
-  is one grey, #5A5A5A at 40%** (`PaletteInk.surface`): the chat's cards, code blocks, inline code and
+  is one grey, #5A5A5A at 40%** (`PaletteInk.surface`; on light a mid grey at 12%, 21% lit): the chat's cards, code blocks, inline code and
   bubble, the list's row under the pointer and Now's cards; 60% for the chosen row and
   a lit card (`surfaceLit`). A pointed row in the list at 25% was not seen. White at 8 to 14% and a solid grey were there and were refused. On the composer's
   lighter glass that grey is not seen, so its chips (10%) and cards stay white at an alpha, as do other fills over glass,
@@ -2123,7 +2143,7 @@ Codex's own is still never offered (*Adapter facts*).
   `PaletteIconButton` does, or the system's shows too) are drawn like a menu row inside the panel, above the control,
   450 ms delay, instant when moving between controls. A cold one fades in and grows
   from 0.97 (`MotionPreferences.popIn`), as the selection bar does from 0.96. They stand on a dark
-  grey with a light hairline round it (`helpSurface`, neutral 800, and
+  grey with a light hairline round it (`helpSurface`, neutral 800, on light neutral 50, and
   `helpEdge`, white at 16%; `PaletteHelpBackdrop`): solid black with no edge was too
   heavy, and neutral 950 read as a hole in the card under it. The system's glass with black
   density over it was there before. A tag names the action in a word or two, title case, with its key

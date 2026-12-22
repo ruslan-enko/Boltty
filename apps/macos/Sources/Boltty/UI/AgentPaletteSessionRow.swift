@@ -65,7 +65,7 @@ final class BolttyAISessionRowView: NSView {
     face.setAccessibilityElement(false)
     background.addSubview(face)
     region.wantsLayer = true
-    region.layer?.backgroundColor = PaletteInk.fill.cgColor
+    region.layer?.paint(PaletteInk.fill)
     region.layer?.contentsGravity = .resizeAspectFill
     region.layer?.masksToBounds = true
     region.isHidden = true
@@ -78,7 +78,7 @@ final class BolttyAISessionRowView: NSView {
     clock.setAccessibilityElement(false)
     background.addSubview(clock)
     unreadDot.wantsLayer = true
-    unreadDot.layer?.backgroundColor = AgentPaletteMetrics.resultsUnreadDotFill.cgColor
+    unreadDot.layer?.paint(AgentPaletteMetrics.resultsUnreadDotFill)
     unreadDot.isHidden = true
     unreadDot.setAccessibilityElement(false)
     background.addSubview(unreadDot)
@@ -418,6 +418,8 @@ final class BolttyAISessionRowView: NSView {
   override func viewDidChangeEffectiveAppearance() {
     super.viewDidChangeEffectiveAppearance()
     renderHighlight(animated: false)
+    shimmerPaint = nil
+    layoutShimmer()
   }
 
   /// A row is kept while a history tab hides it, and a row taken out from
@@ -534,12 +536,10 @@ final class BolttyAISessionRowView: NSView {
 
 
   private func highlightColors() -> [CGColor] {
-    let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    func flat(_ dark: NSColor) -> [CGColor] {
-      let color = isDark
-        ? dark
-        : NSColor.black.withAlphaComponent(dark.alphaComponent * 0.6)
-      return [color.cgColor, color.cgColor]
+    func flat(_ fill: NSColor) -> [CGColor] {
+      var color = fill.cgColor
+      effectiveAppearance.performAsCurrentDrawingAppearance { color = fill.cgColor }
+      return [color, color]
     }
     if isHighlightedRow {
       return flat(AgentPaletteMetrics.historyRowSelectedFill)

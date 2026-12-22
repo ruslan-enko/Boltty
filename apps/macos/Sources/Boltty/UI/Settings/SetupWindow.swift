@@ -203,12 +203,21 @@ private struct SetupTile<Content: View>: View {
   var isHovered = false
   @ViewBuilder var content: Content
 
+  private var fill: NSColor {
+    switch (isOn, isHovered) {
+    case (true, true): PaletteInk.tint(dark: 0.17, light: 0.11, contrasts: false)
+    case (true, false): PaletteInk.tint(dark: 0.12, light: 0.07, contrasts: false)
+    case (false, true): PaletteInk.tint(dark: 0.07, light: 0.05, contrasts: false)
+    case (false, false): PaletteInk.tint(dark: 0.04, light: 0.03, contrasts: false)
+    }
+  }
+
   var body: some View {
     content
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(
         RoundedRectangle(cornerRadius: 22, style: .continuous)
-          .fill(.white.opacity(isOn ? (isHovered ? 0.17 : 0.12) : (isHovered ? 0.07 : 0.04)))
+          .fill(Color(nsColor: fill))
       )
       .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
   }
@@ -332,7 +341,7 @@ private struct SetupAgentTile: View {
         .font(.system(size: 11, weight: .semibold, design: .rounded))
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
-        .background(.white.opacity(0.2), in: Capsule())
+        .background(Color(nsColor: PaletteInk.tint(dark: 0.2, light: 0.12, contrasts: false)), in: Capsule())
     } else if isOn && isHovered && offersDefault {
       Button("Start here") { model.sendNewChats(to: row.agent) }
         .buttonStyle(.plain)
@@ -341,7 +350,7 @@ private struct SetupAgentTile: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
-        .background(.white.opacity(0.08), in: Capsule())
+        .background(Color(nsColor: PaletteInk.tint(dark: 0.08, light: 0.06, contrasts: false)), in: Capsule())
         .transition(.opacity)
     }
   }
@@ -426,7 +435,10 @@ private struct SetupMascotFace: View {
           .font(.system(size: 13, weight: .semibold, design: .rounded))
           .padding(.horizontal, 10)
           .padding(.vertical, 4)
-          .background(.black.opacity(0.28), in: Capsule())
+          .background(
+            Color(nsColor: .themed(
+              light: NSColor.black.withAlphaComponent(0.06), dark: NSColor.black.withAlphaComponent(0.28))),
+            in: Capsule())
           .opacity(isHovered || isOpen ? 1 : 0.85)
       }
       .contentShape(Rectangle())
@@ -588,7 +600,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
     window.isOpaque = false
     window.backgroundColor = .clear
     window.hasShadow = false
-    window.appearance = NSAppearance(named: .darkAqua)
     super.init(window: window)
     window.delegate = self
 

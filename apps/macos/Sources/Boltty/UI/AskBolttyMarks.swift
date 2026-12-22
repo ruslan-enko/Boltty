@@ -176,7 +176,6 @@ final class AskBolttyMarks {
     panel.ignoresMouseEvents = true
     panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-    panel.appearance = NSAppearance(named: .darkAqua)
     panel.contentView = root
     self.panel = panel
   }

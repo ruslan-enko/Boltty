@@ -266,7 +266,7 @@ final class ListeningWordsView: NSView {
     for (word, point) in zip(words, targets()) {
       let white = NSMutableAttributedString(attributedString: word.string)
       white.addAttribute(
-        .foregroundColor, value: NSColor.white, range: NSRange(location: 0, length: white.length))
+        .foregroundColor, value: PaletteInk.solid, range: NSRange(location: 0, length: white.length))
       white.draw(at: point)
     }
     return context.makeImage()

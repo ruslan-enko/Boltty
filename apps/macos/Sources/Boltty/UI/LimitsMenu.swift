@@ -186,7 +186,7 @@ final class LimitsMenu: NSObject {
         let ring = RingMeter()
         ring.growsOnAppear = grows
         ring.used = Double(min(100, max(0, window.usedPercent))) / 100
-        if window.severity == .exhausted { ring.fill = BolttyBrand.waitingOnGlass }
+        if window.severity == .exhausted { ring.fill = BolttyBrand.waiting }
         let phrase = [UsageGlanceText.used(window), UsagePillText.resetDetail(window)]
           .compactMap { $0 }.joined(separator: ", ")
         let item = line(

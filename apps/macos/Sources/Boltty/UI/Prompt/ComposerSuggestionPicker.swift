@@ -467,7 +467,7 @@ private final class ComposerSuggestionRowView: NSView {
   var isChosen = false {
     didSet {
       guard isChosen != oldValue else { return }
-      layer?.backgroundColor = isChosen && isEnabled ? PaletteInk.selectedFill.cgColor : nil
+      layer?.paint(isChosen && isEnabled ? PaletteInk.selectedFill : nil)
       setAccessibilitySelected(isChosen)
     }
   }

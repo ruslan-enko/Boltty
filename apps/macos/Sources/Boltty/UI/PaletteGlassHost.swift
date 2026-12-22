@@ -159,23 +159,36 @@ struct PaletteGlassVerticalOverlay: Equatable {
 
   let glassTintAlpha: CGFloat?
 
-  /// The panel's grey, #161616.
-  static let ground: CGFloat = 22 / 255
+  static let ground = (dark: CGFloat(22) / 255, light: CGFloat(250) / 255)
 
-  /// Dark under the words, open at the foot: the one background of every state of the panel.
-  static let bolttyAIPromptRamp = panelRamp([(0, 1), (0.4, 0.94), (0.7, 0.72), (1, 0.34)])
+  static let bolttyAIPromptRamp = panelRamp(
+    dark: [(0, 1), (0.4, 0.94), (0.7, 0.72), (1, 0.34)], light: [(0, 1), (0.4, 0.95), (0.7, 0.8), (1, 0.5)])
 
-  /// The Dark backdrop's, under the chat and the list.
-  static let bolttyAIDarkRamp = panelRamp([(0, 1), (1, 0.97)])
+  static let bolttyAISolidRamp = panelRamp(dark: [(0, 1), (1, 0.97)], light: [(0, 1), (1, 0.97)])
 
-  var isPanelRamp: Bool { self == .bolttyAIPromptRamp || self == .bolttyAIDarkRamp }
+  var isPanelRamp: Bool { self == .bolttyAIPromptRamp || self == .bolttyAISolidRamp }
 
-  private static func panelRamp(_ points: [(at: CGFloat, alpha: CGFloat)]) -> PaletteGlassVerticalOverlay {
-    func ramp(_ points: [(at: CGFloat, alpha: CGFloat)]) -> [PaletteGlassGradientStop] {
+  static func groundColor(alpha: CGFloat) -> NSColor {
+    .themed(
+      light: PaletteGlassGradientStop.srgb(ground.light, ground.light, ground.light, alpha: alpha, at: 0).color,
+      dark: PaletteGlassGradientStop.srgb(ground.dark, ground.dark, ground.dark, alpha: alpha, at: 0).color)
+  }
+
+  private typealias RampPoint = (at: CGFloat, alpha: CGFloat)
+
+  private static func panelRamp(dark: [RampPoint], light: [RampPoint]) -> PaletteGlassVerticalOverlay {
+    func ramp(_ points: [RampPoint], _ ground: CGFloat) -> [PaletteGlassGradientStop] {
       PaletteGlassRamp.resample(points.map { .srgb(ground, ground, ground, alpha: $0.alpha, at: $0.at) })
     }
+    func themed(dark: [RampPoint], light: [RampPoint]) -> [PaletteGlassGradientStop] {
+      zip(ramp(dark, ground.dark), ramp(light, ground.light)).map { dark, light in
+        PaletteGlassGradientStop(color: .themed(light: light.color, dark: dark.color), location: dark.location)
+      }
+    }
+    let solid: [RampPoint] = [(0, 1), (1, 0.98)]
     return multiStop(
-      ramp(points), reducedTransparencyStops: ramp([(0, 1), (1, 0.98)]), glassTintAlpha: 0)
+      themed(dark: dark, light: light), reducedTransparencyStops: themed(dark: solid, light: solid),
+      glassTintAlpha: 0)
   }
 
   static func multiStop(
@@ -288,7 +301,7 @@ struct PaletteSurfaceStyle: Equatable {
   static let bolttyAIPrompt = panel(.bolttyAIPromptRamp)
 
   static func bolttyAIReading(_ backdrop: ChatBackdrop) -> PaletteSurfaceStyle {
-    backdrop == .standard ? bolttyAIPrompt : panel(.bolttyAIDarkRamp)
+    backdrop == .standard ? bolttyAIPrompt : panel(.bolttyAISolidRamp)
   }
 
   private static func panel(_ wash: PaletteGlassVerticalOverlay) -> PaletteSurfaceStyle {
@@ -379,7 +392,7 @@ final class PaletteGlassHost: NSView {
   private let rimLight = CALayer()
   private let rimLightFade = CAGradientLayer()
   private let rimLightLayers = PaletteGlassHost.rimLight.map { _ in CALayer() }
-  static let rimLight: [(width: CGFloat, alpha: CGFloat)] = [(0.5, 0.18), (1, 0.065)]
+  static let rimLight: [(width: CGFloat, dark: CGFloat, light: CGFloat)] = [(0.5, 0.18, 0.9), (1, 0.065, 0.4)]
   private var showsGlass = true
   var shadesRim = true {
     didSet { if shadesRim != oldValue { applyVerticalOverlayColors() } }
@@ -480,7 +493,7 @@ final class PaletteGlassHost: NSView {
     needsLayout = true
   }
 
-  static let reducedTransparencyFill = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
+  static let reducedTransparencyFill = NSColor.themed(light: .white, dark: .black)
 
   func apply(showsGlass: Bool) {
     self.showsGlass = showsGlass
@@ -533,7 +546,7 @@ final class PaletteGlassHost: NSView {
     verticalOverlayView.layer?.addSublayer(verticalOverlayGradientLayer)
     for (layer, shade) in zip(rimShadeLayers, Self.rimShade) {
       layer.borderWidth = shade.width
-      layer.borderColor = PaletteGlassGradientStop.srgb(PaletteGlassVerticalOverlay.ground, PaletteGlassVerticalOverlay.ground, PaletteGlassVerticalOverlay.ground, alpha: shade.alpha, at: 0).color.cgColor
+      layer.paint(PaletteGlassVerticalOverlay.groundColor(alpha: shade.alpha), .borderColor)
       rimShade.addSublayer(layer)
     }
     configureGradientAxis(rimShadeFade)
@@ -543,7 +556,9 @@ final class PaletteGlassHost: NSView {
     verticalOverlayView.layer?.addSublayer(rimShade)
     for (layer, light) in zip(rimLightLayers, Self.rimLight) {
       layer.borderWidth = light.width
-      layer.borderColor = NSColor.white.withAlphaComponent(light.alpha).cgColor
+      layer.paint(
+        .themed(light: NSColor.white.withAlphaComponent(light.light), dark: NSColor.white.withAlphaComponent(light.dark)),
+        .borderColor)
       rimLight.addSublayer(layer)
     }
     configureGradientAxis(rimLightFade)
@@ -595,7 +610,7 @@ final class PaletteGlassHost: NSView {
       colorLayerView.layer?.backgroundColor = .clear
     } else {
       colorLayerView.isHidden = false
-      colorLayerView.layer?.backgroundColor = solidColor.cgColor
+      colorLayerView.layer?.paint(solidColor)
       colorLayerView.alphaValue = 1
     }
 
@@ -696,14 +711,23 @@ final class PaletteGlassHost: NSView {
   }
 
   private func applyAppearance() {
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      for layer in rimShadeLayers + rimLightLayers { layer.repaint() }
+      colorLayerView.layer?.repaint()
+    }
     applyVerticalOverlayColors()
     if let glass = effectView as? NSGlassEffectView {
       let tint = effectiveGlassTintAlpha
-      glass.tintColor = tint > 0 ? NSColor.black.withAlphaComponent(tint) : nil
+      glass.tintColor = tint > 0
+        ? .themed(light: NSColor.white.withAlphaComponent(tint), dark: NSColor.black.withAlphaComponent(tint)) : nil
     }
   }
 
   private func applyVerticalOverlayColors() {
+    effectiveAppearance.performAsCurrentDrawingAppearance { resolveVerticalOverlayColors() }
+  }
+
+  private func resolveVerticalOverlayColors() {
     guard let verticalOverlay = verticalOverlay ?? fadingOutOverlay else {
       verticalOverlayGradientLayer.colors = nil
       verticalOverlayGradientLayer.compositingFilter = nil
@@ -778,13 +802,14 @@ final class PaletteGlassHost: NSView {
       return
     }
 
-    layer.shadowColor = NSColor.black.cgColor
+    layer.paint(Self.shadowInk, .shadowColor)
     layer.shadowOpacity = Self.floatingShadowOpacity
     layer.shadowRadius = Self.floatingShadowRadius
     layer.shadowOffset = Self.floatingShadowOffset
     layer.shadowPath = renderedCorner.path(in: bounds)
   }
 
+  static let shadowInk = NSColor.themed(light: NSColor.black.withAlphaComponent(0.55), dark: .black)
   static let floatingShadowOpacity: Float = 0.4
   static let floatingShadowRadius: CGFloat = 6
   static let floatingShadowOffset = CGSize(width: 0, height: -2)

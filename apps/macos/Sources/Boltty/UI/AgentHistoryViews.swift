@@ -297,7 +297,7 @@ final class AgentHistorySectionHeaderView: NSView {
     chevron.isHidden = !lit
     count.isHidden = !section.isFolder || !(lit || section.collapsed)
     fill.isHidden = !lit
-    fill.layer?.backgroundColor = (isChosen ? M.historyRowSelectedFill : M.historyRowHoverFill).cgColor
+    fill.layer?.paint(isChosen ? M.historyRowSelectedFill : M.historyRowHoverFill)
     needsLayout = true
     let folder = section.folder ?? ""
     newChat.isHidden = !lit || folder.isEmpty
@@ -395,7 +395,7 @@ final class HistoryPageBadge: NSView {
 
   private func applyMark() {
     label.stringValue = count > 99 ? "99+" : count.formatted()
-    layer?.backgroundColor = AgentPaletteMetrics.resultsUnreadDotFill.cgColor
+    layer?.paint(AgentPaletteMetrics.resultsUnreadDotFill)
     needsLayout = true
   }
 

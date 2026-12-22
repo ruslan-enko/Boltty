@@ -36,7 +36,7 @@ final class BolttyAIFailureCard: NSView {
     wantsLayer = true
     layer?.cornerCurve = .continuous
     layer?.applyPaletteCorner(radius: AgentPaletteMetrics.failureCardCornerRadius)
-    layer?.backgroundColor = AgentPaletteMetrics.failureCardFill.cgColor
+    layer?.paint(AgentPaletteMetrics.failureCardFill)
 
     sentence.translatesAutoresizingMaskIntoConstraints = false
     sentence.textColor = PaletteInk.primary
@@ -95,7 +95,7 @@ final class BolttyAIFailureCard: NSView {
     column.translatesAutoresizingMaskIntoConstraints = false
     detailsBlock.translatesAutoresizingMaskIntoConstraints = false
     detailsBlock.wantsLayer = true
-    detailsBlock.layer?.backgroundColor = AgentPaletteMetrics.deckWellFill.cgColor
+    detailsBlock.layer?.paint(AgentPaletteMetrics.deckWellFill)
     detailsBlock.addSubview(detailsText)
     column.setViews([sentence, detailsBlock, controls], in: .leading)
     column.setCustomSpacing(AgentPaletteMetrics.transcriptCardHeadGap, after: sentence)
@@ -264,7 +264,7 @@ final class PaletteServiceStack: NSStackView {
 
   private func paint() {
     layer?.masksToBounds = false
-    layer?.backgroundColor = (styled && !wearsGlass ? AgentPaletteMetrics.transcriptCardFill : .clear).cgColor
+    layer?.paint(styled && !wearsGlass ? AgentPaletteMetrics.transcriptCardFill : .clear)
     layer?.applyPaletteCorner(radius: wearsGlass ? AgentPaletteMetrics.deckCardCornerRadius : AgentPaletteMetrics.failureCardCornerRadius)
   }
 

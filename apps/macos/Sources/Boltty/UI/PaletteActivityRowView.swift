@@ -326,7 +326,7 @@ final class PaletteStepPictureView: NSView {
     super.init(frame: frameRect)
     wantsLayer = true
     layer?.contentsGravity = .resizeAspectFill
-    layer?.backgroundColor = AgentPaletteMetrics.answerInlineCodeFill.cgColor
+    layer?.paint(AgentPaletteMetrics.answerInlineCodeFill)
     isHidden = true
     setAccessibilityElement(true)
     setAccessibilityRole(.image)
@@ -402,7 +402,7 @@ final class PaletteActivityGroupView: NSView {
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     thread.wantsLayer = true
-    thread.layer?.backgroundColor = M.workThreadFill.cgColor
+    thread.layer?.paint(M.workThreadFill)
     line.onPress = { [weak self] in self?.didPress() }
     addSubview(thread)
     addSubview(line)

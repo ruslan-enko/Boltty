@@ -27,7 +27,7 @@ class PaletteIconButton: NSButton {
   }
 
   var hoverBackground: NSColor = PaletteInk.fill {
-    didSet { if isHovered, !isKeyboardTarget { layer?.backgroundColor = hoverBackground.cgColor } }
+    didSet { if isHovered, !isKeyboardTarget { paint(hoverBackground) } }
   }
 
   var hoverBackdropBlurRadius: CGFloat = 0 {
@@ -88,9 +88,19 @@ class PaletteIconButton: NSButton {
     layer?.backgroundColor = NSColor.clear.cgColor
   }
 
+  private func paint(_ fill: NSColor) {
+    effectiveAppearance.performAsCurrentDrawingAppearance { layer?.paint(fill) }
+  }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    paint(shownBackground)
+    applyTint()
+  }
+
   func applyRestingBackground() {
     guard !isHovered, !isKeyboardTarget else { return }
-    layer?.backgroundColor = restingBackground.cgColor
+    paint(restingBackground)
   }
 
   @available(*, unavailable)
@@ -300,9 +310,9 @@ class PaletteIconButton: NSButton {
 
   private func animateHoverBackground(animated: Bool = true) {
     guard let layer else { return }
-    let target = shownBackground.cgColor
     let previous = layer.backgroundColor
-    layer.backgroundColor = target
+    paint(shownBackground)
+    let target = layer.backgroundColor
     guard animated, !MotionPreferences.reduceMotion else {
       layer.removeAnimation(forKey: "hoverBackground")
       return
@@ -578,8 +588,8 @@ final class PaletteHelpBackdrop: NSView {
   private init() {
     super.init(frame: .zero)
     surface.wantsLayer = true
-    surface.layer?.backgroundColor = AgentPaletteMetrics.helpSurface.cgColor
-    surface.layer?.borderColor = AgentPaletteMetrics.helpEdge.cgColor
+    surface.layer?.paint(AgentPaletteMetrics.helpSurface)
+    surface.layer?.paint(AgentPaletteMetrics.helpEdge, .borderColor)
     surface.layer?.borderWidth = AgentPaletteMetrics.helpEdgeWidth
     addSubview(surface)
   }
@@ -758,9 +768,8 @@ final class PaletteKeycapView: NSView {
   // A dynamic colour's cgColor is resolved in the appearance current where it is read: on a light Mac the edge came out black.
   private func applyColours() {
     effectiveAppearance.performAsCurrentDrawingAppearance {
-      layer?.backgroundColor =
-        (isOnLight ? AgentPaletteMetrics.keyHintsFilledCap : AgentPaletteMetrics.keycapFill).cgColor
-      edge.borderColor = (isOnLight ? AgentPaletteMetrics.keyHintsFilledEdge : AgentPaletteMetrics.keycapEdge).cgColor
+      layer?.paint(isOnLight ? AgentPaletteMetrics.keyHintsFilledCap : AgentPaletteMetrics.keycapFill)
+      edge.paint(isOnLight ? AgentPaletteMetrics.keyHintsFilledEdge : AgentPaletteMetrics.keycapEdge, .borderColor)
     }
   }
 

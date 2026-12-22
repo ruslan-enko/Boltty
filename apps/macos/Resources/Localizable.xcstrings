@@ -16238,7 +16238,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "어둡게"
+            "value" : "다크"
           }
         },
         "pt-BR" : {
@@ -16250,7 +16250,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Темне"
+            "value" : "Темна"
           }
         },
         "zh-Hans" : {
@@ -53267,55 +53267,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Starttaste, Sprache, Erscheinungsbild, Hintergrund, App-Symbol, Finder, Töne, Updates, Anmeldung"
+            "value" : "Starttaste, Sprache, Erscheinungsbild, Farbschema, hell, dunkel, Hintergrund, App-Symbol, Finder, Töne, Updates, Anmeldung"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "launch key, hotkey, language, appearance, backdrop, app icon, Finder, sounds, updates, login"
+            "value" : "launch key, hotkey, language, appearance, theme, light, dark, backdrop, app icon, Finder, sounds, updates, login"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "atajo, idioma, apariencia, fondo, icono, Finder, sonidos, actualizaciones, inicio de sesión"
+            "value" : "atajo, idioma, apariencia, tema, claro, oscuro, fondo, icono, Finder, sonidos, actualizaciones, inicio de sesión"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "raccourci, langue, apparence, arrière-plan, icône, Finder, sons, mises à jour, ouverture de session"
+            "value" : "raccourci, langue, apparence, thème, clair, sombre, arrière-plan, icône, Finder, sons, mises à jour, ouverture de session"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "起動キー, 言語, 外観, 背景, アイコン, Finder, サウンド, アップデート, ログイン"
+            "value" : "起動キー, 言語, 外観, テーマ, ライト, ダーク, 背景, アイコン, Finder, サウンド, アップデート, ログイン"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "실행 키, 언어, 모양, 배경, 아이콘, Finder, 소리, 업데이트, 로그인"
+            "value" : "실행 키, 언어, 모양, 테마, 라이트, 다크, 배경, 아이콘, Finder, 소리, 업데이트, 로그인"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "atalho, idioma, aparência, fundo, ícone, Finder, sons, atualizações, login"
+            "value" : "atalho, idioma, aparência, tema, claro, escuro, fundo, ícone, Finder, sons, atualizações, login"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "клавіша запуску, мова, вигляд, тло, іконка, Finder, звуки, оновлення, вхід"
+            "value" : "клавіша запуску, мова, вигляд, тема, світла, темна, тло, іконка, Finder, звуки, оновлення, вхід"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "启动键, 语言, 外观, 背景, 图标, 访达, 声音, 更新, 登录"
+            "value" : "启动键, 语言, 外观, 主题, 浅色, 深色, 背景, 图标, 访达, 声音, 更新, 登录"
           }
         }
       }
@@ -54944,6 +54944,162 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同时按下 ⌥ 和 ⌘ 再松开。需要“输入监控”。"
+          }
+        }
+      }
+    },
+    "Light" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hell"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clair"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "라이트"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claro"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Світла"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浅色"
+          }
+        }
+      }
+    },
+    "Theme" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbschema"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tema"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thème"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テーマ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "테마"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tema"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тема"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题"
+          }
+        }
+      }
+    },
+    "Solid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deckend"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sólido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "単色"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단색"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sólido"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Суцільне"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "纯色"
           }
         }
       }

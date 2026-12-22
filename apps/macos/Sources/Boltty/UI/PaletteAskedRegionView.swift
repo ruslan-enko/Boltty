@@ -63,7 +63,7 @@ final class PaletteAskedRegionView: NSView {
     addSubview(place)
 
     picture.wantsLayer = true
-    picture.layer?.backgroundColor = PaletteInk.fill.cgColor
+    picture.layer?.paint(PaletteInk.fill)
     picture.layer?.masksToBounds = true
     picture.layer?.contentsGravity = .resizeAspect
     drawing.scale = Self.drawingScale

@@ -119,6 +119,7 @@ text VoiceOver reads, into `.scratch/scenes`:
 ./scripts/scene.sh --list                 # what each scene shows
 ./scripts/scene.sh chat permission        # those two
 ./scripts/scene.sh -o /tmp/before all     # every scene, into a folder of your own
+TEST_RUNNER_BOLTTY_SCENE_THEME=light ./scripts/scene.sh chat   # on the light theme
 ```
 
 It takes the screen for a few seconds a scene, and the test runner needs Screen

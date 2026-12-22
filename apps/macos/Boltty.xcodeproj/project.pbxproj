@@ -115,6 +115,7 @@
 		4389711B6EC8E8032F3E24FA /* AutomationScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5B946F40BB7623BF59D5109 /* AutomationScheduler.swift */; };
 		443426B97717344E279F35B5 /* AskBolttyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C2C8319900BA8E79740663C /* AskBolttyController.swift */; };
 		44AAC0A78AE985F090968C25 /* ActionPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F78D750C0A4645D5C071FE /* ActionPalette.swift */; };
+		451FE0B1628C57CC1016F4BF /* AppThemeWearer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80D95568B24F262A40802716 /* AppThemeWearer.swift */; };
 		45D2B597E0E6F9AC5865137A /* SettingsFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C5FF8F1D96DF8A275D81A4 /* SettingsFormView.swift */; };
 		46D57951B056BEB82244C59D /* done.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8105BCAC2A56EE32F63B3335 /* done.wav */; };
 		48321C4F1C050A5369926BBA /* AgentPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EBE58911EEF98E688619F24 /* AgentPlanTests.swift */; };
@@ -237,6 +238,7 @@
 		879EA1BA90208573024FF72A /* MLArrays.swift in Sources */ = {isa = PBXBuildFile; fileRef = D33DAEE4361F33FEE88584F1 /* MLArrays.swift */; };
 		889A827473E6962C286F5F5A /* ListeningWordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F3308BBE6914BBA6F932CBB /* ListeningWordsView.swift */; };
 		88A770221A03E5E7AACAFB11 /* InterfaceSoundsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07D4A5FF18FADB3E87D71590 /* InterfaceSoundsTests.swift */; };
+		88B9FECCEA89E916370656E2 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F3404827247896C4FE217F4 /* AppTheme.swift */; };
 		88F0AA53A14DAC04924F7D19 /* rollout-2026-12-06T17-49-07-01a24c0b-6dcb-7501-9cb7-6759e0dcf4c2.jsonl in Resources */ = {isa = PBXBuildFile; fileRef = 6C81D3645B851159AE9C9478 /* rollout-2026-12-06T17-49-07-01a24c0b-6dcb-7501-9cb7-6759e0dcf4c2.jsonl */; };
 		8972D28ABA7A8E0D61A724C1 /* PaletteSurfaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 007E384201EB42C0E0B6725F /* PaletteSurfaceTests.swift */; };
 		89B3066E7E9860A698251956 /* ConversationEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 751B75F3EE48969055B46F21 /* ConversationEngineTests.swift */; };
@@ -400,6 +402,7 @@
 		E74AAEA815C395C1D1B2B00E /* AutomationsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EDC45361E3324C37C3A72C /* AutomationsSettings.swift */; };
 		E777A758DFA919FA1911EF09 /* AntigravityTranscript.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15FEE7371D2C35D4395F86F /* AntigravityTranscript.swift */; };
 		E78C5AB140DD1D35F89A6382 /* ChatDeckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52FE1485C66D17E90030850B /* ChatDeckTests.swift */; };
+		E7D8C512191C10DD884BEB12 /* AppThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9DC4A708647F6A2CFDD3291 /* AppThemeTests.swift */; };
 		E8E5D57DE1DD4908DA9CFF61 /* DictationTakeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0064CC691B0EA70976287D7F /* DictationTakeTests.swift */; };
 		E99E7DD149ECF3FEFBE0E4C0 /* ChatPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EB2E8BAE599422265F9539 /* ChatPicker.swift */; };
 		20800986AD88DCF50B031E7C /* ComposerFoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018AABAFC20C2776B0A3495E /* ComposerFoot.swift */; };
@@ -692,8 +695,10 @@
 		7DD79AF9BBE46205C1197208 /* PromptAttachmentStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptAttachmentStoreTests.swift; sourceTree = "<group>"; };
 		7F1344BD7D75D21D0B8C8E23 /* ComposerTokenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerTokenTests.swift; sourceTree = "<group>"; };
 		7F3308BBE6914BBA6F932CBB /* ListeningWordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListeningWordsView.swift; sourceTree = "<group>"; };
+		7F3404827247896C4FE217F4 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		801734457EC2FD264CE9790F /* ChatDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDeck.swift; sourceTree = "<group>"; };
 		805E0976BE00611F51814877 /* ScreenGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenGate.swift; sourceTree = "<group>"; };
+		80D95568B24F262A40802716 /* AppThemeWearer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppThemeWearer.swift; sourceTree = "<group>"; };
 		8105BCAC2A56EE32F63B3335 /* done.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = done.wav; sourceTree = "<group>"; };
 		812E433BEE90F47097100667 /* PaletteActivityContactSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteActivityContactSheet.swift; sourceTree = "<group>"; };
 		822DF4DC77FA64BBE109A141 /* stage-wallpaper.webp */ = {isa = PBXFileReference; path = "stage-wallpaper.webp"; sourceTree = "<group>"; };
@@ -899,6 +904,7 @@
 		F937DE5F5BD33EBAC4EDEF9A /* BolttyShortcutRouter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BolttyShortcutRouter.h; sourceTree = "<group>"; };
 		F962F07CABF5237028232BAB /* AgentSkillsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSkillsTests.swift; sourceTree = "<group>"; };
 		F9B2C1DDF2B1763CE9F503F7 /* PendingCardsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCardsTests.swift; sourceTree = "<group>"; };
+		F9DC4A708647F6A2CFDD3291 /* AppThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppThemeTests.swift; sourceTree = "<group>"; };
 		F9EB2E8BAE599422265F9539 /* ChatPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatPicker.swift; sourceTree = "<group>"; };
 		018AABAFC20C2776B0A3495E /* ComposerFoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerFoot.swift; sourceTree = "<group>"; };
 		E95E365E8B7B6624DAF40165 /* CardAnswering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardAnswering.swift; sourceTree = "<group>"; };
@@ -1095,6 +1101,7 @@
 				405EACA5F1C27C2A26FBA450 /* AppIconChoiceTests.swift */,
 				C09834F7D58DE7A7F5DE453D /* AppPresenceTests.swift */,
 				49A60299B044905D026D52FE /* AppSettingsTests.swift */,
+				F9DC4A708647F6A2CFDD3291 /* AppThemeTests.swift */,
 				673A3E77CB3A086DB9CA328F /* AppUpdaterTests.swift */,
 				CE45068BC159715BCF273E64 /* AskBolttyConfigurationTests.swift */,
 				5E27411E21E52625C9380F4D /* AskBolttyDrawingTests.swift */,
@@ -1319,6 +1326,7 @@
 				B480B69DC62146AB64331781 /* AnswerReading.swift */,
 				36198B72BDC4CF095387C491 /* AppIconChoice.swift */,
 				5115B25E92F854FAF9E90026 /* AppSettings.swift */,
+				7F3404827247896C4FE217F4 /* AppTheme.swift */,
 				7B7AF016E1260121C198E75F /* Attention.swift */,
 				B3DC1823B105A12189A17692 /* AutomationListRow.swift */,
 				8342FE0B6C10909A74ADF6FB /* BilingualTranscript.swift */,
@@ -1389,6 +1397,7 @@
 		A0072E386D6A9C20798A53FA /* Appearance */ = {
 			isa = PBXGroup;
 			children = (
+				80D95568B24F262A40802716 /* AppThemeWearer.swift */,
 				F77EFE6B20808D485E22F2B8 /* BolttyBrand.swift */,
 				54017E79AFF01185941AF159 /* BolttyTypeface.swift */,
 				32B39312A8A7FA2039914B4A /* MotionPreferences.swift */,
@@ -1922,6 +1931,8 @@
 				32A76093292305651790AA36 /* AppModel.swift in Sources */,
 				FCC7294A14D45EA825B6E062 /* AppPresence.swift in Sources */,
 				374BD9F0FA6839F92C476F42 /* AppSettings.swift in Sources */,
+				88B9FECCEA89E916370656E2 /* AppTheme.swift in Sources */,
+				451FE0B1628C57CC1016F4BF /* AppThemeWearer.swift in Sources */,
 				C090D72B3C08408FC9421520 /* AppUpdater.swift in Sources */,
 				514C8901D8264DB94B384ABA /* AskBolttyConfiguration.swift in Sources */,
 				443426B97717344E279F35B5 /* AskBolttyController.swift in Sources */,
@@ -2196,6 +2207,7 @@
 				B4B9C13874BA1D62E77E4385 /* AppIconChoiceTests.swift in Sources */,
 				B3A702D34AAB6B2DC5AA2E2C /* AppPresenceTests.swift in Sources */,
 				644FB905F7E8CF357973FD8E /* AppSettingsTests.swift in Sources */,
+				E7D8C512191C10DD884BEB12 /* AppThemeTests.swift in Sources */,
 				4D646D125F13753EF1980249 /* AppUpdaterTests.swift in Sources */,
 				4F0263D8429987D50E43F427 /* AskBolttyConfigurationTests.swift in Sources */,
 				FE277D7519DFDC735930BCBE /* AskBolttyDrawingTests.swift in Sources */,

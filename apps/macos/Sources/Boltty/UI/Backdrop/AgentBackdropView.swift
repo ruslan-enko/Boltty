@@ -61,6 +61,11 @@ final class AgentBackdropView: MTKView, MTKViewDelegate {
 
   @objc private func occlusionChanged() { syncClock() }
 
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    if !isHidden { draw() }
+  }
+
   private func syncClock() {
     let onScreen = window?.occlusionState.contains(.visible) == true
     if onScreen, !isHidden { startClock() } else { stopClock() }
@@ -213,6 +218,7 @@ final class AgentBackdropView: MTKView, MTKViewDelegate {
       backdrop: backdrop,
       clock: clock,
       opacity: 1,
+      isLight: !effectiveAppearance.isDark,
       ramp: ramp
     )
   }
@@ -252,14 +258,14 @@ final class AgentBackdropRenderer {
   private static var stills: [String: CGImage] = [:]
 
   static func still(
-    of backdrop: ChatBackdrop, palette: MascotPalette, scene: CGSize, scale: CGFloat
+    of backdrop: ChatBackdrop, palette: MascotPalette, isLight: Bool, scene: CGSize, scale: CGFloat
   ) -> CGImage? {
     guard backdrop.drawsScene, scene.width > 0, scene.height > 0 else { return nil }
-    let key = "\(backdrop.rawValue).\(palette.id).\(Int(scene.width))x\(Int(scene.height)).\(scale)"
+    let key = "\(backdrop.rawValue).\(palette.id).\(Int(scene.width))x\(Int(scene.height)).\(scale).\(isLight)"
     if let cached = stills[key] { return cached }
     let u = uniforms(
       size: scene, pixelSize: 1 / scale, backdrop: backdrop,
-      clock: 24, opacity: 1, ramp: AgentBackdropSky.slots(for: palette)
+      clock: 24, opacity: 1, isLight: isLight, ramp: AgentBackdropSky.slots(for: palette)
     )
     guard let image = shared?.image(of: u, scale: scale) else { return nil }
     stills[key] = image
@@ -268,7 +274,7 @@ final class AgentBackdropRenderer {
 
   static func uniforms(
     size: CGSize, pixelSize: CGFloat, backdrop: ChatBackdrop,
-    clock: CGFloat, opacity: CGFloat, ramp: [AgentBackdropSky.Tone]
+    clock: CGFloat, opacity: CGFloat, isLight: Bool = false, ramp: [AgentBackdropSky.Tone]
   ) -> AgentBackdropUniforms {
     var u = AgentBackdropUniforms()
     u.size = simd_float2(Float(size.width), Float(size.height))
@@ -276,6 +282,7 @@ final class AgentBackdropRenderer {
     u.scene = backdrop.sceneIndex
     u.clock = Float(clock)
     u.opacity = Float(min(1, max(0, opacity)))
+    u.light = isLight ? 1 : 0
     withUnsafeMutableBytes(of: &u.sky) { raw in
       let slots = raw.bindMemory(to: simd_float4.self)
       for (index, tone) in ramp.enumerated() {
