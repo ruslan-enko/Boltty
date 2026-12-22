@@ -46,22 +46,29 @@ final class GlassPillLabelButton: PaletteIconButton {
     applyChrome()
   }
 
+  private static let bareHoverFill = PaletteInk.tint(dark: 0.06, light: 0.06)
+  private static let quietFill = PaletteInk.tint(dark: 0.04, light: 0.05)
+  private static let quietHoverFill = PaletteInk.tint(dark: 0.09, light: 0.09)
+  private static let disabledActionFill = PaletteInk.tint(dark: 0.4, light: 0.3, contrasts: false)
+  private static let disabledActionInk = NSColor.themed(
+    light: NSColor.white.withAlphaComponent(0.8), dark: NSColor.black.withAlphaComponent(0.35))
+
   private func applyChrome() {
     if isPrimary {
-      restingBackground = .white
-      hoverBackground = NSColor.white.withAlphaComponent(0.85)
-      restingTint = .black
-      hoverTint = .black
+      restingBackground = PaletteInk.action
+      hoverBackground = PaletteInk.actionHover
+      restingTint = PaletteInk.onAction
+      hoverTint = PaletteInk.onAction
     } else if isBare {
       restingBackground = .clear
-      hoverBackground = NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.06))
+      hoverBackground = Self.bareHoverFill
       restingTint = PaletteInk.secondary
-      hoverTint = .white
+      hoverTint = PaletteInk.solid
     } else {
-      restingBackground = NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.04))
-      hoverBackground = NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.09))
-      restingTint = .white
-      hoverTint = .white
+      restingBackground = Self.quietFill
+      hoverBackground = Self.quietHoverFill
+      restingTint = PaletteInk.solid
+      hoverTint = PaletteInk.solid
     }
     applyTitle()
   }
@@ -74,7 +81,7 @@ final class GlassPillLabelButton: PaletteIconButton {
 
   override func applyTint() {
     if isPrimary {
-      let fill: NSColor = isEnabled ? .white : NSColor.white.withAlphaComponent(0.4)
+      let fill = isEnabled ? PaletteInk.action : Self.disabledActionFill
       if restingBackground != fill { restingBackground = fill }
     }
     super.applyTint()
@@ -98,7 +105,7 @@ final class GlassPillLabelButton: PaletteIconButton {
   private func applyTitle() {
     let colour: NSColor
     if !isEnabled {
-      colour = isPrimary ? NSColor.black.withAlphaComponent(0.35) : PaletteInk.tertiary
+      colour = isPrimary ? Self.disabledActionInk : PaletteInk.tertiary
     } else {
       colour = isHovered ? hoverTint : restingTint
     }

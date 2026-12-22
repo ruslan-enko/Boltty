@@ -327,6 +327,7 @@ final class BolttyTestHost: NSObject {
     MainActor.assumeIsolated {
       HiddenSpace.takeTestWindows()
       PersonInput.keepOut()
+      NSApplication.shared.appearance = AppTheme.dark.appearance
     }
   }
 }

@@ -2,25 +2,16 @@ import AppKit
 import SwiftUI
 
 enum BolttyBrand {
-  static var accent: NSColor { dynamic(light: accentOnPage, dark: accentOnGlass) }
-
-  static var accentOnPage: NSColor { NSColor(oklch: 0.845, 0.2, 82.7) }
+  static let accent = NSColor.themed(light: NSColor(oklch: 0.845, 0.2, 82.7), dark: ColorScale.yellow.color(300))
 
   static let onAccent = NSColor.black
 
-  static var accentOnGlass: NSColor { ColorScale.yellow.color(300) }
+  static let accentHover = NSColor.themed(
+    light: NSColor(oklch: 0.8, 0.19, 80), dark: NSColor(oklch: 0.9, 0.17, 87.2))
 
-  static var accentOnGlassHover: NSColor { NSColor(oklch: 0.9, 0.17, 87.2) }
+  static let failure = NSColor.themed(light: ColorScale.red.color(500), dark: ColorScale.red.color(400))
 
-  static var failureOnGlass: NSColor { ColorScale.red.color(400) }
-
-  static var waitingOnGlass: NSColor { ColorScale.orange.color(400) }
-
-  private static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
-    NSColor(name: nil) { appearance in
-      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-    }
-  }
+  static let waiting = NSColor.themed(light: NSColor(oklch: 0.62, 0.175, 45), dark: ColorScale.orange.color(400))
 }
 
 extension Color {
@@ -32,6 +23,6 @@ struct BolttySwitchStyle: ToggleStyle {
   func makeBody(configuration: Configuration) -> some View {
     Toggle(configuration)
       .toggleStyle(.switch)
-      .tint(Color(nsColor: BolttyBrand.accentOnGlass))
+      .tint(Color(nsColor: BolttyBrand.accent))
   }
 }

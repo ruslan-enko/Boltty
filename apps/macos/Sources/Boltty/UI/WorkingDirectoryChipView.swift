@@ -19,9 +19,6 @@ final class WorkingDirectoryChipView: PaletteIconButton {
   }
   var showsPillForTesting: Bool { label != nil }
   var iconWidthForTesting: CGFloat { iconWidth }
-  var fillForTesting: NSColor? {
-    layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }
-  }
   private(set) var isChatSized = false
   private lazy var widthConstraint =
     widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.voiceOrbDiameter)
@@ -147,7 +144,7 @@ final class WorkingDirectoryChipView: PaletteIconButton {
       hoverBackground = .clear
       disabledTint = ComposerControlGroup.disabledInk
     }
-    layer?.backgroundColor = restingBackground.cgColor
+    layer?.paint(restingBackground)
     syncSize()
     applyTint()
     needsLayout = true
@@ -382,13 +379,13 @@ final class PlanUsageRingView: PaletteIconButton {
     SegmentedUsageMeter.drawRing(
       center: center, radius: diameter / 2, stroke: stroke, flipped: isFlipped,
       used: motion.shown,
-      fill: nearlySpent ? BolttyBrand.accentOnGlass : contentTintColor ?? AgentPaletteMetrics.planRingInk,
+      fill: nearlySpent ? BolttyBrand.accent : contentTintColor ?? AgentPaletteMetrics.planRingInk,
       track: AgentPaletteMetrics.planRingTrack,
       light: motion.light()
     )
     guard nearlySpent, NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor else { return }
     let dot = stroke * 1.8
-    BolttyBrand.accentOnGlass.setFill()
+    BolttyBrand.accent.setFill()
     NSBezierPath(ovalIn: NSRect(x: center.x - dot / 2, y: center.y - dot / 2, width: dot, height: dot)).fill()
   }
 }

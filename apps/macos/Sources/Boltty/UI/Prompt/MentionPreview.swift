@@ -138,7 +138,7 @@ final class MentionPreview: NSView {
       lines.stringValue = ""
     }
     let mono = if case .lines(_, true) = facts.body { true } else { false }
-    well.layer?.backgroundColor = mono || isPicture ? AgentPaletteMetrics.failureDetailsFill.cgColor : nil
+    well.layer?.paint(mono || isPicture ? AgentPaletteMetrics.failureDetailsFill : nil)
     lines.isHidden = lines.stringValue.isEmpty
     icon.isHidden = !(isIcon)
     icon.image = isIcon ? NSWorkspace.shared.icon(forFile: file.path) : nil

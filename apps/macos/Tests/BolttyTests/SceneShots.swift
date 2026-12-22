@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Boltty
 
@@ -537,6 +538,35 @@ struct Scene {
         preview.canResume = true
       }
     },
+    Scene(name: "prompt-listening", summary: "the first screen listening: the orb grown round the words heard") { stage in
+      stage.view.setVoiceListening(true)
+      try await Task.sleep(for: .seconds(0.8))
+      stage.view.applyVoiceTranscript("Find the biggest files in Downloads and tell me which are safe to delete")
+    },
+    Scene(name: "chat-lightbox", summary: "a picture opened over the chat, its caption and pills") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      try await Task.sleep(for: .seconds(0.5))
+      let file = FileManager.default.temporaryDirectory.appendingPathComponent("boltty-scene-lightbox.png")
+      let image = NSImage(size: NSSize(width: 640, height: 400), flipped: false) { rect in
+        NSGradient(colors: [OKLCH(0.55, 0.15, 250).color, OKLCH(0.75, 0.15, 60).color])?.draw(in: rect, angle: 30)
+        return true
+      }
+      guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+      try? NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])?.write(to: file)
+      _ = stage.view.showLightbox(
+        .picture(picture), named: file.lastPathComponent, file: file, from: stage.view.field, crop: nil)
+    },
+    Scene(name: "settings", summary: "Settings' General page: the theme, the backdrop and the app icon as tiles") { stage in
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(
+        model: stage.settings, navigation: SettingsNavigation(defaults: stage.defaults))),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+    },
+    Scene(name: "setup", summary: "the setup card's first step") { stage in
+      let access = AccessPermissionsModel(probe: AccessProbe(
+        status: { _ in .notAsked }, request: { _ in .notAsked }, openPane: { _ in }))
+      let setup = SetupWindowController(model: stage.settings, access: access)
+      stage.show(setup)
+    },
   ]
 
   static func named(_ name: String) -> Scene? { all.first { $0.name == name } }
@@ -551,10 +581,51 @@ final class SceneStage {
   let marks = AskBolttyMarks()
   var shotArea: CGRect?
 
-  init(controller: AgentPaletteController, conversations: FakeBolttyAIConversations, view: AgentPaletteView) {
+  init(
+    controller: AgentPaletteController, conversations: FakeBolttyAIConversations, view: AgentPaletteView,
+    defaults: UserDefaults
+  ) {
+    self.defaults = defaults
     self.controller = controller
     self.conversations = conversations
     self.view = view
+  }
+
+  let defaults: UserDefaults
+  private(set) lazy var settings: BolttyAISettingsModel = {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("boltty-scene-\(UUID().uuidString)")
+    let store = ConversationStore(persistence: ConversationPersistence(root: root))
+    return BolttyAISettingsModel(
+      appModel: AppModel(settings: AppSettings(), defaults: defaults),
+      engine: ConversationEngine(store: store, registry: AgentRegistry(clients: [])))
+  }()
+  private var shown: (window: NSWindow, owner: AnyObject?)?
+
+  func show(_ content: NSView, size: CGSize, titled: Bool) {
+    let window = NSWindow(
+      contentRect: CGRect(origin: .zero, size: size),
+      styleMask: titled ? [.titled, .closable, .fullSizeContentView] : .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = content
+    present(window, owner: nil)
+  }
+
+  func show(_ controller: NSWindowController) {
+    if let window = controller.window { present(window, owner: controller) }
+  }
+
+  private func present(_ window: NSWindow, owner: AnyObject?) {
+    controller.hide()
+    window.level = .popUpMenu
+    window.center()
+    window.orderFrontRegardless()
+    shown = (window, owner)
+    shotArea = window.frame.insetBy(dx: -30, dy: -30)
+  }
+
+  func close() {
+    shown?.window.orderOut(nil)
+    shown = nil
   }
 
   var region: CGRect {
@@ -888,6 +959,7 @@ final class SceneShots: XCTestCase {
     }
     ChatBackdrop.chosenForTesting = ProcessInfo.processInfo.environment["BOLTTY_SCENE_BACKDROP"]
       .flatMap(ChatBackdrop.init(rawValue:)) ?? .standard
+    if ProcessInfo.processInfo.environment["BOLTTY_SCENE_THEME"] == "light" { NSApp.appearance = AppTheme.light.appearance }
     let screen = try XCTUnwrap(NSScreen.main)
     let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
@@ -913,6 +985,7 @@ final class SceneShots: XCTestCase {
 
   override func tearDown() async throws {
     ChatBackdrop.chosenForTesting = nil
+    NSApp.appearance = AppTheme.dark.appearance
     backdrop?.orderOut(nil)
     backdrop = nil
     try await super.tearDown()
@@ -925,23 +998,34 @@ final class SceneShots: XCTestCase {
     let scenes = asked == ["all"] ? Scene.all : try asked.map { name in
       try XCTUnwrap(Scene.named(name), "no scene \(name); known: \(Scene.all.map(\.name).joined(separator: ", "))")
     }
+    let switches = environment["BOLTTY_SCENE_THEME"] == "switch"
     for scene in scenes {
       let stage = makeStage()
+      if switches {
+        AppThemeWearer.shared.choose(.dark, defaults: stage.defaults)
+        AppThemeWearer.shared.start(defaults: stage.defaults)
+      }
       stage.controller.show()
       try await Task.sleep(for: .seconds(1))
       try await scene.stage(stage)
+      if switches {
+        try await Task.sleep(for: .seconds(1))
+        AppThemeWearer.shared.choose(.light, defaults: stage.defaults)
+      }
       try await Task.sleep(for: .seconds(2))
       try photograph(stage.view, area: stage.shotArea, to: "\(directory)/\(scene.name).png")
       try SceneReading.lines(of: stage.view).map { $0 + "\n" }.joined()
         .write(toFile: "\(directory)/\(scene.name).txt", atomically: true, encoding: .utf8)
       stage.marks.clear()
+      stage.close()
       stage.controller.hide()
       try await Task.sleep(for: .seconds(0.8))
     }
   }
 
   private func makeStage() -> SceneStage {
-    let model = AppModel(settings: AppSettings(), defaults: isolatedDefaults("boltty.tests.scenes"))
+    let defaults = isolatedDefaults("boltty.tests.scenes")
+    let model = AppModel(settings: AppSettings(), defaults: defaults)
     let conversations = FakeBolttyAIConversations()
     conversations.plannedProvider = AgentId.claude.rawValue
     conversations.launchable = AgentId.adapterCases.map(\.rawValue)
@@ -971,7 +1055,7 @@ final class SceneShots: XCTestCase {
     let controller = AgentPaletteController(model: model, conversations: conversations)
     let view = controller.window!.contentView as! AgentPaletteView
     retained.append(conversations)
-    return SceneStage(controller: controller, conversations: conversations, view: view)
+    return SceneStage(controller: controller, conversations: conversations, view: view, defaults: defaults)
   }
 
   private func photograph(_ view: AgentPaletteView, area wanted: CGRect?, to path: String) throws {

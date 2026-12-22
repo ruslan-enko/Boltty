@@ -13,6 +13,7 @@ typedef struct {
   float scene;
   float clock;
   float opacity;
+  float light;
   simd_float4 sky[6];
 } AgentBackdropUniforms;
 

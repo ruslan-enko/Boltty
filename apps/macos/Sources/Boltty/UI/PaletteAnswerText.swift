@@ -884,7 +884,7 @@ final class PaletteCodeBlockView: NSView {
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    layer?.backgroundColor = AgentPaletteMetrics.answerCodeBlockFill.cgColor
+    layer?.paint(AgentPaletteMetrics.answerCodeBlockFill)
     addSubview(text)
     languageLabel.translatesAutoresizingMaskIntoConstraints = false
     languageLabel.font = roundedAppFont(size: AgentPaletteMetrics.answerCodeLanguageFontSize)
@@ -897,7 +897,7 @@ final class PaletteCodeBlockView: NSView {
     copyButton.title = ""
     copyButton.imagePosition = .imageOnly
     copyButton.restingTint = ComposerControlGroup.restingInk
-    copyButton.hoverTint = .white
+    copyButton.hoverTint = PaletteInk.solid
     copyButton.hoverBackground = .clear
     copyButton.target = self
     copyButton.action = #selector(copyCode)

@@ -2,6 +2,13 @@
 
 What changed from release to release. The newest is at the top.
 
+## Unreleased
+
+- Boltty has a light theme. Settings › General › Appearance › Theme has Light, Dark and
+  Auto, which follows the Mac and is what Boltty starts with. The panel, its menus and
+  Settings change at once, and the Sky and Space backdrops have a daylight of their own.
+- The Dark backdrop is now called Solid, since it is light on the light theme.
+
 ## 0.27.0
 
 - The chat list has three pages: **Now**, with what waits for you, works or has just

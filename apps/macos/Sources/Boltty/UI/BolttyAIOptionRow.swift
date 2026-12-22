@@ -171,11 +171,11 @@ final class BolttyAIOptionRow: NSView {
   private func refreshFill(animated: Bool = false) {
     guard let layer else { return }
     let lit = isFocused || isPressed
-    let target = (lit
-      ? PaletteInk.selectedFill
-      : isHovered ? PaletteInk.fill : AgentPaletteMetrics.deckWellFill).cgColor
     let previous = layer.presentation()?.backgroundColor ?? layer.backgroundColor
-    layer.backgroundColor = target
+    layer.paint(lit
+      ? PaletteInk.selectedFill
+      : isHovered ? PaletteInk.fill : AgentPaletteMetrics.deckWellFill)
+    let target = layer.backgroundColor
     guard animated, !MotionPreferences.reduceMotion else {
       layer.removeAnimation(forKey: "hover")
       return
@@ -312,7 +312,7 @@ final class BolttyAICommandWell: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    layer?.backgroundColor = AgentPaletteMetrics.failureDetailsFill.cgColor
+    layer?.paint(AgentPaletteMetrics.failureDetailsFill)
 
     label.font = Self.labelFont
     label.textColor = PaletteInk.secondary

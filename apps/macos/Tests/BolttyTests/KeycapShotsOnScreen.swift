@@ -63,7 +63,7 @@ final class KeycapShotsOnScreen: XCTestCase {
     board.addArrangedSubview(heading("Ask Boltty — key hints"))
     let bare = PaletteKeyHints(frame: .zero)
     bare.translatesAutoresizingMaskIntoConstraints = false
-    bare.colours = [BolttyBrand.accentOnGlass]
+    bare.colours = [BolttyBrand.accent]
     bare.setHints([
       PaletteKeyHints.Hint(key: "⌥", words: "Ask more"),
       PaletteKeyHints.Hint(key: "esc", words: "Close"),
@@ -78,7 +78,7 @@ final class KeycapShotsOnScreen: XCTestCase {
     board.addArrangedSubview(heading("Ask Boltty — filling toward “Ask”"))
     let filling = PaletteKeyHints(frame: .zero)
     filling.translatesAutoresizingMaskIntoConstraints = false
-    filling.colours = [BolttyBrand.accentOnGlass]
+    filling.colours = [BolttyBrand.accent]
     filling.setHints([
       PaletteKeyHints.Hint(key: "⏎", words: "Ask"),
       PaletteKeyHints.Hint(key: "esc", words: "Cancel"),

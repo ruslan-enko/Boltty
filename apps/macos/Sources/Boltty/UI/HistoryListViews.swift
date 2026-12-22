@@ -39,7 +39,8 @@ enum HistoryListMetrics {
   static let buttonGap: CGFloat = 8
   static let messageLineHeight: CGFloat = 80
 
-  static var wellFill: NSColor { NSColor.black.withAlphaComponent(0.34) }
+  static let wellFill = NSColor.themed(
+    light: NSColor.white.withAlphaComponent(0.72), dark: NSColor.black.withAlphaComponent(0.34))
   static var cardFill: NSColor { PaletteInk.surface }
   static var warningInk: NSColor { .systemOrange }
 }
@@ -102,7 +103,7 @@ final class HistoryNowCardView: NSView {
     addSubview(face)
     addSubview(title)
     stateDot.wantsLayer = true
-    stateDot.layer?.backgroundColor = state.textColor?.cgColor
+    stateDot.layer?.paint(state.textColor)
     addSubview(stateDot)
     state.setContentCompressionResistancePriority(.required, for: .horizontal)
     addSubview(state)
@@ -117,7 +118,7 @@ final class HistoryNowCardView: NSView {
       body.lineBreakMode = .byWordWrapping
       if isCommand {
         well.wantsLayer = true
-        well.layer?.backgroundColor = HistoryListMetrics.wellFill.cgColor
+        well.layer?.paint(HistoryListMetrics.wellFill)
         addSubview(well)
         wellIcon.image = BolttyIcon.terminal.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.typeMeta))
         wellIcon.contentTintColor = PaletteInk.tertiary
@@ -276,7 +277,7 @@ final class HistoryNowCardView: NSView {
                       height: max(0, bounds.height - HistoryListMetrics.cardSpacing))
     if cardLayer.superlayer == nil { layer?.insertSublayer(cardLayer, at: 0) }
     cardLayer.frame = card
-    cardLayer.backgroundColor = HistoryListMetrics.cardFill.cgColor
+    cardLayer.paint(HistoryListMetrics.cardFill)
     cardLayer.applyPaletteCorner(radius: HistoryListMetrics.cardCorner)
 
     let left = card.minX + HistoryListMetrics.cardPaddingX
@@ -508,7 +509,7 @@ final class HistorySuggestionRowView: NSView {
     wantsLayer = true
     layer?.addSublayer(fill)
     disc.wantsLayer = true
-    disc.layer?.backgroundColor = PaletteInk.surface.cgColor
+    disc.layer?.paint(PaletteInk.surface)
     addSubview(disc)
     icon.image = suggestion.icon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.typeMeta))
     icon.contentTintColor = PaletteInk.secondary
@@ -571,12 +572,13 @@ final class HistorySuggestionRowView: NSView {
   }
 }
 
+@MainActor
 enum HistoryRowPress {
   static func paint(_ fill: CALayer, hovered: Bool, pressed: Bool) {
     CATransaction.begin()
     CATransaction.setAnimationDuration(pressed ? 0 : AgentPaletteMetrics.hoverFadeDuration)
-    fill.backgroundColor = (pressed ? AgentPaletteMetrics.historyRowSelectedFill
-      : hovered ? AgentPaletteMetrics.historyRowHoverFill : .clear).cgColor
+    fill.paint(pressed ? AgentPaletteMetrics.historyRowSelectedFill
+      : hovered ? AgentPaletteMetrics.historyRowHoverFill : .clear)
     CATransaction.commit()
   }
 }
@@ -647,7 +649,7 @@ final class HistorySwitch: NSView {
   }
 
   private var trackColour: NSColor {
-    if isOn { return isHovered ? BolttyBrand.accentOnGlassHover : BolttyBrand.accentOnGlass }
+    if isOn { return isHovered ? BolttyBrand.accentHover : BolttyBrand.accent }
     return isHovered ? PaletteInk.fill : PaletteInk.secondaryFill
   }
 
@@ -655,7 +657,7 @@ final class HistorySwitch: NSView {
     CATransaction.begin()
     CATransaction.setDisableActions(!animated || MotionPreferences.reduceMotion)
     CATransaction.setAnimationDuration(Motion.quick)
-    track.backgroundColor = trackColour.cgColor
+    track.paint(trackColour)
     CATransaction.commit()
   }
 

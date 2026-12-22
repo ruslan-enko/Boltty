@@ -91,11 +91,11 @@ final class PaletteFileRowView: NSView {
     wantsLayer = true
     background.translatesAutoresizingMaskIntoConstraints = false
     background.wantsLayer = true
-    background.layer?.backgroundColor = AgentPaletteMetrics.previewFileCardFill.cgColor
+    background.layer?.paint(AgentPaletteMetrics.previewFileCardFill)
     addSubview(background)
     tile.translatesAutoresizingMaskIntoConstraints = false
     tile.wantsLayer = true
-    tile.layer?.backgroundColor = AgentPaletteMetrics.previewFileIconTileFill.cgColor
+    tile.layer?.paint(AgentPaletteMetrics.previewFileIconTileFill)
     tile.addSubview(icon)
     thumbnail.translatesAutoresizingMaskIntoConstraints = false
     thumbnail.wantsLayer = true
@@ -241,9 +241,9 @@ final class PaletteFileRowView: NSView {
     button.title = ""
     button.imagePosition = .imageOnly
     button.image = icon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: description)
-    button.contentTintColor = .white
+    button.contentTintColor = PaletteInk.solid
     button.restingTint = PaletteInk.secondary
-    button.hoverTint = .white
+    button.hoverTint = PaletteInk.solid
     button.target = self
     button.action = action
     button.toolTip = tooltip
@@ -322,9 +322,9 @@ final class PaletteFileRowView: NSView {
     isHovered = shown
     actions.isHidden = !shown
     MotionPreferences.animate(duration: Motion.quick) {
-      background.layer?.backgroundColor = (shown
+      background.layer?.paint(shown
         ? AgentPaletteMetrics.previewFileCardHoverFill
-        : AgentPaletteMetrics.previewFileCardFill).cgColor
+        : AgentPaletteMetrics.previewFileCardFill)
     }
   }
 
@@ -528,6 +528,7 @@ final class PaletteLightboxView: NSView {
       natural = Self.documentSize(of: url)
     }
     super.init(frame: .zero)
+    appearance = NSAppearance(named: .darkAqua)
     wantsLayer = true
     backdrop.wantsLayer = true
     backdrop.layer?.backgroundColor = NSColor.black.withAlphaComponent(AgentPaletteMetrics.lightboxDim).cgColor

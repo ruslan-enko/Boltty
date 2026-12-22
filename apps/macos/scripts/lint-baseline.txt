@@ -1,8 +1,5 @@
 Sources/Boltty/UI/AgentPaletteView.swift:cifilter-blur:guard let blur = CIFilter(name: "CIGaussianBlur") else { return }  ×1
-Sources/Boltty/UI/AgentPaletteView.swift:nscolor-components:static let promptIconTintColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)  ×1
-Sources/Boltty/UI/AgentPaletteView.swift:nscolor-components:static let promptTypingTextColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)  ×1
 Sources/Boltty/UI/PaletteGlassHost.swift:nscolor-components:color: NSColor(srgbRed: r, green: g, blue: b, alpha: alpha),  ×1
-Sources/Boltty/UI/PaletteGlassHost.swift:nscolor-components:static let reducedTransparencyFill = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)  ×1
 Sources/Boltty/UI/PaletteIconButton.swift:cifilter-blur:let blur = CIFilter(name: "CIGaussianBlur")  ×1
 Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 11, design: .monospaced))  ×1
 Sources/Boltty/UI/Settings/SetupWindow.swift:swiftui-font-size:.font(.system(size: 11, weight: .medium, design: .rounded))  ×1

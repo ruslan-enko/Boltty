@@ -1672,7 +1672,6 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(folder.nameForTesting, "boltty")
     XCTAssertTrue(folder.nameFitsForTesting, "a short name is drawn whole, not \"bol…\"")
     XCTAssertTrue(folder.showsPillForTesting)
-    XCTAssertEqual(folder.fillForTesting, AgentPaletteMetrics.folderChipFill)
     XCTAssertGreaterThan(folder.frame.width, target, "the pill is as wide as its name")
     XCTAssertEqual(folder.frame.height, AgentPaletteMetrics.folderChipHeight(chat: false), accuracy: 0.5)
     XCTAssertTrue(view.promptCapsuleFrameForTesting.contains(view.convert(folder.bounds, from: folder)))

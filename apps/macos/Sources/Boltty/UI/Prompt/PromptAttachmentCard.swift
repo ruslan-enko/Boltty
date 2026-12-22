@@ -264,7 +264,7 @@ final class PromptAttachmentCard: NSView {
 
     surface.wantsLayer = true
     surface.layer?.masksToBounds = true
-    surface.layer?.backgroundColor = AgentPaletteMetrics.attachmentCardFill.cgColor
+    surface.layer?.paint(AgentPaletteMetrics.attachmentCardFill)
     surface.autoresizingMask = [.width, .height]
     surface.frame = bounds
     addSubview(surface)
@@ -286,7 +286,7 @@ final class PromptAttachmentCard: NSView {
     surface.addSubview(wordsLabel)
 
     tagBackground.wantsLayer = true
-    tagBackground.layer?.backgroundColor = AgentPaletteMetrics.attachmentTagFill.cgColor
+    tagBackground.layer?.paint(AgentPaletteMetrics.attachmentTagFill)
     surface.addSubview(tagBackground)
     tagLabel.font = roundedAppFont(size: AgentPaletteMetrics.typeFootnote)
     tagLabel.textColor = PaletteInk.secondary
@@ -459,9 +459,9 @@ final class PromptAttachmentCard: NSView {
     syncClose()
     guard opens else { return }
     MotionPreferences.animate(duration: Motion.quick) {
-      surface.layer?.backgroundColor = (shown
+      surface.layer?.paint(shown
         ? AgentPaletteMetrics.attachmentCardHoverFill
-        : AgentPaletteMetrics.attachmentCardFill).cgColor
+        : AgentPaletteMetrics.attachmentCardFill)
     }
   }
 

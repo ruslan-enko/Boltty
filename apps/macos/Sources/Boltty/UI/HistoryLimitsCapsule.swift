@@ -216,7 +216,7 @@ private final class HistoryLimitsBars: NSView {
         in: NSRect(x: x, y: AgentPaletteMetrics.onPixelGrid(middle - height / 2), width: width, height: height),
         segments: UsageSegments.count(for: window.kind),
         used: motion.shown,
-        fill: BolttyBrand.accentOnGlass,
+        fill: BolttyBrand.accent,
         track: AgentPaletteMetrics.planRingTrack,
         light: motion.light()
       )

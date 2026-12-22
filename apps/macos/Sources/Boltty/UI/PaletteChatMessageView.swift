@@ -237,7 +237,7 @@ final class PaletteChatMessageView: NSView {
     fileList.spacing = 0
     fileList.translatesAutoresizingMaskIntoConstraints = false
     fileCard.wantsLayer = true
-    fileCard.layer?.backgroundColor = AgentPaletteMetrics.transcriptCardFill.cgColor
+    fileCard.layer?.paint(AgentPaletteMetrics.transcriptCardFill)
     fileCard.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.transcriptCardCorner)
     fileCard.addSubview(fileList)
     let listInset = AgentPaletteMetrics.previewFileListInset
@@ -302,9 +302,9 @@ final class PaletteChatMessageView: NSView {
     copyButton.isBordered = false
     copyButton.title = ""
     copyButton.imagePosition = .imageOnly
-    copyButton.contentTintColor = .white
+    copyButton.contentTintColor = PaletteInk.solid
     copyButton.restingTint = ComposerControlGroup.restingInk
-    copyButton.hoverTint = .white
+    copyButton.hoverTint = PaletteInk.solid
     copyButton.hoverBackground = .clear
     copyButton.target = self
     copyButton.action = #selector(copyText(_:))
@@ -319,9 +319,9 @@ final class PaletteChatMessageView: NSView {
     speakButton.isBordered = false
     speakButton.title = ""
     speakButton.imagePosition = .imageOnly
-    speakButton.contentTintColor = .white
+    speakButton.contentTintColor = PaletteInk.solid
     speakButton.restingTint = ComposerControlGroup.restingInk
-    speakButton.hoverTint = .white
+    speakButton.hoverTint = PaletteInk.solid
     speakButton.hoverBackground = .clear
     speakButton.target = self
     speakButton.action = #selector(speak(_:))
@@ -530,7 +530,7 @@ final class PaletteChatMessageView: NSView {
 
   private func applySpeakGlyph() {
     let label = isSpeaking ? String(localized: "Stop Reading") : String(localized: "Read Aloud")
-    speakButton.restingTint = isSpeaking ? .white : ComposerControlGroup.restingInk
+    speakButton.restingTint = isSpeaking ? PaletteInk.solid : ComposerControlGroup.restingInk
     speakButton.image = (isSpeaking ? BolttyIcon.stop : .speaker).image(
       size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: label)
     speakButton.toolTip = label
@@ -566,9 +566,9 @@ final class PaletteChatMessageView: NSView {
     button.isBordered = false
     button.title = ""
     button.imagePosition = .imageOnly
-    button.contentTintColor = .white
+    button.contentTintColor = PaletteInk.solid
     button.restingTint = ComposerControlGroup.restingInk
-    button.hoverTint = .white
+    button.hoverTint = PaletteInk.solid
     button.hoverBackground = .clear
     button.image = icon.image(
       size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: label)

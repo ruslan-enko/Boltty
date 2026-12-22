@@ -28,9 +28,6 @@ final class AppIconWearer: NSObject, ObservableObject {
     bundleWoreAnother = FileManager.default.fileExists(atPath: ownIconPath)
     look = SystemIconStyle.look
     observations = [
-      NSApp.observe(\.effectiveAppearance) { _, _ in
-        Task { @MainActor in AppIconWearer.shared.styleChanged() }
-      },
       running.observe(\.activationPolicy) { _, _ in
         Task { @MainActor in AppIconWearer.shared.wearOnDock() }
       },
@@ -43,14 +40,16 @@ final class AppIconWearer: NSObject, ObservableObject {
         forName: UserDefaults.didChangeNotification, object: nil, queue: .main
       ) { _ in Task { @MainActor in AppIconWearer.shared.choiceMayHaveChanged() } },
     ]
-    DistributedNotificationCenter.default().addObserver(
-      self, selector: #selector(skyLightStyleChanged), name: SystemIconStyle.skyLightChanged, object: nil,
-      suspensionBehavior: .deliverImmediately)
+    for change in [SystemIconStyle.skyLightChanged, SystemIconStyle.macChanged] {
+      DistributedNotificationCenter.default().addObserver(
+        self, selector: #selector(macStyleChanged), name: change, object: nil,
+        suspensionBehavior: .deliverImmediately)
+    }
     wanted = key(for: AppIconChoice.chosen())
     wear()
   }
 
-  @objc private nonisolated func skyLightStyleChanged() {
+  @objc private nonisolated func macStyleChanged() {
     Task { @MainActor in AppIconWearer.shared.styleChanged() }
   }
 
@@ -144,13 +143,19 @@ private struct SendableImage: @unchecked Sendable {
 enum SystemIconStyle {
   static let workspaceChanged = Notification.Name("NSWorkspaceIconAppearanceConfigurationDidChangeNotification")
   static let skyLightChanged = Notification.Name("kSLSCoordinatedIconAppearanceConfigurationChangeNotificationName")
+  static let macChanged = Notification.Name("AppleInterfaceThemeChangedNotification")
 
   static var look: AppIconLook {
     switch appearanceTheme {
     case 1: .light
     case 2: .dark
-    default: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+    default: macIsDark ? .dark : .light
     }
+  }
+
+  /// The app's own appearance is Boltty's theme, not the Mac's.
+  private static var macIsDark: Bool {
+    UserDefaults.standard.string(forKey: "AppleInterfaceStyle")?.lowercased().hasPrefix("dark") == true
   }
 
   private static var appearanceTheme: Int? {

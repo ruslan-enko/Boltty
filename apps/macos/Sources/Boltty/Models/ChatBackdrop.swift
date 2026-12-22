@@ -11,7 +11,7 @@ enum ChatBackdrop: String, CaseIterable, Identifiable, Sendable {
   var title: String {
     switch self {
     case .standard: String(localized: "Glass")
-    case .dark: String(localized: "Dark")
+    case .dark: String(localized: "Solid")
     case .sky: String(localized: "Sky")
     case .space: String(localized: "Space")
     }

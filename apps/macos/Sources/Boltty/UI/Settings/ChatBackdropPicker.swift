@@ -3,21 +3,40 @@ import SwiftUI
 
 struct AppearancePicker: View {
   @ObservedObject var model: BolttyAISettingsModel
+  @AppStorage(AppTheme.storageKey) private var storedTheme = AppTheme.auto.rawValue
   @AppStorage(ChatBackdrop.storageKey) private var stored = ChatBackdrop.standard.rawValue
   @AppStorage(AppIconChoice.storageKey) private var storedIcon = AppIconChoice.standard.stored
 
   static let tile = (size: CGSize(width: 96, height: 60), corner: CGFloat(14))
   private static var gap: CGFloat { 10 }
 
+  private var chosenTheme: AppTheme { AppTheme(rawValue: storedTheme) ?? .auto }
   private var chosen: ChatBackdrop { ChatBackdrop(rawValue: stored) ?? .standard }
   private var chosenIcon: AppIconChoice { AppIconChoice(stored: storedIcon) }
   private var look: MascotLook { model.mascotLook(for: model.mascotRoster.restingAgent) }
 
   var body: some View {
     Group {
+      theme.padding(.vertical, 4)
       backdrop.padding(.vertical, 4)
       appIcon.padding(.vertical, 4)
     }
+  }
+
+  private var theme: some View {
+    cluster(String(localized: "Theme")) {
+      ForEach(AppTheme.allCases) { theme in
+        RingedChoice(title: theme.title, isChosen: chosenTheme == theme, tile: Self.tile) {
+          AppThemeWearer.shared.choose(theme)
+        } picture: { _ in
+          SettingsStage(width: Self.tile.size.width, height: Self.tile.size.height, corner: Self.tile.corner) {
+            ThemeSwatch(theme: theme, corner: Self.tile.corner)
+          }
+        }
+        .accessibilityIdentifier("boltty.settings.theme.\(theme.rawValue)")
+      }
+    }
+    .accessibilityIdentifier("boltty.settings.theme")
   }
 
   private var backdrop: some View {

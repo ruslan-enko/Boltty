@@ -109,7 +109,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panel.worksWhenModal = true
     panel.isMovableByWindowBackground = false
     panel.animationBehavior = .none
-    panel.appearance = NSAppearance(named: .darkAqua)
     panel.identifier = NSUserInterfaceItemIdentifier("boltty.ask.panel")
     panel.setAccessibilityElement(false)
     panel.setAccessibilityIdentifier("boltty.ask.panel")

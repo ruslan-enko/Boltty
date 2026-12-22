@@ -67,16 +67,15 @@ holds, and colours are mixed in Oklab.
 | **Amber** | `#FFA500` | | icon only | the field's foot |
 | **Accent** | `#FFBF00` `oklch(0.845 0.2 82.7)` | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accent`, `Color.bolttyAccent` | always a fill: what is selected, a switch that is on, a meter, a chosen ring |
 | **On accent** | `#000000` | `#000000` | `BolttyBrand.onAccent`, `Color.bolttyOnAccent` | words and glyphs on an accent fill |
-| **Accent on glass** | | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accentOnGlass` | the accent on the panel's glass, always dark; fixed because it ends up as a `CGColor` |
 
 ### Errors
 
 Two colours of their own, for marks only, never fills or words, on the panel's glass:
 
-| Token | Dark | Swift | For |
-|---|---|---|---|
-| **Failure** | `oklch(0.68 0.24 29)` | `BolttyBrand.failureOnGlass` | something broke: a turn, a capture, a tool; a diff's removed lines |
-| **Waiting** | `oklch(0.76 0.19 55)` | `BolttyBrand.waitingOnGlass` | something waits on the person or on time: a limit, a sign-in, a permission |
+| Token | Light | Dark | Swift | For |
+|---|---|---|---|---|
+| **Failure** | `oklch(0.556 0.24 29)` | `oklch(0.68 0.24 29)` | `BolttyBrand.failure` | something broke: a turn, a capture, a tool; a diff's removed lines |
+| **Waiting** | `oklch(0.62 0.175 45)` | `oklch(0.76 0.19 55)` | `BolttyBrand.waiting` | something waits on the person or on time: a limit, a sign-in, a permission |
 
 A hint that is neither keeps the secondary label colour.
 

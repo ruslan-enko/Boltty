@@ -1,7 +1,8 @@
 import AppKit
 
 enum PromptLinkStyle {
-  static let color = OKLCH(0.789, 0.122, 230.8).color
+  static let color = NSColor.themed(
+    light: OKLCH(0.55, 0.17, 252).color, dark: OKLCH(0.789, 0.122, 230.8).color)
   static let key = NSAttributedString.Key("boltty.promptLink")
 }
 
@@ -353,7 +354,7 @@ final class PromptTextView: NSTextView {
     }
     for (ground, frame) in zip(host.subviews, grounds) {
       ground.frame = frame
-      ground.layer?.backgroundColor = PaletteInk.tertiaryFill.cgColor
+      ground.layer?.paint(PaletteInk.tertiaryFill)
       ground.layer?.applyPaletteCorner(radius: corner)
     }
   }

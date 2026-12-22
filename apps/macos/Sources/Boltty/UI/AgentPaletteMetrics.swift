@@ -93,12 +93,12 @@ enum AgentPaletteMetrics {
   static let scrollIndicatorWidth: CGFloat = 5
   static let scrollIndicatorMinimumLength: CGFloat = 14
   static let scrollIndicatorLinger: TimeInterval = 0.9
-  static let scrollIndicatorInk = NSColor.white.withAlphaComponent(0.45)
+  static let scrollIndicatorInk = PaletteInk.tint(dark: 0.45, light: 0.35, contrasts: false)
   static let resizeGrabberOutset: CGFloat = 6
   static let resizeGrabberLineWidth: CGFloat = 4
   static let resizeGrabberHalfAngle: CGFloat = .pi / 12
   static let resizeGrabberRestingInk = NSColor.clear
-  static let resizeGrabberLitInk = NSColor.white.withAlphaComponent(0.75)
+  static let resizeGrabberLitInk = PaletteInk.tint(dark: 0.75, light: 0.5, contrasts: false)
   static func fromInitialPromptMock(_ value: CGFloat) -> CGFloat {
     onPixelGrid(value * promptMockHeight / 112)
   }
@@ -290,9 +290,9 @@ enum AgentPaletteMetrics {
   static let voiceControlsIconSize: CGFloat = fromMock(16)
   static let voiceControlsTimerFontSize: CGFloat = fromMock(12)
   static let voiceControlsCancelGlyphColor = PaletteInk.primary
-  static let voiceControlsConfirmFillColor = NSColor.white
-  static let voiceControlsConfirmGlyphColor = NSColor.black
-  static let voiceControlsConfirmHoverFillColor = NSColor.white
+  static let voiceControlsConfirmFillColor = PaletteInk.action
+  static let voiceControlsConfirmGlyphColor = PaletteInk.onAction
+  static let voiceControlsConfirmHoverFillColor = PaletteInk.action
   static var voiceControlsCancelHoverFillColor: NSColor { PaletteInk.fill }
   static let voiceControlsCancelHoverBlurRadius: CGFloat = 3
 
@@ -521,22 +521,7 @@ enum AgentPaletteMetrics {
   static var historyTabBadgeFontSize: CGFloat { typeFootnote }
   static var historyRowSelectedFill: NSColor { PaletteInk.surfaceLit }
   static var historyRowHoverFill: NSColor { PaletteInk.surface }
-  static var historyRowRestingInk: NSColor {
-    MotionPreferences.increaseContrast ? historyRowRestingInkContrasted : historyRowRestingInkPlain
-  }
-  private static let historyRowRestingInkPlain = labelInk(alpha: 0.85)
-  private static let historyRowRestingInkContrasted = labelInk(alpha: 1)
-
-  // A system colour given an alpha is resolved there and then, in the app's appearance, not the panel's.
-  static func labelInk(alpha: CGFloat) -> NSColor {
-    NSColor(name: nil) { appearance in
-      var ink = NSColor.labelColor
-      appearance.performAsCurrentDrawingAppearance {
-        ink = NSColor.labelColor.usingColorSpace(.sRGB) ?? NSColor.labelColor
-      }
-      return ink.withAlphaComponent(alpha)
-    }
-  }
+  static let historyRowRestingInk = PaletteInk.tint(dark: 0.85, light: 0.72)
 
 
   static let targetSwapBlurRadius: CGFloat = 8
@@ -593,11 +578,11 @@ enum AgentPaletteMetrics {
   static let answerCodeBlockCopyInset: CGFloat = 10
   static let answerCodeBlockHeaderHeight: CGFloat = 30
   static var answerCodeLanguageFontSize: CGFloat { typeMeta }
-  static var answerCodeStringInk: NSColor { OKLCH(0.83, 0.09, 150).color }
-  static var answerCodeNumberInk: NSColor { OKLCH(0.82, 0.1, 55).color }
-  static var answerCodeTypeInk: NSColor { OKLCH(0.83, 0.08, 240).color }
-  static var answerCodeKeywordInk: NSColor { OKLCH(0.78, 0.12, 305).color }
-  static var answerCodeFunctionInk: NSColor { OKLCH(0.86, 0.09, 195).color }
+  static let answerCodeStringInk = NSColor.themed(light: OKLCH(0.5, 0.12, 150).color, dark: OKLCH(0.83, 0.09, 150).color)
+  static let answerCodeNumberInk = NSColor.themed(light: OKLCH(0.55, 0.14, 48).color, dark: OKLCH(0.82, 0.1, 55).color)
+  static let answerCodeTypeInk = NSColor.themed(light: OKLCH(0.51, 0.13, 250).color, dark: OKLCH(0.83, 0.08, 240).color)
+  static let answerCodeKeywordInk = NSColor.themed(light: OKLCH(0.5, 0.19, 305).color, dark: OKLCH(0.78, 0.12, 305).color)
+  static let answerCodeFunctionInk = NSColor.themed(light: OKLCH(0.51, 0.09, 205).color, dark: OKLCH(0.86, 0.09, 195).color)
   static let answerQuoteBarWidth: CGFloat = 3.5
   static var answerQuoteBar: NSColor { PaletteInk.selectedFill }
   static let answerQuoteIndent: CGFloat = 21
@@ -716,7 +701,7 @@ enum AgentPaletteMetrics {
   static let previewChangesFootHeight: CGFloat = 44
   static var previewChangesCornerRadius: CGFloat { transcriptCardCorner }
   static var previewChangesRowCornerRadius: CGFloat { transcriptCardCorner - previewChangesListInset }
-  static var previewChangesRowHoverFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.06)) }
+  static let previewChangesRowHoverFill = PaletteInk.tint(dark: 0.06, light: 0.045)
   static var previewFileRowHeight: CGFloat { 60 }
   static let previewFileRowsTopMargin: CGFloat = answerParagraphSpacing
   static var previewFileListInset: CGFloat { previewChangesListInset }
@@ -742,8 +727,8 @@ enum AgentPaletteMetrics {
 
   static let previewActivityGlyphPointSize: CGFloat = 16
   static var previewActivityDetailFontSize: CGFloat { answerCodeFontSize }
-  static var previewDiffAddedInk: NSColor { ColorScale.green.color(300) }
-  static var previewDiffRemovedInk: NSColor { BolttyBrand.failureOnGlass }
+  static let previewDiffAddedInk = NSColor.themed(light: ColorScale.green.color(500), dark: ColorScale.green.color(300))
+  static var previewDiffRemovedInk: NSColor { BolttyBrand.failure }
 
   static var previewTurnHeaderLabelHeight: CGFloat { 18 }
   static var previewTurnHeaderFontSize: CGFloat { typeMeta }
@@ -770,7 +755,7 @@ enum AgentPaletteMetrics {
   static var deckCardCornerRadius: CGFloat { transcriptCardCorner }
   static let deckGlyph: CGFloat = 16
   static let deckBodyIndent: CGFloat = 26
-  static var deckWellFill: NSColor { NSColor.black.withAlphaComponent(0.3) }
+  static let deckWellFill = NSColor.themed(light: NSColor.white.withAlphaComponent(0.72), dark: NSColor.black.withAlphaComponent(0.3))
   static let deckActionIcon: CGFloat = 14
   static let deckActionIconGap: CGFloat = 6
   static let deckSpinnerPeriod: TimeInterval = 0.9
@@ -791,7 +776,7 @@ enum AgentPaletteMetrics {
   static let deckPlanMoreHeight: CGFloat = 24
   static var deckPlanRowCornerRadius: CGFloat { transcriptBlockCorner }
   static let deckPlanDropLinger: TimeInterval = 2.5
-  static var deckPlanChosenFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.06)) }
+  static let deckPlanChosenFill = PaletteInk.tint(dark: 0.06, light: 0.045)
 
   static let turnWorkTopGap: CGFloat = 14
   static let turnWorkAnswerGap: CGFloat = 12
@@ -851,8 +836,8 @@ enum AgentPaletteMetrics {
   static var failureDetailsCornerRadius: CGFloat { transcriptBlockCorner }
   static var failureCardFill: NSColor { transcriptCardFill }
   static var failureDetailsFill: NSColor { deckWellFill }
-  static var failureCardAccent: NSColor { BolttyBrand.failureOnGlass }
-  static var waitingAccent: NSColor { BolttyBrand.waitingOnGlass }
+  static var failureCardAccent: NSColor { BolttyBrand.failure }
+  static var waitingAccent: NSColor { BolttyBrand.waiting }
 
   static var serviceEyebrowFontSize: CGFloat { typeMeta }
   static var serviceContentGap: CGFloat { transcriptCardHeadGap }
@@ -878,8 +863,8 @@ enum AgentPaletteMetrics {
   static func labelHeight(_ font: NSFont) -> CGFloat {
     ceil(font.ascender - font.descender + font.leading)
   }
-  static var helpSurface: NSColor { ColorScale.neutral.color(800) }
-  static var helpEdge: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.16)) }
+  static let helpSurface = NSColor.themed(light: ColorScale.neutral.color(50), dark: ColorScale.neutral.color(800))
+  static let helpEdge = PaletteInk.tint(dark: 0.16, light: 0.12)
   static let helpEdgeWidth: CGFloat = 1
   static var helpCornerRadius: CGFloat { helpKeycapSize / 2 + helpVerticalPadding }
 
@@ -928,8 +913,8 @@ enum AgentPaletteMetrics {
   static var helpKeycapSize: CGFloat { 20 }
   static let keycapScaleReference: CGFloat = 18
   static let helpKeycapSpacing: CGFloat = 3
-  static var keycapEdge: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.16)) }
-  static var keycapInk: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.4)) }
+  static let keycapEdge = PaletteInk.tint(dark: 0.16, light: 0.16)
+  static let keycapInk = PaletteInk.tint(dark: 0.4, light: 0.5)
   static var keycapFill: NSColor { PaletteInk.secondaryFill }
   static var keycapCornerRatio: CGFloat { 0.3 }
   static let helpKeyWordsGap: CGFloat = 6
@@ -945,7 +930,7 @@ enum AgentPaletteMetrics {
   static let helpKeycapInset: CGFloat = 7
   static let helpActionSpacing: CGFloat = 8
   static let helpActionHeight: CGFloat = 26
-  static var planRingTrack: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.22)) }
+  static let planRingTrack = PaletteInk.tint(dark: 0.22, light: 0.15)
   static let planRingWarningPercent = 80
   static let surfaceResizeGive: CGFloat = 120
   static let surfaceResizePull: CGFloat = 0.55
@@ -1093,27 +1078,45 @@ extension CALayer {
 
 enum PaletteInk {
   static let primary = NSColor.labelColor
-  static let secondary = ink(.secondaryLabelColor, onDark: 0.68)
-  static let tertiary = ink(.tertiaryLabelColor, onDark: 0.45)
+  static let solid = NSColor.themed(light: .black, dark: .white)
+  static let secondary = ink(dark: 0.68, light: 0.6)
+  static let tertiary = ink(dark: 0.45, light: 0.42)
 
-  private static func ink(_ system: NSColor, onDark alpha: CGFloat) -> NSColor {
+  static let fill = tint(dark: 0.10, light: 0.07)
+  static let secondaryFill = tint(dark: 0.08, light: 0.055)
+  static let tertiaryFill = tint(dark: 0.05, light: 0.035)
+  static let selectedFill = tint(dark: 0.20, light: 0.13)
+
+  static let surface = grey(dark: 0.40, light: 0.12)
+  static let surfaceLit = grey(dark: 0.60, light: 0.21)
+
+  static let action = NSColor.themed(light: ColorScale.neutral.color(900), dark: .white)
+  static let actionHover = NSColor.themed(
+    light: ColorScale.neutral.color(700), dark: NSColor.white.withAlphaComponent(0.85))
+  static let onAction = NSColor.themed(light: .white, dark: .black)
+
+  static func tint(dark: CGFloat, light: CGFloat, contrasts: Bool = true) -> NSColor {
     NSColor(name: nil) { appearance in
-      guard appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua else { return system }
-      return NSColor.white.withAlphaComponent(MotionPreferences.increaseContrast ? min(1, alpha + 0.2) : alpha)
+      let alpha = appearance.isDark ? dark : light
+      return (appearance.isDark ? NSColor.white : .black).withAlphaComponent(contrasts ? contrasted(alpha) : alpha)
     }
   }
 
-  static var fill: NSColor { NSColor.white.withAlphaComponent(contrasted(0.10)) }
-  static var secondaryFill: NSColor { NSColor.white.withAlphaComponent(contrasted(0.08)) }
-  static var tertiaryFill: NSColor { NSColor.white.withAlphaComponent(contrasted(0.05)) }
-  static var selectedFill: NSColor { NSColor.white.withAlphaComponent(contrasted(0.20)) }
+  static func ink(dark: CGFloat, light: CGFloat, contrast: CGFloat = 0.2) -> NSColor {
+    NSColor(name: nil) { appearance in
+      let alpha = appearance.isDark ? dark : light
+      return (appearance.isDark ? NSColor.white : .black)
+        .withAlphaComponent(MotionPreferences.increaseContrast ? min(1, alpha + contrast) : alpha)
+    }
+  }
 
-  static var surface: NSColor { grey(0.40) }
-  static var surfaceLit: NSColor { grey(0.60) }
-
-  // #5A5A5A
-  private static func grey(_ alpha: CGFloat) -> NSColor {
-    OKLCH(0.4676, 0, 0).color(alpha: contrasted(alpha))
+  // #5A5A5A on dark
+  private static func grey(dark: CGFloat, light: CGFloat) -> NSColor {
+    NSColor(name: nil) { appearance in
+      appearance.isDark
+        ? OKLCH(0.4676, 0, 0).color(alpha: contrasted(dark))
+        : OKLCH(0.55, 0, 0).color(alpha: contrasted(light))
+    }
   }
 
   static func contrasted(_ alpha: CGFloat) -> CGFloat {
@@ -1132,19 +1135,19 @@ enum ComposerControlGroup {
   static func gap(chat: Bool) -> CGFloat { chat ? gap : promptGap }
   static func target(chat: Bool) -> CGFloat { glyph(chat: chat) + gap(chat: chat) }
   static func iconSize(chat: Bool) -> CGFloat { glyph(chat: chat) + 1 }
-  static var restingInk: NSColor { NSColor.white.withAlphaComponent(MotionPreferences.increaseContrast ? 0.8 : 0.5) }
-  static var footInk: NSColor { NSColor.white.withAlphaComponent(MotionPreferences.increaseContrast ? 0.9 : 0.72) }
-  static var hoverInk: NSColor { NSColor.white }
-  static var disabledInk: NSColor { NSColor.white.withAlphaComponent(MotionPreferences.increaseContrast ? 0.35 : 0.2) }
+  static let restingInk = PaletteInk.ink(dark: 0.5, light: 0.5, contrast: 0.3)
+  static let footInk = PaletteInk.ink(dark: 0.72, light: 0.66, contrast: 0.18)
+  static let hoverInk = PaletteInk.solid
+  static let disabledInk = PaletteInk.ink(dark: 0.2, light: 0.2, contrast: 0.15)
 
   static var sendDisc: CGFloat { 28 }
   static var sendGap: CGFloat { gap / 2 }
   static var sendIconSize: CGFloat { 16 }
-  static var sendFill: NSColor { NSColor.white }
-  static var sendHoverFill: NSColor { NSColor.white.withAlphaComponent(0.85) }
-  static var sendInk: NSColor { NSColor.black }
+  static var sendFill: NSColor { PaletteInk.action }
+  static var sendHoverFill: NSColor { PaletteInk.actionHover }
+  static var sendInk: NSColor { PaletteInk.onAction }
   static var sendDisabledFill: NSColor { PaletteInk.fill }
-  static var sendDisabledInk: NSColor { NSColor.white.withAlphaComponent(0.35) }
+  static let sendDisabledInk = PaletteInk.tint(dark: 0.35, light: 0.3, contrasts: false)
   static func sendIcon(_ icon: BolttyIcon, description: String) -> NSImage? {
     icon.image(size: AgentPaletteMetrics.iconSide(sendIconSize), description: description)
   }

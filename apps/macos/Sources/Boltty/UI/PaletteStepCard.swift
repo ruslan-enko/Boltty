@@ -209,10 +209,10 @@ final class PaletteStepCardView: NSView {
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     wantsLayer = true
-    layer?.backgroundColor = M.transcriptCardFill.cgColor
+    layer?.paint(M.transcriptCardFill)
     layer?.masksToBounds = true
     well.wantsLayer = true
-    well.layer?.backgroundColor = M.stepCardWellFill.cgColor
+    well.layer?.paint(M.stepCardWellFill)
     for field in [label, counts, outcome] { field.isSelectable = false }
     label.lineBreakMode = .byTruncatingMiddle
     outcome.font = roundedAppFont(size: M.stepCardFontSize)
@@ -222,7 +222,7 @@ final class PaletteStepCardView: NSView {
       button.title = ""
       button.imagePosition = .imageOnly
       button.restingTint = ComposerControlGroup.restingInk
-      button.hoverTint = .white
+      button.hoverTint = PaletteInk.solid
       button.hoverBackground = .clear
       button.target = self
       button.action = action

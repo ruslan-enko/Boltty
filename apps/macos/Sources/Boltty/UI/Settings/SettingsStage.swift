@@ -71,7 +71,6 @@ final class PromptSampleView: NSView {
   init(look: MascotLook) {
     host = PaletteGlassHost(content: NSView(), cornerRadius: Self.size.height / 2, style: .bolttyAIPrompt)
     super.init(frame: CGRect(origin: .zero, size: Self.size))
-    appearance = NSAppearance(named: .darkAqua)
     for view in [host, row] as [NSView] {
       view.translatesAutoresizingMaskIntoConstraints = true
       view.frame = bounds
@@ -161,19 +160,17 @@ final class BackdropSwatchView: NSView {
   private let host = PaletteGlassHost(content: NSView(), cornerRadius: 6, style: .bolttyAIPrompt)
   private let sky = NSView()
   private let bubble = NSView()
-  private var shown: (backdrop: ChatBackdrop, palette: String, size: CGSize)?
+  private var shown: (backdrop: ChatBackdrop, palette: String, size: CGSize, isDark: Bool)?
   private var backdrop = ChatBackdrop.standard
   private var palette = MascotPalette.standard
   private var corner: CGFloat = 12
 
   override init(frame: NSRect) {
     super.init(frame: frame)
-    appearance = NSAppearance(named: .darkAqua)
     sky.wantsLayer = true
     sky.layer?.masksToBounds = true
     sky.layer?.contentsGravity = .resizeAspectFill
     bubble.wantsLayer = true
-    bubble.layer?.backgroundColor = NSColor.white.cgColor
     bubble.layer?.cornerCurve = .continuous
     for view in [host, sky, bubble] {
       view.translatesAutoresizingMaskIntoConstraints = true
@@ -185,6 +182,11 @@ final class BackdropSwatchView: NSView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    needsLayout = true
+  }
 
   func show(_ backdrop: ChatBackdrop, palette: MascotPalette, corner: CGFloat) {
     host.apply(surfaceStyle: .bolttyAIReading(backdrop))
@@ -204,11 +206,13 @@ final class BackdropSwatchView: NSView {
     sky.frame = shell
     sky.layer?.applyCorner(host.renderedCorner)
     let scale = window?.backingScaleFactor ?? 2
-    if shown?.backdrop != backdrop || shown?.palette != palette.id || shown?.size != shell.size {
-      shown = (backdrop, palette.id, shell.size)
+    let isDark = effectiveAppearance.isDark
+    if shown?.backdrop != backdrop || shown?.palette != palette.id || shown?.size != shell.size
+      || shown?.isDark != isDark {
+      shown = (backdrop, palette.id, shell.size, isDark)
       let scene = CGSize(width: shell.width * Self.sceneScale, height: shell.height * Self.sceneScale)
       sky.layer?.contents = AgentBackdropRenderer.still(
-        of: backdrop, palette: palette, scene: scene, scale: scale / Self.sceneScale)
+        of: backdrop, palette: palette, isLight: !isDark, scene: scene, scale: scale / Self.sceneScale)
       sky.layer?.contentsScale = scale
     }
 
@@ -216,6 +220,53 @@ final class BackdropSwatchView: NSView {
     bubble.frame = CGRect(
       x: shell.maxX - 5 - side.width, y: shell.maxY - 5 - side.height, width: side.width, height: side.height)
     bubble.layer?.cornerRadius = side.height / 2
+    bubble.layer?.paint(.themed(light: NSColor.black.withAlphaComponent(0.3), dark: .white))
+  }
+}
+
+struct ThemeSwatch: NSViewRepresentable {
+  let theme: AppTheme
+  let corner: CGFloat
+
+  func makeNSView(context: Context) -> ThemeSwatchView { ThemeSwatchView(theme: theme, corner: corner) }
+  func updateNSView(_ view: ThemeSwatchView, context: Context) {}
+}
+
+final class ThemeSwatchView: NSView {
+  private let halves: [NSView]
+  private let swatches: [BackdropSwatchView]
+
+  init(theme: AppTheme, corner: CGFloat) {
+    let themes = theme == .auto ? [AppTheme.light, .dark] : [theme]
+    swatches = themes.map { theme in
+      let swatch = BackdropSwatchView()
+      swatch.appearance = theme.appearance
+      swatch.show(.standard, palette: .standard, corner: corner)
+      return swatch
+    }
+    halves = swatches.map { swatch in
+      let half = NSView()
+      half.wantsLayer = true
+      half.layer?.masksToBounds = true
+      half.addSubview(swatch)
+      return half
+    }
+    super.init(frame: .zero)
+    halves.forEach(addSubview)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  override func layout() {
+    super.layout()
+    let width = bounds.width / CGFloat(halves.count)
+    for (index, half) in halves.enumerated() {
+      half.frame = CGRect(x: CGFloat(index) * width, y: 0, width: width, height: bounds.height)
+      swatches[index].frame = CGRect(x: -half.frame.minX, y: 0, width: bounds.width, height: bounds.height)
+    }
   }
 }
 
@@ -248,7 +299,6 @@ final class FinderSelectionSampleView: NSView {
   init(look: MascotLook) {
     host = PaletteGlassHost(content: NSView(), cornerRadius: Self.corner, style: .bolttyAIPrompt)
     super.init(frame: CGRect(origin: .zero, size: Self.size))
-    appearance = NSAppearance(named: .darkAqua)
     for view in [host, cardsHost, row] as [NSView] {
       view.translatesAutoresizingMaskIntoConstraints = true
       addSubview(view)
@@ -392,7 +442,6 @@ final class DictationSampleView: NSView {
     face.emotion = .listening
     host = PaletteGlassHost(content: NSView(), cornerRadius: 34, style: .bolttyAIPrompt)
     super.init(frame: CGRect(origin: .zero, size: Self.size))
-    appearance = NSAppearance(named: .darkAqua)
     host.translatesAutoresizingMaskIntoConstraints = true
     host.frame = bounds
     host.autoresizingMask = [.width, .height]
@@ -416,7 +465,7 @@ final class DictationSampleView: NSView {
     host.apply(surfaceStyle: .bolttyAIPrompt)
     face.apply(look: look)
     words.configure(
-      phrase: phrase, colors: VoiceEdgeGlowLayout.rayColors(from: look.palette),
+      phrase: phrase, colors: look.palette.arrivalLight,
       centred: true, width: words.frame.width - AgentPaletteMetrics.listeningWordBlur * 2)
   }
 }

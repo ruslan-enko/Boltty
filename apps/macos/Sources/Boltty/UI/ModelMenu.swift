@@ -49,9 +49,9 @@ enum ModelMenu {
         let unguarded = mode.asksNothing
         row.image = icon(for: mode, in: content.permissionModes).image(size: iconSide)
         if unguarded {
-          row.image = row.image.map { tinted($0, BolttyBrand.waitingOnGlass) }
+          row.image = row.image.map { tinted($0, BolttyBrand.waiting) }
           row.attributedTitle = NSAttributedString(string: mode.title, attributes: [
-            .foregroundColor: BolttyBrand.waitingOnGlass, .font: NSFont.menuFont(ofSize: 0),
+            .foregroundColor: BolttyBrand.waiting, .font: NSFont.menuFont(ofSize: 0),
           ])
         }
         row.setAccessibilityIdentifier("boltty.ask.permissionMode.\(mode.id)")
@@ -130,7 +130,6 @@ enum ModelMenu {
         parent.state = models.contains { $0 == content.current } ? .on : .off
         let submenu = NSMenu(title: provider)
         submenu.autoenablesItems = false
-        submenu.appearance = NSAppearance(named: .darkAqua)
         models.forEach { submenu.addItem(row($0)) }
         parent.submenu = submenu
         menu.addItem(parent)
