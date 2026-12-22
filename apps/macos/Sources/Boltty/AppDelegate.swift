@@ -117,15 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let engine = ConversationEngine(store: store, registry: registry)
     let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
     if let appModel = model {
-      coordinator.isProviderEnabled = { [weak appModel] id in
-        appModel?.settings.isProviderEnabled(id) ?? true
-      }
-      coordinator.preferredProviderID = { [weak appModel] in
-        appModel?.settings.agentPreset?.rawValue
-      }
-      coordinator.routesAutomatically = { [weak appModel] in
-        appModel?.settings.routesAutomatically ?? true
-      }
+      coordinator.routing.follow(appModel)
       coordinator.agentPreferences = { [weak appModel] id in
         appModel?.settings.preferences(for: id) ?? AgentPreferences()
       }

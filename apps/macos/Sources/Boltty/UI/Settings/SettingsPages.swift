@@ -416,8 +416,8 @@ struct FaceCluster: View {
   let diameter: CGFloat
 
   var body: some View {
-    let shown = Array(looks.prefix(AgentHistoryTabView.clusterCapacity))
-    let natural = AgentHistoryTabView.faceFrames(count: shown.count, front: diameter)
+    let shown = Array(looks.prefix(FaceClusterLayout.capacity))
+    let natural = FaceClusterLayout.frames(count: shown.count, front: diameter)
     let box = natural.reduce(CGRect.null) { $0.union($1) }
     let longest = max(box.width, box.height)
     let scale = shown.count > 1 && longest > 0 ? diameter / longest : 1

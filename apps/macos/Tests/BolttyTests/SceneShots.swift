@@ -49,7 +49,7 @@ struct Scene {
     },
     Scene(name: "list-chats", summary: "the chat list on Chats: rows by day") { stage in
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-      stage.view.historyTabsForTesting.onSelect?(.chats)
+      stage.view.chatList.pages.onSelect?(.chats)
     },
     Scene(name: "list-quiet", summary: "the chat list with nothing waiting or unread: Now has no badge") { stage in
       stage.conversations.rows = stage.conversations.rows.map { row in
@@ -59,17 +59,17 @@ struct Scene {
         return row
       }
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-      stage.view.historyTabsForTesting.onSelect?(.now)
+      stage.view.chatList.pages.onSelect?(.now)
     },
     Scene(name: "list-folder-open", summary: "the chat list on Chats: folders open, the pointer over the first heading") { stage in
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-      stage.view.historyTabsForTesting.onSelect?(.chats)
-      stage.view.folderHeadersForTesting.first?.hoverForTesting()
+      stage.view.chatList.pages.onSelect?(.chats)
+      stage.view.chatList.folderHeadersForTesting.first?.hoverForTesting()
     },
     Scene(name: "list-folder-collapsed", summary: "the chat list on Chats with every folder collapsed to its heading") { stage in
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-      stage.view.historyTabsForTesting.onSelect?(.chats)
-      stage.view.collapseAllFoldersForTesting()
+      stage.view.chatList.pages.onSelect?(.chats)
+      stage.view.chatList.setAllFolders(collapsed: true)
     },
     Scene(name: "list-folders", summary: "the chat list on Chats with chats from several folders, long titles and names") { stage in
       let home = NSHomeDirectory()
@@ -92,7 +92,7 @@ struct Scene {
         return item
       }
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-      stage.view.historyTabsForTesting.onSelect?(.chats)
+      stage.view.chatList.pages.onSelect?(.chats)
     },
     Scene(name: "list-automations", summary: "the chat list on Automations: three scheduled, one paused, and suggestions") { stage in
       let ids = stage.conversations.rows.map(\.id)
@@ -107,7 +107,7 @@ struct Scene {
                           caption: "Fri 15:47 · Paused", isOn: false, isWarning: false, latestChat: nil),
       ]
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-      stage.view.historyTabsForTesting.onSelect?(.automations)
+      stage.view.chatList.pages.onSelect?(.automations)
     },
     Scene(name: "chat", summary: "a finished chat: question, answer, Copy, and the turn's work folded into one row") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))

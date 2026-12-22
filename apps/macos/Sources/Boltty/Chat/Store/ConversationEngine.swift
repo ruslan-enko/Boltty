@@ -7,6 +7,7 @@ final class ConversationEngine: ObservableObject {
   let store: ConversationStore
   let registry: AgentRegistry
   let installer = AgentInstaller()
+  private(set) lazy var routing = NewChatRouting(engine: self)
   private let log = Logger(subsystem: "com.boltty", category: "conversation-engine")
 
   @Published private(set) var notices: [UUID: EngineNotice] = [:]
@@ -532,7 +533,8 @@ final class ConversationEngine: ObservableObject {
           let remote = conversation.remoteSessionID,
           registry.capabilities(forProviderID: conversation.providerID).contains(.contextUsage),
           let client = registry.client(forProviderID: conversation.providerID),
-          let usage = await client.contextUsage(sessionID: remote)
+          let usage = await client.contextUsage(sessionID: remote),
+          store.conversation(id: conversationID)?.remoteSessionID == remote
     else { return }
     contextByConversation[conversationID] = usage
   }
@@ -690,17 +692,36 @@ final class ConversationEngine: ObservableObject {
     permissionMode: String?
   ) {
     guard let conversation = store.conversation(id: conversationID) else { return }
-    notices[conversationID] = nil
-    contextByConversation[conversationID] = nil
-    processesToRestart.remove(conversationID)
+    letGoOfSession(of: conversation)
     store.moveToProvider(
       providerID, model: model, effort: effort, permissionMode: permissionMode, for: conversationID)
+  }
+
+  private func forgetSession(_ remote: String?, of id: UUID, chatStays: Bool = false) {
+    if let remote {
+      attached.remove(remote)
+      settingsInForce[remote] = nil
+    }
+    if backgroundWork[id] != nil { backgroundWork[id] = nil }
+    if notes[id] != nil { notes[id] = nil }
+    guard !chatStays else { return }
+    if notices[id] != nil { notices[id] = nil }
+    if contextByConversation[id] != nil { contextByConversation[id] = nil }
+    processesToRestart.remove(id)
+  }
+
+  @discardableResult
+  private func letGoOfSession(
+    of conversation: Conversation, stopping: Bool = false, chatStays: Bool = false
+  ) -> Task<Void, Never>? {
+    forgetSession(conversation.remoteSessionID, of: conversation.id, chatStays: chatStays)
     guard let remote = conversation.remoteSessionID,
           let client = registry.client(forProviderID: conversation.providerID)
-    else { return }
-    attached.remove(remote)
-    settingsInForce[remote] = nil
-    Task { await client.release(sessionID: remote) }
+    else { return nil }
+    return Task {
+      if stopping { try? await client.stop(sessionID: remote) }
+      await client.release(sessionID: remote)
+    }
   }
 
   func canSwitchAgent(_ conversationID: UUID, to providerID: String) -> Bool {
@@ -731,15 +752,7 @@ final class ConversationEngine: ObservableObject {
     } else if Self.cutOff(messages, state: conversation.lastKnownState) || !dropped.isEmpty {
       request = messages.last { $0.role == .user }
     }
-    notices[conversationID] = nil
-    contextByConversation[conversationID] = nil
-    processesToRestart.remove(conversationID)
-    if let remote = conversation.remoteSessionID,
-       let client = registry.client(forProviderID: conversation.providerID) {
-      attached.remove(remote)
-      settingsInForce[remote] = nil
-      Task { await client.release(sessionID: remote) }
-    }
+    letGoOfSession(of: conversation)
     store.switchProvider(
       providerID, model: model, effort: effort, permissionMode: permissionMode,
       dropping: dropped, for: conversationID)
@@ -837,8 +850,7 @@ final class ConversationEngine: ObservableObject {
           event: .sessionDeleted(sessionID: remote)
         )
       )
-      attached.remove(remote)
-      settingsInForce[remote] = nil
+      forgetSession(remote, of: conversationID)
       let sent = await deliver(
         text: trimmed,
         attachments: attachments,
@@ -1248,41 +1260,18 @@ final class ConversationEngine: ObservableObject {
     if notices[conversationID]?.folderIsGone == true { notices[conversationID] = nil }
   }
 
-    func forgetConversation(id: UUID) {
+  func forgetConversation(id: UUID) {
     guard let conversation = store.conversation(id: id) else { return }
-    notices[id] = nil
     store.deleteConversation(id: id)
-    guard let remote = conversation.remoteSessionID,
-          let client = registry.client(forProviderID: conversation.providerID)
-    else { return }
-    attached.remove(remote)
-    settingsInForce[remote] = nil
-    let running = conversation.lastKnownState.blocksSending
-    Task {
-      if running { try? await client.stop(sessionID: remote) }
-      await client.release(sessionID: remote)
-    }
+    letGoOfSession(of: conversation, stopping: conversation.lastKnownState.blocksSending)
   }
 
   @discardableResult
   func deleteAllConversations() -> Int {
-    let sessions = store.conversations.compactMap { conversation -> (AgentClient, String, Bool)? in
-      guard let remote = conversation.remoteSessionID,
-            let client = registry.client(forProviderID: conversation.providerID)
-      else { return nil }
-      return (client, remote, conversation.lastKnownState.blocksSending)
-    }
-    for (_, remote, _) in sessions {
-      attached.remove(remote)
-      settingsInForce[remote] = nil
-    }
-    notices.removeAll()
+    let conversations = store.conversations
     let cleared = store.deleteAllConversations()
-    for (client, remote, running) in sessions {
-      Task {
-        if running { try? await client.stop(sessionID: remote) }
-        await client.release(sessionID: remote)
-      }
+    for conversation in conversations {
+      letGoOfSession(of: conversation, stopping: conversation.lastKnownState.blocksSending)
     }
     return cleared
   }
@@ -1290,24 +1279,16 @@ final class ConversationEngine: ObservableObject {
   func releaseSession(of id: UUID) {
     guard let conversation = store.conversation(id: id),
           !conversation.lastKnownState.blocksSending,
-          let remote = conversation.remoteSessionID, attached.contains(remote),
-          let client = registry.client(forProviderID: conversation.providerID)
+          let remote = conversation.remoteSessionID, attached.contains(remote)
     else { return }
-    attached.remove(remote)
-    settingsInForce[remote] = nil
-    Task { await client.release(sessionID: remote) }
+    letGoOfSession(of: conversation, chatStays: true)
   }
 
   func deleteConversation(id: UUID) async {
-    if let conversation = store.conversation(id: id),
-       let remote = conversation.remoteSessionID,
-       let client = registry.client(forProviderID: conversation.providerID) {
-      if conversation.lastKnownState.blocksSending { try? await client.stop(sessionID: remote) }
-      attached.remove(remote)
-      settingsInForce[remote] = nil
-      await client.release(sessionID: remote)
+    if let conversation = store.conversation(id: id) {
+      await letGoOfSession(of: conversation, stopping: conversation.lastKnownState.blocksSending)?.value
+      forgetSession(conversation.remoteSessionID, of: id)
     }
-    notices[id] = nil
     store.trashConversation(id: id)
   }
 

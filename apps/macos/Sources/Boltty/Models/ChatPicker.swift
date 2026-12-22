@@ -4,8 +4,6 @@ import Foundation
 struct ChatPicker {
   private(set) var isOpen = false
   private(set) var page: HistoryPage = .chats
-  /// The agent filter on the Chats page; nil is every agent.
-  private(set) var tab: AgentId?
   private(set) var listed = AgentHistory.tabOrder
   private(set) var query: String?
   private(set) var rows: [BolttyAISessionItem] = []
@@ -37,11 +35,9 @@ struct ChatPicker {
   var selectedIndex: Int? { selectedID.flatMap { id in rows.firstIndex { $0.id == id } } }
   var selected: BolttyAISessionItem? { selectedIndex.map { rows[$0] } }
   var isBrowsing: Bool { query == nil }
-  var showsFaces: Bool { isBrowsing && (tab == nil || page != .chats) }
   var nowBadge: Int { NowFeed.badge(listedItems) }
   var hoverIsQuiet: Bool { keyboardAnchor != nil }
   var isAtTop: Bool { selectedStop.map { stops.firstIndex(of: $0) ?? 0 } ?? -1 <= 0 }
-  var tabs: [AgentHistory.Tab] { AgentHistory.tabs(listedItems, agents: listed) }
 
   var listedItems: [BolttyAISessionItem] {
     guard listed != AgentHistory.tabOrder else { return all }
@@ -89,7 +85,6 @@ struct ChatPicker {
     let agents = agents.isEmpty ? AgentHistory.tabOrder : agents
     guard agents != listed else { return false }
     listed = agents
-    if let chosen = tab, agents.count < 2 || !agents.contains(chosen) { tab = nil }
     if isOpen { refresh(keepingSelection: true) }
     return true
   }
@@ -98,14 +93,6 @@ struct ChatPicker {
     self.query = query
     if query != nil { page = .chats }
     if isOpen { refresh(keepingSelection: keepingSelection) }
-  }
-
-  @discardableResult
-  mutating func choose(tab agent: AgentId?) -> Bool {
-    guard agent != tab else { return false }
-    tab = agent
-    if isOpen { refresh(keepingSelection: false) }
-    return true
   }
 
   @discardableResult
@@ -121,13 +108,6 @@ struct ChatPicker {
     guard next != page else { return false }
     keyboardAnchor = pointer
     return choose(page: next)
-  }
-
-  mutating func stepTab(by delta: Int, pointer: CGPoint) -> Bool {
-    let agent = AgentHistory.adjacentTab(to: tab, by: delta, among: listed)
-    guard agent != tab else { return false }
-    keyboardAnchor = pointer
-    return choose(tab: agent)
   }
 
   mutating func highlight(at index: Int, pointer: CGPoint) -> BolttyAISessionItem? {
@@ -226,7 +206,7 @@ struct ChatPicker {
       switch page {
       case .now: newSections = NowFeed.sections(listedItems)
       case .chats: newSections = AgentHistory.sections(
-        listedItems, agent: tab, collapsed: collapsedFolders, folders: folderOrder, chats: chatOrder)
+        listedItems, collapsed: collapsedFolders, folders: folderOrder, chats: chatOrder)
       case .automations: newSections = []
       }
       newRows = newSections.flatMap(\.items)

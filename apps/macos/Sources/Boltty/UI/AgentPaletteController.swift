@@ -42,7 +42,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   var activatePreviousApplicationForTesting: ((NSRunningApplication) -> Void)?
   private var visibilityGeneration = 0
   private var isSending = false
-  private var isSubmitting: Bool { isSending || regionAsk != nil || answerTask != nil }
+  private var isSubmitting: Bool { isSending || region.isAsking || answerTask != nil }
   private var cancellables = Set<AnyCancellable>()
 
   var onOpenSettings: (() -> Void)?
@@ -55,24 +55,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   func setSpeakingMessage(_ id: String?) { panelView.setSpeakingMessage(id) }
   var onPromptRefused: (() -> Void)?
 
-  weak var regionAsker: RegionAsking? {
-    didSet {
-      regionAsker?.onAskedConversationChange = { [weak self] id in self?.askedConversationChanged(id) }
-      regionAsker?.onNotice = { [weak self] message, isFailure in
-        guard let self, self.isShowing else { return }
-        self.panelView.showError(message, look: isFailure ? .failure : .waiting(.clock))
-      }
-      regionAsker?.onGuiding = { [weak self] guiding in self?.regionGuiding(guiding) }
-    }
+  private let region = RegionSession()
+  var regionAsker: RegionAsking? {
+    get { region.asker }
+    set { region.asker = newValue }
   }
-  private var regionChat: RegionChat? {
-    didSet {
-      guard regionChat != oldValue else { return }
-      panelView.regionChat = regionChat
-      syncScreenGate()
-    }
-  }
-  private var draftBeforeRegion = PromptDraft()
 
   var onVisibilityChange: ((_ visible: Bool, _ screen: NSScreen?, _ conversationID: UUID?) -> Void)?
   private var observingPreviewID: UUID?
@@ -133,7 +120,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panel.contentView = panelView
     panel.onKeyDown = { [weak panelView] in panelView?.routeKeyFromReadingText($0) ?? false }
     panel.onPressEnded = { [weak panelView] in panelView?.returnFocusAfterReadingPress() }
-    panelView.searchTranscript = { [weak self] in self?.conversations?.transcriptForSearch($0) }
+    panelView.chatList.picker.searchTranscript = { [weak self] in self?.conversations?.transcriptForSearch($0) }
     panelView.earlierRequests = { [weak self] in self?.conversations?.earlierRequests() ?? [] }
     Motion.applyTimeScale(to: panel)
     BackgroundCursor.enable()
@@ -152,45 +139,27 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       self?.hide()
     }
     panelView.onRefused = { [weak self] in self?.onPromptRefused?() }
-    panelView.onNewChatInFolder = { [weak self] folder in self?.useWorkingDirectory(folder) }
+    region.hasChat = { [weak self] in self?.conversations?.conversation(id: $0) != nil }
+    region.onEvent = { [weak self] in self?.handle($0) }
+    panelView.onRegionChatResize = { [weak self] in self?.region.resize(to: $0) }
+    panelView.onRegionChatAgent = { [weak self] in self?.switchRegionChat(to: $0) }
+    panelView.onListEvent = { [weak self] in self?.handle($0) }
     panelView.onAnswerQuestion = { [weak self] sessionID, question, answers in
       self?.answer(question, with: answers, in: sessionID)
     }
-    panelView.questionForSession = { [weak self] sessionID in
-      self?.conversations?.preview(for: sessionID)?.question
-    }
-    panelView.onAnswerFromList = { [weak self] _, question, answers in
-      self?.answerFromList(question, with: answers)
-    }
-    panelView.automationRowsProvider = { [weak self] in
-      self?.conversations?.automationRows(now: Date()) ?? []
-    }
-    panelView.onAutomationToggle = { [weak self] automationID, isOn in
-      guard let self else { return }
-      self.conversations?.setAutomation(automationID, isOn: isOn)
-      self.syncSessionsToPanel()
-    }
-    panelView.onStartSuggestion = { [weak self] suggestion in
-      self?.startAutomation(named: suggestion.name, request: suggestion.request, repeating: suggestion.schedule)
-    }
+    panelView.chatList.reads = ChatListReads(
+      question: { [weak self] in self?.conversations?.preview(for: $0)?.question },
+      automations: { [weak self] in self?.conversations?.automationRows(now: Date()) ?? [] },
+      usage: { [weak self] in self?.conversations?.usage(providerID: $0.rawValue) })
     panelView.onCancelQueuedPrompt = { [weak self] sessionID in
       guard let self else { return nil }
       let draft = self.conversations?.cancelQueuedFollowUp(for: sessionID)
       self.refreshAddressedPreview(sessionID)
       return draft
     }
-    panelView.usageForAgent = { [weak self] agent in
-      self?.conversations?.usage(providerID: agent.rawValue)
-    }
     panelView.onOpenSettings = { [weak self] in
       self?.yieldToAppWindow()
       self?.onOpenSettings?()
-    }
-    panelView.onOpenSession = { [weak self] sessionID in
-      self?.confirmSession(sessionID)
-    }
-    panelView.onSessionContextMenu = { [weak self] sessionID, event, row in
-      self?.showSessionMenu(for: sessionID, with: event, from: row)
     }
     panelView.onContentSizeChange = { [weak self] in
       self?.panelView.layoutSubtreeIfNeeded()
@@ -242,7 +211,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.offersRepeat = { [weak self] in
       guard let self else { return false }
       guard let id = self.panelView.addressedSessionID else { return true }
-      return self.regionChat?.sessionID != id && self.conversations?.repetition(of: id) != nil
+      return self.region.chat?.sessionID != id && self.conversations?.repetition(of: id) != nil
     }
     panelView.onRepeatChosen = { [weak self] schedule in self?.chooseRepeat(schedule) }
     panelView.onRepeatChip = { [weak self] source in self?.showRepeatMenu(under: source) }
@@ -307,7 +276,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       guard let self else { return }
       self.panelView.applyVoiceLevel(level)
       let sends = self.silenceWatcher.accept(level: level, now: CACurrentMediaTime())
-      guard sends, !self.panelView.isDictatingInChat || self.regionChat != nil else { return }
+      guard sends, !self.panelView.isDictatingInChat || self.region.chat != nil else { return }
       guard !self.panelView.currentDraft.isEffectivelyEmpty else { return }
       self.silenceWatcher.reset()
       self.confirmDictation()
@@ -358,7 +327,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         guard let self, self.isShowing else { return }
         self.syncUsageToPanel()
         self.syncContextToPanel()
-        self.panelView.syncHistoryLimits()
+        self.panelView.chatList.syncLimits()
       }
       .store(in: &cancellables)
 
@@ -688,17 +657,18 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     PaletteHelpPresenter.shared.dismiss()
     guard isShowing else { return }
     commitPendingDeletion()
-    closeRegionChat()
+    let wasDrawing = panelView.screenSelectionPhase != .idle
+    if !wasDrawing { region.end() }
     onHide?()
     panelView.releasePointerCursor()
-    if panelView.screenSelectionPhase != .idle {
+    if wasDrawing {
       if panelView.addressedSessionID == nil {
-        panelView.setChatDraft(draftBeforeRegion)
+        panelView.setChatDraft(region.draftBefore)
         draftIsDictated = false
       }
       panelView.endScreenSelection()
       finishScreenSelection()
-      regionAsker?.regionDropped()
+      region.end()
     }
     leftChat = panelView.addressedSessionID.map { (sessionID: $0, at: Date()) }
     saveCurrentDraft()
@@ -924,7 +894,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
             self.isShowing,
             self.panelView.addressedSessionID == nil,
             self.panelView.currentDraft.isEffectivelyEmpty,
-            !self.screenGrab.isActive
+            !self.region.isDrawing
       else { return }
       self.panelView.appendAttachments(urls)
     }
@@ -939,8 +909,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
   private func beginScreenSelection() {
     panelView.letRecallGo()
-    let isFirstRegion = !screenGrab.isActive
-    if isFirstRegion { draftBeforeRegion = panelView.currentDraft }
+    let inChat = panelView.addressedSessionID != nil
+    let isFirstRegion = region.begin(over: panelView.currentDraft, inChat: inChat)
     guard screenRecordingAccess() else {
       panelView.cancelScreenSelection()
       showScreenRecordingNeeded()
@@ -950,7 +920,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       panelView.cancelScreenSelection()
       return
     }
-    if isFirstRegion, panelView.addressedSessionID == nil, !draftBeforeRegion.elements.isEmpty {
+    if isFirstRegion, !inChat, !region.draftBefore.elements.isEmpty {
       panelView.setChatDraft(PromptDraft())
     }
     isProgrammaticMove = true
@@ -958,10 +928,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     isProgrammaticMove = false
     panelView.layoutSubtreeIfNeeded()
 
-    dropRegionAsk()
-    screenGrab.begin(
-      display: displayID, screenHeight: screen.frame.height,
-      cancelsReading: panelView.addressedSessionID == nil,
+    region.freeze(
+      display: displayID, screenHeight: screen.frame.height, inChat: inChat,
       onFrozen: { [weak self] frozen, frame in
         self?.panelView.showFrozenScreen(frozen.image, frame: frame)
       },
@@ -977,29 +945,26 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func readRegionAhead() {
-    guard panelView.addressedSessionID == nil, let region = panelView.screenSelectionFrame else { return }
-    screenGrab.read(region, readsLabels: true)
+    guard panelView.addressedSessionID == nil, let drawn = panelView.screenSelectionFrame else { return }
+    region.readAhead(drawn)
   }
 
-  private func putScreenRegionInChat(_ region: CGRect) {
-    let reading = screenGrab.read(region, readsLabels: false)
-    Task { [weak self] in
-      let selection = await reading.selection(waitingForWords: AgentPaletteMetrics.regionCardWordsWait)
+  private func putScreenRegionInChat(_ drawn: CGRect) {
+    region.card(of: drawn) { [weak self] selection, isLatest in
       guard let self, self.isShowing else { return }
       if let selection {
         self.panelView.insertScreenSelection(selection)
       } else {
         self.panelView.showError(String(localized: "Couldn't capture that part of the screen."))
       }
-      guard self.screenGrab.isCurrent(reading) else { return }
+      guard isLatest else { return }
       self.panelView.endScreenSelection()
       self.finishScreenSelection()
     }
   }
 
   private func finishScreenSelection() {
-    screenGrab.end()
-    dropRegionAsk()
+    region.doneDrawing()
     guard isShowing else { return }
     coverActiveScreen()
   }
@@ -1014,12 +979,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   var attachmentStore: PromptAttachmentStoring = PromptAttachmentStore.shared
-  private let screenGrab = ScreenGrab()
-  private var regionAsk: Task<Void, Never>?
   var screenRecordingAccess: () -> Bool = { ScreenRegionCapture.ensureAccess() }
   var screenFreeze: (CGDirectDisplayID) async throws -> FrozenScreen {
-    get { screenGrab.freeze }
-    set { screenGrab.freeze = newValue }
+    get { region.freeze }
+    set { region.freeze = newValue }
   }
 
   private func chooseAttachments() {
@@ -1355,7 +1318,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case let .steer(words):
       steer(words, in: id)
     case .expand:
-      expandRegionChat()
+      region.end(.expanded)
     }
   }
 
@@ -1495,14 +1458,14 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     pendingDeletion = (id, commit)
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoDeleteDelay, execute: commit)
     syncSessionsToPanel()
-    panelView.showUndoDelete { [weak self] in self?.undoDeletion() }
+    panelView.chatList.showUndoDelete { [weak self] in self?.undoDeletion() }
   }
 
   private func commitPendingDeletion(timedOut: Bool = false) {
     guard let pending = pendingDeletion else { return }
     pendingDeletion = nil
     pending.commit.cancel()
-    panelView.hideUndoDelete(fading: timedOut)
+    panelView.chatList.hideUndoDelete(fading: timedOut)
     Task { [weak conversations] in await conversations?.deleteChat(id: pending.id) }
   }
 
@@ -1510,7 +1473,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     guard let pending = pendingDeletion else { return }
     pendingDeletion = nil
     pending.commit.cancel()
-    panelView.hideUndoDelete()
+    panelView.chatList.hideUndoDelete()
     syncSessionsToPanel()
   }
 
@@ -1736,13 +1699,12 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     dropRegionWords()
     panelView.setVoiceListening(false, ending: .cancelled)
     finishScreenSelection()
-    regionAsker?.regionDropped()
+    region.end()
   }
 
   private func regionReady() {
-    regionAsker?.regionReady(agent: panelView.agentForNewPrompt)
-    guard panelView.addressedSessionID == nil, let region = panelView.screenSelectionFrame else { return }
-    guard let id = regionAsker?.askedConversationID, conversations?.conversation(id: id) != nil else {
+    guard panelView.addressedSessionID == nil, let drawn = panelView.screenSelectionFrame else { return }
+    guard let id = region.answeringChat(for: panelView.agentForNewPrompt) else {
       panelView.cancelScreenSelection()
       panelView.showError(
         String(localized: "No agent that can see the screen is ready. Turn one on in Settings › Agents."),
@@ -1753,33 +1715,43 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.opensRegionChat = true
     DispatchQueue.main.async { [weak self] in
       guard let self else { return }
-      guard self.isShowing, self.regionChat == nil,
-            self.panelView.screenSelectionFrame == region
+      guard self.isShowing, self.region.chat == nil,
+            self.panelView.screenSelectionFrame == drawn
       else {
         self.panelView.opensRegionChat = false
         return
       }
       self.draftIsDictated = false
-      self.newPromptDraft = self.draftBeforeRegion
-      self.openRegionChat(id, beside: region)
+      self.newPromptDraft = self.region.draftBefore
+      self.openRegionChat(id, beside: drawn)
       self.listenInRegionChat()
     }
   }
 
+  private func handle(_ event: RegionSession.Event) {
+    switch event {
+    case .changed(let chat):
+      panelView.show(chat)
+      syncScreenGate()
+    case .answeredIn(let id):
+      if isShowing { beginAddressing(id) }
+    case let .notice(message, isFailure):
+      if isShowing { panelView.showError(message, look: isFailure ? .failure : .waiting(.clock)) }
+    }
+  }
+
   private func listenInRegionChat() {
-    guard regionChat != nil, voiceDictation.state == .idle, panelView.currentDraft.isEffectivelyEmpty
+    guard region.chat != nil, voiceDictation.state == .idle, panelView.currentDraft.isEffectivelyEmpty
     else { return }
     cancelPendingVoiceSubmit()
     voiceDictation.toggle()
   }
 
-  private func openRegionChat(_ id: UUID, beside region: CGRect) {
+  private func openRegionChat(_ id: UUID, beside drawn: CGRect) {
     panelView.endScreenSelection()
     finishScreenSelection()
-    panelView.setChatDraft(draftBeforeRegion)
-    regionChat = RegionChat(region: region, sessionID: id)
-    panelView.onRegionChatResize = { [weak self] region in self?.regionChat?.region = region }
-    panelView.onRegionChatAgent = { [weak self] agent in self?.switchRegionChat(to: agent) }
+    panelView.setChatDraft(region.draftBefore)
+    region.open(id, beside: drawn)
     beginAddressing(id)
   }
 
@@ -1807,7 +1779,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         }
       }
     }
-    if let chat = regionChat {
+    if let chat = region.chat {
       tap.hold(zone: chat.screenZone(allScreens: Self.allScreens))
     } else {
       tap.stop()
@@ -1818,42 +1790,18 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     NSScreen.screens.reduce(CGRect.null) { $0.union($1.frame) }
   }
 
-  private func regionGuiding(_ guiding: Bool) {
-    regionChat?.isGuiding = guiding
-  }
-
-  private func closeRegionChat() { endRegionChat(expanded: false) }
-
-  private func expandRegionChat() { endRegionChat(expanded: true) }
-
-  private func endRegionChat(expanded: Bool) {
-    guard regionChat != nil else { return }
-    regionChat = nil
-    dropRegionAsk()
-    screenGrab.end()
-    if expanded { regionAsker?.regionExpanded() } else { regionAsker?.regionDropped() }
-  }
-
   private func switchRegionChat(to agent: AgentId) {
-    guard let chat = regionChat, !isSubmitting,
+    guard let chat = region.chat, !isSubmitting,
           conversations?.preview(for: chat.sessionID)?.isBusy != true
     else {
       NSSound.beep()
       return
     }
-    regionAsker?.regionReady(agent: agent)
-  }
-
-  private func askedConversationChanged(_ id: UUID?) {
-    guard let chat = regionChat, isShowing, let id, id != chat.sessionID,
-          conversations?.conversation(id: id) != nil
-    else { return }
-    regionChat?.sessionID = id
-    beginAddressing(id)
+    region.switchAgent(to: agent)
   }
 
   private func askAgainInRegionChat(_ words: String, draft: PromptDraft?) {
-    guard let chat = regionChat else { return }
+    guard let chat = region.chat else { return }
     let middle = CGPoint(x: chat.region.midX, y: chat.region.midY)
     guard let screen = NSScreen.screens.first(where: { $0.frame.contains(middle) }) ?? window?.screen,
           let display = screen.displayID
@@ -1862,36 +1810,16 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     let byVoice = draftIsDictated
     draftIsDictated = false
     panelView.setChatDraft(PromptDraft())
-    regionAsk?.cancel()
-    screenGrab.begin(
-      display: display, screenHeight: screen.frame.height, cancelsReading: true,
-      onFrozen: { _, _ in }, onFailure: { _ in })
-    regionAsk = Task { [weak self] in
-      guard let grab = self?.screenGrab else { return }
-      let question = await grab.question(about: chat.region, waitingForWords: AgentPaletteMetrics.regionWordsWait)
-      guard let self, !Task.isCancelled else { return }
-      self.screenGrab.end()
-      self.regionAsk = nil
-      guard let question,
-            self.regionAsker?.ask(
-              words, about: question.selection, on: question.displayFrame, agent: agent, byVoice: byVoice) == true
-      else {
-        self.panelView.setChatDraft(draft ?? PromptDraft(words))
-        self.panelView.showError(String(localized: "Couldn't capture that part of the screen."))
-        return
-      }
+    region.ask(
+      words, display: display, screenHeight: screen.frame.height, agent: agent, byVoice: byVoice
+    ) { [weak self] in
+      self?.panelView.setChatDraft(draft ?? PromptDraft(words))
+      self?.panelView.showError(String(localized: "Couldn't capture that part of the screen."))
     }
-  }
-
-  private func dropRegionAsk() {
-    guard let regionAsk else { return }
-    regionAsk.cancel()
-    self.regionAsk = nil
   }
 
   private func letGoOfRegion() {
     guard isShowing else { return }
-    dropRegionAsk()
     stopRegionVoice()
     hide()
   }
@@ -1906,8 +1834,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private func dropRegionWords() {
     stopRegionVoice()
     panelView.discardVoiceTranscript()
-    newPromptDraft = draftBeforeRegion
-    panelView.setChatDraft(draftBeforeRegion)
+    newPromptDraft = region.draftBefore
+    panelView.setChatDraft(region.draftBefore)
   }
 
   private func send(_ draft: PromptDraft, steering: Bool = false) {
@@ -2127,7 +2055,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       _ = panelView.focusField()
       return
     }
-    if let chat = regionChat, chat.sessionID == sessionID {
+    if let chat = region.chat, chat.sessionID == sessionID {
       if files.isEmpty, !steering, preview?.isBusy != true {
         askAgainInRegionChat(prompt, draft: draft)
         return
@@ -2205,6 +2133,21 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         self.panelView.showError(String(localized: "This question is no longer waiting for an answer."))
       }
       self.syncSessionsToPanel()
+    }
+  }
+
+  private func handle(_ event: ChatListEvent) {
+    switch event {
+    case .open(let id): confirmSession(id)
+    case let .menu(id, event, row): showSessionMenu(for: id, with: event, from: row)
+    case let .answer(question, answer): answerFromList(question, with: answer)
+    case let .toggleAutomation(id, isOn):
+      conversations?.setAutomation(id, isOn: isOn)
+      syncSessionsToPanel()
+    case .startSuggestion(let suggestion):
+      startAutomation(named: suggestion.name, request: suggestion.request, repeating: suggestion.schedule)
+    case .newChat(let folder): folder.map { useWorkingDirectory($0) }
+    case .changed, .choiceChanged, .announce, .openSettings: break
     }
   }
 
@@ -2294,7 +2237,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   func windowDidResignKey(_ notification: Notification) {
-    guard isShowing, !suppressResignHide, regionChat == nil,
+    guard isShowing, !suppressResignHide, region.chat == nil,
           voiceDictation.state != .requestingPermission else { return }
 
     DispatchQueue.main.async { [weak self] in

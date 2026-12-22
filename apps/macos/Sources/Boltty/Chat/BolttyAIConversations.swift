@@ -137,13 +137,6 @@ protocol BolttyAIConversations: AnyObject {
   func runAutomationNow(chat id: UUID)
   func automationRows(now: Date) -> [AutomationListRow]
   func setAutomation(_ id: UUID, isOn: Bool)
-  func runAutomation(_ id: UUID)
-}
-
-extension BolttyAIConversations {
-  func automationRows(now: Date) -> [AutomationListRow] { [] }
-  func setAutomation(_ id: UUID, isOn: Bool) {}
-  func runAutomation(_ id: UUID) {}
 }
 
 extension BolttyAIConversations {
@@ -171,7 +164,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
 
   var providerAvailability: AgentAvailability? {
     guard engine.hasProbed else { return nil }
-    return automaticProviderID() == nil ? .notInstalled : .available(version: nil)
+    return routing.next() == nil ? .notInstalled : .available(version: nil)
   }
 
   var hasInstalledAgent: Bool { engine.registry.installations.contains(where: \.isInstalled) }
@@ -264,9 +257,9 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     prompt: String, id: UUID, workingDirectory: String, providerID requested: String?,
     pictures: [ConversationAttachment]
   ) -> UUID? {
-    let automatic = requested == nil && routesAutomatically()
-    let providerID = requested.map { launchableProviderIDs().contains($0) ? $0 : nil }
-      ?? (automatic ? routingOrder(forPictures: !pictures.isEmpty).first : automaticProviderID())
+    let automatic = requested == nil && routing.isAutomatic()
+    let providerID = requested.map { routing.ready.contains($0) ? $0 : nil }
+      ?? routing.next(forPictures: !pictures.isEmpty)
     guard let providerID else { return nil }
     return startConversationInBackground(
       prompt: prompt,
@@ -309,11 +302,11 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     store.recordSentFiles(files, for: id)
   }
 
-  func plannedProviderID() -> String? { automaticProviderID() }
+  func plannedProviderID() -> String? { routing.next() }
 
   func newChatOrder() -> [String] {
     let planned = plannedProviderID()
-    return (planned.map { [$0] } ?? []) + routingOrder().filter { $0 != planned }
+    return (planned.map { [$0] } ?? []) + routing.order().filter { $0 != planned }
   }
 
   func commands(providerID: String, folder: String) async -> [AgentCommand] {
@@ -435,33 +428,16 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   }
 
   func listedProviderIDs() -> [String] {
-    let enabled = Set(AgentHistory.tabOrder.map(\.rawValue).filter(isProviderEnabled))
+    let enabled = Set(AgentHistory.tabOrder.map(\.rawValue).filter(routing.isEnabled))
     let installed = engine.hasProbed
       ? Set(engine.registry.installations.filter(\.availability.isInstalled).map(\.provider.rawValue))
       : nil
     return AgentHistory.listed(enabled: enabled, installed: installed).map(\.rawValue)
   }
 
-  func launchableProviderIDs() -> [String] {
-    let ready = Set(engine.registry.ready.map(\.provider.rawValue)).filter(isProviderEnabled)
-    return AgentHistory.tabOrder.map(\.rawValue).filter(ready.contains)
-  }
+  func launchableProviderIDs() -> [String] { routing.ready }
 
-  func routingFallback() -> AgentRoutingFallback? {
-    guard !routesAutomatically(), let preferredID = preferredProviderID(),
-          let preferred = AgentId(rawValue: preferredID),
-          isProviderEnabled(preferredID),
-          let usedID = automaticProviderID(),
-          usedID != preferredID,
-          let used = AgentId(rawValue: usedID),
-          let installation = engine.registry.installation(for: preferred)
-    else { return nil }
-    return AgentRoutingFallback(
-      preferred: preferred,
-      used: used,
-      reason: installation.statusText
-    )
-  }
+  func routingFallback() -> AgentRoutingFallback? { routing.fallback }
 
   static func withAnswers(_ messages: [ConversationMessage]) -> [ConversationMessage] {
     var messages = messages
@@ -528,8 +504,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       canFork: canFork(id),
       forkAgents: forkAgents(for: id),
       nextAgent: conversation.lastKnownState == .rateLimited || conversation.lastKnownState == .failed
-        ? routingOrder(among: forkAgents(for: id).map(\.rawValue))
-          .first { !isSpent($0) }.flatMap(AgentId.init(rawValue:))
+        ? routing.nextWithPlanLeft(among: forkAgents(for: id).map(\.rawValue)).flatMap(AgentId.init(rawValue:))
         : nil,
       canResume: !conversation.isAskBoltty,
       resumesAt: conversation.resumesAt,

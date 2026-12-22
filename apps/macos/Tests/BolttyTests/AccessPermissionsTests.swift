@@ -8,6 +8,7 @@ final class AccessPermissionsTests: XCTestCase {
     var statuses: [AccessKind: AccessStatus] = [:]
     var answers: [AccessKind: AccessStatus] = [:]
     private(set) var requested: [AccessKind] = []
+    private(set) var opened: [AccessKind] = []
 
     var probe: AccessProbe {
       AccessProbe(
@@ -16,7 +17,8 @@ final class AccessPermissionsTests: XCTestCase {
           self.requested.append(kind)
           self.statuses[kind] = self.answers[kind] ?? .allowed
           return self.statuses[kind]!
-        }
+        },
+        openPane: { [unowned self] kind in self.opened.append(kind) }
       )
     }
   }
@@ -59,7 +61,7 @@ final class AccessPermissionsTests: XCTestCase {
     XCTAssertFalse(model.hasSomethingToAsk)
   }
 
-  func testARefusedPermissionIsNotAskedAgain() async {
+  func testARefusedPermissionOpensItsPaneAndIsNotAskedAgain() async {
     let system = FakeSystem()
     system.statuses = [.finder: .refused]
     let model = AccessPermissionsModel(probe: system.probe)
@@ -69,6 +71,7 @@ final class AccessPermissionsTests: XCTestCase {
 
     XCTAssertNil(model.asking)
     XCTAssertEqual(system.requested, [])
+    XCTAssertEqual(system.opened, [.finder])
   }
 
   func testAPermissionOfSeveralPartsIsAllowedOnlyWhenEveryPartIs() {

@@ -118,4 +118,5 @@ extension FakeBolttyAIConversations {
   func setRepeat(_ id: UUID, question messageID: String?, to schedule: AutomationSchedule?) {}
   func repeatSentRequest(_ id: UUID, named name: String?, request: String, on schedule: AutomationSchedule) {}
   func runAutomationNow(chat id: UUID) {}
+  func setAutomation(_ id: UUID, isOn: Bool) {}
 }

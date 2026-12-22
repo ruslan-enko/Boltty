@@ -30,7 +30,7 @@ final class AccessPermissionsModel: ObservableObject {
   func act(on kind: AccessKind) {
     guard asking == nil else { return }
     if statuses[kind] == .refused {
-      if let pane = kind.settingsPane { NSWorkspace.shared.open(pane) }
+      probe.openPane(kind)
       return
     }
     asking = kind

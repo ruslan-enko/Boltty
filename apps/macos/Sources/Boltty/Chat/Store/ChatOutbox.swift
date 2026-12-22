@@ -8,12 +8,6 @@ final class ChatOutbox {
     let sentAt: Date
   }
 
-  struct Routing {
-    var next: (_ tried: [String], _ forPictures: Bool) -> String?
-    var markSpent: (_ providerID: String, _ until: Date?) -> Void
-    var settings: (_ providerID: String) -> ChatStart
-  }
-
   struct ChatStart: Equatable {
     var model: ModelSelection?
     var effort: String?
@@ -34,7 +28,7 @@ final class ChatOutbox {
 
   private let store: ConversationStore
   private let engine: ConversationEngine
-  var routing: Routing
+  var settings: (_ providerID: String) -> ChatStart
   var onHandOver: (_ id: UUID) -> Void = { _ in }
 
   private var sending: [UUID: Sending] = [:]
@@ -44,10 +38,10 @@ final class ChatOutbox {
   private var automatic: [UUID: AutomaticRoute] = [:]
   private var handOvers: [UUID: AgentHandOver] = [:]
 
-  init(store: ConversationStore, engine: ConversationEngine, routing: Routing) {
+  init(store: ConversationStore, engine: ConversationEngine, settings: @escaping (_ providerID: String) -> ChatStart) {
     self.store = store
     self.engine = engine
-    self.routing = routing
+    self.settings = settings
   }
 
   func pending(_ id: UUID) -> Sending? { sending[id] }
@@ -214,8 +208,9 @@ final class ChatOutbox {
     let decision = AgentHandOver.decide(
       state: state, failure: messages.last { $0.failure != nil }?.failure,
       turn: messages, readOnly: conversation.readOnly,
-      markSpent: { routing.markSpent(conversation.providerID, $0) },
-      next: { routing.next(route.tried, !route.pictures.isEmpty) })
+      markSpent: { engine.routing.markSpent(conversation.providerID, until: $0) },
+      next: { engine.routing.nextWithPlanLeft(
+        forPictures: !route.pictures.isEmpty, excluding: Set(route.tried)) })
     guard case let .moves(next, verdict) = decision,
           let from = AgentId(rawValue: conversation.providerID),
           let to = AgentId(rawValue: next)
@@ -225,7 +220,7 @@ final class ChatOutbox {
     }
     automatic[id]?.tried.append(next)
     handOvers[id] = AgentHandOver(from: from, to: to, reason: verdict.reason)
-    let start = routing.settings(next)
+    let start = settings(next)
     engine.handOver(
       conversationID: id, to: next, model: start.model, effort: start.effort,
       permissionMode: start.permissionMode)

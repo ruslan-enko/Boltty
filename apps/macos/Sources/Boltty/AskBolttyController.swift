@@ -33,7 +33,7 @@ final class AskBolttyController: RegionAsking {
     session = AskBolttySession(coordinator: coordinator, speech: speech)
 
     session.onSpent = { [weak self] providerID, resetsAt in
-      self?.coordinator.markSpent(providerID, until: resetsAt)
+      self?.coordinator.routing.markSpent(providerID, until: resetsAt)
     }
     session.look = { frame in
       let middle = CGPoint(x: frame.midX, y: frame.midY)
@@ -158,20 +158,11 @@ final class AskBolttyController: RegionAsking {
   }
 
   private func lineup(for agent: AgentId?) -> AskBolttyLineup {
-    let current = settings()
-    let engine = coordinator.engine
-    let candidates = AgentHistory.tabOrder
-      .filter { current.isProviderEnabled($0.rawValue) }
-      .compactMap { agent -> String? in
-        guard let installation = engine.registry.installation(for: agent), installation.isReady,
-              AskBolttyConfiguration.canAnswer(installation.capabilities)
-        else { return nil }
-        return agent.rawValue
-      }
+    let routing = coordinator.routing
     return AskBolttyConfiguration.lineup(
-      settings: current, candidates: candidates, chosen: agent?.rawValue,
-      routed: { [coordinator] in coordinator.routingOrder(among: $0) },
-      isSpent: { [coordinator] in coordinator.isSpent($0) })
+      settings: settings(), candidates: routing.readyForPictures, chosen: agent?.rawValue,
+      routed: { routing.order(among: $0) },
+      isSpent: { routing.isSpent($0) })
   }
 
   private func syncEscapeKey() {
