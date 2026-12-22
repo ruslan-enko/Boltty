@@ -745,7 +745,7 @@ final class BolttyAIPreviewCardTests: XCTestCase {
 
     XCTAssertTrue(card.isAnswering)
     XCTAssertEqual(card.optionLabelsForTesting, ["Upscayl", "Topaz", "Real-ESRGAN"])
-    XCTAssertEqual(card.chosenOptionLabelsForTesting, ["Upscayl"])
+    XCTAssertEqual(card.chosenRowsForTesting, [0])
   }
 
   func testNoQuestionMeansNoRows() {
@@ -755,53 +755,6 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     XCTAssertTrue(card.optionLabelsForTesting.isEmpty)
   }
 
-  func testMovingChoosesWhenOnlyOneAnswerIsAllowed() {
-    let card = makeCard(body: "Pick one.", height: 400, question: question())
-
-    XCTAssertTrue(card.moveOptionFocus(by: 1))
-    XCTAssertEqual(card.chosenOptionLabelsForTesting, ["Topaz"])
-    XCTAssertEqual(card.focusedOptionIndex, 1)
-  }
-
-  func testFocusStopsAtTheEnds() {
-    let card = makeCard(body: "Pick one.", height: 400, question: question())
-
-    card.moveOptionFocus(by: -5)
-    XCTAssertEqual(card.focusedOptionIndex, 0)
-    card.moveOptionFocus(by: 99)
-    XCTAssertEqual(card.focusedOptionIndex, 2)
-  }
-
-  func testConfirmingSendsTheAgentsOwnLabel() {
-    let card = makeCard(body: "Pick one.", height: 400, question: question())
-    var answered: (AgentQuestion, [String])?
-    card.onAnswer = { answered = ($0, $1) }
-
-    card.moveOptionFocus(by: 2)
-    XCTAssertTrue(card.confirmOptions())
-
-    XCTAssertEqual(answered?.0.requestID, "qst_1")
-    XCTAssertEqual(answered?.1, ["Real-ESRGAN"])
-  }
-
-  func testSeveralAnswersStartEmptyAndRefuseAnEmptyConfirm() {
-    let card = makeCard(body: "Pick some.", height: 400, question: question(multiple: true))
-    var answered = false
-    card.onAnswer = { _, _ in answered = true }
-
-    XCTAssertTrue(card.chosenOptionLabelsForTesting.isEmpty)
-    card.moveOptionFocus(by: 1)
-    XCTAssertTrue(card.chosenOptionLabelsForTesting.isEmpty)
-    XCTAssertFalse(card.confirmOptions())
-    XCTAssertFalse(answered)
-
-    XCTAssertTrue(card.toggleFocusedOption())
-    card.moveOptionFocus(by: 1)
-    XCTAssertTrue(card.toggleFocusedOption())
-    XCTAssertEqual(card.chosenOptionLabelsForTesting, ["Topaz", "Real-ESRGAN"])
-    XCTAssertTrue(card.confirmOptions())
-  }
-
   func testAnotherTickOfTheSameQuestionKeepsTheChoice() {
     let asked = question()
     let card = makeCard(body: "Pick one.", height: 400, question: asked)
@@ -809,7 +762,7 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     card.moveOptionFocus(by: 1)
     card.apply(preview(body: "Pick one. Still thinking…", question: asked))
 
-    XCTAssertEqual(card.chosenOptionLabelsForTesting, ["Topaz"])
+    XCTAssertEqual(card.chosenRowsForTesting, [1])
     XCTAssertEqual(card.focusedOptionIndex, 1)
   }
 

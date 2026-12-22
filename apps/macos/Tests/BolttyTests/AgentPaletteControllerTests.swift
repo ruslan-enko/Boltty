@@ -38,7 +38,7 @@ final class AgentPaletteControllerTests: XCTestCase {
 
     view.expandResultsForTesting()
     XCTAssertEqual(conversations.switcherReads, readsAtShow + 1, "opening reads them fresh")
-    XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["fix login"])
+    XCTAssertEqual(view.chatList.picker.rows.map(\.title), ["fix login"])
 
     conversations.notifyChanged()
     conversations.notifyChanged()
@@ -1073,7 +1073,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     view.expandResultsForTesting()
     view.setSessions(conversations.switcherItems())
 
-    XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["rename the invoices"])
+    XCTAssertEqual(view.chatList.picker.rows.map(\.title), ["rename the invoices"])
   }
 
   func testAnswerIsSentOnceAndItsCompletionCannotCloseAReopenedPalette() async throws {

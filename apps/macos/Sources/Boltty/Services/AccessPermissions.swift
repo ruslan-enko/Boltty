@@ -51,11 +51,15 @@ enum AccessStatus: Equatable, Sendable {
 struct AccessProbe {
   var status: (AccessKind) async -> AccessStatus
   var request: (AccessKind) async -> AccessStatus
+  var openPane: (AccessKind) -> Void
 
   static var live: AccessProbe {
     AccessProbe(
       status: { kind in await LiveAccess.status(kind) },
-      request: { kind in await LiveAccess.request(kind) }
+      request: { kind in await LiveAccess.request(kind) },
+      openPane: { kind in
+        if let pane = kind.settingsPane { NSWorkspace.shared.open(pane) }
+      }
     )
   }
 }

@@ -22,9 +22,7 @@ final class ChatWorkspaceCoordinator {
   var notificationWithdrawal: ((Set<UUID>) -> Void)?
   var onTurnFinished: ((Conversation) -> Void)?
 
-  var isProviderEnabled: (String) -> Bool = { _ in true }
-  var preferredProviderID: () -> String? = { nil }
-  var routesAutomatically: () -> Bool = { false }
+  var routing: NewChatRouting { engine.routing }
   var agentPreferences: (String) -> AgentPreferences = { _ in AgentPreferences() }
 
   init(
@@ -77,12 +75,7 @@ final class ChatWorkspaceCoordinator {
   private func makeOutbox() -> ChatOutbox {
     let outbox = ChatOutbox(
       store: store, engine: engine,
-      routing: ChatOutbox.Routing(
-        next: { [unowned self] tried, forPictures in
-          routingOrder(forPictures: forPictures).first { !tried.contains($0) && !isSpent($0) }
-        },
-        markSpent: { [unowned self] providerID, until in markSpent(providerID, until: until) },
-        settings: { [unowned self] providerID in newChatSettings(for: providerID) }))
+      settings: { [unowned self] providerID in newChatSettings(for: providerID) })
     outbox.onHandOver = { [unowned self] id in attention.handedOver(id) }
     return outbox
   }
@@ -98,7 +91,7 @@ final class ChatWorkspaceCoordinator {
 
   func usageGlanceRows() -> [UsageGlanceRow] {
     let listed = listedProviderIDs().compactMap(AgentId.init(rawValue:))
-    let next = routesAutomatically() && listed.count > 1 ? routingOrder().first : nil
+    let next = routing.isAutomatic() && listed.count > 1 ? routing.next() : nil
     return listed.map { agent in
       var row = usageGlanceRow(for: agent)
       row.takesNextChat = agent.rawValue == next
@@ -155,58 +148,13 @@ final class ChatWorkspaceCoordinator {
   }
 
   func defaultProviderID() -> String {
-    if let automatic = automaticProviderID() { return automatic }
+    if let next = routing.next() { return next }
     let previous = store.selectedConversation?.providerID
       ?? store.orderedConversations.first { !$0.isAskBoltty }?.providerID
     if let previous, engine.registry.installation(forProviderID: previous)?.isReady == true {
       return previous
     }
     return engine.registry.defaultProvider?.rawValue ?? AgentId.opencode.rawValue
-  }
-
-  func automaticProviderID() -> String? {
-    if routesAutomatically() { return routingOrder().first }
-    let readyEnabled = engine.registry.ready.filter {
-      isProviderEnabled($0.provider.rawValue)
-    }
-    guard !readyEnabled.isEmpty else { return nil }
-    if let preferred = preferredProviderID(),
-       readyEnabled.contains(where: { $0.provider.rawValue == preferred })
-    {
-      return preferred
-    }
-    return readyEnabled.first?.provider.rawValue
-  }
-
-  private var spentUntil: [String: Date] = [:]
-  static let spentWithoutReset: TimeInterval = 15 * 60
-
-  func markSpent(_ providerID: String, until reset: Date?, now: Date = Date()) {
-    spentUntil[providerID] = reset.flatMap { $0 > now ? $0 : nil }
-      ?? now.addingTimeInterval(Self.spentWithoutReset)
-  }
-
-  func isSpent(_ providerID: String, now: Date = Date()) -> Bool {
-    AgentRouting.standing(
-      of: providerID, usage: engine.usageByProvider[providerID],
-      spentUntil: spentUntil[providerID], now: now
-    ).isSpent
-  }
-
-  func routingOrder(forPictures: Bool = false, among agents: [String]? = nil) -> [String] {
-    var candidates = agents ?? launchableProviderIDs()
-    if forPictures {
-      let seeing = candidates.filter {
-        AskBolttyConfiguration.canAnswer(engine.registry.capabilities(forProviderID: $0))
-      }
-      if !seeing.isEmpty { candidates = seeing }
-    }
-    return AgentRouting.ranked(
-      candidates: candidates,
-      usage: engine.usageByProvider,
-      spentUntil: spentUntil,
-      sticky: store.orderedConversations.first { !$0.isAskBoltty }?.providerID,
-      preferred: preferredProviderID())
   }
 
   func newChatSettings(for provider: String) -> ChatOutbox.ChatStart {

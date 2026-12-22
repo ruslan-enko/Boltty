@@ -24,8 +24,22 @@ final class ChatOutboxTests: XCTestCase {
     engine = ConversationEngine(store: store, registry: AgentRegistry(clients: [claude, codex]))
     await engine.refreshAvailability()
     chat = ChatWorkspaceCoordinator(store: store, engine: engine)
-    chat.routesAutomatically = { true }
-    chat.preferredProviderID = { AgentId.claude.rawValue }
+    chat.routing.isAutomatic = { true }
+    chat.routing.preferred = { AgentId.claude.rawValue }
+  }
+
+  func testSettingsNamesTheAgentTheNextChatGoesTo() throws {
+    let settings = BolttyAISettingsModel(
+      appModel: AppModel(settings: AppSettings(), defaults: isolatedDefaults("boltty.tests.nextChat")),
+      engine: engine)
+    XCTAssertEqual(settings.nextChatAgent, .claude)
+
+    chat.routing.markSpent(AgentId.claude.rawValue, until: nil)
+
+    XCTAssertEqual(settings.nextChatAgent, .codex, "a limit met in a chat counts in Settings too")
+    let id = try XCTUnwrap(chat.startConversation(
+      prompt: "hello", id: UUID(), workingDirectory: "/tmp/work"))
+    XCTAssertEqual(store.conversation(id: id)?.providerID, settings.nextChatAgent?.rawValue)
   }
 
   override func tearDown() async throws {

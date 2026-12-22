@@ -93,8 +93,9 @@ where Boltty names that agent (a picker row, a status line, an error).
 | CLI records, transcript readers, usage stats | `Chat/Native/` |
 | Agents' installers | `Services/AgentInstaller.swift`, `UI/Settings/AgentInstallButton.swift` |
 | Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops; a seam with two adapters, the coordinator and the tests' fake, kept whole; what a chat can do now is one `ChatOffers`); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
-| Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`; what the shell is, the chat beside a region (`RegionChat`, one value the controller owns and the view draws), what the field is for (`ComposerUse`) and what every key does in `UI/PaletteSurface.swift` (`PaletteSurface.steps(for:in:)`: the view turns a selector into a `PaletteKey` and carries out the `PaletteKeyStep`s, a rule of keys is added there); every chord in `Models/PanelChord.swift`; a dictation take's words in the field: `Models/DictationTake.swift` |
-| Chat list: which rows, which tab, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); the view only draws it |
+| Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`; what the shell is, the chat beside a region (`RegionChat`, one value held by `RegionSession`, which the view only draws), what the field is for (`ComposerUse`) and what every key does in `UI/PaletteSurface.swift` (`PaletteSurface.steps(for:in:)`: the view turns a selector into a `PaletteKey` and carries out the `PaletteKeyStep`s, a rule of keys is added there); every chord in `Models/PanelChord.swift`; the composer's foot (Send and Stop, which chips stand, the placeholder and the key hints) is one value, `Models/ComposerFoot.swift`, applied in the view's one `syncFoot`; a dictation take's words in the field: `Models/DictationTake.swift` |
+| Chat list: which rows, which page, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); `UI/ChatListView.swift` holds the picker and draws it, its pages, rows and foot, reads what it lacks through `ChatListReads` and says what was done as one `ChatListEvent` |
+| Answering a card from the keys: the lit answer, chosen options, what Return does | `Models/CardAnswering.swift` (its `Step`; the card and the composer both ask it) |
 | Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what the open chat asks for, one `ChatAction` (a message's `ChatMessageAction` among them) up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; a turn's work: its words in `Models/ChatDeck.swift`, its lines `UI/PaletteWorkLine.swift`, `UI/PaletteActivityRowView.swift`, a step opened `UI/PaletteStepCard.swift`, an edit's lines `UI/PaletteDiffView.swift`; the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
 | Notch face | `UI/NotchMascotController.swift` |
@@ -107,9 +108,9 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Backdrops | `UI/Backdrop/`, `Models/ChatBackdrop.swift`, chosen under the panel's glass in `UI/Settings/ChatBackdropPicker.swift` (`AppearancePicker`) |
 | First run | `UI/FirstRunShowController.swift`, `UI/Settings/SetupWindow.swift` |
 | Permissions window | `Services/AccessPermissions.swift`, `UI/Settings/AccessPermissionsWindow.swift` |
-| Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `ChatWorkspaceCoordinator.routingOrder`, `ChatOutbox` (`AgentHandOver.decide`) |
+| Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `Chat/NewChatRouting.swift` (the order, who is spent, who takes the next; the panel, Settings, Ask Boltty and automations all ask it), `ChatOutbox` (`AgentHandOver.decide`) |
 | Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort and mode as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
-| Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyMarks.swift` (the pointer, drawings and step hints on the screen), `UI/AskBolttyDrawingLayer.swift`; the region is the panel's, its frozen screen and readings `Services/ScreenGrab.swift`, and the panel hands the question over through one seam, `RegionAsking` |
+| Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyMarks.swift` (the pointer, drawings and step hints on the screen), `UI/AskBolttyDrawingLayer.swift`; the region, from the drag to its one ending (`end(_:)`), with its chat, its frozen screen (`Services/ScreenGrab.swift`), the draft it put aside and the question on its way, is `Chat/AskBoltty/RegionSession.swift`, which hands questions over through one seam, `RegionAsking` |
 | Automations | `Chat/Automations/` (`Automation`, `AutomationSchedule`, `AutomationStore`, `AutomationScheduler`, `AutomationWords`, the coordinator's `startAutomationRun`), `UI/RepeatMenu.swift`, `UI/Settings/AutomationsSettings.swift` |
 | Dictation, speech, sounds | `Services/` (`BilingualDictationEngine`, `SpeechOutput`, `InterfaceSounds`), sounds rendered by `scripts/render-sounds.py` |
 | Local voice models | `Services/LocalVoice/` (`LocalModelStore`, `LocalVoiceModel`, `LocalVoiceCatalog` written by `scripts/pin-local-model.py`); Supertonic in `Supertonic/` (`SupertonicText`, `SupertonicSynthesizer`, `SupertonicSpeaker`) |
@@ -1120,31 +1121,25 @@ The loop that must keep working:
   from now). The rest is in
   the row's menu. Under it, Suggestions as rows with a plus (`AutomationSuggestion`).
 - Boltty's conversations only, grouped by folder. The agents that are switched on and on this Mac
-  (`AgentHistory.listed`; signed out still counts) are no longer tabs; the notes
-  below on tabs describe the old strip (`AgentHistoryTabStripView`), kept for Settings' faces. An agent not listed is gone
-  from the tabs, the rows and the search, and from Limits, until it is switched on
+  (`AgentHistory.listed`; signed out still counts) have no tabs. An agent not listed is gone
+  from the rows and the search, and from Limits, until it is switched on
   again; its chats stay on disk, and one still working is reached from the tray
   and the notch. Settings › Agents lists every agent, since that is where one is
-  switched on. All wears the faces of enabled agents with the last of them in
-  front, at a single tab's size, and the others behind its shoulders
-  (`AgentHistoryTabView.faceFrames`); the group stays about one column wide, and
-  what stands above that size grows up into the tab's padding.
-- Ask Boltty's chats are chats like any other, in All and their agent's tab; their
+  switched on. A strip of tabs, All and one per agent, was there and was removed; its
+  cluster of faces lives on in Settings' Automatic tile (`FaceClusterLayout`).
+- Ask Boltty's chats are chats like any other; their
   row carries the latest region asked about, at the face's size, as far in from the
   trailing edge as the face from the leading one
   (`BolttyAISessionItem.askedRegionPath`), so one is told at a glance. A list of
   their own behind a foot capsule, and a tab of their own, were tried and removed.
 - **Nothing offers a choice with nothing to choose among.** With one agent there is
-  no All, no ⇧Tab in Settings › Shortcuts and none
+  no ⇧Tab in Settings › Shortcuts and none
   suggested when it is not ready, no New Chats strip in Settings › Agents, and the first
-  run's list and its walk do the same. Any number from two to five is All and that
-  many tabs, sharing the strip.
+  run's list and its walk do the same.
 - **A working chat's face is alive in its row** (`BolttyAISessionRowView.liveFace`), thinking as
   the open chat's header face does: it wakes out of the row's picture over 0.3 s as the turn
   starts and returns to it as the turn ends. Every other row is a picture, which draws nothing;
   so is every row under Reduce Motion.
-- Only the chosen tab's face is alive; the live face wakes out of, and returns
-  to, the still picture (`handOver`, `awake`) so switching never jumps.
 - Rows are built lazily near the viewport (`ResultsListView`); a filtered row is
   hidden in place. A row's preview stops at 400 characters.
 - A row's title is the chat's name once it has one, until then the first
@@ -1160,7 +1155,7 @@ The loop that must keep working:
   `agy` cannot keep no record: each name leaves one conversation, which is
   left alone. No name is no failure: the request stays, and
   the next turn tries again. Ask Boltty chats are not named, and what the
-  person typed is still found by search, off the transcript. A row's title is regular, in an ink as strong as the answer's (`historyRowRestingInk`, label at 85%; at 62% the list was hard to read; made by `labelInk` to resolve in the panel's dark appearance: a system colour given an alpha is resolved where it is made, and on a light Mac the titles were black), as the tabs' names do; the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. A tab's badge is that blue, counting its chats unread or waiting (`setBadge`); a white dot there for work was removed: a white dot, a blue number and a blue row dot were three marks to learn, and work shows on its row. **A row is
+  person typed is still found by search, off the transcript. A row's title is regular, in an ink as strong as the answer's (`historyRowRestingInk`, label at 85%; at 62% the list was hard to read; made by `labelInk` to resolve in the panel's dark appearance: a system colour given an alpha is resolved where it is made, and on a light Mac the titles were black); the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. Now's badge is that blue (`HistoryPageBadge`); a white dot there for work was removed: a white dot, a blue number and a blue row dot were three marks to learn, and work shows on its row. **A row is
   one line, the title**: a second line of preview or step was there and was
   removed (the preview and step are still searched and read out to VoiceOver).
   A working row's title has a band of the agent's light sweeping across it, as
@@ -1168,7 +1163,7 @@ The loop that must keep working:
   runs round the pill: an orbiting outline read as a border and a second
   selection.
 - **What the list holds and which row is chosen is `ChatPicker`'s**: the held order, the
-  tab, the search, the row chosen after a change (the same chat, else the current one
+  page, the search, the row chosen after a change (the same chat, else the current one
   outside a search, else the first), the keyboard keeping the choice from a still pointer,
   and the row Escape returns to from a chat. The view turns keys into its calls and draws
   what it says; a rule of choosing added to the view is added there instead.
@@ -1179,20 +1174,19 @@ The loop that must keep working:
   first row brings its heading, and a chosen row never stands under the strip
   or the foot's discs. ⌘↑/⌘↓ (Home/End) take the ends, Page Up/Down a page;
   Tab and ⇧Tab do nothing here (Tab used to type into the field and turn the
-  list into a search). A new tab starts at its top.
+  list into a search). A new page starts at its top.
 - The foot holds two glass discs, apart on purpose (a shared capsule would
   say they act on one thing): **New Chat** (+, ⌘N) lower right opens the first
-  screen on the chosen tab's agent — All on automatic routing; a tab whose
-  agent cannot take a prompt keeps it disabled — and **Settings** (hex nut) lower
+  screen on automatic routing, disabled while no agent can take a prompt — and **Settings** (hex nut) lower
   left, 18 from the foot and side (`historyFootDiscInset`). Between them, alone in the middle,
   a glass capsule of the discs' height holds the plan's thin bars
-  (`HistoryLimitsCapsule`): the chosen tab's agent, on All the first in the order new
+  (`HistoryLimitsCapsule`): the first in the order new
   chats go that has a reading (`newChatOrder`, `HistoryLimitsReading.shown`: OpenCode's
-  free models report none, and the foot stood empty), its face leading the bars there, since on All nothing else says whose; one bar, its most pressing window, or one per group where windows
+  free models report none, and the foot stood empty), its face leading the bars, since nothing else says whose; one bar, its most pressing window, or one per group where windows
   come in groups (Antigravity's two). Used, not left, in the accent, each bar
   followed by what is used and the time until it resets ("33% · 22d 2h"), the
   capsule as wide as its words; on its help tag every window with its reset
-  date, and on All every listed agent's, pinned by a press. None without a reading. They stand inside
+  date, and every listed agent's, pinned by a press. None without a reading. They stand inside
   the corner resize grips, which give way on a disc; the rows dissolve under
   them, gone by the discs' middle (faded only to the foot, a day's heading read
   beside a disc, cut by it).
@@ -1206,7 +1200,7 @@ The loop that must keep working:
   chat is trashed when it goes, or when the panel hides. An alert for a thing the
   Trash keeps anyway trained the hand to click through. Show in Finder was there and was
   removed: most chats are in home, and the folder chip has it.
-- **A pinned chat stands in Pinned**, over the days, on All and its agent's tab, in the
+- **A pinned chat stands in Pinned**, over the folders, in the
   order pinned (`Conversation.pinnedAt`, `AgentHistory.pinnedID`); a new message does not
   move it. At most five (`pinLimit`): past that it is a second list. No mark on the row,
   the group says it. Keep chats never moves one to the Trash (`ConversationStore.chats(untouchedSince:)`).
@@ -1269,7 +1263,7 @@ handles: dragged, it changes what the next question is about and the chat follow
 (`resizeRegionChat`), moving 1:1 with the hand: on the shell's spring the glass trailed
 the words and the composer, which go to their place at once. Top right stand two small glass
 discs (28, `minimalChatDiscDiameter`; the back disc's 36 stood too large on the small chat), Expand and Close (✕, Escape). Expand turns it into the
-open chat it is, at the top centre (`expandRegionChat`, `RegionAsking.regionExpanded`), the region and its marks let go; entering or
+open chat it is, at the top centre (`RegionSession.end(.expanded)`, `RegionAsking.regionExpanded`), the region and its marks let go; entering or
 leaving, its words and composer fade in on the shell's way (`fadeInChatContent`), never a
 swap. It holds still until Escape, Close or the launch key, and losing the key does not hide it.
 **While the region chat is up the rest of the screen is locked** (`ScreenEventTap`, `ScreenGatePolicy`): swipes, scrolls and clicks outside the region are dropped; a click, drag or scroll inside goes through to the app under it (`ignoresMouseEvents` only while the pointer is in the region and clear of the chat, its face and the handles); a drag that starts on the chat or a handle keeps passing until the mouse comes up.
@@ -1713,7 +1707,7 @@ Codex's own is still never offered (*Adapter facts*).
   "Preferred" tag with a Make Preferred button on each agent's page was there
   before: to change it one had to open an agent. ⇧⇥ under the line is keycaps, as
   keys are drawn everywhere. Then the list, one row per agent: face, short name (the
-  strip's and the tabs'; the full one stays on its page),
+  strip's; the full one stays on its page),
   one line of what a new chat would use (or why it can't), its switch.
   A row opens the agent's own page (`SettingsLocation`, in the back/forward
   history; only the page is stored): the agent and its switch,
@@ -1912,8 +1906,8 @@ Codex's own is still never offered (*Adapter facts*).
   wear behind their content, one choice for every agent in Settings › General ›
   Appearance (`boltty.backdrop`): Glass (stored `standard`: the panel's one background, the desktop seen through its foot, blurred), Dark (nearly solid), Sky, Space (Black was removed; stored, it reads as Glass). The first
   screen and the listening orb stay glass: a sky squeezed into them read as
-  flattened. Its colours are the face shown (the chat's agent, the list tab's);
-  the list's All tab wears a neutral grey sky (`AgentBackdropSky.slots(for: nil)`),
+  flattened. Its colours are the face shown (the chat's agent);
+  the list wears a neutral grey sky (`AgentBackdropSky.slots(for: nil)`),
   and a change of face blends the ramp in Oklab over 0.6 s rather than jumping. The sky
   drifts at 1.6× its scene clock (`AgentBackdropView.pace`) and fades both in and
   out. It was a choice per agent for open chats only;
@@ -1997,7 +1991,7 @@ Codex's own is still never offered (*Adapter facts*).
 - **Glass is the system's**, in four kinds: the shell (`PaletteGlassHost`,
   regular glass under a dark ramp), controls (regular
   glass), glass discs (`NSButton` with `.glass` bezel — `GlassCircleButton`),
-  and the selected history tab. Help tags are not glass (*Help tags*). Density goes *over* the
+  and the list's page lens. Help tags are not glass (*Help tags*). Density goes *over* the
   glass, never into its tint. The system's Tinted/Clear setting is respected.
   A glass host's corner must be set again whenever its size changes.
 - **A word button is drawn here** (`GlassPillLabelButton` in the panel,

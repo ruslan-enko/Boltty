@@ -100,6 +100,9 @@ struct AgentQuestion: Equatable, Sendable {
 
   var takesWordsAsAnswer: Bool { kind == .question && allowsCustom }
 
+  var answersAtAGlance: Bool {
+    kind == .question && detail == nil && !allowsMultiple && !allowsCustom && (1...3).contains(options.count)
+  }
 
   static func refusal(saying words: String) -> CardAnswer {
     .permission(.reject, words: words)

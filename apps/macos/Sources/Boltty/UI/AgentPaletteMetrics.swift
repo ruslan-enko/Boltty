@@ -502,7 +502,6 @@ enum AgentPaletteMetrics {
   static var historyTabPadding: CGFloat { 10 }
   static let historyTabMascotSize: CGFloat = fromHistoryMock(40)
   static let historyTabMascotTextSpacing: CGFloat = fromHistoryMock(4)
-  static var historyTabSegmentInset: CGFloat { 6 }
   static var historyTabFontSize: CGFloat { typeSecondary }
   static var historyTabLabelHeight: CGFloat {
     let font = roundedAppFont(size: historyTabFontSize)
@@ -513,17 +512,13 @@ enum AgentPaletteMetrics {
     return onPixelGrid(2 * historyTabPadding + face + historyTabLabelHeight)
   }
   static var historyTabTrackHeight: CGFloat { historyTabHeight + 2 * historyTabTrackPadding }
-  static var historyTabCornerRadius: CGFloat { listCardCornerRadius - historyTabTopInset }
   static let historyTabListSpacing: CGFloat = fromHistoryMock(14)
   static var historyTabStripHeight: CGFloat {
     historyTabTopInset + historyTabTrackHeight + historyTabListSpacing - resultsVerticalInset
   }
-  static var historyTabSlideResponse: CGFloat { CGFloat(Motion.standard) }
   static var historyTabBadgeHeight: CGFloat { 16 }
   static var historyTabBadgePadding: CGFloat { 5 }
   static var historyTabBadgeFontSize: CGFloat { typeFootnote }
-  static var historyTabBadgeReach: CGFloat { 4 }
-  static var historyTabHoverFill: NSColor { PaletteInk.tertiaryFill }
   static var historyRowSelectedFill: NSColor { PaletteInk.surfaceLit }
   static var historyRowHoverFill: NSColor { PaletteInk.surface }
   static var historyRowRestingInk: NSColor {
@@ -542,8 +537,6 @@ enum AgentPaletteMetrics {
       return ink.withAlphaComponent(alpha)
     }
   }
-  static let historyTabActiveTextColor = PaletteInk.primary
-  static let historyTabTextColor = PaletteInk.secondary
 
 
   static let targetSwapBlurRadius: CGFloat = 8

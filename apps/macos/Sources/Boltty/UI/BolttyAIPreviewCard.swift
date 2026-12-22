@@ -202,17 +202,15 @@ final class BolttyAIPreviewCard: NSView {
   private let permissionWell = BolttyAICommandWell(frame: .zero)
   private let approvalHost = NSView()
   private var approvalBar: BolttyAIApprovalBar?
-  private var composerHasWords = false
+  private var typedWords = ""
   private var optionRows: [BolttyAIOptionRow] = []
-  private var question: AgentQuestion?
-  private var chosenOptions: Set<Int> = []
-  private var focusedOption = 0
+  private(set) var answering: CardAnswering?
+  private var question: AgentQuestion? { answering?.question }
 
-  var onAnswer: ((AgentQuestion, [String]) -> Void)?
+  var onAnswer: ((AgentQuestion, CardAnswer) -> Void)?
   var onChoose: (() -> Void)?
 
   var optionLabelsForTesting: [String] { optionRows.map(\.label) }
-  var chosenOptionLabelsForTesting: [String] { chosenValues }
   private let questionSurface = PaletteServiceStack(frame: .zero)
   private let questionTitle = NSTextField(labelWithString: "")
   private var questionWidthConstraints: [NSLayoutConstraint] = []
@@ -1744,13 +1742,13 @@ final class BolttyAIPreviewCard: NSView {
 
   var isAnswering: Bool { !optionRows.isEmpty }
 
-  var focusedOptionIndex: Int { focusedOption }
+  var focusedOptionIndex: Int { answering?.focused ?? 0 }
 
   var pendingQuestion: AgentQuestion? { question }
 
   private func applyQuestion(_ question: AgentQuestion?) {
     guard question != self.question else { return }
-    self.question = question
+    answering = question.map { CardAnswering($0, typed: typedWords) }
     questionSurface.setStyled(
       question != nil, bottom: question.map(Self.serviceBottomInset(for:)))
     questionTitle.isHidden = true
@@ -1764,8 +1762,6 @@ final class BolttyAIPreviewCard: NSView {
       row.removeFromSuperview()
     }
     optionRows = []
-    chosenOptions = []
-    focusedOption = 0
 
     approvalBar?.removeFromSuperview()
     approvalBar = nil
@@ -1784,8 +1780,7 @@ final class BolttyAIPreviewCard: NSView {
       let bar = BolttyAIApprovalBar(
         options: question.options, copyText: question.copyText,
         returnReach: question.returnReachableCount)
-      bar.onClick = { [weak self] index in self?.clicked(index) }
-      bar.returnPressesAnAnswer = !composerHasWords
+      bar.onClick = { [weak self] index in self?.press(index) }
       approvalHost.addSubview(bar)
       NSLayoutConstraint.activate([
         bar.leadingAnchor.constraint(equalTo: approvalHost.leadingAnchor),
@@ -1796,42 +1791,35 @@ final class BolttyAIPreviewCard: NSView {
       approvalBar = bar
       approvalHost.isHidden = false
     }
-    optionsFooter.show(wordsAreTheAnswer ? AgentQuestion.typedAnswerHints : question.keyHints)
     optionsFooter.isHidden = isPermission
 
     for (index, option) in question.options.enumerated() {
       let row = BolttyAIOptionRow(
         option: option, multiple: question.allowsMultiple,
         number: question.answersByNumber ? index + 1 : nil)
-      row.onClick = { [weak self] in self?.clicked(index) }
+      row.onClick = { [weak self] in self?.press(index) }
       options.addArrangedSubview(row)
       row.widthAnchor.constraint(equalTo: options.widthAnchor).isActive = true
       optionRows.append(row)
     }
 
-    if !question.allowsMultiple { chosenOptions = [0] }
     options.isHidden = isPermission
-    refreshRows()
+    showAnswering()
   }
 
   @discardableResult
   func moveOptionFocus(by delta: Int) -> Bool {
-    guard !optionRows.isEmpty else { return false }
-    let reachable = min(question?.returnReachableCount ?? optionRows.count, optionRows.count)
-    focusedOption = min(max(focusedOption + delta, 0), reachable - 1)
-    if question?.allowsMultiple == false { chosenOptions = [focusedOption] }
-    refreshRows()
-    optionRows[focusedOption].scrollToVisible(optionRows[focusedOption].bounds)
+    guard answering?.walkOptions(by: delta) == true else { return false }
+    showAnswering()
+    let row = optionRows[focusedOptionIndex]
+    row.scrollToVisible(row.bounds)
     return true
   }
 
   @discardableResult
   func moveApprovalFocus(by step: Int) -> Bool {
-    guard let approvalBar, !composerHasWords, !optionRows.isEmpty else { return false }
-    guard let next = approvalBar.answer(beside: focusedOption, step: step) else { return true }
-    focusedOption = next
-    chosenOptions = [next]
-    refreshRows()
+    guard answering?.walkButtons(by: step) == true else { return false }
+    showAnswering()
     return true
   }
 
@@ -1904,77 +1892,65 @@ final class BolttyAIPreviewCard: NSView {
     return header.isEmpty ? String(localized: "Question") : header
   }
 
-  func setComposerHasWords(_ hasWords: Bool) {
-    guard hasWords != composerHasWords else { return }
-    composerHasWords = hasWords
-    approvalBar?.returnPressesAnAnswer = !hasWords
-    if let question, question.takesWordsAsAnswer {
-      optionsFooter.show(wordsAreTheAnswer ? AgentQuestion.typedAnswerHints : question.keyHints)
-      refreshRows()
-    }
+  func setTypedWords(_ words: String) {
+    typedWords = words
+    guard let before = answering else { return }
+    answering?.typed = words
+    if before.words.isEmpty != answering?.words.isEmpty { showAnswering() }
   }
 
-  private var wordsAreTheAnswer: Bool {
-    composerHasWords && question?.takesWordsAsAnswer == true
-  }
-
-  @discardableResult
   func chooseOption(number: Int) -> Bool {
-    guard let question, question.answersByNumber, optionRows.indices.contains(number - 1) else {
-      return false
-    }
-    clicked(number - 1)
+    guard answering?.question.answersByNumber == true, optionRows.indices.contains(number - 1) else { return false }
+    press(number - 1)
     return true
   }
 
-  @discardableResult
   func toggleFocusedOption() -> Bool {
-    guard !optionRows.isEmpty, question?.allowsMultiple == true else { return false }
-    if chosenOptions.contains(focusedOption) {
-      chosenOptions.remove(focusedOption)
-    } else {
-      chosenOptions.insert(focusedOption)
-      onChoose?()
-    }
-    refreshRows()
+    guard answering?.toggle() == true else { return false }
+    showAnswering()
+    tellOfChoice()
     return true
   }
 
-  @discardableResult
-  func confirmOptions() -> Bool {
-    guard let question, !chosenValues.isEmpty else { return false }
-    if approvalBar?.sentIndex != nil { return true }
-    approvalBar?.sentIndex = chosenOptions.min()
-    onAnswer?(question, chosenValues)
-    return true
+  func confirm(hasAttachments: Bool) -> CardAnswering.Step? {
+    guard let step = answering?.confirm(hasAttachments: hasAttachments) else { return nil }
+    carryOut(step)
+    return step
   }
 
-  func settleAnswer() { approvalBar?.sentIndex = nil }
-
-  private func clicked(_ index: Int) {
-    focusedOption = index
-    if question?.allowsMultiple == true {
-      _ = toggleFocusedOption()
-    } else {
-      chosenOptions = [index]
-      refreshRows()
-      _ = confirmOptions()
-    }
+  func settleAnswer() {
+    answering?.settle()
+    showAnswering()
   }
 
-  private var chosenValues: [String] {
-    chosenOptions.sorted().compactMap { index in
-      optionRows.indices.contains(index) ? optionRows[index].value : nil
-    }
+  private func press(_ index: Int) {
+    guard let step = answering?.press(index) else { return }
+    carryOut(step)
+    tellOfChoice()
   }
 
-  private func refreshRows() {
-    let rowsAnswer = !wordsAreTheAnswer
+  private func carryOut(_ step: CardAnswering.Step) {
+    showAnswering()
+    if case let .answer(answer) = step, let question { onAnswer?(question, answer) }
+  }
+
+  private func tellOfChoice() {
+    guard let answering, answering.question.allowsMultiple, answering.chosen.contains(answering.focused)
+    else { return }
+    onChoose?()
+  }
+
+  private func showAnswering() {
+    guard let answering else { return }
+    optionsFooter.show(answering.keyHints)
+    let chosen = answering.shownChosen
     for (index, row) in optionRows.enumerated() {
-      row.isFocused = rowsAnswer && index == focusedOption
-      row.isChosen = rowsAnswer && chosenOptions.contains(index)
+      row.isFocused = index == answering.litOption
+      row.isChosen = chosen.contains(index)
     }
-    approvalBar?.focusedIndex = focusedOption
+    approvalBar?.focusedIndex = answering.focused
+    approvalBar?.returnPressesAnAnswer = answering.words.isEmpty
+    approvalBar?.sentIndex = answering.sent
   }
 
   static func bodyText(

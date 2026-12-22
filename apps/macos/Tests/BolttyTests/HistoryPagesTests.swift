@@ -85,20 +85,6 @@ final class HistoryPagesTests: XCTestCase {
     XCTAssertFalse(picker.stepPage(by: 1, pointer: still))
   }
 
-  func testTheAgentFilterAppliesOnChatsOnly() {
-    var picker = ChatPicker()
-    let claude = BolttyAISessionItem.row("claude", .claude)
-    var codex = BolttyAISessionItem.row("codex", .codex)
-    codex.state = .blocked
-    picker.update([claude, codex], transcripts: [:])
-    picker.open()
-    picker.choose(page: .chats)
-    picker.choose(tab: .claude)
-    XCTAssertEqual(picker.rows.map(\.id), [claude.id])
-    picker.choose(page: .now)
-    XCTAssertEqual(picker.rows.map(\.id), [codex.id])
-  }
-
   // MARK: Folders
 
   func testAFolderIsNamedByItsLastPart() {

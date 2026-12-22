@@ -228,25 +228,16 @@ final class BolttyAIEmptyResultsView: NSView, FillsResultsViewport {
   var title: String { label.stringValue }
   var mascotLookForTesting: MascotLook { mascotView.look }
 
-  convenience init(emptyHistoryFor agent: AgentId) {
-    self.init(query: "", message: String(localized: "No chats with \(agent.shortDisplayName) yet"), agent: agent)
-  }
-
-  convenience init(query: String, agent: AgentId? = nil) {
-    self.init(query: query, message: nil, agent: agent)
-  }
-
-  private init(query: String, message: String?, agent: AgentId?) {
+  init(query: String, agent: AgentId? = nil) {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     mascotView = MascotNSView(
       conversationID: Self.emptyStateIdentity,
       look: MascotLook.face(for: agent)
     )
     super.init(frame: .zero)
-    mascotView.emotion = message != nil ? .sleeping : trimmed.isEmpty ? .curious : .concerned
-    label.stringValue = message ?? (
-      trimmed.isEmpty ? String(localized: "No chats yet") : String(localized: "Send as new prompt")
-    )
+    mascotView.emotion = trimmed.isEmpty ? .curious : .concerned
+    label.stringValue = trimmed.isEmpty
+      ? String(localized: "No chats yet") : String(localized: "Send as new prompt")
     label.setAccessibilityLabel(label.stringValue)
     if !trimmed.isEmpty {
       label.setAccessibilityHelp(String(localized: "Starts a new chat with \(trimmed)"))
