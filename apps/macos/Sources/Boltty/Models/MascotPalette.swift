@@ -227,6 +227,17 @@ struct MascotPalette: Identifiable, Equatable, Hashable, Sendable {
     catalog.first { $0.id == id } ?? legacyCatalog.first { $0.id == id }
   }
 
+  var nearestCurrent: MascotPalette {
+    if Self.catalog.contains(where: { $0.id == id }) { return self }
+    func distance(_ other: MascotPalette) -> Double {
+      zip(stops, other.stops).reduce(0) { sum, pair in
+        let a = pair.0.oklab, b = pair.1.oklab
+        return sum + pow(a.l - b.l, 2) + pow(a.a - b.a, 2) + pow(a.b - b.b, 2)
+      }
+    }
+    return Self.catalog.min { distance($0) < distance($1) } ?? Self.standard
+  }
+
   static var standard: MascotPalette {
     palette(withID: "daybreak") ?? catalog[0]
   }

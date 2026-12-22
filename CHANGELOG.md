@@ -2,6 +2,15 @@
 
 What changed from release to release. The newest is at the top.
 
+## Unreleased
+
+- The app icons are drawn anew: flat and in one colour, like Boltty's own. Each agent you
+  have switched on has one, in its face's shape and colour, and it changes by itself when
+  you give the agent another face.
+- A chosen icon is worn everywhere: the Dock, Finder, Spotlight and, after you next log
+  in, notifications. It follows the Mac's icon style, clear and tinted too.
+- The faces' shapes have new names: Halushka, Malva, Kovbaska, Pampuh, Vushko and Haika.
+
 ## 0.28.0
 
 - Boltty has a light theme. Settings › General › Appearance › Theme has Light, Dark and
