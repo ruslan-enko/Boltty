@@ -41,7 +41,7 @@ final class ConversationPersistenceTests: XCTestCase {
     var message = ConversationMessage(id: "a", role: .agent, createdAt: Date())
     message.parts = [
       .reasoning(TextPart(id: "r", kind: .reasoning, text: String(repeating: "thinking ", count: 600))),
-      .activity(AgentActivity(id: "t", name: "Bash", detail: output)),
+      .activity(AgentActivity(id: "t", name: "Read", detail: output)),
     ]
 
     message.keepOnlyWhatIsShown()
@@ -52,9 +52,41 @@ final class ConversationPersistenceTests: XCTestCase {
     XCTAssertEqual(tool.detail?.split(separator: "\n").count, AgentActivity.keptDetailLines)
     XCTAssertEqual(tool.hiddenLines, 20)
     XCTAssertEqual(
-      PaletteActivityRowView.shown(tool.detail ?? "", hiddenLines: tool.hiddenLines ?? 0)
+      StepWords.shown(tool.detail ?? "", hiddenLines: tool.hiddenLines ?? 0)
         .split(separator: "\n").last,
-      "… \(60 - AgentPaletteMetrics.previewActivityDetailLineCap) more lines")
+      "… \(60 - AgentPaletteMetrics.stepOutputLineCap) more lines")
+  }
+
+  func testACommandKeepsTheEndOfItsOutput() {
+    let output = (1...60).map { "line \($0)" }.joined(separator: "\n")
+    var message = ConversationMessage(id: "a", role: .agent, createdAt: Date())
+    message.parts = [.activity(AgentActivity(
+      id: "t", name: "Bash", detail: output, kind: .command, input: "make check", exitCode: 2))]
+
+    message.keepOnlyWhatIsShown()
+    message.keepOnlyWhatIsShown()
+
+    guard case let .activity(tool) = message.parts[0] else { return XCTFail("parts changed kind") }
+    XCTAssertEqual(tool.detail?.split(separator: "\n").first, "line 21")
+    XCTAssertEqual(tool.detail?.split(separator: "\n").last, "line 60")
+    XCTAssertEqual(tool.hiddenBefore, 20)
+    XCTAssertNil(tool.hiddenLines)
+    let words = StepWords.text(for: tool).string.split(separator: "\n")
+    XCTAssertEqual(words.first, "$ make check")
+    XCTAssertEqual(words.dropFirst().first, "… \(60 - AgentPaletteMetrics.stepOutputLineCap) earlier lines")
+    XCTAssertEqual(words.last, "line 60")
+    let quoted = ChatDeck.quote(of: tool).split(separator: "\n")
+    XCTAssertTrue(quoted.contains("$ make check"))
+    XCTAssertEqual(quoted.last, "line 60", "what is asked about ends as the command did")
+  }
+
+  func testACommandStoredWithItsStartIsStillShownFromItsStart() {
+    var old = AgentActivity(
+      id: "t", name: "Bash", detail: (1...40).map { "line \($0)" }.joined(separator: "\n"), kind: .command, input: "make")
+    old.hiddenLines = 20
+    let words = StepWords.text(for: old).string.split(separator: "\n")
+    XCTAssertEqual(words.dropFirst().first, "line 1")
+    XCTAssertEqual(words.last, "… \(60 - AgentPaletteMetrics.stepOutputLineCap) more lines")
   }
 
   func testPanelDraftKeepsFileCardsAfterTheOriginalIsDeletedAndRelaunches() throws {

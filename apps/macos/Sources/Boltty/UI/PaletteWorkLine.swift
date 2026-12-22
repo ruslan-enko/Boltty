@@ -1,0 +1,202 @@
+import AppKit
+
+final class PaletteWorkLine: NSView {
+  typealias M = AgentPaletteMetrics
+
+  struct Content: Equatable {
+    var icon: BolttyIcon?
+    var iconInk: NSColor = PaletteInk.secondary
+    var spins = false
+    var words: String
+    var fact = NSAttributedString()
+    var opens = true
+    var isOpen = false
+    var keepsChevron = true
+    var opensBelow = false
+  }
+
+  var onPress: (() -> Void)?
+  private(set) var content = Content(words: "")
+  private let glyph = NSImageView()
+  private let spinner = DeckSpinnerView()
+  private let words = NSTextField(labelWithString: "")
+  private let fact = NSTextField(labelWithString: "")
+  private let chevron = PaletteChevronView()
+  let button = PaletteDisclosureButton()
+
+  override var isFlipped: Bool { true }
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    wantsLayer = true
+    glyph.imageScaling = .scaleProportionallyDown
+    words.font = roundedAppFont(size: M.workLineFontSize).withMonospacedDigits
+    words.lineBreakMode = .byTruncatingTail
+    for label in [words, fact] {
+      label.isSelectable = false
+      label.setAccessibilityElement(false)
+    }
+    glyph.setAccessibilityElement(false)
+    button.target = self
+    button.action = #selector(pressed)
+    button.onHover = { [weak self] _ in self?.applyInk() }
+    button.onPress = { [weak self] _ in self?.applyInk() }
+    button.setAccessibilityRole(.disclosureTriangle)
+    for view in [glyph, spinner, words, fact, chevron, button] as [NSView] { addSubview(view) }
+    setAccessibilityElement(false)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func show(_ value: Content) {
+    guard value != content || button.accessibilityLabel() == nil else { return }
+    let icon = value.icon
+    if icon != content.icon || glyph.image == nil { glyph.image = icon?.image(size: M.workLineIconSide) }
+    content = value
+    glyph.isHidden = icon == nil || value.spins
+    spinner.isHidden = !value.spins
+    words.stringValue = value.words
+    fact.attributedStringValue = value.fact
+    fact.isHidden = value.fact.length == 0
+    chevron.rest = value.opensBelow ? -.pi / 2 : 0
+    chevron.isOpen = value.isOpen
+    button.isEnabled = value.opens
+    let said = value.fact.length == 0 ? value.words : value.words + ", " + value.fact.string
+    button.setAccessibilityLabel(said)
+    button.setAccessibilityRole(value.opens ? .disclosureTriangle : .staticText)
+    button.setAccessibilityValue(
+      value.opens ? (value.isOpen ? String(localized: "expanded") : String(localized: "collapsed")) : nil)
+    applyInk()
+    needsLayout = true
+  }
+
+  private func applyInk() {
+    let lit = button.isHovered && button.isEnabled && !button.isPressed
+    words.textColor = button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
+    glyph.contentTintColor = lit && content.iconInk == PaletteInk.secondary ? PaletteInk.primary : content.iconInk
+    chevron.ink = lit ? PaletteInk.primary : PaletteInk.tertiary
+    let shown = content.opens && (content.keepsChevron || content.isOpen || lit)
+    let alpha: CGFloat = shown ? 1 : 0
+    guard chevron.alphaValue != alpha else { return }
+    guard window?.isVisible == true else {
+      chevron.alphaValue = alpha
+      return
+    }
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = M.hoverFadeDuration
+      chevron.animator().alphaValue = alpha
+    }
+  }
+
+  @objc private func pressed() { onPress?() }
+
+  override func layout() {
+    super.layout()
+    let height = bounds.height
+    let side = M.workLineIconSide
+    var x = -M.labelBleed
+    if content.icon != nil || content.spins {
+      let box = NSRect(x: 0, y: ((height - side) / 2).rounded(), width: side, height: side)
+      glyph.frame = box
+      spinner.frame = box
+      x = M.workLineIndent - M.labelBleed
+    }
+    let chevronSide = M.workLineChevronSide
+    let tail = content.opens ? chevronSide + M.workLineChevronGap : 0
+    let factWidth = fact.isHidden ? 0 : PaletteChangeSummaryView.fullWidth(of: fact)
+    let factRoom = fact.isHidden ? 0 : factWidth + M.workLineFactGap
+    let lineHeight = ceil(words.intrinsicContentSize.height)
+    let whole = PaletteChangeSummaryView.fullWidth(of: words)
+    let wordsWidth = min(whole, max(0, bounds.width - x - factRoom - tail))
+    button.toolTip = wordsWidth < whole ? content.words : nil
+    words.frame = NSRect(x: x, y: ((height - lineHeight) / 2).rounded(), width: wordsWidth, height: lineHeight)
+    let baseline = words.frame.minY + words.firstBaselineOffsetFromTop
+    var end = words.frame.maxX
+    if !fact.isHidden {
+      fact.frame = NSRect(
+        x: end + M.workLineFactGap, y: baseline - fact.firstBaselineOffsetFromTop,
+        width: factWidth, height: ceil(fact.intrinsicContentSize.height))
+      end = fact.frame.maxX
+    }
+    let capsMiddle = baseline - (words.font?.capHeight ?? 0) / 2
+    chevron.frame = NSRect(
+      x: end + M.workLineChevronGap, y: (capsMiddle - chevronSide / 2).rounded(), width: chevronSide, height: chevronSide)
+    button.frame = bounds
+  }
+}
+
+final class PaletteChevronView: NSView {
+  var isOpen = false {
+    didSet { if isOpen != oldValue { turn() } }
+  }
+  var rest: CGFloat = 0 {
+    didSet { if rest != oldValue { needsLayout = true } }
+  }
+  var ink: NSColor = PaletteInk.tertiary {
+    didSet { if ink != oldValue { paint() } }
+  }
+  private let mark = CALayer()
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    wantsLayer = true
+    mark.contentsGravity = .resizeAspect
+    layer?.addSublayer(mark)
+    setAccessibilityElement(false)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  override func layout() {
+    super.layout()
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    mark.bounds = CGRect(origin: .zero, size: bounds.size)
+    mark.position = CGPoint(x: bounds.midX, y: bounds.midY)
+    mark.setValue(angle, forKeyPath: Self.turning)
+    CATransaction.commit()
+    paint()
+  }
+
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    paint()
+  }
+
+  private static let turning = "transform.rotation.z"
+
+  private var angle: CGFloat { !isOpen ? rest : rest == 0 ? -.pi / 2 : -rest }
+
+  private func paint() {
+    let side = min(bounds.width, bounds.height)
+    guard side > 0 else { return }
+    let scale = window?.backingScaleFactor ?? 2
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      let image = BolttyIcon.chevronRight.image(size: side, colour: ink.usingColorSpace(.displayP3) ?? ink)
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      mark.contentsScale = scale
+      mark.contents = image?.layerContents(forContentsScale: scale)
+      CATransaction.commit()
+    }
+  }
+
+  private func turn() {
+    let from = (mark.presentation() ?? mark).value(forKeyPath: Self.turning)
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    mark.setValue(angle, forKeyPath: Self.turning)
+    CATransaction.commit()
+    guard window?.isVisible == true, !MotionPreferences.reduceMotion else { return }
+    let turn = CABasicAnimation(keyPath: Self.turning)
+    turn.fromValue = from
+    turn.toValue = angle
+    turn.duration = Motion.standard
+    turn.timingFunction = Motion.emphasizedCurve
+    mark.add(turn, forKey: "turn")
+  }
+}

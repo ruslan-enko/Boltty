@@ -168,6 +168,7 @@ enum ConversationPart: Identifiable, Codable, Equatable, Sendable {
     if new.detail == nil {
       new.detail = old.detail
       new.hiddenLines = old.hiddenLines
+      new.hiddenBefore = old.hiddenBefore
     }
     if new.files.isEmpty { new.files = old.files }
     if new.startedAt == nil { new.startedAt = old.startedAt }
@@ -179,6 +180,30 @@ enum ConversationPart: Identifiable, Codable, Equatable, Sendable {
     if new.exitCode == nil { new.exitCode = old.exitCode }
     if new.subagent == nil { new.subagent = old.subagent }
     return .activity(new)
+  }
+}
+
+extension ConversationMessage {
+  static func keepingEditPlaces(
+    _ read: [ConversationMessage], seenIn known: [ConversationMessage]
+  ) -> [ConversationMessage] {
+    let placed = known.flatMap(\.parts).compactMap { part -> (id: String, diff: FileDiff)? in
+      guard case let .activity(step) = part, let diff = step.diff, diff.hunks != nil else { return nil }
+      return (step.id, diff)
+    }
+    guard !placed.isEmpty else { return read }
+    return read.map { message in
+      var message = message
+      message.parts = message.parts.map { part in
+        guard case var .activity(step) = part, let diff = step.diff, diff.hunks == nil,
+              let seen = placed.first(where: {
+                ($0.id == step.id || $0.id.hasSuffix("-" + step.id)) && $0.diff.lines == diff.lines
+              }) else { return part }
+        step.diff = seen.diff
+        return .activity(step)
+      }
+      return message
+    }
   }
 }
 
@@ -215,6 +240,7 @@ struct AgentActivity: Identifiable, Codable, Equatable, Sendable {
   var endedAt: Date?
   var plan: [PlanStep]?
   var hiddenLines: Int?
+  var hiddenBefore: Int?
   var diff: FileDiff?
   var fileDiffs: [String: FileDiff]?
   var made: [String]?
@@ -260,14 +286,19 @@ struct AgentActivity: Identifiable, Codable, Equatable, Sendable {
       || detail.utf8.lazy.filter { $0 == 0x0A }.count >= Self.keptDetailLines
   }
 
+  var showsItsEnd: Bool { AgentActivityGroup.runsInShell(self) && hiddenLines == nil }
+
   mutating func keepOnlyShownDetail() {
     guard let whole = detail?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
     let lines = whole.split(separator: "\n", omittingEmptySubsequences: false)
-    var kept = lines.prefix(Self.keptDetailLines).joined(separator: "\n")
-    if kept.count > Self.keptDetailCharacters { kept = String(kept.prefix(Self.keptDetailCharacters)) }
-    detail = kept
     let hidden = max(0, lines.count - Self.keptDetailLines)
-    if hidden > 0 { hiddenLines = (hiddenLines ?? 0) + hidden }
+    if showsItsEnd {
+      detail = String(lines.suffix(Self.keptDetailLines).joined(separator: "\n").suffix(Self.keptDetailCharacters))
+      if hidden > 0 { hiddenBefore = (hiddenBefore ?? 0) + hidden }
+    } else {
+      detail = String(lines.prefix(Self.keptDetailLines).joined(separator: "\n").prefix(Self.keptDetailCharacters))
+      if hidden > 0 { hiddenLines = (hiddenLines ?? 0) + hidden }
+    }
   }
 
   var headline: String {

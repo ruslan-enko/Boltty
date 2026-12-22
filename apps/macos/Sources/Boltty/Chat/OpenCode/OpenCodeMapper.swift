@@ -94,7 +94,7 @@ enum OpenCodeMapper {
           files: Array(Set((state?.outputPaths ?? []) + inputPaths(forTool: content.name, input: state?.input))).sorted(),
           startedAt: date(content.time?.ran ?? content.time?.created),
           endedAt: content.time?.completed.map { Date(timeIntervalSince1970: $0 / 1000) },
-          diff: FileDiff.forTool(content.name ?? "", input: input),
+          diff: diff(in: state?.metadata) ?? FileDiff.forTool(content.name ?? "", input: input),
           kind: kind(forTool: content.name),
           input: Self.input(forTool: content.name, input: state?.input) ?? calls(in: state?.metadata),
           exitCode: exit
@@ -127,7 +127,7 @@ enum OpenCodeMapper {
           state: activityState(state?.status, errorType: state?.error?.type),
           detail: (isInterruption(state?.error?.type) ? nil : state?.error?.text) ?? state?.output,
           files: filePaths(from: state),
-          diff: FileDiff.forTool(dto.tool ?? "", input: input),
+          diff: diff(in: state?.metadata) ?? FileDiff.forTool(dto.tool ?? "", input: input),
           kind: kind(forTool: dto.tool),
           input: Self.input(forTool: dto.tool, input: state?.input)
         )
@@ -180,6 +180,12 @@ enum OpenCodeMapper {
     let line = command.split(whereSeparator: \.isNewline).first
       .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
     return line.isEmpty ? nil : line
+  }
+
+  static func diff(in metadata: JSONValue?) -> FileDiff? {
+    let patches = (metadata?["files"]?.arrayValue ?? []).compactMap { $0["patch"]?.stringValue }
+    return FileDiff.joined(patches.compactMap { FileDiff.unified($0) })
+      ?? metadata?["diff"]?.stringValue.flatMap { FileDiff.unified($0) }
   }
 
   static func exitCode(_ metadata: JSONValue?) -> Int? {

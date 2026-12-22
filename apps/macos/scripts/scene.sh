@@ -6,6 +6,7 @@ set -euo pipefail
 #   ./scripts/scene.sh chat permission        # those scenes, into .scratch/scenes
 #   ./scripts/scene.sh -o /tmp/before all     # every scene, into a folder of your own
 # TEST_RUNNER_BOLTTY_SCENE_GROUND=page puts a white page of words behind the panel, not the sunset.
+# TEST_RUNNER_BOLTTY_SCENE_BACKDROP=dark wears that backdrop (standard, dark, sky, space).
 # Scenes are in Tests/BolttyTests/SceneShots.swift; a new state of the panel gets one there.
 # It takes the screen for about 4 s a scene. The test runner needs Screen Recording.
 
@@ -25,7 +26,7 @@ while (( $# )); do
   case "$1" in
     --list|-l) list; exit 0 ;;
     -o) out="${2:?-o needs a folder}"; shift 2 ;;
-    -h|--help) sed -n '4,9p' "$0" | sed 's|^# \{0,1\}||'; exit 0 ;;
+    -h|--help) sed -n '4,10p' "$0" | sed 's|^# \{0,1\}||'; exit 0 ;;
     -*) print -u2 "unknown flag: $1"; exit 2 ;;
     *) scenes+=("$1"); shift ;;
   esac

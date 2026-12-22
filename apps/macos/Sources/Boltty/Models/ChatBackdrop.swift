@@ -2,6 +2,7 @@ import Foundation
 
 enum ChatBackdrop: String, CaseIterable, Identifiable, Sendable {
   case standard
+  case dark
   case sky
   case space
 
@@ -9,7 +10,8 @@ enum ChatBackdrop: String, CaseIterable, Identifiable, Sendable {
 
   var title: String {
     switch self {
-    case .standard: String(localized: "Standard")
+    case .standard: String(localized: "Glass")
+    case .dark: String(localized: "Dark")
     case .sky: String(localized: "Sky")
     case .space: String(localized: "Space")
     }
@@ -17,11 +19,13 @@ enum ChatBackdrop: String, CaseIterable, Identifiable, Sendable {
 
   var sceneIndex: Float {
     switch self {
-    case .standard: 0
+    case .standard, .dark: 0
     case .sky: 1
     case .space: 2
     }
   }
+
+  var drawsScene: Bool { sceneIndex > 0 }
 
   func pixelsPerPoint(backing: CGFloat) -> CGFloat {
     self == .space ? backing : 0.5

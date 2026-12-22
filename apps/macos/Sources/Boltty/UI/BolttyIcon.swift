@@ -3,12 +3,14 @@ import AppKit
 
 enum BolttyIcon: String, CaseIterable {
   case plus
+  case plusMinus = "plus-minus"
   case xmark
   case check
   case stop
   case eye
   case copy
   case pencil
+  case ask
   case speaker
   case mic
   case settings
@@ -29,6 +31,7 @@ enum BolttyIcon: String, CaseIterable {
   case arrowUpCircle = "arrow-up-circle"
   case compact
   case expand
+  case undo
   case undoCircle = "undo-circle"
   case stopCircle = "stop-circle"
   case circle

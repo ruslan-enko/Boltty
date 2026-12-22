@@ -783,6 +783,14 @@ final class PaletteAnswerTextView: NSTextView {
     return menu
   }
 
+  func place(at origin: NSPoint, width: CGFloat) {
+    heightConstraint.isActive = false
+    translatesAutoresizingMaskIntoConstraints = true
+    frame = NSRect(
+      origin: origin,
+      size: NSSize(width: width, height: PaletteAnswerText.height(of: shown ?? attributedStringValue, width: width)))
+  }
+
   func fit(width: CGFloat) {
     let height = PaletteAnswerText.height(of: shown ?? attributedStringValue, width: width)
     if abs(heightConstraint.constant - height) > 0.5 { heightConstraint.constant = height }

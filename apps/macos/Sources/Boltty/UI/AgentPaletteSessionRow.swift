@@ -180,6 +180,7 @@ final class BolttyAISessionRowView: NSView {
         width: side, height: side
       )
       if face.frame != faceFrame { face.frame = faceFrame }
+      if let liveFace, liveFace.frame != faceFrame { liveFace.frame = faceFrame }
     }
     let titleHeight = ceil(titleLabel.intrinsicContentSize.height)
     let bottom = ((pill.height - titleHeight) / 2).rounded()
@@ -203,7 +204,10 @@ final class BolttyAISessionRowView: NSView {
     let agentChanged = newItem.agent != item.agent
     let unreadChanged = newItem.hasUnread != item.hasUnread
     item = newItem
-    if showsFace, agentChanged { face.image = Self.faceImage(for: newItem.agent) }
+    if showsFace, agentChanged {
+      face.image = Self.faceImage(for: newItem.agent)
+      liveFace?.apply(look: MascotLook.face(for: newItem.agent))
+    }
 
     if titleLabel.stringValue != newItem.title {
       if window != nil, !MotionPreferences.reduceMotion {
@@ -286,6 +290,55 @@ final class BolttyAISessionRowView: NSView {
       shimmer.isHidden = true
       shimmer.stopSweep()
     }
+    syncLiveFace()
+  }
+
+  private(set) var liveFace: MascotNSView?
+  private var liveFaceToken = 0
+  private static let faceSettleDuration = 0.3
+
+  private func syncLiveFace() {
+    let live = isShowingWorking && showsFace && !MotionPreferences.reduceMotion
+    guard live || liveFace != nil else { return }
+    liveFaceToken += 1
+    let token = liveFaceToken
+    if live {
+      let view = liveFace ?? makeLiveFace()
+      view.emotion = .thinking
+      view.transition(toAwake: 1, over: window == nil ? 0 : Self.faceSettleDuration)
+      DispatchQueue.main.asyncAfter(deadline: .now() + Motion.scaled(0.06)) { [weak self] in
+        guard let self, self.liveFaceToken == token else { return }
+        self.face.isHidden = true
+      }
+    } else if window != nil, showsFace, let view = liveFace {
+      view.emotion = .curious
+      view.transition(toAwake: 0, over: Self.faceSettleDuration) { [weak self] in
+        self?.dropLiveFace(token)
+      }
+      DispatchQueue.main.asyncAfter(
+        deadline: .now() + Motion.scaled(Self.faceSettleDuration * 2 + 0.2)
+      ) { [weak self] in self?.dropLiveFace(token) }
+    } else {
+      dropLiveFace(token)
+    }
+  }
+
+  private func makeLiveFace() -> MascotNSView {
+    let view = MascotNSView(conversationID: item.id, look: MascotLook.face(for: item.agent))
+    view.setAccessibilityElement(false)
+    view.restAsPicture(of: MascotSnapshotCache.identity)
+    background.addSubview(view, positioned: .above, relativeTo: face)
+    liveFace = view
+    needsLayout = true
+    return view
+  }
+
+  private func dropLiveFace(_ token: Int) {
+    guard token == liveFaceToken, let view = liveFace else { return }
+    face.isHidden = !showsFace
+    view.leaveClock()
+    view.removeFromSuperview()
+    liveFace = nil
   }
 
   private func layoutShimmer() {
@@ -330,6 +383,7 @@ final class BolttyAISessionRowView: NSView {
     showsFace = shows
     face.isHidden = !shows
     if shows { face.image = Self.faceImage(for: item.agent) }
+    syncLiveFace()
     needsLayout = true
   }
 

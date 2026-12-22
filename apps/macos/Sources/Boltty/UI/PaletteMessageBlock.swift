@@ -119,7 +119,7 @@ extension ConversationMessage {
           segments.append(.activity(activity))
           continue
         }
-        work += thoughts + [activity]
+        work += thoughts + activity.perFile
         thoughts = []
       case let .reasoning(reasoning):
         thoughts.append(AgentActivityGroup.thought(id: "\(id)#thought\(index)", text: reasoning))

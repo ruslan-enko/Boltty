@@ -91,6 +91,10 @@ OpenCode 2.0 renamed much of its API; one build of Boltty speaks both 2.0 and
   command line, and a file tool's (`read`, `write`, `edit`, `multiedit`, `patch`)
   file comes from its input (`filePath`, `path`, `file`). Another tool's path is
   not taken, so it gets no file row.
+- A finished `edit` carries its patch, with the file's own line numbers, at
+  `metadata.files[].patch` (2.6.6; the older `part` table at `metadata.diff`), read by
+  `OpenCodeMapper.diff(in:)`. 1 218 of 1 234 had one; a `write` never does, and its lines are the
+  file's.
 - **The free tier refuses a session whose id is not in OpenCode's own
   spelling** (`FreeTierError`, measured 2.0.12–2.0.27; on 2.2.5 it is a 429
   `provider.free-limit`, "Free usage limit reached", which reads as a spent

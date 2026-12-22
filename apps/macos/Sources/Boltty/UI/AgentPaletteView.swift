@@ -600,14 +600,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private func chatPlaceholder(for preview: BolttyAISessionPreview) -> String {
     if finding != nil { return Self.findPlaceholder }
     if !dictatesInChat, previewCard.chosenPlanStep != nil { return Self.noteStepPlaceholder }
-    if !dictatesInChat, !preview.isBusy, previewCard.hasOpenStep { return Self.askStepPlaceholder }
     return dictatesInChat ? Self.listeningPlaceholder : Self.composerPlaceholder(for: preview)
   }
 
   static let findPlaceholder = String(localized: "Find in Chat")
   static let noteStepPlaceholder = String(localized: "Add a note to this step…")
   static let steerPlaceholder = String(localized: "Steer the next step…")
-  static let askStepPlaceholder = String(localized: "Ask about this step…")
 
   func quoteInComposer(_ words: String) {
     applyIngest(.attachments([
@@ -926,7 +924,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     promptHost = PaletteGlassHost(
       content: NSView(),
       cornerRadius: AgentPaletteMetrics.cornerRadius,
-      style: .init(material: .regular, drawsOuterShadow: false),
+      style: .init(drawsOuterShadow: false),
       hostsContentInGlass: true
     )
     (promptScroll, field) = PromptTextView.makeInScrollView()
@@ -2089,10 +2087,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       previewCard.onClose = { [weak self] in self?.goBack() }
       previewCard.onAction = { [weak self] in self?.onChatAction?($0) }
       previewCard.onPlanStepChosen = { [weak self] _ in
-        guard let self, let preview = self.addressedPreview else { return }
-        self.hintLabel.stringValue = self.chatPlaceholder(for: preview)
-      }
-      previewCard.onStepOpened = { [weak self] _ in
         guard let self, let preview = self.addressedPreview else { return }
         self.hintLabel.stringValue = self.chatPlaceholder(for: preview)
       }
@@ -3975,7 +3969,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private var shellStyle: PaletteSurfaceStyle {
     let reads = (addressedPreview != nil || isResultsExpanded) && !showsCompactListening
-    return .bolttyAIPrompt(clearGlass: true, reading: reads)
+    return reads ? .bolttyAIReading(ChatBackdrop.chosen()) : .bolttyAIPrompt
   }
   private var wantedSurfaceStyle = PaletteSurfaceStyle.bolttyAI
   private var surfaceStyleIsScheduled = false

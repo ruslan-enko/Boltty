@@ -45,9 +45,9 @@ final class BolttyAIPreviewCard: NSView {
     button.translatesAutoresizingMaskIntoConstraints = false
     button.isBordered = false
     button.title = String(localized: "Restore Unsent Message")
-    button.font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
+    button.font = roundedAppFont(size: AgentPaletteMetrics.workLineFontSize)
     button.image = BolttyIcon.undoCircle.image(
-      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityNameFontSize + 2))
+      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.workLineFontSize + 2))
     button.imagePosition = .imageLeading
     button.imageHugsTitle = true
     button.restingTint = PaletteInk.secondary
@@ -133,10 +133,11 @@ final class BolttyAIPreviewCard: NSView {
   private var agentChanges: [String: PaletteAgentChangeView] = [:]
   private var timeCaptions: [String: PaletteAgentChangeView] = [:]
   private var openTurns: Set<String> = []
-  private var openSteps: [String: String] = [:]
+  private var heldTurns: Set<String> = []
+  private var findTurns: Set<String> = []
+  private var isHeldFoldScheduled = false
+  private var shownOpenTurns: Set<String> { openTurns.union(heldTurns).union(findTurns) }
   var onQuoteStep: ((String) -> Void)?
-  var onStepOpened: ((Bool) -> Void)?
-  var hasOpenStep: Bool { !openSteps.isEmpty }
   private var findQuery = ""
   private var findCurrent: Int?
   private let findLights = ChatFindHighlights()
@@ -943,6 +944,22 @@ final class BolttyAIPreviewCard: NSView {
       hasTranscript: displayedPreview?.messages.isEmpty == false)
     if case .person(stoppedEasing: true) = heard { stopEasing() }
     scheduleEarlier()
+    foldHeldTurnsAtTheEnd()
+  }
+
+  private func foldHeldTurnsAtTheEnd() {
+    guard !heldTurns.isEmpty, !isHeldFoldScheduled else { return }
+    isHeldFoldScheduled = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.isHeldFoldScheduled = false
+      guard !self.heldTurns.isEmpty, self.follow.followsEnd, self.follow.move == .still, self.distanceFromEnd <= 1,
+            let timeline = self.timeline else { return }
+      self.heldTurns.removeAll()
+      self.renderTranscript(timeline, changedConversation: false)
+      self.layoutSubtreeIfNeeded()
+      self.scrollToLatest()
+    }
   }
 
   @objc func scrollToLatest() {
@@ -1002,6 +1019,7 @@ final class BolttyAIPreviewCard: NSView {
     followLink = nil
     followSpring = TranscriptFollow.Spring(offset: 0)
     follow.easingEnded()
+    foldHeldTurnsAtTheEnd()
   }
 
   private func landFlight(_ run: Int) {
@@ -1034,11 +1052,11 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   private func toggleActivity(_ id: String) {
-    if expandedActivities.contains(id) {
-      expandedActivities.remove(id)
-    } else {
-      expandedActivities.insert(id)
-    }
+    openActivities([id], !expandedActivities.contains(id))
+  }
+
+  private func openActivities(_ ids: [String], _ open: Bool) {
+    if open { expandedActivities.formUnion(ids) } else { expandedActivities.subtract(ids) }
     for row in messageRows.values { row.setExpandedActivities(expandedActivities) }
     if let timeline { applyDeck(timeline) }
     needsLayout = true
@@ -1054,23 +1072,15 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   private func toggleTurn(_ id: String) {
-    if openTurns.remove(id) == nil {
+    let wasOpen = shownOpenTurns.contains(id)
+    for turns in [\BolttyAIPreviewCard.openTurns, \.heldTurns, \.findTurns] { self[keyPath: turns].remove(id) }
+    guard let timeline else { return }
+    if !wasOpen {
       openTurns.insert(id)
-    } else if openSteps.removeValue(forKey: id) != nil {
-      onStepOpened?(hasOpenStep)
+      if let run = timeline.onlyRun(in: id) { expandedActivities.insert(run) }
     }
-    guard let timeline else { return }
-    renderTranscript(timeline, changedConversation: false)
+    renderTranscript(timeline, changedConversation: false, revealsArrivals: !wasOpen, staggers: false)
     applyDeck(timeline)
-    needsLayout = true
-    superview?.needsLayout = true
-  }
-
-  private func openStep(_ step: String?, in turn: String) {
-    openSteps[turn] = step
-    onStepOpened?(hasOpenStep)
-    guard let timeline else { return }
-    renderTranscript(timeline, changedConversation: false)
     needsLayout = true
     superview?.needsLayout = true
   }
@@ -1093,7 +1103,13 @@ final class BolttyAIPreviewCard: NSView {
   func find(_ query: String) -> Int {
     findQuery = query
     findCurrent = nil
+    let turns = timeline?.turns(mentioning: query) ?? []
+    if turns != findTurns {
+      findTurns = turns
+      if let timeline { renderTranscript(timeline, changedConversation: false) }
+    }
     if !query.isEmpty { showEarlier(whole: true) }
+    layoutSubtreeIfNeeded()
     return light()
   }
 
@@ -1105,9 +1121,21 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   func endFind() {
+    let found = findCurrent.flatMap { findLights.matches.indices.contains($0) ? findLights.matches[$0].target.view : nil }
+      .flatMap { view in messageRows.values.first { view.isDescendant(of: $0) } }
+      .flatMap { timeline?.question(before: $0.shownMessage.id)?.id }
     findQuery = ""
     findCurrent = nil
     findLights.clear()
+    guard !findTurns.isEmpty else { return }
+    let reading = readingAnchor()
+    let origin = scroll.contentView.bounds.origin
+    if let found, findTurns.contains(found) { openTurns.insert(found) }
+    findTurns = []
+    guard let timeline else { return }
+    renderTranscript(timeline, changedConversation: false)
+    layoutSubtreeIfNeeded()
+    scroll.contentView.scroll(to: keptOrigin(origin, reading: reading))
   }
 
   private func light() -> Int {
@@ -1368,16 +1396,20 @@ final class BolttyAIPreviewCard: NSView {
       deckPlan.reset()
       expandedActivities.removeAll()
       openTurns.removeAll()
-      if !openSteps.isEmpty {
-        openSteps.removeAll()
-        onStepOpened?(false)
-      }
+      heldTurns.removeAll()
+      findTurns.removeAll()
       findLights.clear()
       findQuery = ""
       findCurrent = nil
       streamedMessageID = streamed
     } else if let streamed {
       streamedMessageID = streamed
+    }
+    if follows {
+      heldTurns.removeAll()
+    } else if previous?.preview.isBusy == true, !preview.isBusy, distanceFromEnd > 1,
+              let request = next.drawn.last(where: { $0.role == .user }) {
+      heldTurns.insert(request.id)
     }
     renderTranscript(
       next, changedConversation: changedConversation,
@@ -1489,10 +1521,10 @@ final class BolttyAIPreviewCard: NSView {
 
   private func renderTranscript(
     _ timeline: ChatTimeline, changedConversation: Bool,
-    revealsArrivals: Bool = false, sentID: String? = nil
+    revealsArrivals: Bool = false, staggers: Bool = true, sentID: String? = nil
   ) {
     let preview = timeline.preview
-    let whole = timeline.items(openTurns: openTurns)
+    let whole = timeline.items(openTurns: shownOpenTurns)
     if changedConversation {
       earlierItems = Self.earlierItems(in: whole, shownFrom: whole.count)
       earlierWait = CACurrentMediaTime() + Self.earlierDelay
@@ -1527,6 +1559,8 @@ final class BolttyAIPreviewCard: NSView {
             message: message, folded: folded, offersCopy: copies.contains(message.id))
           made.onUseFile = { [weak self] in self?.onUseFile?($0) }
           made.onToggleActivity = { [weak self] in self?.toggleActivity($0) }
+          made.onOpenActivities = { [weak self] in self?.openActivities($0, $1) }
+          made.onAskStep = { [weak self] in self?.onQuoteStep?($0) }
           made.onAction = { [weak self] in self?.relay($0) }
           made.forks = { [weak self] in self?.canFork == true && self?.onAction != nil }
           made.forkAgents = { [weak self] in self?.onAction == nil ? [] : self?.forkAgents ?? [] }
@@ -1558,15 +1592,12 @@ final class BolttyAIPreviewCard: NSView {
         let view = existing ?? {
           let made = PaletteTurnWorkView()
           made.onToggle = { [weak self] id in self?.toggleTurn(id) }
-          made.onOpenStep = { [weak self] turn, step in self?.openStep(step, in: turn) }
-          made.onAsk = { [weak self] in self?.onQuoteStep?($0) }
           if revealsArrivals { MotionPreferences.fadeIn(made, over: Motion.standard) }
           return made
         }()
         if let old = turnWorks[work.id], old !== view { old.removeFromSuperview() }
         turnWorks[work.id] = view
-        view.apply(work, openStep: openSteps[work.id])
-        view.fit(width: column)
+        view.apply(work)
         wanted.append(view)
       case let .agentChange(change):
         liveChanges.insert(change.id)
@@ -1618,7 +1649,7 @@ final class BolttyAIPreviewCard: NSView {
       gapUnderTranscript = AgentPaletteMetrics.previewOptionsTopSpacing
     }
     spaceDeck()
-    for row in arrived { row.revealArrival() }
+    for row in arrived { row.revealArrival(staggers: staggers) }
     if preview.isBusy || timeline.holdsTurn { startTurnClock() } else { stopTurnClock() }
     if !findQuery.isEmpty { relightFind() }
   }
@@ -1652,7 +1683,7 @@ final class BolttyAIPreviewCard: NSView {
 
   private func showEarlier(whole: Bool) {
     guard earlierItems > 0, let timeline else { return }
-    let items = timeline.items(openTurns: openTurns)
+    let items = timeline.items(openTurns: shownOpenTurns)
     earlierItems = whole ? 0 : Self.earlierItems(in: items, shownFrom: earlierItems)
     let reading = readingAnchor()
     let origin = scroll.contentView.bounds.origin

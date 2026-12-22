@@ -60,6 +60,11 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   frames, its calls stood in the chat as messages of their own. Fixture:
   `Fixtures/claude-subagent.jsonl`, and `ClaudeCodeLiveRecordTests` holds that
   what is shown live is what the record reads back.
+- An edit's place in the file is in its result, not its call (2.1.321–2.1.352, measured):
+  `toolUseResult` (live, `tool_use_result`) of `Edit` holds `structuredPatch`, hunks of
+  `oldStart`, `oldLines`, `newStart`, `newLines` and `lines` (" ", "+", "-", three of context);
+  of `Write`, `type` `update` with the same, or `create` with an empty one and the `content`.
+  Boltty's diff is that one once the result is in (`ClaudeCodeFrames.patch`).
 - The record writes each content block of one message as a record line of its own,
   under one `message.id`: parts are numbered per message (`ClaudeCodeBlockIndex`),
   else two blocks took one id.

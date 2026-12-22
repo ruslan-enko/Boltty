@@ -53,6 +53,31 @@ struct ChatTimeline {
       for: drawn, isBusy: holdsTurn, openTurns: openTurns, agent: preview.agent.rawValue)
   }
 
+  func turns(mentioning query: String) -> Set<String> {
+    guard !query.isEmpty else { return [] }
+    var turns = Set<String>()
+    var request: String?
+    for message in drawn {
+      if message.role == .user {
+        request = message.id
+      } else if let request, !turns.contains(request), ChatFind.mentions(query, in: message.copyableText) {
+        turns.insert(request)
+      }
+    }
+    return turns
+  }
+
+  func onlyRun(in turn: String) -> String? {
+    guard let start = drawn.firstIndex(where: { $0.id == turn }) else { return nil }
+    let work = drawn[(start + 1)...].prefix { $0.role != .user }
+    let runs = PaletteTranscript.joined(AgentPlan.fold(Array(work))).flatMap(\.paletteSegments)
+      .compactMap { segment -> [AgentActivity]? in
+        guard case let .group(activities) = segment, PaletteActivityGroupView.hasHead(activities) else { return nil }
+        return activities
+      }
+    return runs.count == 1 ? runs.first.map(AgentActivityGroup.id(of:)) : nil
+  }
+
   func changes(in items: [PaletteTranscriptItem], undoes: Bool) -> [String: TurnChanges] {
     var changes = TurnChanges.byRow(items: items, messages: drawn, isBusy: preview.isBusy)
     guard undoes, !preview.isBusy, preview.question == nil,

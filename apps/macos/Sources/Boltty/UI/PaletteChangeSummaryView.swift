@@ -1,7 +1,10 @@
 import AppKit
 
 final class PaletteChangeSummaryView: NSView {
+  typealias M = AgentPaletteMetrics
+
   var onToggle: ((String) -> Void)?
+  var onOpen: (([String], Bool) -> Void)?
   var onUndo: ((ConversationMessage) -> Void)?
   var onUseFile: ((URL) -> Void)?
   var folder: String? {
@@ -10,20 +13,23 @@ final class PaletteChangeSummaryView: NSView {
 
   private(set) var changes: TurnChanges
   private var expanded: Set<String>
+  private let card = DeckFlippedView()
+  private let tile = NSView()
+  private let mark = NSImageView()
   private let title = NSTextField(labelWithString: "")
   private let totals = NSTextField(labelWithString: "")
   private let undoButton = GlassPillLabelButton(frame: .zero)
-  private var rows: [PaletteChangeRowView] = []
-  private var wells: [String: (well: NSView, text: NSTextField)] = [:]
-  private let moreRow = PaletteChangeRowView()
-  private let glass = DeckGlassBack()
+  private let showButton = GlassPillLabelButton(frame: .zero)
   private let list = DeckFlippedView()
+  private var rows: [PaletteChangeRowView] = []
+  private var openings: [String: PaletteDiffOpening] = [:]
+  private let foot = PaletteWorkLine()
   private var summaryHeight: NSLayoutConstraint!
   private var shownWidth: CGFloat = 464
   private var springs = false
   private lazy var growth = GlassGrowth(
-    host: self, value: Self.height(for: changes, width: shownWidth, expanded: expanded)
-  ) { [weak self] in self?.show(height: $0) }
+    host: self, value: Self.restingHeight(for: changes, expanded: expanded)
+  ) { [weak self] _ in self?.showHeight() }
   var onShownHeight: (() -> Void)?
 
   var shownDelta: CGFloat {
@@ -40,34 +46,37 @@ final class PaletteChangeSummaryView: NSView {
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    layer?.masksToBounds = false
-    glass.cornerRadius = AgentPaletteMetrics.previewChangesCornerRadius
-    addSubview(glass)
+    card.wantsLayer = true
+    card.layer?.backgroundColor = M.transcriptCardFill.cgColor
+    card.layer?.masksToBounds = true
+    addSubview(card)
     list.wantsLayer = true
+    list.layer?.backgroundColor = M.stepCardWellFill.cgColor
     list.layer?.masksToBounds = true
-    addSubview(list)
-
-    title.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .medium)
+    tile.wantsLayer = true
+    tile.layer?.backgroundColor = M.stepCardWellFill.cgColor
+    mark.image = BolttyIcon.plusMinus.image(size: M.iconSide(M.previewChangesGlyph))
+    mark.contentTintColor = PaletteInk.secondary
+    mark.setAccessibilityElement(false)
+    title.font = roundedAppFont(size: M.typeSecondary, weight: .medium)
     title.textColor = PaletteInk.primary
-    title.isSelectable = false
     title.lineBreakMode = .byTruncatingTail
-    totals.isSelectable = false
-    addSubview(title)
-    addSubview(totals)
+    for label in [title, totals] { label.isSelectable = false }
 
-    undoButton.title = String(localized: "Undo…")
-    undoButton.titleFontSize = AgentPaletteMetrics.previewActivityDetailFontSize
-    undoButton.height = AgentPaletteMetrics.previewActivityRowHeight
+    undoButton.title = String(localized: "Undo")
+    undoButton.trailingIcon = .undo
+    undoButton.isBare = true
     undoButton.target = self
     undoButton.action = #selector(undo)
     undoButton.setAccessibilityIdentifier("boltty.ask.chat.changes.undo")
-    addSubview(undoButton)
-
-    moreRow.onPress = { [weak self] in
+    showButton.target = self
+    showButton.action = #selector(showAll)
+    for button in [undoButton, showButton] { button.titleFontSize = M.typeMeta }
+    foot.onPress = { [weak self] in
       guard let self else { return }
       self.onToggle?(self.changes.allKey)
     }
-    list.addSubview(moreRow)
+    for view in [tile, mark, title, totals, undoButton, showButton, list, foot] as [NSView] { card.addSubview(view) }
 
     summaryHeight = heightAnchor.constraint(
       equalToConstant: Self.height(for: changes, width: 464, expanded: expanded))
@@ -81,51 +90,64 @@ final class PaletteChangeSummaryView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  private static func state(of changes: TurnChanges, in ids: Set<String>) -> Set<String> {
+    ids.filter { $0.hasPrefix(changes.allKey) }
+  }
+
   func apply(_ value: TurnChanges, expanded ids: Set<String>) {
-    springs = ids != expanded && (value.shown(expanded: ids) != changes.shown(expanded: expanded)
-      || value.files.contains { $0.diff != nil && ids.contains(value.key(of: $0)) != expanded.contains(value.key(of: $0)) })
-    let rowsChange = value.files != changes.files || value.id != changes.id
-      || value.shown(expanded: ids) != changes.shown(expanded: expanded) || rows.isEmpty
+    springs = Self.state(of: value, in: ids) != Self.state(of: changes, in: expanded)
+    let keepsRows = value.id == changes.id && value.files == changes.files && !rows.isEmpty
+      && value.shown(expanded: ids).count <= rows.count
     changes = value
     expanded = ids
-    title.stringValue = String(localized: "\(value.files.count) files changed")
+    title.stringValue = AgentActivity.Kind.edit.counted(value.files.count)
     totals.attributedStringValue = Self.counts(added: value.added, removed: value.removed)
     undoButton.isHidden = value.undoFrom == nil
+    showButton.isHidden = value.diffKeys.isEmpty
+    showButton.title = showsAll ? String(localized: "Hide Changes") : String(localized: "View Changes")
     setAccessibilityLabel(title.stringValue)
-    if rowsChange { syncRows() } else { syncWells() }
-    let more = value.files.count - Self.shownCount(value, expanded: ids)
-    moreRow.isHidden = !value.hasMore
-    moreRow.showWords(
-      more > 0 ? String(localized: "Show \(more) More Files") : String(localized: "Show Fewer Files"))
+    if keepsRows { syncDiffs() } else { syncRows() }
+    let more = value.files.count - value.shown(expanded: ids).count
+    foot.isHidden = !value.hasMore
+    foot.show(PaletteWorkLine.Content(
+      words: more > 0 ? String(localized: "Show \(more) More Files") : String(localized: "Show Fewer Files"),
+      isOpen: more == 0, opensBelow: true))
     needsLayout = true
     setWidth(shownWidth)
+  }
+
+  private var showsAll: Bool {
+    let keys = changes.diffKeys
+    return !keys.isEmpty && keys.allSatisfy(expanded.contains)
   }
 
   func setWidth(_ width: CGFloat) {
     guard width > 0 else { return }
     let resized = abs(width - shownWidth) > 0.5
     shownWidth = width
-    let height = Self.height(for: changes, width: width, expanded: expanded)
     let animates = springs && !resized && window?.isVisible == true && !MotionPreferences.reduceMotion
     springs = false
-    if resized { growth.snap(to: height) } else { growth.move(to: height, animated: animates) }
+    for opening in openings.values {
+      opening.move(to: opening.isOpen ? opening.height(in: width) : 0, animated: animates, resized: resized)
+    }
+    growth.move(to: Self.restingHeight(for: changes, expanded: expanded), animated: animates)
+    showHeight()
     needsLayout = true
   }
 
-  private func show(height: CGFloat) {
+  private func showHeight() {
+    needsLayout = true
+    let height = openings.values.reduce(PaletteDiffOpening.onPixels(growth.spring.value, in: self)) { $0 + $1.shown }
     guard abs(summaryHeight.constant - height) > 0.01 else { return }
     summaryHeight.constant = height
-    needsLayout = true
     onShownHeight?()
   }
 
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
-    if window == nil { growth.settle() }
-  }
-
-  private static func shownCount(_ changes: TurnChanges, expanded: Set<String>) -> Int {
-    changes.shown(expanded: expanded).count
+    guard window == nil else { return }
+    growth.settle()
+    openings.values.forEach { $0.settle() }
   }
 
   private func syncRows() {
@@ -154,41 +176,40 @@ final class PaletteChangeSummaryView: NSView {
         }
         return menu
       }
-      list.addSubview(row, positioned: .below, relativeTo: moreRow)
+      list.addSubview(row)
       return row
     }
-    syncWells()
+    syncDiffs()
   }
 
-  private func syncWells() {
+  private func syncDiffs() {
     var live = Set<String>()
+    let shown = Set(changes.shown(expanded: expanded).map(\.path))
     for row in rows {
       guard let file = row.file else { continue }
       let key = changes.key(of: file)
-      let open = file.diff != nil && expanded.contains(key)
-      row.isOpen = open
-      guard open, let diff = file.diff else { continue }
+      row.isOpen = file.diff != nil && expanded.contains(key) && shown.contains(file.path)
+      guard row.isOpen, let diff = file.diff else { continue }
       live.insert(key)
-      let made = wells[key] ?? {
-        let well = NSView()
-        well.wantsLayer = true
-        well.layer?.backgroundColor = AgentPaletteMetrics.previewChangesDiffFill.cgColor
-        well.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.turnWorkStepCornerRadius)
-        let text = NSTextField(wrappingLabelWithString: "")
-        text.isSelectable = true
-        text.allowsEditingTextAttributes = true
-        text.lineBreakMode = .byCharWrapping
-        well.addSubview(text)
-        list.addSubview(well, positioned: .below, relativeTo: moreRow)
-        return (well, text)
+      let opening = openings[key] ?? {
+        let made = PaletteDiffOpening(host: self) { [weak self] in self?.showHeight() }
+        made.diff.onMore = { [weak self] in self?.onToggle?(PaletteActivityRowView.moreKey(of: key)) }
+        list.addSubview(made.clip)
+        openings[key] = made
+        return made
       }()
-      made.text.attributedStringValue = PaletteActivityRowView.diffText(diff)
-      wells[key] = made
+      opening.show(diff, language: file.language, showsAll: expanded.contains(PaletteActivityRowView.moreKey(of: key)))
     }
-    for (key, made) in wells where !live.contains(key) {
-      made.well.removeFromSuperview()
-      wells[key] = nil
+    let known = Set(changes.diffKeys)
+    for (key, opening) in openings where !live.contains(key) {
+      if known.contains(key) { opening.isOpen = false } else { drop(key) }
     }
+  }
+
+  private func drop(_ key: String) {
+    openings[key]?.settle()
+    openings[key]?.clip.removeFromSuperview()
+    openings[key] = nil
   }
 
   @objc private func undo() {
@@ -196,47 +217,61 @@ final class PaletteChangeSummaryView: NSView {
     onUndo?(request)
   }
 
+  @objc private func showAll() {
+    let open = !showsAll
+    onOpen?(changes.diffKeys + (open && changes.hasMore ? [changes.allKey] : []), open)
+  }
+
   override func layout() {
     super.layout()
     let width = bounds.width
     let shown = summaryHeight.constant
-    glass.frame = NSRect(x: 0, y: 0, width: width, height: shown)
-    let inset = AgentPaletteMetrics.previewChangesInset
-    let header = AgentPaletteMetrics.previewChangesHeaderHeight
-    let undoWidth = undoButton.isHidden ? 0 : ceil(undoButton.intrinsicContentSize.width)
-    let undoHeight = AgentPaletteMetrics.previewActivityRowHeight
-    undoButton.frame = NSRect(
-      x: width - inset + Self.undoOverhang - undoWidth, y: ((header - undoHeight) / 2).rounded(),
-      width: undoWidth, height: undoHeight)
-    let room = max(0, width - inset * 2 - (undoWidth > 0 ? undoWidth + inset : 0))
-    let totalsWidth = min(Self.fullWidth(of: totals), room)
-    let titleWidth = min(Self.fullWidth(of: title), max(0, room - totalsWidth - Self.titleGap))
-    title.frame = Self.centred(title, x: inset, width: titleWidth, in: 0, height: header)
-    totals.frame = Self.centred(totals, x: inset + titleWidth + Self.titleGap, width: totalsWidth, in: 0, height: header)
-    list.frame = NSRect(x: 0, y: header, width: width, height: max(0, shown - header))
-    let edge = AgentPaletteMetrics.turnWorkListInset
-    let inner = max(0, width - edge * 2)
-    var y: CGFloat = 0
-    for row in rows {
-      row.frame = NSRect(x: edge, y: y, width: inner, height: AgentPaletteMetrics.previewChangesRowHeight)
-      y += AgentPaletteMetrics.previewChangesRowHeight
-      guard let file = row.file, let made = wells[changes.key(of: file)], let diff = file.diff else { continue }
-      let height = Self.diffHeight(diff, width: width)
-      made.well.frame = NSRect(x: edge, y: y, width: inner, height: height)
-      let pad = AgentPaletteMetrics.previewChangesDiffInset
-      made.text.preferredMaxLayoutWidth = Self.diffWidth(in: width)
-      made.text.frame = NSRect(
-        x: Self.textX - edge, y: pad, width: Self.diffWidth(in: width), height: max(0, height - pad * 2))
-      y += height
+    card.frame = NSRect(x: 0, y: 0, width: width, height: shown)
+    card.layer?.applyPaletteCorner(radius: M.previewChangesCornerRadius)
+    let header = M.previewChangesHeaderHeight
+    let inset = M.previewChangesTileInset
+    tile.frame = NSRect(x: inset, y: inset, width: M.previewChangesTile, height: M.previewChangesTile)
+    tile.layer?.applyPaletteCorner(radius: M.transcriptBlockCorner)
+    let glyph = M.iconSide(M.previewChangesGlyph)
+    mark.frame = NSRect(
+      x: tile.frame.midX - glyph / 2, y: tile.frame.midY - glyph / 2, width: glyph, height: glyph)
+    var right = width - inset
+    for button in [showButton, undoButton] where !button.isHidden {
+      let size = button.intrinsicContentSize
+      right -= ceil(size.width)
+      button.frame = NSRect(
+        x: right, y: ((header - size.height) / 2).rounded(), width: ceil(size.width), height: size.height)
+      right -= M.transcriptCardButtonGap / 2
     }
-    moreRow.frame = NSRect(x: edge, y: y, width: inner, height: AgentPaletteMetrics.previewChangesRowHeight)
-    let full = Self.height(for: changes, width: width, expanded: expanded) - header
-    GlassGrowth.reveal(list.subviews, upTo: shown - header, full: full, over: AgentPaletteMetrics.previewChangesRowHeight)
-  }
+    let x = tile.frame.maxX + M.previewChangesTileGap - M.labelBleed
+    let titleHeight = ceil(title.intrinsicContentSize.height)
+    let totalsHeight = totals.attributedStringValue.length == 0 ? 0 : ceil(totals.intrinsicContentSize.height)
+    let stack = titleHeight + (totalsHeight > 0 ? M.previewChangesTitleGap + totalsHeight : 0)
+    let top = ((header - stack) / 2).rounded()
+    let room = max(0, right - x - M.previewChangesTileGap)
+    title.frame = NSRect(x: x, y: top, width: min(Self.fullWidth(of: title), room), height: titleHeight)
+    totals.frame = NSRect(
+      x: x, y: top + titleHeight + M.previewChangesTitleGap,
+      width: min(Self.fullWidth(of: totals), room), height: totalsHeight)
 
-  private static func centred(_ field: NSTextField, x: CGFloat, width: CGFloat, in top: CGFloat, height: CGFloat) -> NSRect {
-    let lineHeight = ceil(field.intrinsicContentSize.height)
-    return NSRect(x: x, y: (top + (height - lineHeight) / 2).rounded(), width: width, height: lineHeight)
+    let footHeight = changes.hasMore ? M.previewChangesFootHeight : 0
+    list.frame = NSRect(x: 0, y: header, width: width, height: max(0, shown - header - footHeight))
+    foot.frame = NSRect(x: inset, y: shown - footHeight, width: max(0, width - inset * 2), height: footHeight)
+    let edge = M.previewChangesListInset
+    var y = edge
+    for row in rows {
+      row.frame = NSRect(x: edge, y: y, width: max(0, width - edge * 2), height: M.previewChangesRowHeight)
+      row.isHidden = y + edge > list.frame.height - 0.5
+      y += M.previewChangesRowHeight
+      guard let file = row.file, let opening = openings[changes.key(of: file)] else { continue }
+      if opening.isGone {
+        drop(changes.key(of: file))
+        continue
+      }
+      opening.place(at: y, width: width)
+      y += opening.shown
+    }
+    GlassGrowth.reveal(rows, upTo: list.frame.height, full: y + edge, over: M.previewChangesRowHeight)
   }
 
   // A label measures a fraction short of what it draws, and a field that short truncates or wraps.
@@ -244,34 +279,20 @@ final class PaletteChangeSummaryView: NSView {
     ceil(max(field.intrinsicContentSize.width, field.attributedStringValue.size().width + 4)) + 1
   }
 
-  static let titleGap: CGFloat = 6
-  static let undoOverhang: CGFloat = 6
-
-  static var textX: CGFloat {
-    AgentPaletteMetrics.previewChangesInset + AgentPaletteMetrics.previewActivityGlyphSize
-      + AgentPaletteMetrics.previewActivityRowSpacing * 2
-  }
-
-  static func diffWidth(in width: CGFloat) -> CGFloat {
-    max(1, width - textX - AgentPaletteMetrics.previewChangesInset)
-  }
-
-  static func diffHeight(_ diff: FileDiff, width: CGFloat) -> CGFloat {
-    let measured = ceil(PaletteActivityRowView.diffText(diff).boundingRect(
-      with: NSSize(width: diffWidth(in: width), height: .greatestFiniteMagnitude),
-      options: [.usesLineFragmentOrigin, .usesFontLeading]
-    ).height)
-    return measured + AgentPaletteMetrics.previewChangesDiffInset * 2
+  private static func restingHeight(for changes: TurnChanges, expanded: Set<String>) -> CGFloat {
+    M.previewChangesHeaderHeight + M.previewChangesListInset * 2
+      + CGFloat(changes.shown(expanded: expanded).count) * M.previewChangesRowHeight
+      + (changes.hasMore ? M.previewChangesFootHeight : 0)
   }
 
   static func height(for changes: TurnChanges, width: CGFloat, expanded: Set<String>) -> CGFloat {
-    var total = AgentPaletteMetrics.previewChangesHeaderHeight
-    for file in changes.shown(expanded: expanded) {
-      total += AgentPaletteMetrics.previewChangesRowHeight
-      if let diff = file.diff, expanded.contains(changes.key(of: file)) { total += diffHeight(diff, width: width) }
+    changes.shown(expanded: expanded).reduce(restingHeight(for: changes, expanded: expanded)) { total, file in
+      let key = changes.key(of: file)
+      guard let diff = file.diff, expanded.contains(key) else { return total }
+      return total + PaletteDiffOpening.height(
+        of: diff, language: file.language,
+        showsAll: expanded.contains(PaletteActivityRowView.moreKey(of: key)), width: width)
     }
-    if changes.hasMore { total += AgentPaletteMetrics.previewChangesRowHeight }
-    return total + AgentPaletteMetrics.previewChangesBottomInset
   }
 
   static func counts(added: Int, removed: Int, size: CGFloat = AgentPaletteMetrics.typeMeta) -> NSAttributedString {
@@ -279,33 +300,93 @@ final class PaletteChangeSummaryView: NSView {
     let line = NSMutableParagraphStyle()
     line.lineBreakMode = .byClipping
     let words = NSMutableAttributedString()
-    if added > 0 {
-      words.append(NSAttributedString(
-        string: "+\(added)", attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.previewDiffAddedInk]))
-    }
-    if removed > 0 {
+    guard added > 0 || removed > 0 else { return words }
+    for (said, ink) in [("+\(added)", M.previewDiffAddedInk), ("\u{2212}\(removed)", M.previewDiffRemovedInk)] {
       if words.length > 0 { words.append(NSAttributedString(string: " ", attributes: [.font: font])) }
-      words.append(NSAttributedString(
-        string: "\u{2212}\(removed)",
-        attributes: [.font: font, .foregroundColor: AgentPaletteMetrics.previewDiffRemovedInk]))
+      words.append(NSAttributedString(string: said, attributes: [.font: font, .foregroundColor: ink]))
     }
     words.addAttribute(.paragraphStyle, value: line, range: NSRange(location: 0, length: words.length))
     return words
   }
 }
 
+@MainActor
+final class PaletteDiffOpening {
+  typealias M = AgentPaletteMetrics
+
+  let clip = DeckFlippedView()
+  let diff = PaletteDiffView()
+  var isOpen = true
+  private var content: (diff: FileDiff, language: String, showsAll: Bool)?
+  private let growth: GlassGrowth
+
+  var shown: CGFloat { Self.onPixels(growth.spring.value, in: clip) }
+  var isGone: Bool { !isOpen && growth.spring.target == 0 && growth.spring.value == 0 }
+
+  init(host: NSView, moved: @escaping () -> Void) {
+    growth = GlassGrowth(host: host, value: 0) { _ in moved() }
+    clip.wantsLayer = true
+    clip.layer?.masksToBounds = true
+    clip.addSubview(diff)
+  }
+
+  static func onPixels(_ value: CGFloat, in view: NSView) -> CGFloat {
+    let scale = view.window?.backingScaleFactor ?? 2
+    return (value * scale).rounded() / scale
+  }
+
+  static func height(of diff: FileDiff, language: String, showsAll: Bool, width: CGFloat) -> CGFloat {
+    PaletteDiffView.height(for: diff, language: language, showsAll: showsAll, width: width) + M.previewChangesListInset
+  }
+
+  func show(_ value: FileDiff, language: String, showsAll: Bool) {
+    isOpen = true
+    content = (value, language, showsAll)
+    diff.show(value, language: language, showsAll: showsAll)
+  }
+
+  func height(in width: CGFloat) -> CGFloat {
+    guard let content else { return 0 }
+    return Self.height(of: content.diff, language: content.language, showsAll: content.showsAll, width: width)
+  }
+
+  func move(to height: CGFloat, animated: Bool, resized: Bool) {
+    if resized {
+      growth.snap(to: height)
+    } else if height != growth.spring.target {
+      if height > 0, growth.spring.value == 0, MotionPreferences.reduceMotion {
+        MotionPreferences.fadeIn(clip, over: Motion.quick)
+      }
+      growth.move(to: height, animated: animated)
+    }
+  }
+
+  func settle() { growth.settle() }
+
+  func place(at y: CGFloat, width: CGFloat) {
+    clip.frame = NSRect(x: 0, y: y, width: width, height: max(0, shown - M.previewChangesListInset))
+    diff.frame = NSRect(x: 0, y: 0, width: width, height: max(0, height(in: width) - M.previewChangesListInset))
+  }
+}
+
 final class PaletteChangeRowView: NSView {
+  typealias M = AgentPaletteMetrics
+
   var onPress: (() -> Void)?
   var onCommandPress: (() -> Void)?
   var menuProvider: (() -> NSMenu?)?
   private(set) var file: TurnChanges.File?
   var isOpen = false {
-    didSet { if isOpen != oldValue { applyGlyph() } }
+    didSet {
+      guard isOpen != oldValue else { return }
+      chevron.isOpen = isOpen
+      applyInk()
+    }
   }
 
-  private let glyph = NSImageView()
   private let path = NSTextField(labelWithString: "")
   private let counts = NSTextField(labelWithString: "")
+  private let chevron = PaletteChevronView()
   private var place: (folder: String, name: String) = ("", "")
   private var hoverArea: NSTrackingArea?
   private var isHovered = false
@@ -316,13 +397,10 @@ final class PaletteChangeRowView: NSView {
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     wantsLayer = true
-    glyph.imageScaling = .scaleProportionallyDown
     path.isSelectable = false
     path.lineBreakMode = .byTruncatingHead
     counts.isSelectable = false
-    addSubview(glyph)
-    addSubview(path)
-    addSubview(counts)
+    for view in [path, counts, chevron] as [NSView] { addSubview(view) }
     setAccessibilityElement(true)
     setAccessibilityRole(.button)
   }
@@ -333,68 +411,55 @@ final class PaletteChangeRowView: NSView {
   func show(_ value: TurnChanges.File, place: (folder: String, name: String)) {
     file = value
     self.place = place
-    counts.attributedStringValue = PaletteChangeSummaryView.counts(
-      added: value.added, removed: value.removed, size: AgentPaletteMetrics.previewActivityDetailFontSize)
-    path.toolTip = value.path
-    glyph.isHidden = false
-    applyGlyph()
+    counts.attributedStringValue = PaletteChangeSummaryView.counts(added: value.added, removed: value.removed)
     applyInk()
-    setAccessibilityLabel(place.folder + place.name)
-  }
-
-  func showWords(_ words: String) {
-    file = nil
-    place = ("", words)
-    counts.stringValue = ""
-    glyph.isHidden = true
-    applyInk()
-    setAccessibilityLabel(words)
-  }
-
-  private func applyGlyph() {
-    let state = isOpen ? String(localized: "expanded") : String(localized: "collapsed")
-    glyph.image = BolttyIcon.doc.image(
-      size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityGlyphPointSize), description: state)
-    setAccessibilityValue(file?.diff == nil ? nil : state)
+    setAccessibilityLabel(place.folder + place.name + ", " + counts.stringValue)
+    needsLayout = true
   }
 
   private func applyInk() {
-    let font = roundedAppFont(size: AgentPaletteMetrics.previewActivityNameFontSize)
-    let lit = isHovered && !isPressed
-    let words = NSMutableAttributedString()
-    if file == nil {
-      words.append(NSAttributedString(string: place.name, attributes: [
-        .font: font, .foregroundColor: lit ? PaletteInk.primary : PaletteInk.secondary,
-      ]))
-    } else {
-      words.append(NSAttributedString(string: place.folder, attributes: [
-        .font: font, .foregroundColor: PaletteInk.secondary,
-      ]))
-      words.append(NSAttributedString(string: place.name, attributes: [
-        .font: font, .foregroundColor: isPressed ? PaletteInk.secondary : PaletteInk.primary,
-      ]))
-    }
+    let font = roundedAppFont(size: M.typeSecondary)
+    let words = NSMutableAttributedString(string: place.folder, attributes: [
+      .font: font, .foregroundColor: PaletteInk.secondary,
+    ])
+    words.append(NSAttributedString(string: place.name, attributes: [
+      .font: font, .foregroundColor: isPressed ? PaletteInk.secondary : PaletteInk.primary,
+    ]))
     path.attributedStringValue = words
-    glyph.contentTintColor = lit ? PaletteInk.primary : PaletteInk.secondary
-    layer?.backgroundColor = (isHovered ? AgentPaletteMetrics.previewChangesRowHoverFill : .clear).cgColor
-    layer?.applyPaletteCorner(radius: AgentPaletteMetrics.turnWorkStepCornerRadius)
+    chevron.ink = isHovered && !isPressed ? PaletteInk.primary : PaletteInk.tertiary
+    let alpha: CGFloat = file?.diff != nil && (isOpen || isHovered) ? 1 : 0
+    if chevron.alphaValue != alpha {
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = window?.isVisible == true ? M.hoverFadeDuration : 0
+        chevron.animator().alphaValue = alpha
+      }
+    }
+    layer?.backgroundColor = (isHovered ? M.previewChangesRowHoverFill : .clear).cgColor
+    layer?.applyPaletteCorner(radius: M.previewChangesRowCornerRadius)
+    setAccessibilityValue(
+      file?.diff == nil ? nil : isOpen ? String(localized: "expanded") : String(localized: "collapsed"))
   }
 
   override func layout() {
     super.layout()
-    let inset = AgentPaletteMetrics.previewChangesInset - AgentPaletteMetrics.turnWorkListInset
-    let side = AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewActivityGlyphPointSize)
+    let inset = M.previewChangesTileInset - M.previewChangesListInset
     let height = bounds.height
-    glyph.frame = NSRect(x: inset, y: ((height - side) / 2).rounded(), width: side, height: side)
-    let countsWidth = counts.attributedStringValue.length == 0 ? 0 : PaletteChangeSummaryView.fullWidth(of: counts)
     let lineHeight = ceil(path.intrinsicContentSize.height)
-    let countsHeight = ceil(counts.intrinsicContentSize.height)
+    let y = ((height - lineHeight) / 2).rounded()
+    let baseline = y + path.firstBaselineOffsetFromTop
+    let countsWidth = counts.attributedStringValue.length == 0 ? 0 : PaletteChangeSummaryView.fullWidth(of: counts)
     counts.frame = NSRect(
-      x: bounds.width - inset - countsWidth, y: ((height - countsHeight) / 2).rounded(),
-      width: countsWidth, height: countsHeight)
-    let x = PaletteChangeSummaryView.textX - AgentPaletteMetrics.turnWorkListInset
+      x: bounds.width - inset - countsWidth + M.labelBleed, y: baseline - counts.firstBaselineOffsetFromTop,
+      width: countsWidth, height: ceil(counts.intrinsicContentSize.height))
+    let side = M.workLineChevronSide
     let right = countsWidth > 0 ? counts.frame.minX - inset : bounds.width - inset
-    path.frame = NSRect(x: x, y: ((height - lineHeight) / 2).rounded(), width: max(0, right - x), height: lineHeight)
+    let whole = PaletteChangeSummaryView.fullWidth(of: path)
+    let width = min(whole, max(0, right - inset - side - M.workLineChevronGap))
+    path.frame = NSRect(x: inset - M.labelBleed, y: y, width: width, height: lineHeight)
+    path.toolTip = width < whole ? file?.path : nil
+    let caps = baseline - roundedAppFont(size: M.typeSecondary).capHeight / 2
+    chevron.frame = NSRect(
+      x: path.frame.maxX + M.workLineChevronGap, y: (caps - side / 2).rounded(), width: side, height: side)
   }
 
   override func updateTrackingAreas() {

@@ -1532,6 +1532,25 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.resultItemsForTesting.map(\.id), [billed.id])
   }
 
+  func testAWorkingRowsFaceIsAliveUntilItsTurnEnds() async throws {
+    try XCTSkipIf(MotionPreferences.reduceMotion, "faces stand still under Reduce Motion")
+    let id = UUID()
+    let row = BolttyAISessionRowView(item: sessionRow("first", id: id, state: nil))
+    row.setShowsFace(true)
+    XCTAssertNil(row.liveFace, "a chat at rest wears its picture")
+
+    row.apply(item: sessionRow("first", id: id, state: .running))
+    XCTAssertEqual(row.liveFace?.emotion, .thinking)
+
+    row.setShowsFace(false)
+    XCTAssertNil(row.liveFace)
+    row.setShowsFace(true)
+    XCTAssertNotNil(row.liveFace, "a row built while its chat works is alive from the start")
+
+    row.apply(item: sessionRow("first", id: id, state: .finished))
+    XCTAssertNil(row.liveFace)
+  }
+
   func testARowScrolledOutFromUnderThePointerStopsBeingHovered() {
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),

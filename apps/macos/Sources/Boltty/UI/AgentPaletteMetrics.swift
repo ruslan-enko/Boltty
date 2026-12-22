@@ -591,7 +591,6 @@ enum AgentPaletteMetrics {
   static let cardKeyHintsCapGap: CGFloat = 3
   static let cardKeyHintsWordsGap: CGFloat = 6
   static var transcriptCardFill: NSColor { PaletteInk.surface }
-  static var transcriptCardHoverFill: NSColor { PaletteInk.surfaceLit }
   static var answerCodeBlockCornerRadius: CGFloat { transcriptBlockCorner }
   static var answerCodeBlockFill: NSColor { transcriptCardFill }
   static var answerCodeBlockVerticalPadding: CGFloat { transcriptBlockPadding }
@@ -670,33 +669,64 @@ enum AgentPaletteMetrics {
   static var previewTurnGapAfterCopy: CGFloat { 36 }
   static var previewAgentMessageSpacing: CGFloat { answerParagraphSpacing }
 
-  static var previewWorkPillHeight: CGFloat { 28 }
-  static let previewWorkPillChevronGap: CGFloat = 5
-  static var previewWorkPillChevronWidth: CGFloat { iconSide(12) }
-  static let previewWorkPillChevronPointSize: CGFloat = 13
-  static let previewWorkPillTextInset: CGFloat = 0
-  static let previewWorkPillTrailingInset: CGFloat = 0
-  static let previewWorkThreadX: CGFloat = 5
-  static let previewWorkThreadWidth: CGFloat = 1.5
-  static var previewWorkThreadFill: NSColor { PaletteInk.secondaryFill }
-  static let previewWorkListInset: CGFloat = 18
-  static var previewWorkPillListTop: CGFloat { previewWorkPillHeight + 2 }
-  static let previewWorkPillListBottomInset: CGFloat = 4
-  static let previewWorkPillSpacingAbove: CGFloat = 14
-  static let previewWorkPillSpacingBelow: CGFloat = 10
+  static let workLineHeight: CGFloat = 28
+  static var workLineFontSize: CGFloat { typeChat }
+  static var workLineIconSide: CGFloat { iconSide(16) }
+  static let workLineIconGap: CGFloat = 8
+  static let labelBleed: CGFloat = 2
+  static var workLineIndent: CGFloat { workLineIconSide + workLineIconGap }
+  static var workLineChevronSide: CGFloat { iconSide(12) }
+  static let workLineChevronGap: CGFloat = 0
+  static let workLineFactGap: CGFloat = 5
+  static let workThreadWidth: CGFloat = 1.5
+  static var workThreadFill: NSColor { PaletteInk.secondaryFill }
+  static let workListTop: CGFloat = 2
+  static let workListGap: CGFloat = 2
+  static let workRunGap: CGFloat = 12
+
+  static let stepCardTop: CGFloat = 4
+  static let stepCardBottom: CGFloat = 8
+  static let stepCardHeadHeight: CGFloat = 36
+  static let stepCardInset: CGFloat = 14
+  static let stepCardTextInset: CGFloat = 12
+  static var stepCardFontSize: CGFloat { typeMeta }
+  static var stepCardWellFill: NSColor { deckWellFill }
+  static let stepCardGlyph: CGFloat = 14
+  static let stepCardButtonSide: CGFloat = 28
+  static let stepCardButtonInset: CGFloat = 6
+  static let stepInputLength = 72
+  static let stepInputLineCap = 6
+  static let stepOutputLineCap = 12
+  static let stepOutcomeGlyph: CGFloat = 13
+  static let stepOutcomeGap: CGFloat = 4
+  static let stepOutcomeHeight: CGFloat = 24
+  static let stepPictureGap: CGFloat = 10
+  static let stepPictureMaxHeight: CGFloat = 240
+  static let stepPictureCornerRadius: CGFloat = 6
+  static let stepDiffLineCap = 12
+  static let stepDiffPadding: CGFloat = 8
+  static let stepDiffBarWidth: CGFloat = 3
+  static let stepDiffNumberInset: CGFloat = 10
+  static let stepDiffNumberGap: CGFloat = 14
+  static let stepDiffTint: CGFloat = 0.14
+  static let stepMoreHeight: CGFloat = 34
 
   static let previewChangesTopMargin: CGFloat = 20
-  static var previewChangesHeaderHeight: CGFloat { 48 }
-  static var previewChangesRowHeight: CGFloat { 36 }
-  static let previewChangesBottomInset: CGFloat = 12
-  static var previewChangesInset: CGFloat { transcriptCardPadding }
-  static let previewChangesDiffInset: CGFloat = 8
+  static let previewChangesHeaderHeight: CGFloat = 68
+  static let previewChangesTile: CGFloat = 40
+  static let previewChangesGlyph: CGFloat = 20
+  static let previewChangesTileGap: CGFloat = 12
+  static var previewChangesTileInset: CGFloat { (previewChangesHeaderHeight - previewChangesTile) / 2 }
+  static let previewChangesTitleGap: CGFloat = 2
+  static let previewChangesRowHeight: CGFloat = 40
+  static let previewChangesListInset: CGFloat = 4
+  static let previewChangesFootHeight: CGFloat = 44
   static var previewChangesCornerRadius: CGFloat { transcriptCardCorner }
-  static var previewChangesRowHoverFill: NSColor { PaletteInk.surface }
-  static var previewChangesDiffFill: NSColor { failureDetailsFill }
+  static var previewChangesRowCornerRadius: CGFloat { transcriptCardCorner - previewChangesListInset }
+  static var previewChangesRowHoverFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.06)) }
   static var previewFileRowHeight: CGFloat { 60 }
   static let previewFileRowsTopMargin: CGFloat = answerParagraphSpacing
-  static var previewFileListInset: CGFloat { turnWorkListInset }
+  static var previewFileListInset: CGFloat { previewChangesListInset }
   static func previewFileListHeight(rows: Int) -> CGFloat {
     rows > 0 ? CGFloat(rows) * previewFileRowHeight + 2 * previewFileListInset : 0
   }
@@ -704,7 +734,7 @@ enum AgentPaletteMetrics {
   static var previewFileCardInset: CGFloat { 10 }
   static let previewFilePageInset: CGFloat = 5
   static var previewFileIconTileCornerRadius: CGFloat { transcriptBlockCorner }
-  static var previewFileCardCornerRadius: CGFloat { transcriptCardCorner - turnWorkListInset }
+  static var previewFileCardCornerRadius: CGFloat { previewChangesRowCornerRadius }
   static var previewFileCardFill: NSColor { .clear }
   static var attachmentCardFill: NSColor { PaletteInk.secondaryFill }
   static var attachmentCardHoverFill: NSColor { PaletteInk.fill }
@@ -717,30 +747,8 @@ enum AgentPaletteMetrics {
   static var previewFileNameFontSize: CGFloat { typeMeta }
   static let previewFileSizeFontSize: CGFloat = typeFootnote
 
-  static var previewActivityRowHeight: CGFloat { 28 }
-  static let previewActivityRowSpacing: CGFloat = 2
-  static let previewActivityBlockSpacing: CGFloat = 6
-  static let previewActivityRowsTopMargin: CGFloat = 6
-  static var previewActivityGlyphSize: CGFloat { iconSide(16) }
   static let previewActivityGlyphPointSize: CGFloat = 16
-  static var previewActivityNameFontSize: CGFloat { previewBodyFontSize }
   static var previewActivityDetailFontSize: CGFloat { answerCodeFontSize }
-  /// Pinned: the measure ceils a bounding box while the label uses the font's
-  /// leading, which clipped the last line of monospaced output.
-  static var previewActivityDetailLineHeight: CGFloat { answerCodeBlockLineHeight }
-  static let previewActivityInputSpacing: CGFloat = 6
-  static let previewActivityInputLineCap = 6
-  static var previewActivityThoughtLineHeight: CGFloat { previewAnswerLineHeight }
-  static var previewActivityBlockHeadHeight: CGFloat { 36 }
-  static let previewActivityBlockInset: CGFloat = 12
-  static var previewActivityBlockCornerRadius: CGFloat { answerCodeBlockCornerRadius }
-  static var previewActivityBlockFill: NSColor { answerCodeBlockFill }
-  static var previewActivityBlockHoverFill: NSColor { transcriptCardHoverFill }
-  static let previewActivityDetailLineCap = 12
-  static let previewActivityPictureGap: CGFloat = 10
-  static let previewActivityPictureMaxHeight: CGFloat = 240
-  static var previewActivityPictureCornerRadius: CGFloat { 6 }
-  static let previewActivityDiffLineCap = 80
   static var previewDiffAddedInk: NSColor { ColorScale.green.color(300) }
   static var previewDiffRemovedInk: NSColor { BolttyBrand.failureOnGlass }
 
@@ -759,7 +767,6 @@ enum AgentPaletteMetrics {
   static let backgroundWorkDotGap: CGFloat = 10
   static var backgroundWorkDotInk: NSColor { previewDiffAddedInk }
   static var workingEyesBox: CGSize { CGSize(width: 22, height: 18) }
-  static let workingLineListTop: CGFloat = 4
   static var workingEyeSize: CGSize { CGSize(width: 3, height: 6) }
   static var workingEyeSpacing: CGFloat { 4 }
   static var workingEyesOrbit: CGFloat { 2.5 }
@@ -770,8 +777,6 @@ enum AgentPaletteMetrics {
   static var deckCardCornerRadius: CGFloat { transcriptCardCorner }
   static let deckGlyph: CGFloat = 16
   static let deckBodyIndent: CGFloat = 26
-  static var deckWellCornerRadius: CGFloat { transcriptBlockCorner }
-  static var deckWellPadding: NSEdgeInsets { NSEdgeInsets(top: transcriptBlockPadding - 2, left: transcriptBlockPadding, bottom: transcriptBlockPadding - 2, right: transcriptBlockPadding) }
   static var deckWellFill: NSColor { NSColor.black.withAlphaComponent(0.3) }
   static let deckActionIcon: CGFloat = 14
   static let deckActionIconGap: CGFloat = 6
@@ -795,25 +800,8 @@ enum AgentPaletteMetrics {
   static let deckPlanDropLinger: TimeInterval = 2.5
   static var deckPlanChosenFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.06)) }
 
-  static let turnWorkHeight: CGFloat = 30
-  static let turnWorkChevronGap: CGFloat = 4
-  static let turnWorkPanelGap: CGFloat = 12
-  static var turnWorkPanelFill: NSColor { transcriptCardFill }
-  static var turnWorkRuleFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.07)) }
   static let turnWorkTopGap: CGFloat = 14
-  static let turnWorkAnswerGap: CGFloat = 16
-  static var turnWorkCornerRadius: CGFloat { transcriptCardCorner }
-  static let turnWorkGap: CGFloat = 10
-  static let turnWorkGlyph: CGFloat = 14
-  static let turnWorkFontSize: CGFloat = 14
-  static let turnWorkStepHeight: CGFloat = 40
-  static var turnWorkStepInset: CGFloat { transcriptCardPadding - turnWorkListInset }
-  static var turnWorkStepCornerRadius: CGFloat { transcriptCardCorner - turnWorkListInset }
-  static let turnWorkListInset: CGFloat = 4
-  static var turnWorkCardFill: NSColor { NSColor.white.withAlphaComponent(PaletteInk.contrasted(0.06)) }
-  static let turnWorkCardPadding: CGFloat = 16
-  static let turnWorkOutputLines = 12
-  static let turnWorkThoughtLines = 8
+  static let turnWorkAnswerGap: CGFloat = 12
 
   static let headerAgentLineFontSize: CGFloat = 12
 

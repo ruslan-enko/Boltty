@@ -1173,9 +1173,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       if known == nil { lock.withLock { sessions[sessionID]?.textSegment += 1 } }
       let name = known?.name ?? ACPToolCall.name(of: update) ?? "tool"
       let edits = update.array("content").filter { $0.string("type") == "diff" }
-      let diff = FileDiff.joined(edits.compactMap { edit in
-        edit.string("newText").flatMap { FileDiff.between(edit.string("oldText"), $0) }
-      }) ?? FileDiff.forTool(name, input: input)
+      let diff = FileDiff.joined(edits.compactMap(ACPToolCall.diff(of:))) ?? FileDiff.forTool(name, input: input)
       var activity = AgentActivity(
         id: id,
         name: name,
@@ -1189,9 +1187,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
         exitCode: state == .running ? nil : ACPToolCall.exitCode(of: update)
       )
       activity.fileDiffs = FileDiff.perFile(edits.compactMap { edit in
-        edit.string("path").map { path in
-          (path, edit.string("newText").flatMap { FileDiff.between(edit.string("oldText"), $0) })
-        }
+        edit.string("path").map { ($0, ACPToolCall.diff(of: edit)) }
       })
       if known == nil { activity.startedAt = Date() }
       if state != .running { activity.endedAt = Date() }
@@ -1375,6 +1371,19 @@ enum ACPToolCall {
     while let line = lines.first, line.isEmpty || marks.contains(where: { line.hasPrefix($0) }) { lines = lines.dropFirst() }
     if lines.first == "Command output:" { lines = lines.dropFirst() }
     return lines.joined(separator: "\n")
+  }
+
+  static func diff(of edit: JSONObject) -> FileDiff? {
+    guard let new = edit.string("newText") else { return nil }
+    let details = edit.object("_meta")?.array("details") ?? []
+    let placed = details.compactMap { detail -> FileDiff? in
+      guard let old = detail.string("old_string"), let new = detail.string("new_string"),
+            let oldLine = detail.int("old_line"), let newLine = detail.int("new_line") else { return nil }
+      return old.isEmpty
+        ? FileDiff.between(nil, new, isNewFile: true) : FileDiff.between(old, new, at: .init(old: oldLine, new: newLine))
+    }
+    if !details.isEmpty, placed.count == details.count { return FileDiff.joined(placed) }
+    return FileDiff.between(edit.string("oldText"), new)
   }
 
   static func output(of update: JSONObject) -> String? {

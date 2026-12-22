@@ -1,21 +1,21 @@
 import AppKit
 
 final class PaletteDeckView: NSView {
-  typealias M = AgentPaletteMetrics
-
   var onResize: (() -> Void)?
-  var onAsk: ((String) -> Void)?
+  var onAsk: ((String) -> Void)? {
+    didSet { list.onAsk = onAsk }
+  }
 
   private(set) var hostsQuestion = false
   private(set) var isDoneOpen = false
   private var steps: [AgentActivity] = []
   private var words = ""
-  private var openStep: String?
+  private var toggled: Set<String> = []
   private var startedAt: Date?
-  private let line = PaletteTurnWorkView()
+  private let list = PaletteActivityGroupView(activities: [], expanded: [])
   private var shownHeight: CGFloat = 0
 
-  var textForTesting: String { line.textForTesting }
+  var textForTesting: String { head.words + " " + head.fact.string }
 
   override var isFlipped: Bool { true }
 
@@ -23,19 +23,22 @@ final class PaletteDeckView: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    addSubview(line)
+    addSubview(list)
     NSLayoutConstraint.activate([
-      line.leadingAnchor.constraint(equalTo: leadingAnchor),
-      line.trailingAnchor.constraint(equalTo: trailingAnchor),
-      line.topAnchor.constraint(equalTo: topAnchor),
-      line.bottomAnchor.constraint(equalTo: bottomAnchor),
+      list.leadingAnchor.constraint(equalTo: leadingAnchor),
+      list.trailingAnchor.constraint(equalTo: trailingAnchor),
+      list.topAnchor.constraint(equalTo: topAnchor),
+      list.bottomAnchor.constraint(equalTo: bottomAnchor),
     ])
-    line.onToggle = { [weak self] _ in self?.toggleDone() }
-    line.onOpenStep = { [weak self] _, step in
-      self?.openStep = step
-      self?.applyContent()
+    list.onToggle = { [weak self] id in
+      guard let self else { return }
+      if id == PaletteActivityGroupView.liveID {
+        self.toggleDone()
+      } else {
+        if self.toggled.remove(id) == nil { self.toggled.insert(id) }
+        self.applyContent()
+      }
     }
-    line.onAsk = { [weak self] in self?.onAsk?($0) }
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
     setAccessibilityLabel(String(localized: "Work in progress"))
@@ -50,13 +53,12 @@ final class PaletteDeckView: NSView {
     steps = work
     words = said ?? ChatTimeline.liveWords(work)
     if steps.isEmpty { isDoneOpen = false }
-    if let openStep, !steps.contains(where: { $0.id == openStep }) { self.openStep = nil }
     applyContent()
   }
 
   func reset() {
     isDoneOpen = false
-    openStep = nil
+    toggled = []
     startedAt = nil
   }
 
@@ -70,18 +72,23 @@ final class PaletteDeckView: NSView {
 
   func tick() { applyContent() }
 
+  private var head: PaletteWorkLine.Content {
+    let seconds = max(1, Int(Date().timeIntervalSince(startedAt ?? Date()).rounded()))
+    return PaletteWorkLine.Content(
+      spins: true, words: words,
+      fact: PaletteActivityRowView.quietFact(PaletteTurnWork.duration(seconds)),
+      opens: !steps.isEmpty, isOpen: isDoneOpen)
+  }
+
   private func applyContent() {
-    let work = PaletteTurnWork(
-      id: "live", startedAt: startedAt ?? Date(), endedAt: Date(), steps: steps, isOpen: isDoneOpen,
-      liveWords: words)
-    line.apply(work, openStep: openStep)
+    list.apply(steps, expanded: toggled, live: head)
     fit(width: bounds.width)
   }
 
   func fit(width: CGFloat) {
     guard width > 0 else { return }
-    line.fit(width: width)
-    let height = line.fittingHeight
+    let height = PaletteActivityGroupView.height(for: steps, width: width, expanded: toggled, live: head)
+    list.setWidth(width, height: height)
     guard abs(shownHeight - height) > 0.5 else { return }
     shownHeight = height
     onResize?()
