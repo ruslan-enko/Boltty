@@ -2,12 +2,21 @@
 
 What changed from release to release. The newest is at the top.
 
-## Unreleased
+## 0.28.0
 
 - Boltty has a light theme. Settings › General › Appearance › Theme has Light, Dark and
   Auto, which follows the Mac and is what Boltty starts with. The panel, its menus and
   Settings change at once, and the Sky and Space backdrops have a daylight of their own.
-- The Dark backdrop is now called Solid, since it is light on the light theme.
+- An agent's work reads as plain lines: one for a run of it, opening to a line per step,
+  and only a step you open is a card. A finished turn folds to its answer under "Worked
+  for 41s".
+- An edit shows its changed lines with the file's own line numbers.
+- The files a turn changed stand in one card, with Undo and View Changes.
+- A command's output is cut to its last lines, where the result or the error is.
+- The panel wears one glass in every state. There is a new Solid backdrop, and Standard
+  is now called Glass.
+- Settings no longer names an agent whose plan is used up as the one that takes the next
+  chat, and going on in another agent stops the old one's background work showing.
 
 ## 0.27.0
 
