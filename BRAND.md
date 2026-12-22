@@ -51,8 +51,8 @@ light one). Glass of 20% translucency with a neutral shadow.
 - Leave at least a quarter of its width clear on every side.
 - The icon's face is the logo's, not an agent's. Each agent wears its own face, and
   those faces' gradients are the agents' colours, not the brand's. The app icon can
-  be worn as an agent's face instead (Settings › General); that is the agent's, never
-  the logo.
+  be an agent's instead (Settings › General): the same drawing with that agent's shape
+  in one colour. It is the agent's, never the logo.
 
 ## Colour
 
