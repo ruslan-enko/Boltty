@@ -173,13 +173,13 @@ final class AgentPaletteViewTests: XCTestCase {
 
     var opened: UUID?
     var submitted: PromptDraft?
-    view.onOpenSession = { opened = $0 }
+    view.onListEvent = { if case let .open(id) = $0 { opened = id } }
     view.onSubmit = { submitted = $0 }
 
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     )
-    XCTAssertEqual(view.selectedResultIndexForTesting, 0)
+    XCTAssertEqual((view.chatList.picker.selectedIndex ?? -1), 0)
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     )
@@ -465,7 +465,7 @@ final class AgentPaletteViewTests: XCTestCase {
                               state: .finished, body: "Saved reply"))
     _ = view.textView(view.field, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
     XCTAssertTrue(view.isResultsExpandedForTesting)
-    XCTAssertEqual(view.selectedResultIndexForTesting, 1)
+    XCTAssertEqual((view.chatList.picker.selectedIndex ?? -1), 1)
     XCTAssertFalse(view.isAddressingForTesting)
     _ = view.textView(view.field, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
     XCTAssertFalse(view.isResultsExpandedForTesting)
@@ -870,7 +870,7 @@ final class AgentPaletteViewTests: XCTestCase {
         XCTAssertFalse(text.contains(name), "\"\(text)\" names \(name)")
       }
     }
-    XCTAssertEqual(view.promptPlaceholderForTesting, AgentPaletteView.steerPlaceholder, "a running turn is steered")
+    XCTAssertEqual(view.promptPlaceholderForTesting, "Steer the next step…", "a running turn is steered")
     XCTAssertTrue(view.stopTooltipForTesting?.localizedCaseInsensitiveContains("this turn is lost") == true)
   }
 
@@ -982,7 +982,7 @@ final class AgentPaletteViewTests: XCTestCase {
     view.setSessions([.row("claude", .claude)], activeSessionID: nil)
 
     _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    XCTAssertEqual(view.selectedResultIndexForTesting, 0)
+    XCTAssertEqual((view.chatList.picker.selectedIndex ?? -1), 0)
 
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveUp(_:)))
@@ -1010,7 +1010,7 @@ final class AgentPaletteViewTests: XCTestCase {
     view.layoutSubtreeIfNeeded()
 
     let card = try XCTUnwrap(
-      view.resultsStackForTesting.arrangedSubviews
+      view.chatList.stackForTesting.arrangedSubviews
         .compactMap { $0 as? BolttyAINoAgentsView }
         .first,
       "the no-agents card is what the palette shows when nothing can be driven"
@@ -1049,7 +1049,7 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.mode, .search)
     XCTAssertTrue(view.fieldIsQuery)
     XCTAssertTrue(view.isResultsExpandedForTesting)
-    XCTAssertEqual(view.resultItemsForTesting.map(\.id), [shell.id])
+    XCTAssertEqual(view.chatList.picker.rows.map(\.id), [shell.id])
     XCTAssertEqual(view.field.string, "login")
   }
 
@@ -1064,8 +1064,8 @@ final class AgentPaletteViewTests: XCTestCase {
     view.textDidChange(Notification(name: NSText.didChangeNotification, object: view.field))
 
     XCTAssertEqual(view.mode, .search)
-    XCTAssertTrue(view.resultItemsForTesting.isEmpty)
-    XCTAssertEqual(view.emptyResultsTitleForTesting, "Send as new prompt")
+    XCTAssertTrue(view.chatList.picker.rows.isEmpty)
+    XCTAssertEqual(view.chatList.emptyTitleForTesting, "Send as new prompt")
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     )
@@ -1370,7 +1370,7 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     )
-    let before = view.resultRowViewsForTesting
+    let before = view.chatList.rowViewsForTesting
     XCTAssertEqual(before.count, 2)
 
     view.setSessions([
@@ -1378,7 +1378,7 @@ final class AgentPaletteViewTests: XCTestCase {
       sessionRow("write docs", id: second, state: nil),
     ])
 
-    let after = view.resultRowViewsForTesting
+    let after = view.chatList.rowViewsForTesting
     XCTAssertEqual(after.count, 2)
     XCTAssertTrue(after[0] === before[0], "the row for a conversation outlives its state")
     XCTAssertTrue(after[1] === before[1])
@@ -1397,7 +1397,7 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     )
-    let keptRow = view.resultRowViewsForTesting[0]
+    let keptRow = view.chatList.rowViewsForTesting[0]
 
     let arrives = UUID()
     view.setSessions([
@@ -1405,7 +1405,7 @@ final class AgentPaletteViewTests: XCTestCase {
       sessionRow("arrives", id: arrives, state: nil),
     ])
 
-    let rows = view.resultRowViewsForTesting
+    let rows = view.chatList.rowViewsForTesting
     XCTAssertEqual(rows.count, 2)
     XCTAssertEqual(rows[0].item.id, arrives)
     XCTAssertTrue(rows[1] === keptRow)
@@ -1423,20 +1423,20 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     )
-    let secondRow = view.resultRowViewsForTesting[1]
+    let secondRow = view.chatList.rowViewsForTesting[1]
 
     view.setSessions([
       sessionRow("second", id: second, state: .running),
       sessionRow("first", id: first, state: nil),
     ])
 
-    let rows = view.resultRowViewsForTesting
+    let rows = view.chatList.rowViewsForTesting
     XCTAssertEqual(rows.map(\.item.id), [first, second], "the row the pointer is on does not move")
     XCTAssertTrue(rows[1] === secondRow, "the same row, drawing its new state")
     XCTAssertEqual(rows[1].item.state, .running)
 
     var confirmed: UUID?
-    view.onOpenSession = { confirmed = $0 }
+    view.onListEvent = { if case let .open(id) = $0 { confirmed = id } }
     rows[1].onActivate?()
     XCTAssertEqual(confirmed, second, "activation follows the conversation, not the slot")
 
@@ -1449,7 +1449,7 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     )
-    XCTAssertEqual(view.resultRowViewsForTesting.map(\.item.id), [second, first], "reopened, the true order")
+    XCTAssertEqual(view.chatList.rowViewsForTesting.map(\.item.id), [second, first], "reopened, the true order")
   }
 
   func testRowsDrawTheTitleAndTheLastMessage() {
@@ -1485,8 +1485,8 @@ final class AgentPaletteViewTests: XCTestCase {
     )
     view.openSwitcher()
 
-    XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["У да привіт"])
-    XCTAssertEqual(view.resultItemsForTesting.map(\.subtitle), ["Привіт! Чим допомогти?"])
+    XCTAssertEqual(view.chatList.picker.rows.map(\.title), ["У да привіт"])
+    XCTAssertEqual(view.chatList.picker.rows.map(\.subtitle), ["Привіт! Чим допомогти?"])
   }
 
   func testUseInFollowUpAttachesTheFileToTheDraft() {
@@ -1529,7 +1529,7 @@ final class AgentPaletteViewTests: XCTestCase {
     view.textDidChange(Notification(name: NSText.didChangeNotification, object: view.field))
 
     XCTAssertEqual(view.mode, .search)
-    XCTAssertEqual(view.resultItemsForTesting.map(\.id), [billed.id])
+    XCTAssertEqual(view.chatList.picker.rows.map(\.id), [billed.id])
   }
 
   func testARowScrolledOutFromUnderThePointerStopsBeingHovered() {
@@ -1812,9 +1812,9 @@ final class AgentPaletteViewTests: XCTestCase {
 
     openHistory(view)
 
-    XCTAssertEqual(view.historyHeadingsForTesting, ["No Folder"])
-    XCTAssertFalse(view.historyTabsForTesting.isHidden)
-    XCTAssertEqual(view.historyTabsForTesting.page, .chats, "nothing waits, so the list opens on Chats")
+    XCTAssertEqual(view.chatList.headingsForTesting, ["No Folder"])
+    XCTAssertFalse(view.chatList.pages.isHidden)
+    XCTAssertEqual(view.chatList.pages.page, .chats, "nothing waits, so the list opens on Chats")
   }
 
   func testTheShellsSpringDoesNotCountTimeTheMainThreadWasHeld() {
@@ -1850,7 +1850,7 @@ final class AgentPaletteViewTests: XCTestCase {
 
     openHistory(view)
 
-    XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["mine"])
+    XCTAssertEqual(view.chatList.picker.rows.map(\.title), ["mine"])
   }
 
   func testASecondAgentSwitchedOnBringsAllAndItsChatsBack() {
@@ -1864,7 +1864,7 @@ final class AgentPaletteViewTests: XCTestCase {
 
     view.setListedAgents([.claude, .codex])
 
-    XCTAssertEqual(Set(view.resultItemsForTesting.map(\.title)), ["mine", "other"])
+    XCTAssertEqual(Set(view.chatList.picker.rows.map(\.title)), ["mine", "other"])
   }
 
   func testAnEmptyHistorySaysThereAreNoChats() {
@@ -1872,8 +1872,7 @@ final class AgentPaletteViewTests: XCTestCase {
     view.setSessions([], activeSessionID: nil)
     openHistory(view)
 
-    XCTAssertNil(view.activeHistoryAgent)
-    XCTAssertEqual(view.emptyResultsTitleForTesting, "No chats yet")
+    XCTAssertEqual(view.chatList.emptyTitleForTesting, "No chats yet")
   }
 
   func testSearchDropsTheHistoryChrome() {
@@ -1883,15 +1882,15 @@ final class AgentPaletteViewTests: XCTestCase {
       .row("write docs", .codex)
     ], activeSessionID: nil)
     openHistory(view)
-    XCTAssertFalse(view.historyHeadingsForTesting.isEmpty)
+    XCTAssertFalse(view.chatList.headingsForTesting.isEmpty)
 
     view.field.setDraft(PromptDraft("login"))
     view.textDidChange(Notification(name: NSText.didChangeNotification, object: view.field))
 
     XCTAssertEqual(view.mode, .search)
-    XCTAssertTrue(view.historyTabsForTesting.isHidden)
-    XCTAssertTrue(view.historyHeadingsForTesting.isEmpty)
-    XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["fix login"])
+    XCTAssertTrue(view.chatList.pages.isHidden)
+    XCTAssertTrue(view.chatList.headingsForTesting.isEmpty)
+    XCTAssertEqual(view.chatList.picker.rows.map(\.title), ["fix login"])
   }
 
   func testFolderHeadingsAreStepsInTheKeyboardWalk() {
@@ -1903,20 +1902,20 @@ final class AgentPaletteViewTests: XCTestCase {
     view.setSessions([today, yesterday], activeSessionID: nil)
     openHistory(view)
 
-    XCTAssertEqual(view.historyHeadingsForTesting.count, 2)
-    XCTAssertEqual(view.selectedResultIndexForTesting, 0)
+    XCTAssertEqual(view.chatList.headingsForTesting.count, 2)
+    XCTAssertEqual((view.chatList.picker.selectedIndex ?? -1), 0)
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     )
-    XCTAssertEqual(view.selectedResultIndexForTesting, -1, "the next folder's heading is chosen")
+    XCTAssertEqual((view.chatList.picker.selectedIndex ?? -1), -1, "the next folder's heading is chosen")
     _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
-    XCTAssertEqual(view.resultItemsForTesting.map(\.title), ["today"], "Return folds the chosen folder")
+    XCTAssertEqual(view.chatList.picker.rows.map(\.title), ["today"], "Return folds the chosen folder")
     _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertNewline(_:)))
     XCTAssertTrue(
       view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     )
-    XCTAssertEqual(view.selectedResultIndexForTesting, 1)
-    XCTAssertEqual(view.resultItemsForTesting[1].title, "yesterday")
+    XCTAssertEqual((view.chatList.picker.selectedIndex ?? -1), 1)
+    XCTAssertEqual(view.chatList.picker.rows[1].title, "yesterday")
   }
 }
 
@@ -1929,27 +1928,27 @@ extension AgentPaletteViewTests {
     let view = makeScreenSizedView()
     view.setSessions([.row("claude work", .claude), .row("codex work", .codex)], activeSessionID: nil)
     openHistory(view)
-    XCTAssertEqual(view.historyTabsForTesting.page, .chats)
+    XCTAssertEqual(view.chatList.pages.page, .chats)
 
     XCTAssertTrue(press(#selector(NSResponder.moveRight(_:)), in: view))
-    XCTAssertEqual(view.historyTabsForTesting.page, .automations)
+    XCTAssertEqual(view.chatList.pages.page, .automations)
 
     XCTAssertTrue(press(#selector(NSResponder.moveLeft(_:)), in: view))
     XCTAssertTrue(press(#selector(NSResponder.moveLeft(_:)), in: view))
-    XCTAssertEqual(view.historyTabsForTesting.page, .now)
+    XCTAssertEqual(view.chatList.pages.page, .now)
   }
 
   func testArrowsMoveTheCaretInASearch() {
     let view = makeScreenSizedView()
     view.setSessions([.row("fix login", .claude)], activeSessionID: nil)
     openHistory(view)
-    let before = view.historyTabsForTesting.page
+    let before = view.chatList.pages.page
     view.field.setDraft(PromptDraft("login"))
     view.textDidChange(Notification(name: NSText.didChangeNotification, object: view.field))
 
     XCTAssertFalse(press(#selector(NSResponder.moveRight(_:)), in: view))
     XCTAssertFalse(press(#selector(NSResponder.moveLeft(_:)), in: view))
-    XCTAssertEqual(view.historyTabsForTesting.page, before, "the arrows moved the caret, not the page")
+    XCTAssertEqual(view.chatList.pages.page, before, "the arrows moved the caret, not the page")
   }
 
   func testArrowsAreTheFieldsWhileTheHistoryIsClosed() {
@@ -1969,7 +1968,7 @@ extension AgentPaletteViewTests {
     openHistory(view)
     view.cancelAllAnimationsAndSettle()
     view.layoutSubtreeIfNeeded()
-    let list = view.resultsStackForTesting
+    let list = view.chatList.stackForTesting
     let clip = try XCTUnwrap(list.superview as? NSClipView)
     func built() -> [BolttyAISessionRowView] {
       list.subviews.compactMap { $0 as? BolttyAISessionRowView }
@@ -1981,14 +1980,14 @@ extension AgentPaletteViewTests {
       return row
     }
 
-    XCTAssertEqual(view.resultItemsForTesting.count, 300)
+    XCTAssertEqual(view.chatList.picker.rows.count, 300)
     XCTAssertLessThan(built().count, 40, "only the rows within reach of the card")
     _ = try shown(chats[0])
 
     for _ in 0..<80 {
       _ = view.textView(view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     }
-    XCTAssertEqual(view.selectedResultIndexForTesting, 60, "60 chats and the 20 folders' headings between them")
+    XCTAssertEqual((view.chatList.picker.selectedIndex ?? -1), 60, "60 chats and the 20 folders' headings between them")
     XCTAssertGreaterThan(try shown(chats[60]).highlightFillAlphaForTesting, 0.05, "and lit as chosen")
 
     clip.scroll(to: NSPoint(x: 0, y: list.frame.height - clip.bounds.height))
@@ -2013,8 +2012,6 @@ extension AgentPaletteViewTests {
   }
 
   func testWhereNoAgentSpeaksAnAgentsFaceStands() {
-    XCTAssertEqual(
-      BolttyAIEmptyResultsView(emptyHistoryFor: .grok).mascotLookForTesting, MascotLook.face(for: .grok))
     XCTAssertEqual(
       BolttyAIEmptyResultsView(query: "nothing", agent: .codex).mascotLookForTesting, MascotLook.face(for: .codex))
     XCTAssertEqual(BolttyAIEmptyResultsView(query: "").mascotLookForTesting, MascotLook.face(for: nil))
@@ -2080,7 +2077,7 @@ extension AgentPaletteViewTests {
     ], activeSessionID: nil)
     openHistory(view)
     for page in HistoryPage.allCases {
-      view.historyTabsForTesting.onSelect?(page)
+      view.chatList.pages.onSelect?(page)
       view.cancelAllAnimationsAndSettle()
       view.layoutSubtreeIfNeeded()
       view.window?.displayIfNeeded()

@@ -19,25 +19,23 @@ extension ChatWorkspaceCoordinator {
       run.skipped = .folderGone
       return run
     }
-    let launchable = launchableProviderIDs()
     let providerID: String
     if let fixed = automation.providerID {
-      guard launchable.contains(fixed) else {
+      guard routing.ready.contains(fixed) else {
         run.skipped = .noAgent
         return run
       }
-      guard !isSpent(fixed, now: now) else {
+      guard !routing.isSpent(fixed, now: now) else {
         run.skipped = .agentSpent
         return run
       }
       providerID = fixed
     } else {
-      let order = routingOrder()
-      guard !order.isEmpty else {
+      guard !routing.ready.isEmpty else {
         run.skipped = .noAgent
         return run
       }
-      guard let fresh = order.first(where: { !isSpent($0, now: now) }) else {
+      guard let fresh = routing.nextWithPlanLeft(now: now) else {
         run.skipped = .agentSpent
         return run
       }

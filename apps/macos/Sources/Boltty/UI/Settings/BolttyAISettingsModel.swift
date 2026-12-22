@@ -219,29 +219,7 @@ final class BolttyAISettingsModel: ObservableObject {
     }
   }
 
-  private var routableAgents: [AgentId] {
-    let ready = Set(engine.registry.ready.map(\.provider))
-    return enabledAdapters.filter(ready.contains)
-  }
-
-  var routingStandings: [AgentRouting.Standing] {
-    let candidates = routableAgents.map(\.rawValue)
-    let usage = engine.usageByProvider
-    return AgentRouting.ranked(
-      candidates: candidates,
-      usage: usage,
-      sticky: engine.store.orderedConversations.first { !$0.isAskBoltty }?.providerID,
-      preferred: defaultAgent.rawValue
-    ).map { AgentRouting.standing(of: $0, usage: usage[$0]) }
-  }
-
-  var nextChatAgent: AgentId? {
-    if routesAutomatically {
-      return routingStandings.first.flatMap { AgentId(rawValue: $0.providerID) }
-    }
-    let ready = routableAgents
-    return ready.contains(defaultAgent) ? defaultAgent : ready.first
-  }
+  var nextChatAgent: AgentId? { engine.routing.next().flatMap(AgentId.init(rawValue:)) }
 
   func refreshRouting() async {
     await engine.refreshUsage()

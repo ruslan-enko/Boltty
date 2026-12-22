@@ -115,7 +115,7 @@ final class BolttyAILaunchTests: XCTestCase {
     let engine = ConversationEngine(store: store, client: client)
     await engine.refreshAvailability()
     let chat = ChatWorkspaceCoordinator(store: store, engine: engine)
-    chat.isProviderEnabled = { _ in false }
+    chat.routing.isEnabled = { _ in false }
 
     XCTAssertNil(chat.startConversation(prompt: "hello", id: UUID(), workingDirectory: chat.defaultWorkingDirectory()))
   }
@@ -140,7 +140,7 @@ final class BolttyAILaunchTests: XCTestCase {
     let engine = ConversationEngine(store: store, registry: AgentRegistry(clients: [claude, codex]))
     await engine.refreshAvailability()
     let chat = ChatWorkspaceCoordinator(store: store, engine: engine)
-    chat.preferredProviderID = { AgentId.codex.rawValue }
+    chat.routing.preferred = { AgentId.codex.rawValue }
     chat.agentPreferences = { AgentPreferences(model: $0 == AgentId.codex.rawValue ? "gpt-6" : "sonnet") }
 
     let preferredID = try XCTUnwrap(chat.startConversation(prompt: "first", id: UUID(), workingDirectory: chat.defaultWorkingDirectory()))
@@ -165,8 +165,8 @@ final class BolttyAILaunchTests: XCTestCase {
     await engine.refreshAvailability()
     let chat = ChatWorkspaceCoordinator(store: store, engine: engine)
 
-    XCTAssertEqual(chat.automaticProviderID(), AgentId.grok.rawValue)
-    chat.isProviderEnabled = { $0 != AgentId.grok.rawValue }
-    XCTAssertNil(chat.automaticProviderID())
+    XCTAssertEqual(chat.routing.next(), AgentId.grok.rawValue)
+    chat.routing.isEnabled = { $0 != AgentId.grok.rawValue }
+    XCTAssertNil(chat.routing.next())
   }
 }

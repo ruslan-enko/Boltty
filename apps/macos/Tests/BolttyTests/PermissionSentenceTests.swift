@@ -81,7 +81,7 @@ final class PermissionDisclosureTests: XCTestCase {
     XCTAssertEqual(bar.returnTitleForTesting, "Deny")
 
     var sent: [String] = []
-    card.onAnswer = { _, values in sent = values }
+    card.onAnswer = { _, answer in sent = answer.values }
     bar.pressForTesting(0)
     XCTAssertEqual(sent, ["once"], "a button sends its answer's own word")
   }
@@ -568,7 +568,7 @@ final class PlanCardTests: XCTestCase {
     let card = card()
     let bar = try XCTUnwrap(card.approvalBarForTesting)
     var sent: [[String]] = []
-    card.onAnswer = { _, values in sent.append(values) }
+    card.onAnswer = { _, answer in sent.append(answer.values) }
 
     bar.pressForTesting(0)
     bar.pressForTesting(1)
@@ -584,7 +584,7 @@ final class PlanCardTests: XCTestCase {
     let card = card()
     let bar = try XCTUnwrap(card.approvalBarForTesting)
     var sent: [[String]] = []
-    card.onAnswer = { _, values in sent.append(values) }
+    card.onAnswer = { _, answer in sent.append(answer.values) }
     let pasteboard = NSPasteboard.general
     let saved = pasteboard.string(forType: .string)
     defer {
@@ -614,8 +614,8 @@ final class PlanCardTests: XCTestCase {
     XCTAssertEqual(plan.refusing(with: "smaller"), .plan(.requestChanges, words: "smaller"))
     XCTAssertEqual(plan.refusalWords, "Request Changes", "as the button says it")
     XCTAssertEqual(
-      AgentPaletteView.composerPlaceholder(for: BolttyAISessionPreview(
-        id: UUID(), title: "Chat", agent: .grok, state: .blocked, body: "", question: plan)),
+      ComposerFoot(.init(surface: .init(hasChat: true), chat: BolttyAISessionPreview(
+        id: UUID(), title: "Chat", agent: .grok, state: .blocked, body: "", question: plan))).placeholder,
       "Or tell Grok what to change")
   }
 }

@@ -271,6 +271,40 @@ final class ForkInAnotherAgentTests: XCTestCase {
     XCTAssertTrue(first.contains("go on from there rather than start over"))
   }
 
+  private func chatWithWorkBehindIt(_ session: String) async throws -> UUID {
+    let id = claudeChat([
+      said("q1", .user, "Start the server", at: 1), said("a1", .agent, "Started", at: 2),
+    ])
+    store.attachRemoteSession(session, to: id, model: nil)
+    claude.emit(.backgroundWork(
+      sessionID: session, tasks: [BackgroundTask(id: "t1", kind: .command, summary: "npm run dev")]))
+    try await waitUntil { self.engine.backgroundWork[id]?.isEmpty == false }
+    return id
+  }
+
+  func testWorkLeftRunningGoesWithTheSessionHoweverTheChatLeavesIt() async throws {
+    engine.start()
+    try await waitUntil { self.claude.isStreaming }
+
+    let switched = try await chatWithWorkBehindIt("s1")
+    _ = try XCTUnwrap(chat.switchAgent(switched, to: AgentId.codex.rawValue))
+    XCTAssertNil(engine.backgroundWork[switched], "the agent it was running under is gone")
+
+    let forgotten = try await chatWithWorkBehindIt("s2")
+    engine.forgetConversation(id: forgotten)
+    XCTAssertNil(engine.backgroundWork[forgotten])
+
+    let deleted = try await chatWithWorkBehindIt("s3")
+    await engine.deleteConversation(id: deleted)
+    XCTAssertNil(engine.backgroundWork[deleted])
+
+    let cleared = try await chatWithWorkBehindIt("s4")
+    engine.deleteAllConversations()
+    XCTAssertNil(engine.backgroundWork[cleared])
+
+    try await waitUntil { Set(self.claude.released) == ["s1", "s2", "s3", "s4"] }
+  }
+
   func testAChatGoesOnByItselfOnceItsLimitResets() async throws {
     let source = claudeChat([
       said("q1", .user, "Fix the parser", at: 1), said("a1", .agent, "Fixed", at: 2),

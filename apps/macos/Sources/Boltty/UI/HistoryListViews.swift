@@ -37,7 +37,6 @@ enum HistoryListMetrics {
   static let questionMaxLines = 2
   static let buttonHeight: CGFloat = 30
   static let buttonGap: CGFloat = 8
-  static let inlineOptionLimit = 3
   static let messageLineHeight: CGFloat = 80
 
   static var wellFill: NSColor { NSColor.black.withAlphaComponent(0.34) }
@@ -157,12 +156,6 @@ final class HistoryNowCardView: NSView {
     question.kind == .permission ? (question.detail ?? question.prompt) : question.prompt
   }
 
-  /// Options as buttons only when they say everything: no explanation, one choice, no own words.
-  static func answersInline(_ question: AgentQuestion) -> Bool {
-    question.kind == .question && question.detail == nil && !question.allowsMultiple && !question.allowsCustom
-      && (1...HistoryListMetrics.inlineOptionLimit).contains(question.options.count)
-  }
-
   /// Nobody allows what they cannot read whole: past three lines the command stays in the chat.
   static func commandFits(_ question: AgentQuestion, width: CGFloat) -> Bool {
     lines(of: bodyText(for: question), font: NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.typeMeta, weight: .regular),
@@ -234,7 +227,7 @@ final class HistoryNowCardView: NSView {
         allow.helpShortcut = "⌘↵"
       }
       allow.identifier = NSUserInterfaceItemIdentifier("allow")
-    case .question where Self.answersInline(question):
+    case .question where question.answersAtAGlance:
       for option in question.options {
         addButton(option.label) { [weak self] in
           guard let self, let answer = question.answer(choosing: [option.value]) else { return }
@@ -329,7 +322,7 @@ final class HistoryNowCardView: NSView {
     }
 
     y += HistoryListMetrics.cardGap
-    if question.map(Self.answersInline) == true {
+    if question?.answersAtAGlance == true {
       var x = left
       for button in buttons {
         let width = button.intrinsicContentSize.width

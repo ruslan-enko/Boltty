@@ -153,7 +153,7 @@ next region starts a new one. These chats use the agent's own permission mode.
 
 | To change… | Start in |
 |---|---|
-| How the panel looks or moves | `UI/AgentPaletteView.swift`, `UI/AgentPaletteMetrics.swift` |
+| How the panel looks or moves | `UI/AgentPaletteView.swift`, `UI/ChatListView.swift` (the chat list), `UI/AgentPaletteMetrics.swift` |
 | What happens on Return | `UI/AgentPaletteController.swift`, `Chat/ChatWorkspaceCoordinator.swift` |
 | Sending, streaming, recovery | `Chat/Store/ConversationEngine.swift` |
 | One agent's behaviour | `Chat/<Agent>/` |

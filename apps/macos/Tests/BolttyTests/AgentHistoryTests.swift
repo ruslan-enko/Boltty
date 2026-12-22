@@ -39,10 +39,9 @@ final class AgentHistoryTests: XCTestCase {
   }
 
   private func sections(
-    _ items: [BolttyAISessionItem],
-    agent: AgentId? = nil
+    _ items: [BolttyAISessionItem]
   ) -> [AgentHistory.Section] {
-    AgentHistory.sections(items, agent: agent)
+    AgentHistory.sections(items)
   }
 
   func testPinnedChatsStandFirstInTheOrderTheyWerePinnedAndLeaveTheirDays() {
@@ -56,31 +55,9 @@ final class AgentHistoryTests: XCTestCase {
     XCTAssertEqual(all.first?.id, AgentHistory.pinnedID)
     XCTAssertEqual(all.first?.items.map(\.title), ["Older", "Newer"])
     XCTAssertEqual(all.dropFirst().flatMap(\.items).map(\.title), ["Plain"])
-    XCTAssertEqual(sections([newer, plain, older], agent: .claude).first?.items.map(\.title), ["Older"])
   }
 
-  func testEveryAdapterKeepsATabEvenWithNothingBehindIt() {
-    let tabs = AgentHistory.tabs([
-      row(.claude, "One", updated: at(0))
-    ])
-
-    XCTAssertEqual(tabs.map(\.agent), AgentHistory.tabOrder)
-    XCTAssertEqual(tabs.first { $0.agent == .claude }?.count, 1)
-    XCTAssertEqual(tabs.filter(\.isEmpty).count, AgentId.adapterCases.count - 1)
-  }
-
-  func testATabCountsEveryConversationOfItsAgentNotWhatTheFilterShows() {
-    let tabs = AgentHistory.tabs([
-      row(.codex, "A", updated: at(0)),
-      row(.codex, "B", updated: at(40)),
-      row(.grok, "C", updated: at(0))
-    ])
-
-    XCTAssertEqual(tabs.first { $0.agent == .codex }?.count, 2)
-    XCTAssertEqual(tabs.first { $0.agent == .grok }?.count, 1)
-  }
-
-  func testNoActiveTabMeansEveryAgent() {
+  func testEveryAgentsChatsStandTogether() {
     let all = sections([
       row(.claude, "Claude", updated: at(0, hour: 11)),
       row(.codex, "Codex", updated: at(0, hour: 10))
@@ -89,23 +66,10 @@ final class AgentHistoryTests: XCTestCase {
     XCTAssertEqual(all.flatMap(\.items).map(\.title), ["Claude", "Codex"])
   }
 
-  func testAnActiveTabKeepsOnlyThatAgent() {
-    let codexOnly = sections(
-      [
-        row(.claude, "Claude", updated: at(0, hour: 11)),
-        row(.codex, "Codex", updated: at(0, hour: 10))
-      ],
-      agent: .codex
-    )
-
-    XCTAssertEqual(codexOnly.flatMap(\.items).map(\.title), ["Codex"])
-  }
-
-  func testAConversationWithNoTabOfItsOwnStillAppearsWithNoTabActive() {
+  func testAChatOfADroppedAdapterStillAppears() {
     let orphan = row(.custom, "From an adapter we dropped", updated: at(0))
 
     XCTAssertEqual(sections([orphan]).flatMap(\.items).map(\.title), ["From an adapter we dropped"])
-    XCTAssertTrue(AgentHistory.tabOrder.allSatisfy { sections([orphan], agent: $0).isEmpty })
   }
 
   func testRowsFallIntoTheFolderTheyWorkIn() {
@@ -167,7 +131,6 @@ final class AgentHistoryTests: XCTestCase {
 
   func testNothingAtAllIsNoSectionsRatherThanAnEmptyOne() {
     XCTAssertTrue(sections([]).isEmpty)
-    XCTAssertTrue(sections([row(.claude, "A", updated: at(0))], agent: .grok).isEmpty)
   }
 }
 
@@ -187,22 +150,5 @@ extension AgentHistoryTests {
     XCTAssertEqual(
       AgentHistory.listed(enabled: [], installed: ["codex"]), AgentHistory.tabOrder,
       "with none to show there is nothing to narrow to")
-  }
-
-  func testOneAgentHasNoAllAndNoNeighbours() {
-    XCTAssertEqual(AgentHistory.stops(for: [.codex]), [.codex])
-    XCTAssertEqual(AgentHistory.stops(for: [.claude, .codex]), [nil, .claude, .codex])
-    XCTAssertEqual(AgentHistory.adjacentTab(to: .codex, by: 1, among: [.codex]), .codex)
-    XCTAssertEqual(AgentHistory.adjacentTab(to: .codex, by: -1, among: [.codex]), .codex)
-    XCTAssertEqual(AgentHistory.adjacentTab(to: .claude, by: 1, among: [.claude, .grok]), .grok)
-  }
-
-  func testAdjacentTabTreatsEveryAgentAsTheStopBeforeTheFirst() {
-    let order = AgentHistory.tabOrder
-    XCTAssertEqual(AgentHistory.adjacentTab(to: nil, by: 1), order.first)
-    XCTAssertNil(AgentHistory.adjacentTab(to: order.first, by: -1))
-    XCTAssertNil(AgentHistory.adjacentTab(to: nil, by: -1), "stops, never wraps")
-    XCTAssertEqual(AgentHistory.adjacentTab(to: order.last, by: 1), order.last)
-    XCTAssertEqual(AgentHistory.adjacentTab(to: order[0], by: 1), order[1])
   }
 }

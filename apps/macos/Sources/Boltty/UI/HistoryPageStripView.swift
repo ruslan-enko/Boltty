@@ -12,7 +12,7 @@ final class HistoryPageStripView: NSView {
   private let track = PaletteGlassCircle.makeCapsule(height: HistoryListMetrics.stripHeight, interactive: false)
   private let lens = NSGlassEffectView()
   private var buttons: [HistoryPage: NSButton] = [:]
-  private let badge = AgentHistoryTabBadge()
+  private let badge = HistoryPageBadge()
   private var isMovingLens = false
   private var pointerArea: NSTrackingArea?
 

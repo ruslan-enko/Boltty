@@ -543,13 +543,6 @@ final class BolttyAIApprovalBar: NSView {
   func buttonForTesting(_ label: String) -> NSButton? {
     options.firstIndex { $0.label == label }.map { buttons[$0] }
   }
-  func answer(beside index: Int, step: Int) -> Int? {
-    let order = answerButtonsInRow.map(\.tag).filter { $0 < returnReach }
-    guard let at = order.firstIndex(of: index) else { return order.first }
-    let next = at + step
-    return order.indices.contains(next) ? order[next] : nil
-  }
-
   func pressForTesting(_ index: Int) { onClick?(index) }
   var copyButtonForTesting: NSButton? { copyText == nil ? nil : copyButton }
   var rowTitlesForTesting: [String] {

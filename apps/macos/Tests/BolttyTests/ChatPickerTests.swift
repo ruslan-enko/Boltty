@@ -110,67 +110,12 @@ final class ChatPickerTests: XCTestCase {
     XCTAssertEqual(picker.sections.first?.items.map(\.title), ["Beta", "Alpha"])
   }
 
-  func testTabsFilterByAgentAndWalkAllThenEachListedAgent() {
-    let claude = BolttyAISessionItem.row("c", .claude)
-    let codex = BolttyAISessionItem.row("x", .codex)
-    var picker = picker([claude, codex], listed: [.claude, .codex])
-    picker.open()
-    XCTAssertNil(picker.tab)
-    XCTAssertTrue(picker.showsFaces)
-    XCTAssertEqual(picker.rows.count, 2)
-
-    XCTAssertTrue(picker.stepTab(by: 1, pointer: still))
-    XCTAssertEqual(picker.tab, .claude)
-    XCTAssertEqual(picker.rows.map(\.id), [claude.id])
-    XCTAssertTrue(picker.stepTab(by: 1, pointer: still))
-    XCTAssertEqual(picker.tab, .codex)
-    XCTAssertFalse(picker.stepTab(by: 1, pointer: still))
-    XCTAssertEqual(picker.tabs.map(\.agent), [.claude, .codex])
-  }
-
-  func testOneListedAgentHasNoFilterAndHidesTheOthersChats() {
+  func testAnAgentNotListedHidesItsChats() {
     let claude = BolttyAISessionItem.row("c", .claude)
     let codex = BolttyAISessionItem.row("x", .codex)
     var picker = picker([claude, codex], listed: [.claude])
     picker.open()
-    XCTAssertNil(picker.tab)
     XCTAssertEqual(picker.rows.map(\.id), [claude.id])
-  }
-
-  func testAFilterGoesWhenItsAgentIsNoLongerListedOrAlone() {
-    var picker = picker([BolttyAISessionItem.row("c", .claude)], listed: [.claude, .codex, .grok])
-    picker.open()
-    XCTAssertTrue(picker.choose(tab: .codex))
-    picker.setListed([.claude, .grok])
-    XCTAssertNil(picker.tab)
-    XCTAssertTrue(picker.choose(tab: .claude))
-    picker.setListed([.claude])
-    XCTAssertNil(picker.tab, "one agent: nothing to choose among")
-  }
-
-  func testTheListOpensOnAllAndAChosenTabHoldsThroughUpdates() {
-    let claude = BolttyAISessionItem.row("c", .claude)
-    let codex = BolttyAISessionItem.row("x", .codex)
-    var picker = picker([codex])
-    picker.open()
-    XCTAssertNil(picker.tab)
-    picker.update([codex, claude], transcripts: [:])
-    XCTAssertEqual(picker.rows.count, 2, "All is every agent")
-
-    XCTAssertTrue(picker.choose(tab: .codex))
-    XCTAssertFalse(picker.choose(tab: .codex), "radio, not a toggle")
-    picker.update([codex, claude, BolttyAISessionItem.row("c2", .claude)], transcripts: [:])
-    XCTAssertEqual(picker.tab, .codex)
-    XCTAssertEqual(picker.rows.map(\.id), [codex.id])
-  }
-
-  func testTheTabOutlivesClosingTheList() {
-    var picker = picker([BolttyAISessionItem.row("c", .claude)], listed: [.claude, .codex])
-    picker.open()
-    _ = picker.stepTab(by: 1, pointer: still)
-    picker.close()
-    picker.open()
-    XCTAssertEqual(picker.tab, .claude)
   }
 
   func testSearchingDropsTheDaysAndFindsByTitle() {
@@ -181,7 +126,6 @@ final class ChatPickerTests: XCTestCase {
     XCTAssertFalse(picker.sections.isEmpty)
     picker.search("report", keepingSelection: false)
     XCTAssertTrue(picker.sections.isEmpty)
-    XCTAssertFalse(picker.showsFaces)
     XCTAssertEqual(picker.rows.map(\.id), [report.id])
     picker.search("", keepingSelection: false)
     XCTAssertEqual(picker.selectedID, report.id, "a search starts at the top, not at the current chat")

@@ -20,9 +20,4 @@ extension ChatWorkspaceCoordinator {
       automations.pause(id, because: .byPerson)
     }
   }
-
-  func runAutomation(_ id: UUID) {
-    guard automations.automation(id: id) != nil else { return }
-    onRunAutomationNow?(id)
-  }
 }
