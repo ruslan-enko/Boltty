@@ -1005,6 +1005,16 @@ final class SceneShots: XCTestCase {
         AppThemeWearer.shared.choose(.dark, defaults: stage.defaults)
         AppThemeWearer.shared.start(defaults: stage.defaults)
       }
+      if environment["BOLTTY_SCENE_THEME"] == "nightfall" {
+        AppThemeWearer.shared.choose(.light, defaults: stage.defaults)
+        AppThemeWearer.shared.start(defaults: stage.defaults)
+        stage.controller.show()
+        try await Task.sleep(for: .seconds(1))
+        stage.controller.hide()
+        try await Task.sleep(for: .seconds(1))
+        AppThemeWearer.shared.choose(.dark, defaults: stage.defaults)
+        try await Task.sleep(for: .seconds(0.5))
+      }
       stage.controller.show()
       try await Task.sleep(for: .seconds(1))
       try await scene.stage(stage)

@@ -69,9 +69,22 @@ extension CALayer {
   private var themedAppearance: NSAppearance {
     var layer: CALayer? = self
     while let here = layer {
-      if let view = here.delegate as? NSView { return view.effectiveAppearance }
+      if let view = here.delegate as? NSView { return view.wornAppearance }
       layer = here.superlayer
     }
     return NSApp.effectiveAppearance
+  }
+}
+
+@MainActor
+private extension NSView {
+  /// A child's effectiveAppearance is still the old one while its parent hears of a change.
+  var wornAppearance: NSAppearance {
+    var view: NSView? = self
+    while let here = view {
+      if let own = here.appearance { return own }
+      view = here.superview
+    }
+    return window?.appearance ?? NSApp.effectiveAppearance
   }
 }

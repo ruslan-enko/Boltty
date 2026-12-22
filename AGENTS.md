@@ -2058,8 +2058,9 @@ Codex's own is still never offered (*Adapter facts*).
   **Every colour on a surface is written for both themes** (`NSColor.themed(light:dark:)`,
   `PaletteInk.tint` and `.ink`), and **a layer is given it with `CALayer.paint`**, never as a
   `.cgColor`: a layer holds a resolved colour, so `paint` keeps the themed one beside it, resolves
-  it in the nearest view's appearance, and `AppThemeWearer` paints every window again when the theme
-  changes. What draws by hand (a rendered picture, a shader, a cached still) redraws in
+  it in the appearance worn over it (`wornAppearance`), and `AppThemeWearer` paints every window again
+  when the theme changes. Never in a child view's `effectiveAppearance`: AppKit tells the parent first,
+  so the child still holds the old one, and a panel hidden at dusk came back dark with the light rim. What draws by hand (a rendered picture, a shader, a cached still) redraws in
   `viewDidChangeEffectiveAppearance`. Light is dark turned over, not greyed: near-white ground,
   black inks, cards a grey over it, the primary near-black with white words. The alphas in this file
   are the dark theme's; the light ones stand beside them in the code. Both themes are photographed
