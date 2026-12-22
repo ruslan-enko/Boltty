@@ -2,6 +2,11 @@
 
 What changed from release to release. The newest is at the top.
 
+## Unreleased
+
+- On Auto, a panel that was hidden as the Mac turned dark no longer comes back with a
+  bright line along its top and foot.
+
 ## 0.28.0
 
 - Boltty has a light theme. Settings › General › Appearance › Theme has Light, Dark and
