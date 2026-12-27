@@ -6,11 +6,11 @@ enum SetupStep: Int, CaseIterable {
 
   var title: String {
     switch self {
-    case .agents: String(localized: "Meet your agents")
-    case .mascots: String(localized: "Give them faces")
-    case .keys: String(localized: "Your keys")
-    case .voice: String(localized: "Your voice")
-    case .access: String(localized: "Almost there")
+    case .agents: String(localized: "Agents")
+    case .mascots: String(localized: "Faces")
+    case .keys: String(localized: "Shortcut")
+    case .voice: String(localized: "Voice")
+    case .access: String(localized: "Permissions")
     }
   }
 
@@ -147,7 +147,7 @@ struct SetupView: View {
           .bolttyQuietButton()
           .controlSize(.extraLarge)
       } else {
-        Button(action: finish) { SetupButtonLabel(title: String(localized: "Let's Go")) }
+        Button(action: finish) { SetupButtonLabel(title: String(localized: "Open Boltty AI")) }
           .bolttyProminentButton()
           .controlSize(.extraLarge)
           .keyboardShortcut(.defaultAction)

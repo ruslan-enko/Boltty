@@ -258,7 +258,7 @@ final class PromptAttachmentCardTests: XCTestCase {
       payload: .text(String(repeating: "a", count: 4200)),
       label: "text1"
     )
-    XCTAssertTrue(text.tooltip.hasPrefix("Pasted text · "), text.tooltip)
+    XCTAssertTrue(text.tooltip.hasPrefix("Pasted text, "), text.tooltip)
     XCTAssertTrue(text.tooltip.contains("KB"), text.tooltip)
 
     let image = PromptAttachment(

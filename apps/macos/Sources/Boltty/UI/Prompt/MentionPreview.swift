@@ -200,7 +200,7 @@ final class MentionPreview: NSView {
       return (String(localized: "Folder"), .lines(list, mono: false))
     }
     let type = values?.contentType
-    var parts = [type?.preferredFilenameExtension?.uppercased() ?? file.pathExtension.uppercased()]
+    var parts: [String] = []
     if let size = values?.fileSize {
       parts.append(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
     }
@@ -216,7 +216,7 @@ final class MentionPreview: NSView {
               let text = firstLines(of: file), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       body = .lines(text, mono: true)
     }
-    return (parts.filter { !$0.isEmpty }.joined(separator: " · "), body)
+    return (parts.joined(separator: ", "), body)
   }
 
   private static func pixelSize(of file: URL) -> (width: Int, height: Int)? {

@@ -10,7 +10,7 @@ enum CodexMapper {
     return .activity(AgentActivity(
       id: "review-" + id,
       name: "review",
-      summary: [verdict, risk].compactMap { $0 }.joined(separator: " · "),
+      summary: [verdict, risk].compactMap { $0 }.joined(separator: ", "),
       state: approved ? .completed : .failed,
       detail: [command, review.string("rationale")].compactMap { $0 }.joined(separator: "\n\n"),
       endedAt: Date()
@@ -93,7 +93,7 @@ enum CodexMapper {
         id: id,
         name: item.string("tool") ?? "tool",
         summary: item.object("arguments")?.string("title")
-          ?? item.string("server").map { "\($0) · \(item.string("tool") ?? "")" },
+          ?? item.string("server").map { "\($0) \(item.string("tool") ?? "")" },
         state: state(item.string("status"), completed: completed),
         detail: (item["result"] is NSNull ? nil : item.toolOutput("result")) ?? item.rendered("error"),
         endedAt: completed ? Date() : nil

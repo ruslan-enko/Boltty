@@ -80,6 +80,6 @@ final class AgentRoutingTests: XCTestCase {
     let handOver = AgentHandOver(from: .claude, to: .codex, reason: .spent)
     XCTAssertEqual(
       handOver.sentence,
-      "\(AgentId.claude.displayName)'s limit is used up · \(AgentId.codex.displayName) answers")
+      "\(AgentId.claude.displayName)'s limit is used up. \(AgentId.codex.displayName) answers.")
   }
 }

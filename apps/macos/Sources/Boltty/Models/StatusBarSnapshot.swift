@@ -99,9 +99,9 @@ enum BolttyAISessionList {
     switch conversation.lastKnownState {
     case .working: return liveStep(in: transcript) ?? String(localized: "Working…")
     case .waiting: return String(localized: "Waiting for you")
-    case .failed: return String(localized: "Didn't finish")
+    case .failed: return RowFigure.failed
     case .interrupted: return String(localized: "Interrupted when Boltty quit")
-    case .rateLimited: return String(localized: "Limit reached")
+    case .rateLimited: return String(localized: "Limit used up")
     case .idle: break
     }
     if conversation.isAskBoltty {
@@ -172,7 +172,7 @@ enum BolttyAISessionList {
         line = line.split(separator: "|")
           .map { $0.trimmingCharacters(in: .whitespaces) }
           .filter { !$0.isEmpty }
-          .joined(separator: " · ")
+          .joined(separator: ", ")
       }
       line = PreviewMarkup.leadingMarker.replacing(in: line, with: "")
       line = PreviewMarkup.link.replacing(in: line, with: "$1")

@@ -1151,7 +1151,7 @@ final class ClaudeCodeClient: AgentClient, @unchecked Sendable {
     if let description = input.string("description") { return description }
     if tool == questionTool {
       let asked = input.array("questions").compactMap { $0.string("question") }
-      return asked.isEmpty ? nil : asked.joined(separator: " · ")
+      return asked.isEmpty ? nil : asked.joined(separator: " ")
     }
     let resources = resources(forTool: tool, input: input)
     guard let first = resources.first, !first.isEmpty else { return nil }

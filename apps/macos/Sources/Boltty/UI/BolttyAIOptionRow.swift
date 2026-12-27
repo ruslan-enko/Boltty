@@ -4,6 +4,7 @@ final class BolttyAIOptionRow: NSView {
   var isFocused: Bool = false {
     didSet {
       guard isFocused != oldValue else { return }
+      end.isLit = isFocused
       refreshFill()
     }
   }
@@ -11,7 +12,7 @@ final class BolttyAIOptionRow: NSView {
   var isChosen: Bool = false {
     didSet {
       guard isChosen != oldValue else { return }
-      mark.isChosen = isChosen
+      end.isChosen = isChosen
       setAccessibilityValue(isChosen)
     }
   }
@@ -34,12 +35,9 @@ final class BolttyAIOptionRow: NSView {
     get { isPressed }
     set { isPressed = newValue }
   }
-  var fillAlphaForTesting: CGFloat {
-    layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.alphaComponent } ?? 0
-  }
+  var fillForTesting: CGColor? { layer?.backgroundColor }
   var textScaleForTesting: CGFloat { layer?.transform.m11 ?? 1 }
   var wordsAreSelectableForTesting: Bool { text.isSelectable }
-  var markUsesSystemControlForTesting: Bool { mark.usesSystemControl }
 
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
@@ -81,60 +79,40 @@ final class BolttyAIOptionRow: NSView {
   let detail: String?
   let value: String
 
-  private let mark: OptionMarkView
   private let text = NSTextField(wrappingLabelWithString: "")
-  private let numberLabel = NSTextField(labelWithString: "")
+  private let end: OptionEndView
+  private let option: AgentQuestion.Option
+  private let ink: SignalInk
 
-  init(option: AgentQuestion.Option, multiple: Bool, number: Int? = nil) {
+  init(option: AgentQuestion.Option, multiple: Bool, number: Int? = nil, ink: SignalInk = SignalInk(.waiting)) {
     self.label = option.label
     self.detail = option.detail
     self.value = option.value
-    self.mark = OptionMarkView(multiple: multiple)
+    self.option = option
+    self.ink = ink
+    end = OptionEndView(multiple: multiple, number: number, ink: ink)
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
 
     text.translatesAutoresizingMaskIntoConstraints = false
     text.isSelectable = false
-    text.attributedStringValue = Self.attributed(option)
     text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     text.setAccessibilityRole(.staticText)
-
-    mark.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(mark)
+    end.translatesAutoresizingMaskIntoConstraints = false
     addSubview(text)
+    addSubview(end)
 
-    numberLabel.translatesAutoresizingMaskIntoConstraints = false
-    numberLabel.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .medium)
-    numberLabel.textColor = PaletteInk.tertiary
-    numberLabel.alignment = .right
-    numberLabel.stringValue = number.map(String.init) ?? ""
-    numberLabel.isHidden = number == nil
-    addSubview(numberLabel)
-
-    let horizontal = AgentPaletteMetrics.previewOptionHorizontalPadding
     let vertical = AgentPaletteMetrics.previewOptionVerticalPadding
-    let markSize = AgentPaletteMetrics.previewOptionMarkSize
-
     NSLayoutConstraint.activate([
-      mark.leadingAnchor.constraint(equalTo: leadingAnchor, constant: horizontal),
-      mark.widthAnchor.constraint(equalToConstant: markSize),
-      mark.heightAnchor.constraint(equalToConstant: markSize),
-      mark.topAnchor.constraint(
-        equalTo: topAnchor,
-        constant: vertical + (Self.labelLineHeight - markSize) / 2
-      ),
-
-      text.leadingAnchor.constraint(
-        equalTo: mark.trailingAnchor,
-        constant: AgentPaletteMetrics.previewOptionMarkSpacing
-      ),
-      text.trailingAnchor.constraint(
-        equalTo: trailingAnchor, constant: -horizontal - Self.numberColumn),
+      text.leadingAnchor.constraint(equalTo: leadingAnchor, constant: AgentPaletteMetrics.signalOptionInset),
+      text.trailingAnchor.constraint(equalTo: end.leadingAnchor, constant: -AgentPaletteMetrics.signalGap),
       text.topAnchor.constraint(equalTo: topAnchor, constant: vertical),
       text.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -vertical),
-      numberLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -horizontal),
-      numberLabel.firstBaselineAnchor.constraint(equalTo: text.firstBaselineAnchor),
+      end.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -AgentPaletteMetrics.signalPadding),
+      end.centerYAnchor.constraint(equalTo: centerYAnchor),
+      end.widthAnchor.constraint(equalToConstant: OptionEndView.side),
+      end.heightAnchor.constraint(equalToConstant: OptionEndView.side),
     ])
 
     setAccessibilityElement(true)
@@ -150,7 +128,7 @@ final class BolttyAIOptionRow: NSView {
 
   override func layout() {
     super.layout()
-    layer?.applyPaletteCorner(radius: AgentPaletteMetrics.previewOptionCornerRadius)
+    layer?.applyPaletteCorner(radius: AgentPaletteMetrics.signalOptionCorner)
     let width = Self.textWidth(in: bounds.width)
     guard width > 0, abs(text.preferredMaxLayoutWidth - width) > 0.5 else { return }
     text.preferredMaxLayoutWidth = width
@@ -168,13 +146,17 @@ final class BolttyAIOptionRow: NSView {
     return true
   }
 
+  private var wasLit = false
+
   private func refreshFill(animated: Bool = false) {
     guard let layer else { return }
     let lit = isFocused || isPressed
     let previous = layer.presentation()?.backgroundColor ?? layer.backgroundColor
-    layer.paint(lit
-      ? PaletteInk.selectedFill
-      : isHovered ? PaletteInk.fill : AgentPaletteMetrics.deckWellFill)
+    if text.stringValue.isEmpty || lit != wasLit {
+      text.attributedStringValue = Self.attributed(option, label: lit ? ink.buttonWords : SignalInk.words)
+      wasLit = lit
+    }
+    layer.paint(lit ? ink.dim : isHovered ? SignalInk.button : SignalInk.option)
     let target = layer.backgroundColor
     guard animated, !MotionPreferences.reduceMotion else {
       layer.removeAnimation(forKey: "hover")
@@ -189,27 +171,21 @@ final class BolttyAIOptionRow: NSView {
   }
 
   static func height(for option: AgentQuestion.Option, width: CGFloat) -> CGFloat {
-    let bounds = attributed(option).boundingRect(
+    let bounds = attributed(option, label: SignalInk.words).boundingRect(
       with: CGSize(width: max(textWidth(in: width), 1), height: .greatestFiniteMagnitude),
       options: [.usesLineFragmentOrigin, .usesFontLeading]
     )
-    let text = max(ceil(bounds.height), AgentPaletteMetrics.previewOptionMarkSize)
-    return text + AgentPaletteMetrics.previewOptionVerticalPadding * 2
+    return ceil(bounds.height) + AgentPaletteMetrics.previewOptionVerticalPadding * 2
   }
 
   private static func textWidth(in width: CGFloat) -> CGFloat {
-    width
-      - AgentPaletteMetrics.previewOptionHorizontalPadding * 2
-      - AgentPaletteMetrics.previewOptionMarkSize
-      - AgentPaletteMetrics.previewOptionMarkSpacing
-      - numberColumn
+    width - AgentPaletteMetrics.signalOptionInset - AgentPaletteMetrics.signalGap - OptionEndView.side
+      - AgentPaletteMetrics.signalPadding - 4
   }
 
-  private static let numberColumn: CGFloat = 20
+  private static var labelLineHeight: CGFloat { AgentPaletteMetrics.signalTitleLine }
 
-  private static var labelLineHeight: CGFloat { AgentPaletteMetrics.previewBodyLineHeight }
-
-  private static func attributed(_ option: AgentQuestion.Option) -> NSAttributedString {
+  private static func attributed(_ option: AgentQuestion.Option, label: NSColor) -> NSAttributedString {
     let labelParagraph = NSMutableParagraphStyle()
     labelParagraph.minimumLineHeight = labelLineHeight
     labelParagraph.maximumLineHeight = labelLineHeight
@@ -218,8 +194,8 @@ final class BolttyAIOptionRow: NSView {
     let string = NSMutableAttributedString(
       string: option.label,
       attributes: [
-        .font: roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize),
-        .foregroundColor: PaletteInk.primary,
+        .font: roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .semibold),
+        .foregroundColor: label,
         .paragraphStyle: labelParagraph,
       ]
     )
@@ -229,7 +205,7 @@ final class BolttyAIOptionRow: NSView {
       detailParagraph.paragraphSpacingBefore = AgentPaletteMetrics.previewOptionDetailSpacing
       let attributes: [NSAttributedString.Key: Any] = [
         .font: roundedAppFont(size: AgentPaletteMetrics.typeMeta),
-        .foregroundColor: PaletteInk.secondary,
+        .foregroundColor: SignalInk.detail,
         .paragraphStyle: detailParagraph,
       ]
       string.append(NSAttributedString(string: "\n", attributes: attributes))
@@ -256,35 +232,55 @@ final class BolttyAIOptionRow: NSView {
   }
 }
 
-private final class OptionMarkView: NSView {
-  private let button: NSButton
+/// What stands at an option's end: the key that picks it, or, where several may be chosen, its check.
+private final class OptionEndView: NSView {
+  static let side: CGFloat = 22
+  private let multiple: Bool
+  private let ink: SignalInk
+  private let key: NSView?
+  private let enter: NSView
+  private let check = NSImageView()
 
-  var isChosen = false {
-    didSet { button.state = isChosen ? .on : .off }
-  }
+  var isLit = false { didSet { if isLit != oldValue { sync() } } }
+  var isChosen = false { didSet { if isChosen != oldValue { sync() } } }
 
-  var usesSystemControl: Bool { true }
-
-  init(multiple: Bool) {
-    button = multiple
-      ? NSButton(checkboxWithTitle: "", target: nil, action: nil)
-      : NSButton(radioButtonWithTitle: "", target: nil, action: nil)
+  init(multiple: Bool, number: Int?, ink: SignalInk) {
+    self.multiple = multiple
+    self.ink = ink
+    key = number.map { PaletteKeycapView(key: String($0), side: Self.side, ink: SignalInk.detail) }
+    enter = PaletteKeycapView(key: "↵", side: Self.side, ink: ink.buttonWords)
     super.init(frame: .zero)
-    button.controlSize = .large
-    button.refusesFirstResponder = true
-    button.setAccessibilityElement(false)
-    button.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(button)
-    NSLayoutConstraint.activate([
-      button.centerXAnchor.constraint(equalTo: centerXAnchor),
-      button.centerYAnchor.constraint(equalTo: centerYAnchor),
-    ])
+    wantsLayer = true
+    check.image = BolttyIcon.solidCheck.image(size: 14)
+    check.contentTintColor = RingInk.mark
+    check.imageScaling = .scaleNone
+    check.translatesAutoresizingMaskIntoConstraints = false
+    for part in [key, enter, check].compactMap({ $0 }) {
+      addSubview(part)
+      NSLayoutConstraint.activate([
+        part.centerXAnchor.constraint(equalTo: centerXAnchor), part.centerYAnchor.constraint(equalTo: centerYAnchor),
+      ])
+    }
+    setAccessibilityElement(false)
+    sync()
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  private func sync() {
+    check.isHidden = !multiple || !isChosen
+    enter.isHidden = multiple || !isLit
+    key?.isHidden = multiple ? isChosen : isLit
+    layer?.paint(!multiple ? .clear : isChosen ? ink.mark : key == nil ? SignalInk.buttonHover : .clear)
+  }
+
+  override func layout() {
+    super.layout()
+    layer?.applyPaletteCorner(radius: bounds.height * AgentPaletteMetrics.keycapCornerRatio)
+  }
 }
 
 final class BolttyAICommandWell: NSView {
@@ -296,7 +292,7 @@ final class BolttyAICommandWell: NSView {
   private let column = NSStackView()
   private var tool: String?
   private var command = ""
-  private var isExpanded = false
+  private(set) var isExpanded = false
   private var measuredWidth: CGFloat = 0
 
   var stringForTesting: String {
@@ -311,11 +307,9 @@ final class BolttyAICommandWell: NSView {
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
-    wantsLayer = true
-    layer?.paint(AgentPaletteMetrics.failureDetailsFill)
 
     label.font = Self.labelFont
-    label.textColor = PaletteInk.secondary
+    label.textColor = SignalInk.detail
     label.lineBreakMode = .byTruncatingTail
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -325,7 +319,7 @@ final class BolttyAICommandWell: NSView {
     text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
     more.font = Self.labelFont
-    more.textColor = PaletteInk.secondary
+    (more.litInk, more.restingInk) = (SignalInk.words, SignalInk.detail)
     more.setAccessibilityRole(.button)
     more.onClick = { [weak self] in self?.toggle() }
     more.isHidden = true
@@ -339,14 +333,13 @@ final class BolttyAICommandWell: NSView {
     column.setCustomSpacing(AgentPaletteMetrics.serviceWellLinkGap, after: text)
     addSubview(column)
 
-    let pad = AgentPaletteMetrics.serviceWellPadding
     NSLayoutConstraint.activate([
       column.leadingAnchor.constraint(equalTo: leadingAnchor),
       column.trailingAnchor.constraint(equalTo: trailingAnchor),
       column.topAnchor.constraint(equalTo: topAnchor),
       column.bottomAnchor.constraint(equalTo: bottomAnchor),
-      text.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -pad * 2),
-      label.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor, constant: -pad * 2),
+      text.widthAnchor.constraint(equalTo: column.widthAnchor),
+      label.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor),
     ])
     setAccessibilityElement(false)
   }
@@ -370,8 +363,7 @@ final class BolttyAICommandWell: NSView {
 
   override func layout() {
     super.layout()
-    layer?.applyPaletteCorner(radius: AgentPaletteMetrics.failureDetailsCornerRadius)
-    let width = bounds.width - AgentPaletteMetrics.serviceWellPadding * 2
+    let width = bounds.width
     guard width > 0, abs(measuredWidth - width) > 0.5 else { return }
     measuredWidth = width
     text.preferredMaxLayoutWidth = width
@@ -396,7 +388,6 @@ final class BolttyAICommandWell: NSView {
     more.isHidden = !truncates
     more.stringValue = isExpanded ? String(localized: "Show Less") : String(localized: "Show \(lines - Self.maximumLines) More Lines")
     more.setAccessibilityLabel(more.stringValue)
-    column.edgeInsets = Self.insets(labelled: tool != nil, linked: truncates)
     needsLayout = true
   }
 
@@ -415,17 +406,6 @@ final class BolttyAICommandWell: NSView {
     ).height)
   }
 
-  private static func insets(labelled: Bool, linked: Bool) -> NSEdgeInsets {
-    let pad = AgentPaletteMetrics.serviceWellPadding
-    let top = labelled
-      ? AgentPaletteMetrics.capTrim(labelFont)
-      : AgentPaletteMetrics.capTrim(codeFont, lineHeight: AgentPaletteMetrics.serviceWellCodeLineHeight)
-    let bottom = AgentPaletteMetrics.baselineTrim(linked ? labelFont : codeFont)
-    return NSEdgeInsets(
-      top: AgentPaletteMetrics.inkInset(pad, less: top), left: pad,
-      bottom: AgentPaletteMetrics.inkInset(pad, less: bottom), right: pad)
-  }
-
   private static var labelFont: NSFont {
     roundedAppFont(size: AgentPaletteMetrics.serviceWellLabelFontSize, weight: .medium)
   }
@@ -442,19 +422,18 @@ final class BolttyAICommandWell: NSView {
     paragraph.headIndent = ceil(("  " as NSString).size(withAttributes: [.font: codeFont]).width)
     return NSAttributedString(
       string: command,
-      attributes: [.font: codeFont, .foregroundColor: PaletteInk.primary, .paragraphStyle: paragraph])
+      attributes: [.font: codeFont, .foregroundColor: SignalInk.words, .paragraphStyle: paragraph])
   }
 
   static func height(for words: String, width: CGFloat, expanded: Bool = false) -> CGFloat {
     let parts = parts(of: words)
-    let codeWidth = max(width - AgentPaletteMetrics.serviceWellPadding * 2, 1)
+    let codeWidth = max(width, 1)
     let truncates = truncates(lineCount(parts.command, width: codeWidth))
-    let insets = insets(labelled: parts.tool != nil, linked: truncates)
     let code = truncates && !expanded
       ? CGFloat(maximumLines) * AgentPaletteMetrics.serviceWellCodeLineHeight
       : codeHeight(parts.command, width: codeWidth)
     let line = AgentPaletteMetrics.labelHeight(labelFont)
-    return insets.top + code + insets.bottom
+    return code
       + (parts.tool == nil ? 0 : line + AgentPaletteMetrics.serviceWellLabelGap)
       + (truncates ? AgentPaletteMetrics.serviceWellLinkGap + line : 0)
   }
@@ -466,9 +445,11 @@ final class BolttyAIWellLink: NSTextField {
   private var isHovered = false {
     didSet {
       guard isHovered != oldValue else { return }
-      textColor = isHovered ? PaletteInk.primary : PaletteInk.secondary
+      textColor = isHovered ? litInk : restingInk
     }
   }
+  var litInk = NSColor.white
+  var restingInk = NSColor.white { didSet { textColor = restingInk } }
 
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
@@ -499,294 +480,71 @@ final class BolttyAIWellLink: NSTextField {
   }
 }
 
-final class BolttyAIApprovalBar: NSView {
-  static let buttonHeight = AgentPaletteMetrics.paletteWordButtonHeight
-  static let buttonSpacing: CGFloat = 8
-
+/// A card's answers as buttons: the first is the one Return presses and stands last in the row, bright.
+@MainActor
+final class CardAnswerButtons: NSObject {
   var onClick: ((Int) -> Void)?
 
-  var focusedIndex = 0 {
-    didSet { if focusedIndex != oldValue { refreshTitles() } }
-  }
-  var returnPressesAnAnswer = true {
-    didSet { if returnPressesAnAnswer != oldValue { refreshTitles() } }
-  }
-  var sentIndex: Int? {
-    didSet { if sentIndex != oldValue { refreshTitles() } }
-  }
+  var focusedIndex = 0 { didSet { if focusedIndex != oldValue { refresh() } } }
+  var returnPressesAnAnswer = true { didSet { if returnPressesAnAnswer != oldValue { refresh() } } }
+  var sentIndex: Int? { didSet { if sentIndex != oldValue { refresh() } } }
 
   private let options: [AgentQuestion.Option]
-  private var buttons: [NSButton] = []
+  private let answers: [GlassPillLabelButton]
   private let copyText: String?
-  private let returnReach: Int
-  private let copyButton = GlassPillLabelButton(frame: .zero)
+  let copyButton: GlassPillLabelButton?
   private lazy var copying = CopyConfirmation { [weak self] copied in
-    guard let self else { return }
-    MotionPreferences.crossfade(self.copyButton)
-    self.copyButton.title = copied ? Self.copiedTitle : Self.copyTitle
+    guard let button = self?.copyButton else { return }
+    MotionPreferences.crossfade(button)
+    button.leadingIcon = copied ? .check : .copy
   }
-  private let row = NSStackView()
-  private let spacer = NSView()
-  private var rowHeight: NSLayoutConstraint?
-  private var stackedWidths: [NSLayoutConstraint] = []
-  private(set) var isStacked = false
 
-  var buttonTitlesForTesting: [String] {
-    answerButtonsInRow.map { options[$0.tag].label }
-  }
-  private var answerButtonsInRow: [NSButton] {
-    row.arrangedSubviews.compactMap { view in buttons.first { $0 === view } }
-  }
-  var returnTitleForTesting: String? {
-    returnPressesAnAnswer ? options[focusedIndex].label : nil
-  }
-  func buttonForTesting(_ label: String) -> NSButton? {
-    options.firstIndex { $0.label == label }.map { buttons[$0] }
-  }
+  /// As they stand in the row.
+  var row: [GlassPillLabelButton] { answers.reversed() }
+
+  var buttonTitlesForTesting: [String] { row.map(\.title) }
+  var returnTitleForTesting: String? { returnPressesAnAnswer ? options[focusedIndex].label : nil }
+  var defaultTitleForTesting: String? { answers.first(where: \.isPrimary)?.title }
+  func buttonForTesting(_ label: String) -> NSButton? { answers.first { $0.title == label } }
   func pressForTesting(_ index: Int) { onClick?(index) }
-  var copyButtonForTesting: NSButton? { copyText == nil ? nil : copyButton }
-  var rowTitlesForTesting: [String] {
-    row.arrangedSubviews.compactMap { view in
-      if view === copyButton { return copyButton.title }
-      return buttons.first { $0 === view }.map { options[$0.tag].label }
-    }
-  }
 
-  init(options: [AgentQuestion.Option], copyText: String? = nil, returnReach: Int? = nil) {
+  init(options: [AgentQuestion.Option], copyText: String? = nil) {
     self.options = options
     self.copyText = copyText
-    self.returnReach = returnReach ?? options.count
-    super.init(frame: .zero)
-    translatesAutoresizingMaskIntoConstraints = false
-
-    for (index, option) in options.enumerated() {
-      let button = Self.makeButton(at: index)
+    answers = options.map { _ in GlassPillLabelButton(frame: .zero) }
+    copyButton = copyText == nil ? nil : GlassPillLabelButton(frame: .zero)
+    super.init()
+    for (index, (option, button)) in zip(options, answers).enumerated() {
       button.title = option.label
       button.tag = index
       button.target = self
       button.action = #selector(pressed(_:))
-      button.translatesAutoresizingMaskIntoConstraints = false
-      button.setContentCompressionResistancePriority(.required, for: .horizontal)
       button.setAccessibilityLabel(option.detail.map { "\(option.label), \($0)" } ?? option.label)
       if let detail = option.detail, !detail.isEmpty {
         button.toolTip = String(localized: "\(option.label) applies \(detail).")
       }
-      button.heightAnchor.constraint(equalToConstant: Self.buttonHeight).isActive = true
-      // Measured with the glass's bezel, so the lit one, a fill without it,
-      // keeps its width as ← and → move it. Stacked, the row's width wins.
-      let width = button.widthAnchor.constraint(
-        equalToConstant: Self.buttonWidths(for: options, returnReach: returnReach)[index])
-      width.priority = .defaultHigh
-      width.isActive = true
-      buttons.append(button)
     }
-
-    if copyText != nil {
-      copyButton.title = Self.copyTitle
-      copyButton.target = self
-      copyButton.action = #selector(copyPressed)
-      copyButton.toolTip = String(localized: "Copy as Markdown")
-      copyButton.setAccessibilityLabel(String(localized: "Copy the plan"))
-      copyButton.translatesAutoresizingMaskIntoConstraints = false
-      copyButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-      copyButton.heightAnchor.constraint(equalToConstant: Self.buttonHeight).isActive = true
-    }
-
-    spacer.translatesAutoresizingMaskIntoConstraints = false
-    spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-    row.spacing = Self.buttonSpacing
-    row.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(row)
-
-
-    let height = row.heightAnchor.constraint(equalToConstant: Self.buttonHeight)
-    rowHeight = height
-    NSLayoutConstraint.activate([
-      row.topAnchor.constraint(equalTo: topAnchor),
-      row.leadingAnchor.constraint(equalTo: leadingAnchor),
-      row.trailingAnchor.constraint(equalTo: trailingAnchor),
-      row.bottomAnchor.constraint(equalTo: bottomAnchor),
-      height,
-    ])
-    refreshTitles()
-    arrange(stacked: false)
+    copyButton?.leadingIcon = .copy
+    copyButton?.target = self
+    copyButton?.action = #selector(copyPressed)
+    copyButton?.toolTip = String(localized: "Copy as Markdown")
+    copyButton?.setAccessibilityLabel(String(localized: "Copy the plan"))
+    refresh()
   }
 
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func layout() {
-    super.layout()
-    guard bounds.width > 0 else { return }
-    let stacked = !Self.fitsInOneRow(
-      options, copies: copyText != nil, returnReach: returnReach, width: bounds.width)
-    if stacked != isStacked { arrange(stacked: stacked) }
-  }
-
-  private func arrange(stacked: Bool) {
-    isStacked = stacked
-    NSLayoutConstraint.deactivate(stackedWidths)
-    stackedWidths = []
-    let copy: [NSButton] = copyText == nil ? [] : [copyButton]
-    if stacked {
-      row.setViews(buttons + copy, in: .leading)
-      row.orientation = .vertical
-      row.alignment = .leading
-      stackedWidths = (buttons + copy).map { $0.widthAnchor.constraint(equalTo: row.widthAnchor) }
-      NSLayoutConstraint.activate(stackedWidths)
-    } else {
-      row.setViews(buttons + copy + [spacer], in: .leading)
-      row.orientation = .horizontal
-      row.alignment = .centerY
-    }
-    rowHeight?.constant = Self.rowHeight(count: buttons.count + copy.count, stacked: stacked)
-    needsLayout = true
-  }
-
-  private static func rowHeight(count: Int, stacked: Bool) -> CGFloat {
-    stacked
-      ? CGFloat(count) * buttonHeight + CGFloat(max(count - 1, 0)) * buttonSpacing
-      : buttonHeight
-  }
+  static let copiedTitle = String(localized: "Copied")
 
   @objc private func pressed(_ sender: NSButton) { onClick?(sender.tag) }
-
-  static let copyTitle = String(localized: "Copy")
-  static let copiedTitle = String(localized: "Copied")
 
   @objc private func copyPressed() {
     guard let copyText else { return }
     copying.copy(copyText)
   }
 
-  private static func makeButton(at index: Int) -> NSButton {
-    GlassPillLabelButton(frame: .zero)
-  }
-
-  private func refreshTitles() {
-    for (index, button) in buttons.enumerated() {
-      guard let glass = button as? GlassPillLabelButton else { continue }
-      glass.title = options[index].label
-      glass.isEnabled = sentIndex == nil
-      Self.mark(glass, asDefault: sentIndex.map { $0 == index } ?? (returnPressesAnAnswer && index == focusedIndex))
+  private func refresh() {
+    for (index, button) in answers.enumerated() {
+      button.isEnabled = sentIndex == nil
+      button.isPrimary = sentIndex.map { $0 == index } ?? (returnPressesAnAnswer && index == focusedIndex)
     }
-  }
-
-  private static func mark(_ button: GlassPillLabelButton, asDefault: Bool) {
-    button.isPrimary = asDefault
-  }
-
-  private var defaultButton: NSButton? {
-    answerButtonsInRow.first { ($0 as? GlassPillLabelButton)?.isPrimary == true }
-  }
-
-  var defaultTitleForTesting: String? {
-    defaultButton.map { options[$0.tag].label }
-  }
-
-
-  static func fitsInOneRow(
-    _ options: [AgentQuestion.Option], copies: Bool = false, returnReach: Int? = nil,
-    width: CGFloat
-  ) -> Bool {
-    let total = buttonWidths(for: options, returnReach: returnReach).reduce(0, +)
-      + buttonSpacing * CGFloat(options.count)
-      + (copies ? copyWidth + buttonSpacing : 0)
-    return total <= width
-  }
-
-  @MainActor static var copyWidth: CGFloat {
-    if let measuredCopyWidth { return measuredCopyWidth }
-    let button = GlassPillLabelButton(frame: .zero)
-    button.title = copiedTitle
-    let width = ceil(button.intrinsicContentSize.width)
-    measuredCopyWidth = width
-    return width
-  }
-
-  @MainActor private static var measuredCopyWidth: CGFloat?
-
-  static func buttonWidths(
-    for options: [AgentQuestion.Option], returnReach: Int? = nil
-  ) -> [CGFloat] {
-    let labels = options.map(\.label)
-    let reach = returnReach ?? labels.count
-    if let measured = measuredWidths, measured.labels == labels, measured.reach == reach {
-      return measured.widths
-    }
-    let widths = labels.indices.map { index -> CGFloat in
-      let button = makeButton(at: index)
-      button.title = labels[index]
-      return ceil(button.intrinsicContentSize.width)
-    }
-    measuredWidths = (labels: labels, reach: reach, widths: widths)
-    return widths
-  }
-
-  @MainActor private static var measuredWidths: (labels: [String], reach: Int, widths: [CGFloat])?
-
-  static func height(
-    for options: [AgentQuestion.Option], copies: Bool = false, returnReach: Int? = nil,
-    width: CGFloat
-  ) -> CGFloat {
-    let stacked = !fitsInOneRow(options, copies: copies, returnReach: returnReach, width: width)
-    let buttons = rowHeight(count: options.count + (copies ? 1 : 0), stacked: stacked)
-    return buttons
-  }
-}
-
-final class CardKeyHintsView: NSView {
-  typealias M = AgentPaletteMetrics
-  static let capSide: CGFloat = 20
-  static var height: CGFloat { capSide }
-
-  private let row = NSStackView()
-  private(set) var hints: [AgentQuestion.KeyHint] = []
-  var plainText: String { AgentQuestion.plain(hints) }
-
-  override init(frame frameRect: NSRect) {
-    super.init(frame: frameRect)
-    translatesAutoresizingMaskIntoConstraints = false
-    row.orientation = .horizontal
-    row.alignment = .centerY
-    row.spacing = M.cardKeyHintsGap
-    row.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(row)
-    NSLayoutConstraint.activate([
-      row.leadingAnchor.constraint(equalTo: leadingAnchor),
-      row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-      row.topAnchor.constraint(equalTo: topAnchor),
-      row.bottomAnchor.constraint(equalTo: bottomAnchor),
-      heightAnchor.constraint(equalToConstant: Self.height),
-    ])
-    setAccessibilityElement(true)
-    setAccessibilityRole(.staticText)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-  func show(_ hints: [AgentQuestion.KeyHint]) {
-    guard hints != self.hints else { return }
-    self.hints = hints
-    let groups = hints.map { hint -> NSView in
-      let group = NSStackView()
-      group.orientation = .horizontal
-      group.alignment = .centerY
-      group.spacing = M.cardKeyHintsCapGap
-      for key in hint.keys { group.addArrangedSubview(PaletteKeycapView(key: key, side: Self.capSide)) }
-      if let last = group.arrangedSubviews.last { group.setCustomSpacing(M.cardKeyHintsWordsGap, after: last) }
-      let words = NSTextField(labelWithString: hint.words)
-      words.font = roundedAppFont(size: M.typeMeta)
-      words.textColor = PaletteInk.secondary
-      words.lineBreakMode = .byTruncatingTail
-      words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-      group.addArrangedSubview(words)
-      return group
-    }
-    row.setViews(groups, in: .leading)
-    setAccessibilityLabel(plainText)
   }
 }

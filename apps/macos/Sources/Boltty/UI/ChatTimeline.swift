@@ -26,7 +26,7 @@ struct ChatTimeline {
     let words = Self.liveWords(liveWork)
     guard let note = preview.note else { return words }
     switch note.kind {
-    case .retry: return String(localized: "Retrying · \(note.text)")
+    case .retry: return String(localized: "Retrying: \(note.text)")
     case .status, .warning: return liveWork.contains { $0.state == .running && !$0.isThought } ? words : note.text
     }
   }
@@ -112,13 +112,13 @@ struct ChatTimeline {
   }
 
   nonisolated static func liveWords(_ work: [AgentActivity]) -> String {
-    let thought = work.lastIndex(where: \.isThought)
-    if let thought, !work[(thought + 1)...].contains(where: { !$0.isThought }) {
-      return work[thought].headline
-    }
-    guard let doing = work.last(where: { ($0.state == .running || $0.state == .pending) && !$0.isThought })
-    else { return String(localized: "Thinking") }
-    return AgentActivityGroup.progress(for: doing)
+    if let thought = work.last, thought.isThought { return thought.headline }
+    return liveStep(work).map(AgentActivityGroup.progress(for:)) ?? String(localized: "Thinking")
+  }
+
+  private nonisolated static func liveStep(_ work: [AgentActivity]) -> AgentActivity? {
+    guard work.last?.isThought != true else { return nil }
+    return work.last { ($0.state == .running || $0.state == .pending) && !$0.isThought }
   }
 
   nonisolated static func answeredQuestions(in items: [PaletteTranscriptItem]) -> Set<String> {

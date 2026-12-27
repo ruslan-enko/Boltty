@@ -89,14 +89,16 @@ final class ChatWorkspaceCoordinator {
     )
   }
 
-  func usageGlanceRows() -> [UsageGlanceRow] {
-    let listed = listedProviderIDs().compactMap(AgentId.init(rawValue:))
-    let next = routing.isAutomatic() && listed.count > 1 ? routing.next() : nil
-    return listed.map { agent in
-      var row = usageGlanceRow(for: agent)
-      row.takesNextChat = agent.rawValue == next
-      return row
-    }
+  func trayMenu(now: Date = Date()) -> TrayMenu {
+    let said = TrayMenu.chats(among: store.orderedConversations)
+    let shown = said.prefix(TrayMenu.mostChats).compactMap { store.conversation(id: $0.id) }
+    let transcripts = Dictionary(uniqueKeysWithValues: shown.map { ($0.id, store.transcript(id: $0.id)) })
+    let items = BolttyAISessionList.items(conversations: shown, transcripts: transcripts, selectedID: nil)
+    let automations = store.isReadOnly ? [] : automations.automations
+    return TrayMenu(
+      chats: NowFeed.rows(items).compactMap { TrayMenu.Chat($0, asks: preview(for: $0.id)?.question?.prompt, now: now) },
+      more: max(0, said.count - TrayMenu.mostChats),
+      repeats: !automations.isEmpty, next: automations.compactMap { $0.next(after: now) }.min())
   }
 
   func usageGlanceRow(for agent: AgentId) -> UsageGlanceRow {
@@ -111,12 +113,7 @@ final class ChatWorkspaceCoordinator {
     }
     let reports = engine.registry.capabilities(forProviderID: agent.rawValue).contains(.usageLimits)
     return UsageGlanceRow(
-      agent: agent, content: reports ? .waiting : .noPlanLimit,
-      awaitsReading: engine.awaitsUsage(providerID: agent.rawValue))
-  }
-
-  func refreshUsageForGlance() async {
-    await engine.refreshUsage()
+      agent: agent, content: reports ? .waiting : .noPlanLimit)
   }
 
   func resolvedDefaultModel(for providerID: String) -> ModelSelection? {
@@ -393,6 +390,7 @@ final class ChatWorkspaceCoordinator {
       handsOver: { [outbox] conversation, old in outbox.stateChanged(conversation, from: old) })
     for notice in notices {
       if notice.marksUnread { store.markUnread(notice.conversationID) }
+      recordAutomationOutcome(notice)
       if notice.readsAloud, let conversation = store.conversation(id: notice.conversationID) {
         onTurnFinished?(conversation)
       }

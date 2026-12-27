@@ -63,6 +63,12 @@ struct Automation: Codable, Identifiable, Equatable, Sendable {
     handledThrough = max(handledThrough ?? .distantPast, run.due)
   }
 
+  /// What a run came to is kept with it: its chat may be gone, or not read yet.
+  mutating func finish(chat: UUID, said: String?, failed: Bool, why: AgentFailureReport.Brief? = nil) {
+    guard let index = runs.lastIndex(where: { $0.conversationID == chat }) else { return }
+    (runs[index].said, runs[index].failed, runs[index].why) = (said, failed, why)
+  }
+
   func next(after now: Date, calendar: Calendar = .current) -> Date? {
     guard !isPaused else { return nil }
     return schedule.next(after: max(handledThrough ?? createdAt, now), calendar: calendar)
@@ -85,6 +91,9 @@ struct AutomationRun: Codable, Equatable, Sendable {
   var conversationID: UUID?
   var providerID: String?
   var skipped: Skip?
+  var said: String?
+  var failed: Bool?
+  var why: AgentFailureReport.Brief?
 }
 
 enum AutomationSchedule: Codable, Equatable, Hashable, Sendable {
@@ -124,6 +133,25 @@ enum AutomationSchedule: Codable, Equatable, Hashable, Sendable {
       let start = calendar.startOfDay(for: date)
       let elapsed = calendar.dateComponents([.minute], from: start, to: date).minute ?? 0
       return calendar.date(byAdding: .minute, value: (elapsed / minutes + 1) * minutes, to: start)
+    }
+  }
+
+  func last(before date: Date, calendar: Calendar = .current) -> Date? {
+    switch self {
+    case let .daily(hour, minute, weekdays):
+      let start = calendar.startOfDay(for: date)
+      for offset in 0...8 {
+        guard let day = calendar.date(byAdding: .day, value: -offset, to: start),
+              weekdays.contains(calendar.component(.weekday, from: day)),
+              let at = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day),
+              at < date
+        else { continue }
+        return at
+      }
+      return nil
+    case let .every(minutes):
+      return next(after: date.addingTimeInterval(-1), calendar: calendar)
+        .flatMap { calendar.date(byAdding: .minute, value: -minutes, to: $0) }
     }
   }
 

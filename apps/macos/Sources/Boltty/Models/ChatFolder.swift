@@ -8,4 +8,12 @@ enum ChatFolder {
     let name = (standard as NSString).lastPathComponent
     return name.isEmpty ? standard : name
   }
+
+  static func shortPath(_ path: String) -> String {
+    let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+    let home = WorkingDirectoryResolver.homeDirectoryPath
+    if trimmed == home { return String(localized: "Home") }
+    guard trimmed.hasPrefix(home + "/") else { return trimmed }
+    return "~" + trimmed.dropFirst(home.count)
+  }
 }

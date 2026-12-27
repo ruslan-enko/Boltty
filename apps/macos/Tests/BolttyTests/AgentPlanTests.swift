@@ -23,7 +23,7 @@ final class AgentPlanTests: XCTestCase {
       PlanStep(text: "a", status: .completed),
       PlanStep(text: "b", status: .inProgress),
     ])
-    XCTAssertEqual(row.headline, "Plan · 1 of 2 done")
+    XCTAssertEqual(row.headline, "Plan: 1 of 2 done")
     XCTAssertEqual(row.state, .running)
     XCTAssertEqual(
       AgentPlan.activity(id: "p", steps: [PlanStep(text: "a", status: .completed)]).state,
@@ -52,7 +52,7 @@ final class AgentPlanTests: XCTestCase {
     XCTAssertEqual(plans(1).first?.state, .completed, "holding the last version")
     XCTAssertTrue(plans(2).isEmpty, "the later versions go")
     XCTAssertEqual(folded[1].parts.count, 2, "the text beside it is untouched")
-    XCTAssertEqual(plans(4).first?.headline, "Plan · 1 of 3 done", "a new turn has its own plan")
+    XCTAssertEqual(plans(4).first?.headline, "Plan: 1 of 3 done", "a new turn has its own plan")
   }
 
   func testTranscriptsWrittenBeforePlansStillDecode() throws {

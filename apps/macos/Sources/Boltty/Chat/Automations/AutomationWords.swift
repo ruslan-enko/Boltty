@@ -55,10 +55,8 @@ enum AutomationWords {
 
   static func caption(for repetition: AutomationRepetition, now: Date = Date()) -> String? {
     guard let schedule = repetition.schedule else { return nil }
-    let when = self.schedule(schedule)
-    if let paused = repetition.pausedBecause { return "\(when) · \(skip(paused))" }
-    guard let next = schedule.next(after: now) else { return when }
-    return "\(when) · \(self.next(next, now: now))"
+    if let paused = repetition.pausedBecause { return skip(paused) }
+    return schedule.next(after: now).map { next($0, now: now) }
   }
 
   static func next(_ date: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {

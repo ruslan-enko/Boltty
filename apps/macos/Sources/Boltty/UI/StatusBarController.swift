@@ -4,9 +4,14 @@ import AppKit
 final class StatusBarController: NSObject, NSMenuDelegate {
   private var item: NSStatusItem?
   private var menu: NSMenu?
+  private var isOpen = false
+  private var isStale = false
   private(set) var snapshot = StatusBarSnapshot.idle
 
-  var limits: LimitsMenu?
+  /// What goes on, first in the menu; nothing of it until the app has its chats.
+  var live: TrayMenuItems? {
+    didSet { redraw() }
+  }
 
   var onSettings: (() -> Void)?
   var onCheckForUpdates: (() -> Void)?
@@ -58,6 +63,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
   private func redraw() {
     guard let item else { return }
     updateIcon()
+    guard !isOpen else { return isStale = true }
+    isStale = false
     menu = buildMenu()
   }
 
@@ -68,16 +75,25 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     item.menu = nil
   }
 
+  func menuWillOpen(_ menu: NSMenu) {
+    isOpen = true
+    live?.open()
+  }
+
+  /// The pressed row's action comes after this, so the menu is built anew only then.
+  func menuDidClose(_ menu: NSMenu) {
+    isOpen = false
+    live?.close()
+    guard isStale else { return }
+    DispatchQueue.main.async { [weak self] in self?.redraw() }
+  }
+
+  func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+    for case let chat as TrayChatItem in menu.items { chat.isLit = chat === item }
+  }
+
   @objc private func pressed() {
     showMenu()
-  }
-
-  func menuWillOpen(_ menu: NSMenu) {
-    limits?.open(in: menu)
-  }
-
-  func menuDidClose(_ menu: NSMenu) {
-    limits?.close()
   }
 
   func remove() {
@@ -101,8 +117,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     let menu = NSMenu(title: "Boltty")
     menu.autoenablesItems = false
     menu.delegate = self
+    live?.fill(menu)
     if isStoreReadOnly {
-      menu.addItem(.separator())
       let readOnly = addItem(
         to: menu,
         title: String(localized: "Another Boltty is open. Chats here are read-only."),
@@ -113,6 +129,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
       readOnly.toolTip = String(localized: "Chats can be read. New ones won't be saved until that Boltty quits.")
     }
 
+    addItem(to: menu, title: String(localized: "Settings…"), action: #selector(openSettings), icon: .settings)
     switch updateOffer {
     case let .download(version):
       addItem(
@@ -146,7 +163,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     case nil:
       break
     }
-    addItem(to: menu, title: String(localized: "Settings…"), action: #selector(openSettings), icon: .settings)
     menu.addItem(.separator())
     addItem(to: menu, title: String(localized: "Quit Boltty"), action: #selector(quitApp), icon: .power)
     return menu
@@ -164,10 +180,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
     item.target = self
     item.isEnabled = action != nil
+    if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
     if let image {
       item.image = image
     } else if let icon {
-      item.image = icon.image(size: 16)
+      item.image = TrayRow.icon(icon)
     }
     menu.addItem(item)
     return item

@@ -20,7 +20,7 @@ final class AttentionTests: XCTestCase {
     XCTAssertNil(move(attention, to: .working))
     let done = move(attention, to: .idle)
     XCTAssertEqual(done?.event, .finished)
-    XCTAssertEqual(done?.status, "Done · OpenCode")
+    XCTAssertEqual(done?.status, "OpenCode finished")
     XCTAssertEqual(done?.rings, true)
     XCTAssertEqual(done?.marksUnread, true)
     XCTAssertEqual(done?.readsAloud, true)
@@ -84,7 +84,7 @@ final class AttentionTests: XCTestCase {
       kind: .permission(PermissionPrompt(action: "bash", resources: ["ls"], savePatterns: [], toolCallID: nil)))]
     let waiting = move(attention, to: .waiting)
     XCTAssertEqual(waiting?.event, .needsApproval)
-    XCTAssertEqual(waiting?.status, "Needs your approval · OpenCode")
+    XCTAssertEqual(waiting?.status, "OpenCode needs your approval")
     XCTAssertEqual(waiting?.readsAloud, false)
   }
 

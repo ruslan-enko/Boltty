@@ -347,7 +347,7 @@ extension AgentSettingsRow {
       parts.append(effort.label)
     }
     if let permissionMode, permissionMode != permissionModes.first { parts.append(permissionMode.title) }
-    return parts.isEmpty ? String(localized: "Ready") : parts.joined(separator: " · ")
+    return parts.isEmpty ? String(localized: "Ready") : parts.joined(separator: ", ")
   }
 
   var currentModel: AgentModelOption? {
@@ -709,7 +709,7 @@ private struct AgentLimitsSection: View {
         HStack(spacing: 6) {
           SettingsSectionHeader(String(localized: "Limits"))
           if limits.pressing?.severity == .exhausted {
-            UsageChip(text: String(localized: "Limit reached"))
+            UsageChip(text: String(localized: "Limit used up"))
           }
         }
       } footer: {
@@ -733,7 +733,11 @@ private struct UsageWindowLine: View {
   let isStale: Bool
 
   static let meter: CGFloat = 150
-  static let percent: CGFloat = 40
+  static let percent: CGFloat = {
+    let full = AgentUsageWindow(kind: .weekly, usedPercent: 0)
+    let font: NSFont = roundedAppFont(size: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .medium)
+    return ceil((UsageGlanceText.left(full) as NSString).size(withAttributes: [.font: font]).width) + 4
+  }()
   static let time: CGFloat = {
     let font: NSFont = roundedAppFont(size: NSFont.preferredFont(forTextStyle: .callout).pointSize)
     let now = Date()
@@ -756,12 +760,12 @@ private struct UsageWindowLine: View {
       Text(window.title)
         .lineLimit(1)
       Spacer(minLength: 8)
-      UsageMeter(fraction: Double(window.clampedPercent) / 100, segments: UsageSegments.count(for: window.kind))
+      UsageMeter(window: window)
         .frame(width: Self.meter)
         .opacity(isStale ? 0.4 : 1)
-      Text(verbatim: "\(window.clampedPercent)%")
+      Text(UsageGlanceText.left(window))
         .fontWeight(.medium)
-        .foregroundStyle(window.severity == .exhausted ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+        .lineLimit(1)
         .frame(width: Self.percent, alignment: .trailing)
       Text(countdown ?? "")
         .font(BolttyInterfaceTypography.callout)
@@ -789,8 +793,7 @@ private struct UsageChip: View {
       .fixedSize()
       .padding(.horizontal, 7)
       .padding(.vertical, 2)
-      .foregroundStyle(.red)
-      .background(Capsule().fill(.red.opacity(0.14)))
+      .background(Capsule().fill(Color(nsColor: LimitRing(left: 0).ink.fill).opacity(0.22)))
   }
 }
 
@@ -800,26 +803,20 @@ private struct UsageReadLine: View {
   var body: some View {
     TimelineView(.periodic(from: .now, by: 30)) { context in
       if let line = line(now: context.date) {
-        Text(line.text)
+        Text(line)
           .font(BolttyInterfaceTypography.callout)
-          .foregroundStyle(line.warns ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+          .foregroundStyle(.orange)
           .frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
   }
 
-  private func line(now: Date) -> (text: String, warns: Bool)? {
+  private func line(now: Date) -> String? {
     guard let readAt = usage.readAt else { return nil }
     let ago = UpdateStatusRow.ago(readAt, now: now)
-    if usage.isStale {
-      return (String(localized: "Couldn't read \(usage.agent.displayName) · showing limits from \(ago)"), true)
-    }
-    return (String(localized: "Read \(ago)"), false)
+    guard usage.isStale else { return nil }
+    return String(localized: "Couldn't read \(usage.agent.displayName). Showing limits from \(ago).")
   }
-}
-
-private extension AgentUsageWindow {
-  var clampedPercent: Int { min(100, max(0, usedPercent)) }
 }
 
 private struct UpdateStatusRow: View {
@@ -843,6 +840,7 @@ private struct UpdateStatusRow: View {
           .foregroundStyle(.secondary)
           .textSelection(.enabled)
       }
+      .help(checked)
       Spacer(minLength: 12)
       Button(buttonTitle) { updater.checkForUpdates() }
         .bolttyWordButton(primary: updater.available?.isInstallable == true)
@@ -872,8 +870,6 @@ private struct UpdateStatusRow: View {
       .frame(width: Self.badgeSide, height: Self.badgeSide)
     } else if updater.available != nil {
       disc(Color.bolttyAccent, icon: .arrowDown, ink: Color.bolttyOnAccent)
-    } else if updater.lastUpdateCheckDate != nil {
-      disc(.green, icon: .check, ink: .white)
     }
   }
 
@@ -897,12 +893,14 @@ private struct UpdateStatusRow: View {
       ? String(localized: "Boltty \(version)") : String(localized: "Boltty is up to date")
   }
 
+  private var checked: String {
+    updater.lastUpdateCheckDate.map { String(localized: "Last checked \(UpdateStatusRow.ago($0))") }
+      ?? String(localized: "Not checked yet")
+  }
+
   private var detail: String {
-    let checked = updater.lastUpdateCheckDate.map {
-      String(localized: "Last checked \(UpdateStatusRow.ago($0))")
-    } ?? String(localized: "Not checked yet")
     if updater.available != nil { return String(localized: "You have \(version)") }
-    return updater.lastUpdateCheckDate == nil ? checked : String(localized: "Version \(version) · \(checked)")
+    return updater.lastUpdateCheckDate == nil ? checked : String(localized: "Version \(version)")
   }
 
   private var buttonTitle: String {
@@ -920,8 +918,7 @@ private struct UpdateStatusRow: View {
 }
 
 struct UsageMeter: NSViewRepresentable {
-  let fraction: Double
-  var segments = 1
+  let window: AgentUsageWindow
   var height: CGFloat = 4
 
   func makeNSView(context: Context) -> SegmentedUsageMeter {
@@ -933,8 +930,8 @@ struct UsageMeter: NSViewRepresentable {
   }
 
   func updateNSView(_ meter: SegmentedUsageMeter, context: Context) {
-    meter.segments = segments
-    meter.used = fraction
+    meter.segments = UsageSegments.count(for: window.kind)
+    meter.show(window)
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: SegmentedUsageMeter, context: Context) -> CGSize? {
@@ -1431,7 +1428,7 @@ struct RingedChoice<Picture: View>: View {
           .animation(.spring(duration: 0.35, bounce: 0.35), value: isChosen)
           .animation(.spring(duration: 0.3, bounce: 0.4), value: isHovered)
         Text(title)
-          .font(BolttyInterfaceTypography.callout.weight(isChosen ? .semibold : .regular))
+          .font(BolttyInterfaceTypography.callout)
           .foregroundStyle(labelInk)
           .fixedSize()
           .padding(.horizontal, 7)

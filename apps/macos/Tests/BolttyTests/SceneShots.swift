@@ -118,20 +118,19 @@ struct Scene {
       stage.view.field.setDraft(PromptDraft("build"))
       stage.view.textDidChange(Notification(name: NSText.didChangeNotification, object: stage.view.field))
     },
-    Scene(name: "list-automations", summary: "the chat list on Automations: three scheduled, one paused, and suggestions") { stage in
-      let ids = stage.conversations.rows.map(\.id)
-      stage.conversations.automations = [
-        AutomationListRow(id: UUID(), name: "Morning inbox summary", agent: .claude,
-                          caption: "Weekdays 9:00 · next in 14 h", isOn: true, isWarning: false, latestChat: ids.first),
-        AutomationListRow(id: UUID(), name: "Check the build", agent: .codex,
-                          caption: "Hourly · next in 22 min", isOn: true, isWarning: false, latestChat: nil),
-        AutomationListRow(id: UUID(), name: "Tidy Downloads", agent: .opencode,
-                          caption: "Paused after 3 failures", isOn: false, isWarning: true, latestChat: nil),
-        AutomationListRow(id: UUID(), name: "Weekly notes", agent: .grok,
-                          caption: "Fri 15:47 · Paused", isOn: false, isWarning: false, latestChat: nil),
-      ]
-      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-      stage.view.chatList.pages.onSelect?(.automations)
+    Scene(name: "list-automations", summary: "the chat list on Automations: one asks, one works, two count down, one paused by failures") { stage in
+      SceneRings.set(in: stage)
+      stage.conversations.automations = SceneAutomations.page
+      SceneAutomations.open(in: stage)
+    },
+    Scene(name: "list-automations-states", summary: "every state an automation's row has: failed, done, limit, stopped, off, skipped") { stage in
+      SceneRings.set(in: stage)
+      stage.conversations.automations = SceneAutomations.states
+      SceneAutomations.open(in: stage)
+    },
+    Scene(name: "list-automations-empty", summary: "Automations with nothing scheduled: the suggestions alone") { stage in
+      stage.conversations.automations = []
+      SceneAutomations.open(in: stage)
     },
     Scene(name: "chat", summary: "a finished chat: question, answer, Copy, and the turn's work folded into one row") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
@@ -561,6 +560,39 @@ struct Scene {
         preview.canResume = true
       }
     },
+    Scene(name: "failure-limit-details", summary: "that card with the CLI's own words opened over its strip") { stage in
+      try await Scene.all.first { $0.name == "failure-limit" }?.stage(stage)
+      try await Task.sleep(for: .seconds(0.5))
+      let card = try XCTUnwrap(SceneViews.first(BolttyAIFailureCard.self, in: stage.view))
+      let show = try XCTUnwrap(card.menu(for: NSEvent())?.items.first { $0.title == "Show Details" })
+      NSApp.sendAction(try XCTUnwrap(show.action), to: show.target, from: show)
+    },
+    Scene(name: "failure-signin", summary: "a signed-out agent: the card with Copy Command and who else could go on") { stage in
+      var chat = stage.chat(state: .failed, reply: nil, done: false)
+      chat.1.append(ConversationMessage(
+        id: "a1", role: .agent, createdAt: Date(),
+        failure: MessageFailure(name: "CodexError", message: "401 Unauthorized: not logged in")))
+      stage.open(chat, retry: SceneText.request) { preview in
+        preview.nextAgent = .codex
+        preview.forkAgents = [.codex, .grok]
+      }
+    },
+    Scene(name: "chat-notice", summary: "a notice over the composer with the button that takes the person there") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      try await Task.sleep(for: .seconds(0.5))
+      stage.view.showError(
+        "Boltty needs Screen Recording to see the screen.", look: .waiting(.solidLock), action: "Open System Settings")
+    },
+    Scene(name: "chat-handover", summary: "the line under the chat that says who took it over") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true)) { preview in
+        preview.handOverNote = "Claude Code's limit is used up. Codex CLI answers."
+      }
+      try await Task.sleep(for: .seconds(0.6))
+      if let window = stage.view.window {
+        stage.shotArea = window.convertToScreen(stage.view.convert(stage.view.surfaceFrameInView, to: nil))
+          .insetBy(dx: -80, dy: -80)
+      }
+    },
     Scene(name: "prompt-listening", summary: "the first screen listening: the orb grown round the words heard") { stage in
       stage.view.setVoiceListening(true)
       try await Task.sleep(for: .seconds(0.8))
@@ -618,13 +650,13 @@ struct Scene {
       var facts = NotchDesk.asks()
       let back = Date().addingTimeInterval(72 * 60)
       facts.failure = NotchFacts.Failure(
-        sentence: "Your plan's limit is used up.", resets: back, window: 5 * 3600, resumesAt: back, next: .codex)
+        words: .init(title: "Claude's limit is used up"), resets: back, window: 5 * 3600, resumesAt: back, next: .codex)
       try stage.notchCard(facts, state: .rateLimited, agent: .claude)
     },
     Scene(name: "notch-failed", summary: "a turn that did not finish, with its reason and Retry") { stage in
       var facts = NotchDesk.asks()
       facts.failure = NotchFacts.Failure(
-        sentence: AgentFailureReport.sentence(for: .busy, agent: "Grok"), retry: "Again", next: .codex)
+        words: AgentFailureReport.words(for: .busy, agent: .grok, signIn: nil), retry: "Again", next: .codex)
       try stage.notchCard(facts, state: .failed, agent: .grok)
     },
     Scene(name: "notch-waits", summary: "the drop once the card has folded: its orange ring says it still waits") { stage in
@@ -689,6 +721,25 @@ struct Scene {
       stage.scrollShown(to: 640)
       try await Task.sleep(for: .seconds(4.4))
     },
+    Scene(name: "settings-limits", summary: "an agent's page in Settings: its plan's windows and how much of each is left") { stage in
+      let model = await SceneLimits.settings(in: stage)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(
+        model: model, navigation: SettingsNavigation(defaults: stage.defaults))),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      try await Task.sleep(for: .seconds(2.5))
+    },
+    Scene(name: "menu-live", summary: "the menu bar's menu: chats that ask, work and are done, the next run and the island's switch") { stage in
+      stage.open(SceneTray.menu(TrayMenu(chats: SceneTray.chats, repeats: true, next: Date().addingTimeInterval(22 * 60))))
+      try await Task.sleep(for: .seconds(0.6))
+    },
+    Scene(name: "menu-more", summary: "the same menu with more chats than it has room for, one failed and one out of its limit") { stage in
+      stage.open(SceneTray.menu(TrayMenu(chats: SceneTray.troubled, more: 2, repeats: true, showsNotchIsland: false)))
+      try await Task.sleep(for: .seconds(0.6))
+    },
+    Scene(name: "menu-quiet", summary: "the menu bar's menu when nothing goes on and nothing repeats") { stage in
+      stage.open(SceneTray.menu(TrayMenu()))
+      try await Task.sleep(for: .seconds(0.6))
+    },
     Scene(name: "setup", summary: "the setup card's first step") { stage in
       let access = AccessPermissionsModel(probe: AccessProbe(
         status: { _ in .notAsked }, request: { _ in .notAsked }, openPane: { _ in }))
@@ -751,7 +802,21 @@ final class SceneStage {
     shotArea = window.frame.insetBy(dx: -30, dy: -30)
   }
 
+  /// From the run loop, so the scene goes on while the menu tracks.
+  func open(_ menu: NSMenu) {
+    controller.hide()
+    openMenu = menu
+    let screen = NSScreen.main?.frame ?? .zero
+    let corner = CGPoint(x: screen.midX - 120, y: screen.midY + 220)
+    shotArea = CGRect(x: corner.x - 30, y: corner.y - menu.size.height - 30, width: menu.size.width + 60, height: menu.size.height + 60)
+    RunLoop.main.perform(inModes: [.common]) { [weak self] in
+      MainActor.assumeIsolated { _ = self?.openMenu?.popUp(positioning: nil, at: corner, in: nil) }
+    }
+  }
+
   func close() {
+    openMenu?.cancelTracking()
+    openMenu = nil
     shown?.window.orderOut(nil)
     shown = nil
     notchDesk?.close()
@@ -759,6 +824,7 @@ final class SceneStage {
   }
 
   private var notchDesk: NotchDesk?
+  private var openMenu: NSMenu?
 
   func desk(notch: CGSize = CGSize(width: 220, height: 38)) throws -> NotchDesk {
     controller.hide()
@@ -952,7 +1018,7 @@ enum SceneRings {
 
   static func set(in stage: SceneStage) {
     let asks = row("Clean up Downloads", .codex, home, .blocked, step: "Waiting for you")
-    var failed = row("Summarise this PDF in five points", .antigravity, home, .failed, step: "Didn't finish")
+    var failed = row("Summarise this PDF in five points", .antigravity, home, .failed, step: "Failed")
     failed.hasUnread = true
     var done = row("Regex for Ukrainian phones", .grok, boltty, .finished, step: "It takes +380 and nine digits")
     done.hasUnread = true
@@ -960,11 +1026,11 @@ enum SceneRings {
     var recordings = row("Convert the recordings to m4a", .opencode, home, .running, step: "Reading 14 files")
     var site = row("Move the site to the new host", .claude, home + "/enko.work", .running, step: "Editing deploy.yml")
     let now = Date()
-    failed.progress = ChatProgress(done: 3, steps: 4, end: .broke, reason: "Servers are busy")
-    done.progress = ChatProgress(seconds: 68)
+    failed.progress = ChatProgress(done: 3, steps: 4, end: .broke, why: .busy)
+    done.progress = ChatProgress(added: 41, removed: 3, files: 2)
     copy.progress = ChatProgress(
-      done: 3, steps: 7, startedAt: now.addingTimeInterval(-134), added: 96, removed: 12, files: 4, commands: 3)
-    recordings.progress = ChatProgress(startedAt: now.addingTimeInterval(-41), commands: 2)
+      done: 3, steps: 7, startedAt: now.addingTimeInterval(-134), added: 96, removed: 12, files: 4)
+    recordings.progress = ChatProgress(startedAt: now.addingTimeInterval(-41))
     site.progress = ChatProgress(done: 5, steps: 6, startedAt: now.addingTimeInterval(-320))
     let quiet = [
       row("Draft a reply to the landlord about the heating", .claude, home),
@@ -980,6 +1046,13 @@ enum SceneRings {
     stage.conversations.usages[AgentId.claude.rawValue] = AgentUsage(windows: [
       AgentUsageWindow(kind: .session, usedPercent: 36, resetsAt: now.addingTimeInterval(49 * 60 - 5)),
     ])
+    stage.conversations.usages[AgentId.codex.rawValue] = AgentUsage(windows: [
+      AgentUsageWindow(kind: .session, usedPercent: 22, resetsAt: now.addingTimeInterval(3 * 3600)),
+      AgentUsageWindow(kind: .weekly, usedPercent: 86, resetsAt: now.addingTimeInterval(2 * 86_400)),
+    ])
+    stage.conversations.usages[AgentId.antigravity.rawValue] = AgentUsage(windows: [
+      AgentUsageWindow(kind: .weekly, usedPercent: 48, resetsAt: now.addingTimeInterval(4 * 86_400)),
+    ])
     stage.conversations.usages[AgentId.grok.rawValue] = AgentUsage(windows: [
       AgentUsageWindow(kind: .weekly, usedPercent: 18, resetsAt: now.addingTimeInterval(3 * 86_400)),
     ])
@@ -990,7 +1063,7 @@ enum SceneRings {
       kind: .permission, requestID: "scene", header: "Approval", prompt: "Run this command?",
       detail: "rm -r ~/Downloads/old-builds",
       options: [.init(label: "Allow Once", detail: nil, value: "once"),
-                .init(label: "Reject", detail: nil, value: "reject")],
+                .init(label: "Deny", detail: nil, value: "reject")],
       allowsMultiple: false, allowsCustom: false)
     var broken = BolttyAISessionPreview(
       id: failed.id, title: failed.title, agent: failed.agent, state: .failed, body: "")
@@ -1012,6 +1085,150 @@ enum SceneRings {
     item.state = state
     item.workingDirectory = folder
     return item
+  }
+}
+
+/// Rows made as the product makes them, from automations and their last chats.
+@MainActor
+enum SceneLimits {
+
+  private static func row(_ agent: AgentId, _ windows: [(AgentUsageWindow.Kind, Int, TimeInterval)]) -> UsageGlanceRow {
+    UsageGlanceRow(agent: agent, content: .limits(AgentUsage(windows: windows.map { kind, used, hours in
+      AgentUsageWindow(kind: kind, usedPercent: used, resetsAt: Date().addingTimeInterval(hours * 3600 + 30))
+    })), readAt: Date())
+  }
+
+  private static var rows: [UsageGlanceRow] {
+    [row(.claude, [(.session, 36, 0.8), (.weekly, 58, 70)]), row(.codex, [(.session, 22, 3), (.weekly, 86, 48)]),
+     row(.antigravity, [(.weekly, 100, 96)])]
+  }
+
+  static func settings(in stage: SceneStage) async -> BolttyAISettingsModel {
+    stage.defaults.set(SettingsPage.agents.rawValue, forKey: SettingsNavigation.lastPageKey)
+    stage.defaults.set(AgentId.codex.rawValue, forKey: SettingsNavigation.agentArgumentKey)
+    let client = FakeAgentClient()
+    client.provider = .codex
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("boltty-scene-\(UUID().uuidString)")
+    let model = BolttyAISettingsModel(
+      appModel: AppModel(settings: AppSettings(), defaults: stage.defaults),
+      engine: ConversationEngine(
+        store: ConversationStore(persistence: ConversationPersistence(root: root)),
+        registry: AgentRegistry(clients: [client])))
+    model.usageRow = { agent in rows.first { $0.agent == agent } }
+    await model.refreshAgents()
+    return model
+  }
+}
+
+@MainActor
+enum SceneTray {
+  private static let bar = StatusBarController()
+
+  static func menu(_ says: TrayMenu) -> NSMenu {
+    let items = TrayMenuItems()
+    items.reads = { says }
+    items.launchKey = { "⌥Space" }
+    bar.install()
+    bar.updateOffer = .check(enabled: true)
+    bar.live = items
+    return bar.menuItemsForTesting.first?.menu ?? NSMenu()
+  }
+
+  private static func chat(
+    _ title: String, _ agent: AgentId, _ state: AgentReportedState, _ step: String, _ progress: ChatProgress, asks: String? = nil
+  ) -> TrayMenu.Chat? {
+    var item = SceneRings.row(title, agent, SceneRings.home, state, step: step)
+    (item.hasUnread, item.progress) = (state != .running, progress)
+    return TrayMenu.Chat(item, asks: asks)
+  }
+
+  static var chats: [TrayMenu.Chat] {
+    [
+      chat("Clean up Downloads", .codex, .blocked, "", ChatProgress(ask: .approval), asks: "Run this command?"),
+      chat("Rewrite the onboarding copy so permissions come last", .claude, .running, "Running npm test",
+           ChatProgress(done: 3, steps: 7, startedAt: Date().addingTimeInterval(-43))),
+      chat("Regex for phone numbers", .grok, .finished, "It takes +380 and nine digits, with or without spaces", ChatProgress()),
+    ].compactMap { $0 }
+  }
+
+  static var troubled: [TrayMenu.Chat] {
+    chats.prefix(1) + [
+      chat("Translate the changelog", .antigravity, .failed, "Limit used up",
+           ChatProgress(end: .limit(until: Date().addingTimeInterval(72 * 60)))),
+      chat("Compare the prices", .opencode, .failed, "", ChatProgress(done: 3, steps: 4, end: .broke, why: .busy)),
+      chat("Fix the login form", .claude, .running, "Thinking…", ChatProgress(startedAt: Date().addingTimeInterval(-131))),
+    ].compactMap { $0 } + chats.suffix(1)
+  }
+}
+
+@MainActor
+enum SceneAutomations {
+  private static let now = Date()
+  private static let calendar = Calendar.current
+
+  static func open(in stage: SceneStage) {
+    _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+    stage.view.chatList.pages.onSelect?(.automations)
+  }
+
+  private static func daily(in minutes: Int) -> AutomationSchedule {
+    let time = calendar.dateComponents([.hour, .minute], from: now.addingTimeInterval(TimeInterval(minutes * 60)))
+    return .daily(hour: time.hour ?? 9, minute: time.minute ?? 0, weekdays: AutomationSchedule.everyDay)
+  }
+
+  private static func made(
+    _ name: String, _ agent: AgentId, _ schedule: AutomationSchedule, said: String? = nil, why: AgentFailureReport.Brief? = nil,
+    skipped: AutomationRun.Skip? = nil, paused: AutomationRun.Skip? = nil, chat: BolttyAISessionItem? = nil, asks: String? = nil
+  ) -> (Automation, AutomationListRow.Chat) {
+    var automation = Automation(
+      name: name, request: name, providerID: agent.rawValue, workingDirectory: SceneRings.home, schedule: schedule, createdAt: now)
+    automation.record(AutomationRun(
+      due: now, conversationID: skipped == nil ? chat?.id ?? UUID() : nil, providerID: agent.rawValue, skipped: skipped,
+      said: said, failed: why != nil, why: why))
+    automation.pausedBecause = paused
+    return (automation, .init(run: chat, asks: asks, latest: chat?.id ?? automation.lastRun?.conversationID))
+  }
+
+  private static func chat(
+    _ agent: AgentId, _ state: AgentReportedState, unread: Bool = false, step: String = "", _ progress: ChatProgress = ChatProgress()
+  ) -> BolttyAISessionItem {
+    var item = SceneRings.row("Automation", agent, SceneRings.home, state, step: step)
+    (item.hasUnread, item.progress) = (unread, progress)
+    return item
+  }
+
+  private static func rows(_ all: [(Automation, AutomationListRow.Chat)]) -> [AutomationListRow] {
+    let chats = Dictionary(all.map { ($0.0.id, $0.1) }, uniquingKeysWith: { first, _ in first })
+    return AutomationListRow.rows(all.map(\.0), now: now) { chats[$0.id] ?? .init() }
+  }
+
+  static var page: [AutomationListRow] {
+    rows([
+      made("Back up Notes", .codex, daily(in: 1_380), chat: chat(.codex, .blocked, ChatProgress(
+        ask: .approval)), asks: "Run this command?"),
+      made("Read the release feeds", .claude, daily(in: 1_300), chat: chat(.claude, .running, step: "Reading hacker news", ChatProgress(
+        done: 3, steps: 5, startedAt: now.addingTimeInterval(-43)))),
+      made("Check the build", .opencode, .hourly, said: "All 412 tests pass"),
+      made("Morning inbox summary", .claude, daily(in: 1_080), said: "Two need an answer today"),
+      made("Compare the prices", .antigravity, daily(in: 700), why: .signedOut, paused: .failedTooOften),
+      made("Weekly notes", .grok, daily(in: 500), said: "Written to Notes", paused: .byPerson),
+    ])
+  }
+
+  static var states: [AutomationListRow] {
+    let took = ChatProgress()
+    return rows([
+      made("Summarise the podcast feed", .claude, daily(in: 1_000), chat: chat(
+        .claude, .failed, unread: true, ChatProgress(done: 3, steps: 4, end: .broke, why: .busy))),
+      made("Sort the screenshots", .opencode, .hourly, said: "Moved 14 files into Screenshots",
+           chat: chat(.opencode, .finished, unread: true, took)),
+      made("Translate the changelog", .codex, daily(in: 200), chat: chat(
+        .codex, .failed, unread: true, step: "Limit used up", ChatProgress(end: .limit(until: now.addingTimeInterval(72 * 60))))),
+      made("Check the site's links", .grok, daily(in: 90), chat: chat(
+        .grok, .running, step: "Fetching 212 pages", ChatProgress(startedAt: now.addingTimeInterval(-131)))),
+      made("Tidy the Downloads folder every single evening before the Mac sleeps", .claude, daily(in: 40), skipped: .missed),
+      made("Weekly notes", .grok, daily(in: 500), paused: .byPerson),
+    ])
   }
 }
 
@@ -1166,7 +1383,7 @@ enum SceneText {
     detail: "mv -n ~/Desktop/Screenshot*.png ~/Desktop/Screenshots/",
     options: [.init(label: "Allow Once", detail: nil, value: "once"),
               .init(label: "Always Allow", detail: "to this chat", value: "always"),
-              .init(label: "Reject", detail: nil, value: "reject")],
+              .init(label: "Deny", detail: nil, value: "reject")],
     allowsMultiple: false, allowsCustom: false)
   static let question = AgentQuestion(
     kind: .question, requestID: "scene", header: "Naming",

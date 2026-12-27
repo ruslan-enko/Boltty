@@ -748,6 +748,18 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     XCTAssertEqual(card.chosenRowsForTesting, [0])
   }
 
+  func testAQuestionInTheSameWordsHasRoomForItsOwnOptions() throws {
+    let more = question(labels: ["Upscayl", "Topaz", "Real-ESRGAN", "Waifu2x", "Gigapixel"])
+    func height(_ card: BolttyAIPreviewCard) throws -> CGFloat {
+      card.layoutSubtreeIfNeeded()
+      return try XCTUnwrap(SceneViews.all(SignalCardView.self, in: card).first { !$0.isHiddenOrHasHiddenAncestor }).frame.height
+    }
+    let card = makeCard(body: "Pick one.", height: 400, question: question(labels: ["Upscayl", "Topaz"]))
+    card.layoutSubtreeIfNeeded()
+    card.apply(preview(body: "Pick one.", question: more))
+    XCTAssertEqual(try height(card), try height(makeCard(body: "Pick one.", height: 400, question: more)))
+  }
+
   func testNoQuestionMeansNoRows() {
     let card = makeCard(body: "Just an answer.", height: 400)
 
@@ -816,8 +828,8 @@ final class BolttyAIFailureCardTests: XCTestCase {
     XCTAssertTrue(card.isFailureCardVisibleForTesting)
     XCTAssertNil(card.statusTextForTesting, "the status line no longer carries failures")
     XCTAssertEqual(
-      card.failureCardForTesting.visibleSentenceForTesting,
-      AgentFailureReport.universalSentence
+      card.failureCardForTesting.visibleWordsForTesting,
+      AgentFailureReport.unfinished
     )
   }
 
@@ -825,11 +837,22 @@ final class BolttyAIFailureCardTests: XCTestCase {
     let failure = card(failedPreview()).failureCardForTesting
 
     XCTAssertFalse(
-      failure.visibleSentenceForTesting.contains("undefined is not an object"),
+      failure.visibleWordsForTesting.contains("undefined is not an object"),
       "the CLI's own line must not be the sentence"
     )
     XCTAssertTrue(failure.isShowingDetailsForTesting)
     XCTAssertTrue(failure.detailsTextForTesting.contains("undefined is not an object"))
+  }
+
+  func testTheCLIsOwnWordsStandOnACardThatWaitsToo() {
+    let words = SignalWords(), card = SignalCardView(frame: NSRect(x: 0, y: 0, width: 480, height: 240))
+    words.show("You've hit your session limit")
+    card.show(
+      SignalCardView.Content(
+        tone: .waiting, mark: .wait(from: Date(), until: Date().addingTimeInterval(3600)), title: "Limit used up"),
+      body: SignalCardView.Body(view: words, height: { words.height(width: $0) }))
+    card.layoutSubtreeIfNeeded()
+    XCTAssertFalse(words.frame.isEmpty)
   }
 
   func testCopyPutsTheEvidenceOnThePasteboardVerbatim() {

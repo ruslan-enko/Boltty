@@ -31,6 +31,31 @@ final class AutomationTests: XCTestCase {
     XCTAssertEqual(weekdays.next(after: date(2026, 12, 11, 10), calendar: calendar), date(2026, 12, 14, 9))
   }
 
+  func testAPeriodIsMeasuredFromTheRunBefore() {
+    let weekdays = AutomationSchedule.daily(hour: 9, minute: 0, weekdays: AutomationSchedule.weekdays)
+    for schedule in [weekdays, .hourly, .daily(hour: 9, minute: 0, weekdays: [2])] {
+      var date = Date(timeIntervalSince1970: 1_000_000)
+      for _ in 0..<8 {
+        guard let next = schedule.next(after: date), let after = schedule.next(after: next) else { return XCTFail("never runs") }
+        XCTAssertEqual(schedule.last(before: after), next)
+        date = next
+      }
+    }
+  }
+
+  func testWhatARunCameToIsKeptWithThatRun() throws {
+    var automation = Automation(name: "a", request: "r", workingDirectory: "/tmp", schedule: .hourly)
+    let first = UUID(), second = UUID()
+    for chat in [first, second] { automation.record(AutomationRun(due: Date(), conversationID: chat)) }
+    automation.finish(chat: first, said: "Two need an answer", failed: false)
+    automation.finish(chat: second, said: nil, failed: true, why: .busy)
+    automation.finish(chat: UUID(), said: "nobody's", failed: false)
+    let read = try JSONDecoder().decode(Automation.self, from: JSONEncoder().encode(automation))
+    XCTAssertEqual(read.runs.map(\.said), ["Two need an answer", nil])
+    XCTAssertEqual(read.runs.map(\.failed), [false, true])
+    XCTAssertEqual(read.runs.last?.why, .busy)
+  }
+
   func testAnIntervalCountsFromMidnight() {
     let hourly = AutomationSchedule.every(minutes: 60)
     XCTAssertEqual(hourly.next(after: date(2026, 12, 9, 10, 20), calendar: calendar), date(2026, 12, 9, 11))

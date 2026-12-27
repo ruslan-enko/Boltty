@@ -66,13 +66,13 @@ enum AgentId: String, CaseIterable, Codable, Sendable, Equatable {
 
   var fallbackIcon: BolttyIcon {
     switch self {
-    case .opencode: .sparkles
+    case .opencode: .agent
     case .pi: .hexGrid
     case .codex: .code
     case .claude: .brain
     case .grok: .bolt
     case .antigravity: .arrowUpCircle
-    case .custom: .sparkles
+    case .custom: .agent
     }
   }
 }

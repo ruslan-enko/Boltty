@@ -92,9 +92,9 @@ final class AgentFailureReportTests: XCTestCase {
         )
       )
     )
-    XCTAssertEqual(report.sentence, AgentFailureReport.universalSentence)
+    XCTAssertEqual(report.words.title, AgentFailureReport.unfinished)
     XCTAssertFalse(
-      report.sentence.contains("--output-format"),
+      report.words.spoken.contains("--output-format"),
       "the CLI's own line must never be the sentence"
     )
     XCTAssertEqual(report.details, "Grok: unknown flag: --output-format")
@@ -211,7 +211,7 @@ final class AgentFailureReportTests: XCTestCase {
     var cut = preview(state: .failed, messages: [user(id: "m1")])
     cut.cutOffByQuit = true
     let report = try XCTUnwrap(AgentFailureReport.make(from: cut))
-    XCTAssertEqual(report.sentence, AgentFailureReport.quitSentence)
+    XCTAssertEqual(report.words.spoken, "Boltty quit while this turn ran")
     XCTAssertEqual(report.kind, .quit)
     XCTAssertEqual(report.details, "")
     XCTAssertEqual(report.retryPrompt, AgentFailureReport.continueRequest)
@@ -268,7 +268,7 @@ final class AgentFailureReportTests: XCTestCase {
     let signedOut = try XCTUnwrap(AgentFailureReport.make(from: preview(
       state: .failed, messages: [failed(name: "auth", message: "Invalid API key · Please run /login")]
     )))
-    XCTAssertEqual(signedOut.sentence, AgentFailureReport.sentence(for: .signedOut, agent: "OpenCode"))
+    XCTAssertEqual(signedOut.words.title, "OpenCode is signed out")
     XCTAssertEqual(AgentFailureReport.reason(in: ["API Error: 529 overloaded_error"]), .busy)
     XCTAssertEqual(AgentFailureReport.reason(in: ["fetch failed: ENOTFOUND api.anthropic.com"]), .offline)
     XCTAssertEqual(AgentFailureReport.reason(in: ["The agent stopped unexpectedly (status 1)."]), .stopped)
@@ -304,15 +304,18 @@ final class AgentFailureReportTests: XCTestCase {
     let offered = try XCTUnwrap(AgentFailureReport.make(from: spent))
     XCTAssertEqual(offered.resumesAt, reset)
     XCTAssertFalse(offered.resumes)
+    XCTAssertNil(offered.words.hint, "Continue at… already says when the limit is back")
 
     spent.resumesAt = reset
     let armed = try XCTUnwrap(AgentFailureReport.make(from: spent))
     XCTAssertTrue(armed.resumes)
-    XCTAssertTrue(armed.sentence.contains("goes on by itself"))
+    XCTAssertTrue(armed.words.title.contains("Goes on by itself"))
 
     spent.resumesAt = nil
     spent.canResume = false
-    XCTAssertNil(try XCTUnwrap(AgentFailureReport.make(from: spent)).resumesAt, "Ask Boltty does not wait")
+    let still = try XCTUnwrap(AgentFailureReport.make(from: spent))
+    XCTAssertNil(still.resumesAt, "Ask Boltty does not wait")
+    XCTAssertTrue(still.words.hint?.hasPrefix("Back at ") == true)
   }
 
   func testAnyFailureOffersTheNextAgentBesideRetry() throws {

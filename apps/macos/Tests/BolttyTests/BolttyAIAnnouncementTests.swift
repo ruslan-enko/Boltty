@@ -50,7 +50,7 @@ final class BolttyAIAnnouncementTests: XCTestCase {
   func testAFailureIsSaidInBolttysOwnWords() {
     XCTAssertEqual(
       line(preview(.running), preview(.failed)),
-      AgentFailureReport.universalSentence
+      AgentFailureReport.unfinished
     )
   }
 

@@ -214,7 +214,7 @@ final class ModelChipButton: PaletteIconButton {
   }
 
   private static func effortWords(_ chip: BolttyAIModelChip) -> String {
-    [chip.effort, chip.mode].compactMap { $0 }.map { " · " + $0 }.joined()
+    [chip.effort, chip.mode].compactMap { $0 }.map { "  " + $0 }.joined()
   }
 
   private static func width(_ words: String) -> CGFloat {
@@ -224,7 +224,7 @@ final class ModelChipButton: PaletteIconButton {
   override func applyTint() {
     super.applyTint()
     nameLabel.textColor = contentTintColor
-    effortLabel.textColor = contentTintColor
+    effortLabel.textColor = contentTintColor?.withAlphaComponent((contentTintColor?.alphaComponent ?? 1) * 0.68)
   }
 
   override func layout() {

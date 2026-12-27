@@ -26,9 +26,7 @@ struct CardAnswering: Equatable {
 
   var litOption: Int? { wordsAreTheAnswer ? nil : focused }
   var shownChosen: Set<Int> { wordsAreTheAnswer ? [] : chosen }
-  var keyHints: [AgentQuestion.KeyHint] {
-    wordsAreTheAnswer ? AgentQuestion.typedAnswerHints : question.keyHints
-  }
+  var hint: String? { wordsAreTheAnswer ? AgentQuestion.typedAnswerHint : question.hint }
 
   private var reach: Int { min(question.returnReachableCount, question.options.count) }
 

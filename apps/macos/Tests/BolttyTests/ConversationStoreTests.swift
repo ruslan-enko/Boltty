@@ -105,7 +105,7 @@ final class ConversationStoreTests: XCTestCase {
     let finished = delivered.last
     XCTAssertEqual(finished?.conversationID, conversation.id)
     XCTAssertEqual(finished?.title, "Task", "the title names the chat")
-    XCTAssertEqual(finished?.status, "Done · OpenCode", "the body is the status and whose it is, not the reply")
+    XCTAssertEqual(finished?.status, "OpenCode finished", "the body is the status and whose it is, not the reply")
     XCTAssertEqual(finished?.event, .finished, "an answer rings as done, not as a call")
   }
 
@@ -119,7 +119,7 @@ final class ConversationStoreTests: XCTestCase {
     store.apply(envelope(.executionStateChanged(sessionID: "ses_1", state: .waiting)))
     RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 
-    XCTAssertEqual(delivered.last?.status, "Needs your answer · OpenCode")
+    XCTAssertEqual(delivered.last?.status, "OpenCode needs your answer")
     XCTAssertEqual(delivered.last?.event, .needsAnswer)
   }
 
@@ -127,8 +127,7 @@ final class ConversationStoreTests: XCTestCase {
     let service = SystemAttentionNotificationService.self
     XCTAssertEqual(DisplayTextSanitizer.sanitize("Назва\nз  рядками"), "Назва з рядками")
     XCTAssertLessThanOrEqual(service.bodyLimit, 100, "Claude's own cap, and a status is far under it")
-    XCTAssertEqual(Attention.statusLine("Done", name: "Claude"), "Done · Claude")
-    XCTAssertEqual(Attention.statusLine("Done", name: nil), "Done")
+    XCTAssertEqual(Attention.sentence(.finished, agent: "Claude"), "Claude finished")
     XCTAssertEqual(Attention.words(for: .waiting, ask: Attention.ask(for: nil)), "Needs your answer")
   }
 

@@ -38,7 +38,6 @@ enum AgentPaletteMetrics {
 
   static let surfaceStackSpacing: CGFloat = fromMock(20)
 
-
   static let chatComposerHeight: CGFloat = 64
   static var chatComposerBoxHeight: CGFloat {
     chatComposerPadding + chatComposerControlsPadding
@@ -184,7 +183,7 @@ enum AgentPaletteMetrics {
   static let regionChatFaceSize: CGFloat = 40
   static let minimalChatDiscGap: CGFloat = 6
   static let headerFaceSize: CGFloat = 36
-  static let headerFaceGap: CGFloat = 6
+  static let headerFaceGap: CGFloat = 8
   static let headerMenuHeight: CGFloat = 30
   static let headerMenuPadding: CGFloat = 11
   static let headerMenuChevronSide: CGFloat = iconSide(12)
@@ -325,14 +324,11 @@ enum AgentPaletteMetrics {
     return onPixelGrid(cardCornerRadius - fromArcCentre / 2.squareRoot() - radius)
   }
   static var historyFootDiscInset: CGFloat { 18 }
-  static let historyLimitsPadding: CGFloat = 13
-  static let historyLimitsGap: CGFloat = 9
-  static let historyLimitsReadingGap: CGFloat = 16
-  static let historyLimitsFaceSide: CGFloat = 20
-  static let historyLimitsRingSide: CGFloat = 20
-  static let historyLimitsRingLine: CGFloat = 3.2
-  static var historyLimitsTextColor: NSColor { PaletteInk.secondary }
-  static let historyLimitsMaxBars = 2
+  static let historyLimitsPadding: CGFloat = 3.5
+  static let historyLimitsGap: CGFloat = 5
+  static let historyLimitsRing: CGFloat = 29
+  static let historyLimitsRingLine: CGFloat = 3.3
+  static let historyLimitsFace: CGFloat = 19
   static var historyFootHeight: CGFloat { historyFootDiscInset + previewCloseDiameter + previewContentVerticalPadding }
 
   static var previewHeaderHeight: CGFloat { previewCloseInset + previewCloseDiameter + previewContentVerticalPadding }
@@ -446,8 +442,6 @@ enum AgentPaletteMetrics {
   static let resultsRowHorizontalInset: CGFloat = fromMock(12)
   static let resultsRowIconTextSpacing: CGFloat = 10.5
   static let resultsRowTextLeading: CGFloat = fromHistoryMock(20)
-  static let resultsRowTextTrailing: CGFloat = fromHistoryMock(12)
-  static var resultsUnreadDotFill: NSColor { ColorScale.blue.color(500) }
   static var resultsRowFaceInset: CGFloat {
     onPixelGrid((resultsRowHeight - resultsRowInset * 2 - resultsMascotSize) / 2)
   }
@@ -504,13 +498,9 @@ enum AgentPaletteMetrics {
   static var historyTabStripHeight: CGFloat {
     historyTabTopInset + historyTabTrackHeight + historyTabListSpacing - resultsVerticalInset
   }
-  static var historyTabBadgeHeight: CGFloat { 16 }
-  static var historyTabBadgePadding: CGFloat { 5 }
-  static var historyTabBadgeFontSize: CGFloat { typeFootnote }
   static var historyRowSelectedFill: NSColor { PaletteInk.surfaceLit }
   static var historyRowHoverFill: NSColor { PaletteInk.surface }
   static let historyRowRestingInk = PaletteInk.tint(dark: 0.85, light: 0.72)
-
 
   static let targetSwapBlurRadius: CGFloat = 8
   static let targetSwapBlurDuration: TimeInterval = 0.18
@@ -547,16 +537,35 @@ enum AgentPaletteMetrics {
   static let answerObliqueness: CGFloat = 0.18
   static let transcriptBlockCorner: CGFloat = 10
   static let transcriptBlockPadding: CGFloat = 16
-  static let transcriptCardPadding: CGFloat = 20
   static var transcriptCardCorner: CGFloat { previewUserBubbleCornerRadius }
-  static let transcriptCardHeadGap: CGFloat = 14
-  static let transcriptCardActionsGap: CGFloat = 20
   static let transcriptCardButtonGap: CGFloat = 8
-  static let transcriptCardIconGap: CGFloat = 8
-  static let cardKeyHintsGap: CGFloat = 16
-  static let cardKeyHintsCapGap: CGFloat = 3
-  static let cardKeyHintsWordsGap: CGFloat = 6
   static var transcriptCardFill: NSColor { PaletteInk.surface }
+
+  static let signalCorner: CGFloat = 30
+  static let signalInset: CGFloat = 20
+  static let signalPadding: CGFloat = 14
+  static let signalButtonsInset: CGFloat = 16
+  static let signalGap: CGFloat = 14
+  static let signalWordsGap: CGFloat = 8
+  static let signalMark: CGFloat = 28
+  static let signalHead: CGFloat = 36
+  static let signalTitleLine: CGFloat = 19
+  static let signalDetailLine: CGFloat = 17
+  static let signalTitleLines = 6
+  static let signalButtonHeight: CGFloat = 34
+  static let signalButtonInset: CGFloat = 15
+  static let signalButtonGap: CGFloat = 8
+  static let signalOptionInset: CGFloat = 16
+  static let signalOptionCorner: CGFloat = 18
+  static let signalOptionGap: CGFloat = 8
+  static let signalStripPadding: CGFloat = 18
+  static let signalStripHeight: CGFloat = 32
+  static let signalStripBleed: CGFloat = 8
+  static let signalTick: CGFloat = 7
+  static let signalTickStep: CGFloat = 12
+  static let signalTicksBlurred = 7
+  static let signalTickBlur: CGFloat = 5
+  static let signalNumberFontSize: CGFloat = 32
   static var answerCodeBlockCornerRadius: CGFloat { transcriptBlockCorner }
   static var answerCodeBlockFill: NSColor { transcriptCardFill }
   static var answerCodeBlockVerticalPadding: CGFloat { transcriptBlockPadding }
@@ -581,26 +590,9 @@ enum AgentPaletteMetrics {
   static var previewContentHorizontalPadding: CGFloat { shellContentInset }
   static let previewTopSpacing: CGFloat = 8
 
-  static var previewOptionCornerRadius: CGFloat { transcriptBlockCorner }
-  static var previewOptionHorizontalPadding: CGFloat { transcriptBlockPadding - 2 }
   static let previewOptionVerticalPadding: CGFloat = 12
-  static let previewOptionMarkSize: CGFloat = fromMock(14)
-  static let previewOptionMarkSpacing: CGFloat = fromMock(8)
-  static let previewOptionSpacing: CGFloat = 8
   static let previewOptionDetailSpacing: CGFloat = 3
   static let previewOptionsTopSpacing: CGFloat = fromMock(20)
-
-  @MainActor
-  static func previewOptionsHeight(
-    options: [AgentQuestion.Option],
-    width: CGFloat
-  ) -> CGFloat {
-    guard !options.isEmpty else { return 0 }
-    let rows = options.reduce(into: CGFloat(0)) { total, option in
-      total += BolttyAIOptionRow.height(for: option, width: width)
-    }
-    return rows + previewOptionSpacing * CGFloat(options.count - 1) + previewOptionsTopSpacing
-  }
 
   static var previewBubbleMaxWidthFraction: CGFloat { 0.78 }
   static func previewBubbleMaxWidth(in column: CGFloat) -> CGFloat {
@@ -713,8 +705,6 @@ enum AgentPaletteMetrics {
   static var previewFileNameFontSize: CGFloat { typeMeta }
   static let previewFileSizeFontSize: CGFloat = typeFootnote
 
-  static let previewActivityGlyphPointSize: CGFloat = 16
-  static var previewActivityDetailFontSize: CGFloat { answerCodeFontSize }
   static let previewDiffAddedInk = NSColor.themed(light: ColorScale.green.color(500), dark: ColorScale.green.color(300))
   static var previewDiffRemovedInk: NSColor { BolttyBrand.failure }
 
@@ -726,12 +716,7 @@ enum AgentPaletteMetrics {
   static var findRevealMargin: CGFloat { 48 }
   static var questionJumpLead: CGFloat { 12 }
   static var backgroundStopGrace: TimeInterval { 3 }
-  static let backgroundWorkRowHeight: CGFloat = 48
   static let backgroundWorkRowGap: CGFloat = 8
-  static let backgroundWorkStopSide: CGFloat = 32
-  static let backgroundWorkDotSize: CGFloat = 6
-  static let backgroundWorkDotGap: CGFloat = 10
-  static var backgroundWorkDotInk: NSColor { previewDiffAddedInk }
   static var workingEyesBox: CGSize { CGSize(width: 22, height: 18) }
   static var workingEyeSize: CGSize { CGSize(width: 3, height: 6) }
   static var workingEyeSpacing: CGFloat { 4 }
@@ -739,17 +724,12 @@ enum AgentPaletteMetrics {
   static var workingEyesSphere: CGFloat { 5 }
   static var workingEyesLoop: TimeInterval { 3 }
 
-  static var deckCardFill: NSColor { transcriptCardFill }
-  static var deckCardCornerRadius: CGFloat { transcriptCardCorner }
   static let deckGlyph: CGFloat = 16
   static let deckBodyIndent: CGFloat = 26
   static let deckWellFill = NSColor.themed(light: NSColor.white.withAlphaComponent(0.72), dark: NSColor.black.withAlphaComponent(0.3))
   static let deckActionIcon: CGFloat = 14
   static let deckActionIconGap: CGFloat = 6
   static let deckSpinnerPeriod: TimeInterval = 0.9
-  static let deckShadowRadius: CGFloat = 28
-  static let deckShadowOffset: CGFloat = 12
-  static let deckShadowOpacity: Float = 0.3
   static let deckPlanTop: CGFloat = 16
   static let deckPlanInset: CGFloat = 4
   static let deckPlanTitleHeight: CGFloat = 18
@@ -818,31 +798,15 @@ enum AgentPaletteMetrics {
 
   static let previewFooterTextColor = PaletteInk.secondary
 
-  static var failureCardCornerRadius: CGFloat { transcriptCardCorner }
-  static var failureCardPadding: CGFloat { transcriptCardPadding }
   static let failureDetailsLines = 3
-  static var failureDetailsCornerRadius: CGFloat { transcriptBlockCorner }
-  static var failureCardFill: NSColor { transcriptCardFill }
   static var failureDetailsFill: NSColor { deckWellFill }
   static var failureCardAccent: NSColor { BolttyBrand.failure }
   static var waitingAccent: NSColor { BolttyBrand.waiting }
 
-  static var serviceEyebrowFontSize: CGFloat { typeMeta }
-  static var serviceContentGap: CGFloat { transcriptCardHeadGap }
-  static var serviceActionsGap: CGFloat { transcriptCardActionsGap }
-  static var serviceWellPadding: CGFloat { transcriptBlockPadding }
   static let serviceWellLabelFontSize: CGFloat = typeFootnote
   static let serviceWellLabelGap: CGFloat = 4
   static let serviceWellLinkGap: CGFloat = 8
   static var serviceWellCodeLineHeight: CGFloat { previewBodyLineHeight }
-
-  static func capTrim(_ font: NSFont, lineHeight: CGFloat? = nil) -> CGFloat {
-    let descent = -font.descender
-    let line = lineHeight ?? (font.ascender + descent)
-    return max(line - descent - font.capHeight, 0)
-  }
-
-  static func baselineTrim(_ font: NSFont) -> CGFloat { -font.descender }
 
   static func inkInset(_ inset: CGFloat, less trim: CGFloat) -> CGFloat {
     ((inset - trim) * 2).rounded() / 2
@@ -919,7 +883,6 @@ enum AgentPaletteMetrics {
   static let helpActionSpacing: CGFloat = 8
   static let helpActionHeight: CGFloat = 26
   static let planRingTrack = PaletteInk.tint(dark: 0.22, light: 0.15)
-  static let planRingWarningPercent = 80
   static let surfaceResizeGive: CGFloat = 120
   static let surfaceResizePull: CGFloat = 0.55
   static var planRingInk: NSColor { ComposerControlGroup.footInk }
@@ -954,11 +917,15 @@ enum AgentPaletteMetrics {
   static var folderChipFill: NSColor { PaletteInk.fill }
 
   static let errorTopSpacing: CGFloat = 6
-  static var noticeCornerRadius: CGFloat { 18 }
-  static var noticeHorizontalPadding: CGFloat { 14 }
-  static var noticeVerticalPadding: CGFloat { 10 }
-  static let noticeGlyphSpacing: CGFloat = 6
-  static let noticeActionInset: CGFloat = 5
+  static var noticeCornerRadius: CGFloat { noticeHeight / 2 }
+  static let noticeHeight: CGFloat = 42
+  static let noticeMark: CGFloat = 20
+  static let noticeMarkInset: CGFloat = 14
+  static let noticeHorizontalPadding: CGFloat = 18
+  static let noticeVerticalPadding: CGFloat = 12
+  static let noticeGlyphSpacing: CGFloat = 10
+  static let noticeActionInset: CGFloat = 6
+  static let noticeActionHeight: CGFloat = 30
   static let noticeShellSpacing: CGFloat = 8
   static let noticeChatInset: CGFloat = 16
   static let errorMinimumHeight: CGFloat = 16

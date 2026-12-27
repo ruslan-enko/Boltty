@@ -54,7 +54,6 @@ protocol BolttyAIConversations: AnyObject {
 
   func plannedProviderID() -> String?
 
-  func newChatOrder() -> [String]
 
   func commands(providerID: String, folder: String) async -> [AgentCommand]
 
@@ -305,11 +304,6 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
 
   func plannedProviderID() -> String? { routing.next() }
 
-  func newChatOrder() -> [String] {
-    let planned = plannedProviderID()
-    return (planned.map { [$0] } ?? []) + routing.order().filter { $0 != planned }
-  }
-
   func commands(providerID: String, folder: String) async -> [AgentCommand] {
     let capabilities = engine.registry.capabilities(forProviderID: providerID)
     guard capabilities.contains(.commands),
@@ -327,6 +321,11 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
 
   func refreshUsage() {
     Task { @MainActor [engine] in await engine.refreshUsage() }
+  }
+
+  func refreshUsage(for id: UUID) {
+    guard let providerID = store.conversation(id: id)?.providerID else { return }
+    Task { @MainActor [engine] in await engine.refreshUsage(of: providerID) }
   }
 
   func contextUsage(for id: UUID) -> AgentContextUsage? { engine.contextByConversation[id] }
@@ -509,6 +508,11 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
         : nil,
       canResume: !conversation.isAskBoltty,
       resumesAt: conversation.resumesAt,
+      limitWindow: conversation.lastKnownState == .rateLimited
+        ? AgentUsageWindow.length(
+          resettingAt: transcript.messages.last { $0.failure != nil }?.failure?.rateLimit?.resetsAt,
+          in: usage(providerID: conversation.providerID)?.windows ?? [])
+        : nil,
       repetition: repetition(of: id),
       canUndo: engine.canUndoChanges(id),
       canBranch: engine.canBranch(id),

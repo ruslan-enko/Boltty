@@ -158,7 +158,7 @@ final class ModelSwitchingTests: XCTestCase {
     let report = try XCTUnwrap(AgentFailureReport.make(from: BolttyAISessionPreview(
       id: UUID(), title: "t", agent: .opencode, state: .failed, body: "", messages: [message],
       modelChip: BolttyAIModelChip(name: "gone", help: ""))))
-    XCTAssertEqual(report.sentence, AgentFailureReport.modelGoneSentence)
+    XCTAssertEqual(report.words.title, "This model isn't available any more")
     XCTAssertTrue(report.offersModelChoice)
     XCTAssertTrue(report.details.contains("strata/gone"))
   }
@@ -174,7 +174,7 @@ final class ModelSwitchingTests: XCTestCase {
     let report = try XCTUnwrap(AgentFailureReport.make(from: BolttyAISessionPreview(
       id: UUID(), title: "t", agent: .opencode, state: .failed, body: "", messages: [first, second],
       modelChip: BolttyAIModelChip(name: "DeepSeek V4.1 Flash Free", help: ""))))
-    XCTAssertEqual(report.sentence, AgentFailureReport.freeLimitSentence)
+    XCTAssertEqual(report.words.title, "This free model's limit is used up")
     XCTAssertTrue(report.offersModelChoice)
     XCTAssertEqual(report.details.components(separatedBy: "provider.free-limit").count, 2,
                    "the same failure twice is said once")
@@ -186,7 +186,7 @@ final class ModelSwitchingTests: XCTestCase {
     let report = try XCTUnwrap(AgentFailureReport.make(from: BolttyAISessionPreview(
       id: UUID(), title: "t", agent: .claude, state: .failed, body: "", messages: [message],
       modelChip: BolttyAIModelChip(name: "Opus", help: ""))))
-    XCTAssertEqual(report.sentence, AgentFailureReport.universalSentence, "a cause the evidence does not name")
+    XCTAssertEqual(report.words.title, AgentFailureReport.unfinished, "a cause the evidence does not name")
     XCTAssertFalse(report.offersModelChoice)
   }
 

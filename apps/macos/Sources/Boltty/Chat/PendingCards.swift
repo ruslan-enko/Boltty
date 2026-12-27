@@ -118,7 +118,7 @@ final class PendingCards {
         kind: .question,
         requestID: interaction.id,
         header: prompt.items.count > 1
-          ? ["\(index + 1)/\(prompt.items.count)", item.header].filter { !$0.isEmpty }.joined(separator: " · ")
+          ? ["\(index + 1)/\(prompt.items.count)", item.header].filter { !$0.isEmpty }.joined(separator: " ")
           : item.header,
         prompt: item.question,
         options: item.choices.map {

@@ -6,7 +6,8 @@ final class AgentHistorySectionHeaderView: NSView {
   private let label = NSTextField(labelWithString: "")
   private let chevron = NSImageView()
   private let folderIcon = NSImageView()
-  private let ring = RingView(line: ChatRingFaceView.Build.row.line)
+  private let ring = RingView(line: ChatRingFaceView.Build.row.line, shape: .closed)
+  private let badge = RingBadge()
   private let words = NSTextField(labelWithString: "")
   private let count = NSTextField(labelWithString: "")
   private let newChat = PaletteIconButton()
@@ -53,7 +54,8 @@ final class AgentHistorySectionHeaderView: NSView {
     label.lineBreakMode = .byTruncatingTail
     addSubview(label)
     addSubview(ring)
-    words.font = roundedAppFont(size: M.typeMeta, weight: .semibold).withMonospacedDigits
+    words.font = roundedAppFont(size: M.typeSecondary, weight: .semibold).withMonospacedDigits
+    words.textColor = PaletteInk.primary
     words.setAccessibilityElement(false)
     addSubview(words)
     for icon in [chevron, folderIcon] {
@@ -61,6 +63,7 @@ final class AgentHistorySectionHeaderView: NSView {
       icon.setAccessibilityElement(false)
       addSubview(icon)
     }
+    addSubview(badge)
     folderIcon.image = BolttyIcon.folder.image(size: M.iconSide(M.resultsTitleFontSize))
     count.font = roundedAppFont(size: M.typeMeta).withMonospacedDigits
     count.textColor = PaletteInk.tertiary
@@ -114,10 +117,10 @@ final class AgentHistorySectionHeaderView: NSView {
     toolTip = section.isFolder ? section.folder.flatMap { $0.isEmpty || $0 == NSHomeDirectory() ? nil : ($0 as NSString).abbreviatingWithTildeInPath } : nil
     lead = section.lead.flatMap { ChatRing.of($0) }
     setAccessibilityLabel([section.title, lead?.words() ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
-    ring.show(lead.map {
-      RingView.Look(fill: $0.share.map { .share($0) } ?? .beads, ink: RingInk.of($0.tone).arc)
-    })
-    words.textColor = lead.map { RingInk.of($0.tone).words } ?? PaletteInk.secondary
+    let share = lead?.drawn()
+    ring.show(share.flatMap { share in lead.map { RingView.Look(tone: $0.tone, share: share) } })
+    let sign = share == nil ? lead?.badge : nil
+    badge.show(sign == nil ? nil : lead?.tone, sign.map { .icon($0) }, animated: window != nil)
     tick()
     setAccessibilityValue(section.isFolder
       ? (section.collapsed ? String(localized: "collapsed") : String(localized: "expanded")) : nil)
@@ -232,6 +235,8 @@ final class AgentHistorySectionHeaderView: NSView {
     }
     let ringSide = ChatRingFaceView.Build.row.ring
     ring.frame = NSRect(x: faceCenter - ringSide / 2, y: mid - ringSide / 2, width: ringSide, height: ringSide)
+    let badgeSide = ChatRingFaceView.Build.row.badge
+    badge.frame = NSRect(x: faceCenter + 1, y: mid, width: badgeSide, height: badgeSide)
     let side = M.historyHeaderButtonSide
     var right = pill.maxX - (faceCenter - pill.minX) + side / 2
     for button in [sort, newChat] {
@@ -324,8 +329,8 @@ final class AgentHistorySectionHeaderView: NSView {
     label.textColor = section.isFolder ? (lit ? PaletteInk.primary : M.historyRowRestingInk) : M.historyHeaderTextColor
     folderIcon.contentTintColor = section.isFolder ? PaletteInk.secondary : M.historyHeaderTextColor
     chevron.contentTintColor = PaletteInk.tertiary
-    chevron.isHidden = !lit
-    count.isHidden = !section.isFolder || !(lit || section.collapsed)
+    chevron.isHidden = !section.isFolder
+    count.isHidden = !section.isFolder || !section.collapsed
     fill.isHidden = !lit
     fill.layer?.paint(isChosen ? M.historyRowSelectedFill : M.historyRowHoverFill)
     needsLayout = true
@@ -374,8 +379,8 @@ private final class ClosureMenuItem: NSMenuItem {
 @MainActor
 enum AgentHistoryFaces {
   static var stills: [(agent: AgentId, side: CGFloat)] {
-    [ChatRingFaceView.Build.row, .now, .card].flatMap { build in
-      AgentHistory.tabOrder.map { ($0, build.restingFace) }
+    [ChatRingFaceView.Build.row, .now].flatMap { build in
+      AgentHistory.tabOrder.map { ($0, build.stage) }
     }
   }
 
@@ -389,63 +394,5 @@ enum AgentHistoryFaces {
     DispatchQueue.main.async {
       MainActor.assumeIsolated { warm(from: index + 1) }
     }
-  }
-}
-
-@MainActor
-final class HistoryPageBadge: NSView {
-  private let label = NSTextField(labelWithString: "")
-
-  var count = 0 {
-    didSet { applyMark() }
-  }
-  var urgency: NowFeed.Urgency? {
-    didSet { applyMark() }
-  }
-
-  override init(frame frameRect: NSRect) {
-    super.init(frame: frameRect)
-    wantsLayer = true
-    setAccessibilityElement(false)
-    label.font = roundedAppFont(size: AgentPaletteMetrics.historyTabBadgeFontSize, weight: .semibold)
-    label.textColor = BolttyBrand.onAccent
-    label.alignment = .center
-    addSubview(label)
-    applyMark()
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override var allowsVibrancy: Bool { false }
-  override var isFlipped: Bool { true }
-
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-  override var fittingSize: NSSize {
-    let height = AgentPaletteMetrics.historyTabBadgeHeight
-    let text = ceil(label.attributedStringValue.size().width)
-    let width = max(height, text + 2 * AgentPaletteMetrics.historyTabBadgePadding)
-    return NSSize(width: (width * 2).rounded() / 2, height: height)
-  }
-
-  private func applyMark() {
-    label.stringValue = count > 99 ? "99+" : count.formatted()
-    let fill = switch urgency {
-    case .failed: ColorScale.red.color(400)
-    case .done: ColorScale.green.color(300)
-    case .waits, .works, nil: ColorScale.orange.color(400)
-    }
-    layer?.paint(fill)
-    needsLayout = true
-  }
-
-  override func layout() {
-    super.layout()
-    layer?.cornerRadius = bounds.height / 2
-    let height = ceil(label.attributedStringValue.size().height)
-    let frame = NSRect(
-      x: 0, y: ((bounds.height - height) / 2).rounded(), width: bounds.width, height: height)
-    if label.frame != frame { label.frame = frame }
   }
 }

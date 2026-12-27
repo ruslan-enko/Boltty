@@ -159,10 +159,10 @@ struct PaletteGlassVerticalOverlay: Equatable {
 
   let glassTintAlpha: CGFloat?
 
-  static let ground = (dark: CGFloat(22) / 255, light: CGFloat(250) / 255)
+  static let ground = (dark: CGFloat(13) / 255, light: CGFloat(241) / 255)
 
   static let bolttyAIPromptRamp = panelRamp(
-    dark: [(0, 1), (0.4, 0.94), (0.7, 0.72), (1, 0.34)], light: [(0, 1), (0.4, 0.95), (0.7, 0.8), (1, 0.5)])
+    dark: [(0, 0.96), (0.4, 0.9), (0.7, 0.78), (1, 0.52)], light: [(0, 1), (0.4, 0.95), (0.7, 0.8), (1, 0.5)])
 
   static let bolttyAISolidRamp = panelRamp(dark: [(0, 1), (1, 0.97)], light: [(0, 1), (1, 0.97)])
 

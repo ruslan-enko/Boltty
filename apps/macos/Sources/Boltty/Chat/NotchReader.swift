@@ -11,7 +11,6 @@ final class NotchReader {
 
   private weak var chat: ChatWorkspaceCoordinator?
   private var over: [UUID: (seen: Seen, turn: NotchTurn)] = [:]
-  private var before: [UUID: AgentUsageWindow] = [:]
 
   var changes: AnyPublisher<Void, Never> {
     guard let chat else { return Empty().eraseToAnyPublisher() }
@@ -24,19 +23,13 @@ final class NotchReader {
     guard let chat else { return [:] }
     let ids = Set(chats.map(\.id))
     over = over.filter { ids.contains($0.key) }
-    before = before.filter { ids.contains($0.key) }
     return Dictionary(uniqueKeysWithValues: chats.map { ($0.id, facts(of: $0, in: chat)) })
   }
 
   private func facts(of one: NotchChat, in chat: ChatWorkspaceCoordinator) -> NotchFacts {
     var facts = NotchFacts(turn: turn(of: one, in: chat))
-    facts.context = chat.contextUsage(for: one.id)?.percent
-    let window = one.agent.flatMap { chat.usage(providerID: $0.rawValue)?.pressing }
-    if let window {
-      if one.state == .working || one.state == .waiting, before[one.id] == nil { before[one.id] = window }
-      let grew = one.badge == .done ? Self.growth(from: before[one.id], to: window) : 0
-      facts.limit = NotchFacts.Limit(used: min(100, max(0, window.usedPercent)), grew: grew)
-    }
+    facts.contextLeft = chat.contextUsage(for: one.id)?.leftPercent
+    facts.limitLeft = one.agent.flatMap { chat.usage(providerID: $0.rawValue)?.pressing }?.leftPercent
     switch one.badge {
     case .approval, .answer:
       facts.question = chat.preview(for: one.id)?.question
@@ -61,11 +54,6 @@ final class NotchReader {
     let turn = NotchTurn.reading(transcript, isOver: one.state != .waiting)
     over[one.id] = (seen, turn)
     return turn
-  }
-
-  static func growth(from old: AgentUsageWindow?, to new: AgentUsageWindow) -> Int {
-    guard let old, old.kind == new.kind, old.label == new.label else { return 0 }
-    return max(0, new.usedPercent - old.usedPercent)
   }
 
   func perform(_ action: NotchAction, in id: UUID) async -> Bool {
@@ -94,19 +82,22 @@ final class NotchReader {
 
 extension NotchFacts.Failure {
   init(_ report: AgentFailureReport, windows: [AgentUsageWindow]) {
-    sentence = report.sentence
+    words = report.words
     retry = report.retryPrompt
     resets = report.retryReturns ?? report.resumesAt
     resumesAt = report.resumesAt
     resumes = report.resumes
     next = report.handOver
-    window = resets.flatMap { reset in
-      windows.first { $0.resetsAt.map { abs($0.timeIntervalSince(reset)) < 120 } == true }?.length
-    }
+    window = AgentUsageWindow.length(resettingAt: resets, in: windows)
   }
 }
 
 extension AgentUsageWindow {
+  static func length(resettingAt reset: Date?, in windows: [AgentUsageWindow]) -> TimeInterval? {
+    guard let reset else { return nil }
+    return windows.first { $0.resetsAt.map { abs($0.timeIntervalSince(reset)) < 120 } == true }?.length
+  }
+
   var length: TimeInterval? {
     switch kind {
     case .session: 5 * 3600

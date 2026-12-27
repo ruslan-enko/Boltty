@@ -157,10 +157,7 @@ final class NotchIslandView: NSView {
     face.reduceMotion = MotionPreferences.reduceMotion
     let ring = rings[chat.id] ?? makeRing(for: chat.id, under: face)
     ring.onPress = { [weak self] in self?.onOpen?(chat.id) }
-    let isGroup = posture == .open && status.rows.count > 1
-    let turn = facts[chat.id]?.turn
-    ring.litTicks = Int(Double((turn?.seconds(now: Date()) ?? 0) % 60) * 0.8)
-    if ring.show(NotchRing.of(chat, facts[chat.id] ?? NotchFacts(), saysTime: isGroup), look: look), posture != .away {
+    if ring.show(NotchRing.of(chat, facts[chat.id] ?? NotchFacts())), posture != .away {
       motion.wake(in: self)
     }
     ring.setAccessibilityLabel([chat.agent?.shortDisplayName, chat.title, chat.words].compactMap { $0 }.joined(separator: ", "))
@@ -180,6 +177,7 @@ final class NotchIslandView: NSView {
     let ring = NotchRingView()
     ring.alphaValue = 0
     addSubview(ring, positioned: .below, relativeTo: face)
+    addSubview(ring.badge, positioned: .above, relativeTo: face)
     rings[id] = ring
     return ring
   }
@@ -215,12 +213,14 @@ final class NotchIslandView: NSView {
     beads = status.leaders.map(\.id) + beads.filter { id in !status.leaders.contains { $0.id == id } }
     for (id, seat) in next.seats {
       guard let face = faces[id] else { continue }
-      size(face, to: max(seat.face, motion.pose.seats[id]?.face ?? 0))
+      size(face, to: max(faceSide(id, seat), motion.pose.seats[id].map { faceSide(id, $0) } ?? 0))
     }
     motion.move(to: next, in: self, hides: posture == .tucked || posture == .away, animated: animated)
     draw(motion.pose)
     window?.invalidateCursorRects(for: self)
   }
+
+  private func faceSide(_ id: UUID, _ seat: NotchPose.Seat) -> CGFloat { rings[id]?.face(in: seat) ?? seat.face }
 
   /// A face on its way is drawn once at the larger size and scaled: a canvas resized every frame stutters.
   private func size(_ face: MascotNSView, to side: CGFloat) {
@@ -233,13 +233,14 @@ final class NotchIslandView: NSView {
 
   private func fillCard() {
     guard isCard, let geometry else { return card = nil }
+    let before = card?.id
     let chat = said ?? status.front
     let group = posture == .open ? NotchCard.group(status, facts, pointed: pointed) : nil
     card = group ?? chat.map { NotchCard.of($0, facts[$0.id] ?? NotchFacts()) }
     guard let card else { return }
     let view = cards[card.id] ?? makeCard(for: card.id)
-    let agent = group == nil ? chat?.agent : status.rows.first { $0.id == pointed }?.agent ?? status.front?.agent
-    view.show(card, look: roster.look(for: agent), wing: geometry.wing, inset: geometry.wingInset, band: geometry.band)
+    if card.id != before { view.forget() }
+    view.show(card, wing: geometry.wing, inset: geometry.wingInset, band: geometry.band)
     view.frame = geometry.cardFrame(view.layoutOfCard)
     if !view.rests { motion.wake(in: self) }
     let isGroup = group != nil
@@ -319,23 +320,27 @@ final class NotchIslandView: NSView {
   private func drawFaces(_ pose: NotchPose, geometry: NotchGeometry) {
     for (id, face) in faces {
       guard let seat = pose.seats[id] else { retire(id, face); continue }
-      if !motion.isMoving { size(face, to: seat.face) }
+      let side = faceSide(id, seat)
+      if !motion.isMoving { size(face, to: side) }
       let shows = shade(seat.shows) * (1 - hiddenBehindNotch(seat, geometry))
       face.isHidden = shows < 0.01
       face.alphaValue = shows
       let full = face.frame.width
       face.setFrameOrigin(NSPoint(x: seat.x - full / 2, y: seat.y - full / 2))
-      let scale = full > 0 ? seat.face / full : 1
+      let scale = full > 0 ? side / full : 1
       face.layer?.transform = abs(scale - 1) < 0.002
         ? CATransform3DIdentity : Motion.centredScale(scale, size: face.frame.size)
       if let ring = rings[id] {
         ring.sit(seat)
         ring.isHidden = shows < 0.01
         ring.alphaValue = shows
+        ring.badge.isHidden = ring.isHidden
+        ring.badge.alphaValue = shows
       }
       let turn = status.leaders.firstIndex { $0.id == id }.map { NotchStatus.maximumFaces - $0 } ?? 0
-      rings[id]?.layer?.zPosition = CGFloat(turn * 2 + 1)
-      face.layer?.zPosition = CGFloat(turn * 2 + 2)
+      for (part, step) in [(rings[id], 1), (face, 2), (rings[id]?.badge, 3)] as [(NSView?, Int)] {
+        part?.layer?.zPosition = CGFloat(turn * 3 + step)
+      }
     }
   }
 
@@ -354,7 +359,9 @@ final class NotchIslandView: NSView {
     face.layer?.transform = CATransform3DIdentity
     face.removeFromSuperview()
     spareFaces.append(face)
-    rings.removeValue(forKey: id)?.removeFromSuperview()
+    let ring = rings.removeValue(forKey: id)
+    ring?.badge.removeFromSuperview()
+    ring?.removeFromSuperview()
   }
 
   func stopAnimating() {

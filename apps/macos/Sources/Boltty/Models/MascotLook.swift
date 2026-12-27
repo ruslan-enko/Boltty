@@ -24,7 +24,7 @@ struct MascotLook: Equatable, Hashable, Identifiable, Sendable {
   var faceID: String { "\(shape.rawValue)/\(palette.id)" }
 
   var displayName: String {
-    "\(shape.displayName) · \(palette.displayName) · \(finish.displayName)"
+    "\(shape.displayName), \(palette.displayName), \(finish.displayName)"
   }
 
   static func face(for agent: AgentId?, defaults: UserDefaults = .standard) -> MascotLook {

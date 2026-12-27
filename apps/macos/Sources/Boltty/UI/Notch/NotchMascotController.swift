@@ -42,6 +42,7 @@ final class NotchMascotController {
   var onAct: ((UUID, NotchAction) async -> Bool)?
   var onOpenSettings: (() -> Void)?
   private var onShow: ((UUID) -> Void)?
+  var onTurnEnd: ((UUID) -> Void)?
 
   var isOn: Bool {
     get { island.isOn }
@@ -118,7 +119,11 @@ final class NotchMascotController {
     let reader = NotchReader(chat)
     self.reader = reader
     onAct = { [weak reader] id, action in await reader?.perform(action, in: id) ?? false }
-    onShow = { [weak chat] id in chat?.refreshContext(for: id) }
+    onShow = { [weak chat] id in
+      chat?.refreshContext(for: id)
+      chat?.refreshUsage(for: id)
+    }
+    onTurnEnd = { [weak chat] id in chat?.refreshUsage(for: id) }
     let store = chat.store
     let asks = store.objectWillChange
       .receive(on: RunLoop.main)
@@ -204,6 +209,7 @@ final class NotchMascotController {
     apply()
     if wasOut, posture != .away, let news = status.news(since: old) {
       say(news)
+      readLimit(of: news)
       switch news.state {
       case .idle: view.celebrate(news)
       case .waiting: view.knock(news)
@@ -211,14 +217,19 @@ final class NotchMascotController {
       }
     } else if !wasOut, posture != .away, arrival == nil, let front = status.front, front.isNews {
       say(front)
+      readLimit(of: front)
     }
     scheduleKnocks()
+  }
+
+  private func readLimit(of chat: NotchChat) {
+    if chat.badge == .done || chat.badge == .stopped { onTurnEnd?(chat.id) }
   }
 
   private func say(_ news: NotchChat?) {
     // An answer is about to be pressed: what is under the pointer does not change to another chat's.
     if island.pointer == .island, let said, let news, news.id != said.id { return }
-    let news = geometry?.cardWouldCover(readsPointer()) == true ? nil : news
+    let news = news.flatMap { wouldCoverThePointer($0) ? nil : $0 }
     hush?.cancel()
     hush = nil
     said = news
@@ -228,6 +239,10 @@ final class NotchMascotController {
     let item = DispatchWorkItem { [weak self] in self?.say(nil) }
     hush = item
     DispatchQueue.main.asyncAfter(deadline: .now() + wordsDuration, execute: item)
+  }
+
+  private func wouldCoverThePointer(_ news: NotchChat) -> Bool {
+    geometry?.cardWouldCover(readsPointer(), card: .of(news, facts[news.id] ?? NotchFacts())) == true
   }
 
   private func scheduleKnocks(_ turn: Int = 0) {

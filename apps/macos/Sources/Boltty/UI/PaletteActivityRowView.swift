@@ -112,7 +112,7 @@ final class PaletteActivityRowView: NSView {
       iconInk: value.state == .failed ? M.failureCardAccent : PaletteInk.secondary,
       words: ChatDeck.words(of: value, isOpen: isOpen),
       fact: isOpen && ChatDeck.showsDiff(value) ? NSAttributedString() : Self.fact(of: value),
-      opens: opens, isOpen: isOpen, keepsChevron: false))
+      opens: opens, isOpen: isOpen))
     var fresh: [NSView] = []
     syncCard(isOpen: isOpen, fresh: &fresh)
     syncProse(isOpen: isOpen, fresh: &fresh)

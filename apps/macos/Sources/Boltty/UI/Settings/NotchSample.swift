@@ -100,14 +100,10 @@ final class NotchSampleView: NSView {
   }
 
   private static func facts(_ beat: Int, isDone: Bool) -> NotchFacts {
-    let kinds: [NotchStep.Kind] = [.read, .think, .read, .edit, .run, .edit, .run]
-    let steps = kinds.prefix(isDone ? kinds.count : beat * 2).enumerated().map { index, kind in
-      NotchStep(kind: kind, seconds: [4, 1, 9, 24, 14, 6, 30][index])
-    }
-    var turn = NotchTurn(steps: Array(steps), plan: .init(done: isDone ? plan : beat, count: plan))
+    var turn = NotchTurn(plan: .init(done: isDone ? plan : beat, count: plan))
     (turn.since, turn.until) = (Date(timeIntervalSince1970: 0), Date(timeIntervalSince1970: took))
     (turn.files, turn.added, turn.removed) = (2, 48, 6)
-    return NotchFacts(turn: turn, limit: .init(used: 36, grew: isDone ? 3 : 0))
+    return NotchFacts(turn: turn, limitLeft: isDone ? 61 : 64, contextLeft: 78)
   }
 
   private static let title = AutomationSuggestion.all.first { $0.id == "downloads" }?.name ?? ""

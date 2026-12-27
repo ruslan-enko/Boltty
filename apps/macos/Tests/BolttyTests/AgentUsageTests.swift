@@ -5,7 +5,7 @@ final class AgentUsageTests: XCTestCase {
   func testAntigravityHasAWeeklyLimitPerGroupOfModels() throws {
     let line = #"{"conversation_id":"","status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.5217975974082947,"reset_time":"2026-10-22T21:42:35Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","window":"weekly","remaining_fraction":1,"reset_time":"2026-10-23T11:55:52Z"}]}]}}}"#
     let usage = try XCTUnwrap(AgentUsage.antigravity(XCTUnwrap(JSONObject(line: line))))
-    XCTAssertEqual(usage.windows.map(\.title), ["Gemini · Weekly", "Claude and GPT · Weekly"])
+    XCTAssertEqual(usage.windows.map(\.title), ["Gemini Weekly", "Claude and GPT Weekly"])
     XCTAssertEqual(usage.windows.map(\.usedPercent), [48, 0], "remaining is turned into used")
     XCTAssertEqual(usage.windows.first?.resetsAt, ISO8601Stamp.date(from: "2026-10-22T21:42:35Z"))
     XCTAssertEqual(usage.pressing?.label, "Gemini")
@@ -130,7 +130,7 @@ final class AgentUsageTests: XCTestCase {
       AgentUsageWindow(kind: .session, usedPercent: 8, resetsAt: nil),
       AgentUsageWindow(kind: .weekly, usedPercent: 45, resetsAt: nil),
     ])
-    XCTAssertEqual(UsagePillText.title(for: usage), "Weekly 45%")
+    XCTAssertEqual(UsagePillText.title(for: usage), "Weekly 55% left")
   }
 
   func testASpentWindowSaysWhenItComesBack() throws {
@@ -140,7 +140,7 @@ final class AgentUsageTests: XCTestCase {
       AgentUsageWindow(kind: .session, usedPercent: 100, resetsAt: reset),
     ])
     let title = try XCTUnwrap(UsagePillText.title(for: usage, now: now))
-    XCTAssertTrue(title.hasPrefix("Limit reached · back "), title)
+    XCTAssertTrue(title.hasPrefix("Limit used up, back "), title)
     XCTAssertFalse(title.hasSuffix("back "), "the time is not blank: \(title)")
   }
 
@@ -151,7 +151,7 @@ final class AgentUsageTests: XCTestCase {
     ])
     XCTAssertEqual(
       UsagePillText.windowDetails(for: usage),
-      "5-hour: 8% used\nWeekly: 45% used")
+      "5-hour 92% left\nWeekly 55% left")
   }
 }
 
@@ -252,24 +252,17 @@ final class AgentContextTests: XCTestCase {
     XCTAssertEqual(row.headline, "Compacted the chat")
     XCTAssertEqual(
       AgentCompaction.activity(id: "x", before: 21_568, after: 2_974).headline,
-      "Compacted the chat · 21.6k → 3.0k tokens")
+      "Compacted the chat from 21.6k to 3.0k tokens")
   }
 
-  func testARefusedTurnSaysWhenItCanRunAgain() throws {
+  func testARefusedTurnSaysTheLimitIsUsedUp() throws {
     let now = Date(timeIntervalSince1970: 1_790_440_000)
-    XCTAssertTrue(AgentFailureReport.rateLimitSentence(
-      RateLimitHit(resetsAt: now.addingTimeInterval(3_600)), now: now)
-      .hasPrefix("Your plan's limit is used up until "))
-    XCTAssertEqual(
-      AgentFailureReport.rateLimitSentence(RateLimitHit(resetsAt: nil), now: now),
-      "Your plan's limit is used up — try again once it resets.")
-
     var refused = ConversationMessage(id: "r", role: .agent, createdAt: now)
     refused.failure = MessageFailure(name: "rate_limit_event", message: "limit", rateLimit: RateLimitHit())
     let preview = BolttyAISessionPreview(
       id: UUID(), title: "t", agent: .claude, state: .failed, body: "", messages: [refused])
     let report = try XCTUnwrap(AgentFailureReport.make(from: preview))
-    XCTAssertEqual(report.sentence, "Your plan's limit is used up — try again once it resets.")
+    XCTAssertEqual(report.words.spoken, "Claude's limit is used up")
     XCTAssertTrue(report.details.contains("limit"), "the CLI's own words stay in the drawer")
   }
 
@@ -281,24 +274,30 @@ final class AgentContextTests: XCTestCase {
 }
 
 @MainActor
-final class LimitsMenuTests: XCTestCase {
-  func testAnAgentStillBeingReadStandsInTheMenuButOpenCode() {
-    XCTAssertTrue(LimitsMenu.isShown(UsageGlanceRow(agent: .claude, content: .waiting, awaitsReading: true)))
-    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .opencode, content: .waiting, awaitsReading: true)),
-                   "OpenCode's limits come only with a plan")
-    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .claude, content: .waiting)))
-    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .codex, content: .limits(AgentUsage(windows: [])))))
-    XCTAssertFalse(LimitsMenu.isShown(UsageGlanceRow(agent: .grok, content: .signedOut(command: "grok login"))))
+final class HistoryLimitTests: XCTestCase {
+  func testTheListFootShowsEveryListedAgentWithAReading() {
+    let claude = AgentUsage(windows: [AgentUsageWindow(kind: .session, usedPercent: 41, resetsAt: nil)])
+    let codex = AgentUsage(windows: [
+      AgentUsageWindow(kind: .session, usedPercent: 5, resetsAt: nil), AgentUsageWindow(kind: .weekly, usedPercent: 86, resetsAt: nil),
+    ])
+    let usage: [AgentId: AgentUsage] = [.claude: claude, .codex: codex, .opencode: AgentUsage(windows: [])]
+    let shown = HistoryLimit.shown(among: [.opencode, .codex, .claude, .grok]) { usage[$0] }
+    XCTAssertEqual(shown.map(\.agent), [.codex, .claude], "an agent that reports no plan has nothing to show")
+    XCTAssertEqual(shown.map(\.look.share), [0.14, 0.59], "what is left of the most pressing window")
+    XCTAssertEqual(shown.map(\.look.ink), [.left(0.14), .left(0.59)])
   }
 
-  func testTheListFootShowsTheNextAgentWithAReading() {
-    let claude = AgentUsage(windows: [AgentUsageWindow(kind: .session, usedPercent: 41, resetsAt: nil)])
-    let usage: [AgentId: AgentUsage] = [.claude: claude, .opencode: AgentUsage(windows: [])]
+  func testALimitsColourGoesFromGreenToRedWithNoStep() {
+    let hues = stride(from: 100, through: 0, by: -1).map { LimitRing(left: $0).ink.dark.fill.h }
+    XCTAssertEqual(hues.first, RingInk.done.dark.fill.h)
+    XCTAssertEqual(LimitRing(left: 20).ink.dark.fill, RingInk.waiting.dark.fill, "nearly spent is the colour of what needs the person")
+    XCTAssertEqual(hues.last, RingInk.failed.dark.fill.h)
+    XCTAssertTrue(zip(hues, hues.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 3 }, "each percent is a small step the same way")
+  }
 
-    XCTAssertEqual(HistoryLimitsReading.shown(among: [.opencode, .codex, .claude]) { usage[$0] }, .claude)
-    XCTAssertEqual(HistoryLimitsReading.shown(among: [.claude, .opencode]) { usage[$0] }, .claude)
-    XCTAssertEqual(HistoryLimitsReading.shown(among: [.opencode, .grok]) { usage[$0] }, .opencode,
-                   "with no reading anywhere it stays with the next agent")
+  func testASpentLimitIsAWholeRing() {
+    XCTAssertEqual(LimitRing(left: 0).share, 1)
+    XCTAssertEqual(LimitRing(left: 64).share, 0.64)
   }
 }
 
@@ -325,6 +324,26 @@ final class AgentUsageEngineTests: XCTestCase {
     XCTAssertEqual(engine.usageByProvider["codex"]?.pressing?.usedPercent, 45)
     XCTAssertNil(engine.usageByProvider["claude"])
     XCTAssertFalse(engine.awaitsUsage(providerID: "codex"))
+  }
+
+  func testOneAgentsLimitsAreReadWithoutTheOthers() async throws {
+    let root = URL(fileURLWithPath: NSTemporaryDirectory())
+      .appendingPathComponent("boltty-usage-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ConversationStore(persistence: ConversationPersistence(root: root))
+    let clients = [AgentId.codex, .claude].map { provider in
+      let client = FakeAgentClient()
+      client.provider = provider
+      client.capabilities.insert(.usageLimits)
+      client.usage = AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 45, resetsAt: nil)])
+      return client
+    }
+    let engine = ConversationEngine(store: store, registry: AgentRegistry(clients: clients))
+    await engine.refreshAvailability()
+    await engine.refreshUsage(of: "codex")
+    XCTAssertEqual(engine.usageByProvider["codex"]?.pressing?.usedPercent, 45)
+    XCTAssertNil(engine.usageByProvider["claude"])
+    XCTAssertTrue(engine.awaitsUsage(providerID: "claude"))
   }
 
   func testAnAgentSwitchedOffIsNotAskedForItsLimits() async throws {
@@ -440,43 +459,21 @@ final class MeterMotionTests: XCTestCase {
     let motion = MeterMotion {}
     motion.set(0.4)
     XCTAssertEqual(motion.shown, 0.4, "unseen, it stands at the reading")
-    motion.appear(now: 0)
+    motion.appear()
     XCTAssertEqual(motion.shown, MotionPreferences.reduceMotion ? 0.4 : 0)
     for _ in 0..<240 { motion.step(1.0 / 60.0) }
     XCTAssertEqual(motion.shown, 0.4, accuracy: 0.001)
     XCTAssertTrue(motion.isSettled)
-  }
-
-  func testTheLightSweepsTwiceAfterAppearingThenRests() throws {
-    try XCTSkipIf(MotionPreferences.reduceMotion)
-    let motion = MeterMotion {}
-    motion.set(0.5)
-    motion.appear(now: 0)
-    let start = MeterMotion.sweepDelay
-    XCTAssertNil(motion.sweep(at: start - 0.1))
-    XCTAssertNotNil(motion.sweep(at: start + MeterMotion.sweepDuration / 2))
-    XCTAssertNil(motion.sweep(at: start + MeterMotion.sweepDuration + MeterMotion.sweepPause / 2), "a pause between")
-    let lap = MeterMotion.sweepDuration + MeterMotion.sweepPause
-    XCTAssertNotNil(motion.sweep(at: start + lap + MeterMotion.sweepDuration / 2))
-    XCTAssertNil(motion.sweep(at: start + 2 * lap))
-  }
-
-  func testOnlyANearlySpentWindowGlows() {
-    let motion = MeterMotion {}
-    motion.set(0.79)
-    XCTAssertEqual(motion.glow(at: 1), 0)
-    motion.set(0.85)
-    XCTAssertGreaterThan(motion.glow(at: 1), 0)
   }
 }
 
 @MainActor
 final class PlanUsageRingTests: XCTestCase {
   func testUnavailableAndOverfullReadings() {
-    XCTAssertEqual(PlanUsageRingReading.percent(nil), 0)
-    XCTAssertEqual(PlanUsageRingReading.percent(AgentUsage(windows: [])), 0)
-    XCTAssertEqual(PlanUsageRingReading.percent(AgentUsage(windows: [
-      .init(kind: .weekly, usedPercent: 150, resetsAt: nil)])), 100)
+    XCTAssertEqual(PlanUsageRingReading.left(nil), 0)
+    XCTAssertEqual(PlanUsageRingReading.left(AgentUsage(windows: [])), 0)
+    XCTAssertEqual(PlanUsageRingReading.left(AgentUsage(windows: [
+      .init(kind: .weekly, usedPercent: 150, resetsAt: nil)])), 0)
   }
   func testFullestPlanDrivesArcAndContextRemainsSeparate() {
     let ring = PlanUsageRingView(frame: .zero)
@@ -485,10 +482,10 @@ final class PlanUsageRingTests: XCTestCase {
       .init(kind: .session, usedPercent: 10, resetsAt: Date().addingTimeInterval(3600)),
       .init(kind: .weekly, usedPercent: 26, resetsAt: nil)]), agent: .codex)
     ring.apply(context: .init(usedTokens: 180_000, limitTokens: 200_000), canCompact: false)
-    XCTAssertEqual(ring.percentForTesting, 26)
-    XCTAssertTrue(ring.detailForTesting.contains("5-hour: 10% used, resets"))
-    XCTAssertTrue(ring.detailForTesting.contains("Weekly: 26% used"))
-    XCTAssertTrue(ring.detailForTesting.contains("Chat context: 90% used"))
+    XCTAssertEqual(ring.percentForTesting, 74)
+    XCTAssertTrue(ring.detailForTesting.contains("5-hour 90% left"))
+    XCTAssertTrue(ring.detailForTesting.contains("Weekly 74% left"))
+    XCTAssertTrue(ring.detailForTesting.contains("Chat context: 10% left"))
     XCTAssertFalse(ring.offersCompactForTesting)
   }
   func testServiceCardsKeepTheirContentAndCanBeMeasuredBeforeDrawing() throws {

@@ -15,7 +15,7 @@ enum BolttyAIAnnouncement {
     }
     switch current.state {
     case .failed:
-      return AgentFailureReport.universalSentence
+      return AgentFailureReport.unfinished
     case .finished:
       let opening = firstSentence(of: current.displayBody)
       return opening.isEmpty ? String(localized: "Answer ready.") : String(localized: "Answer ready. \(opening)")

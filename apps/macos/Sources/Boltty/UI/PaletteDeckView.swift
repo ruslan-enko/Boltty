@@ -100,64 +100,6 @@ final class PaletteDeckView: NSView {
   }
 }
 
-final class DeckGlassBack: NSView {
-  private let card = CALayer()
-  private let shadowLayer = CALayer()
-  var cornerRadius: CGFloat = AgentPaletteMetrics.deckCardCornerRadius {
-    didSet { needsLayout = true }
-  }
-  var casts = false {
-    didSet { shadowLayer.isHidden = !casts }
-  }
-
-  private func paint() { card.paint(AgentPaletteMetrics.deckCardFill) }
-
-  override init(frame frameRect: NSRect) {
-    super.init(frame: frameRect)
-    wantsLayer = true
-    layer?.masksToBounds = false
-    shadowLayer.paint(PaletteGlassHost.shadowInk, .shadowColor)
-    shadowLayer.shadowOpacity = AgentPaletteMetrics.deckShadowOpacity
-    shadowLayer.shadowRadius = AgentPaletteMetrics.deckShadowRadius / 2
-    shadowLayer.shadowOffset = CGSize(width: 0, height: -AgentPaletteMetrics.deckShadowOffset)
-    shadowLayer.isHidden = true
-    layer?.addSublayer(shadowLayer)
-    paint()
-    layer?.addSublayer(card)
-    setAccessibilityElement(false)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-  override func viewDidChangeEffectiveAppearance() {
-    super.viewDidChangeEffectiveAppearance()
-    paint()
-  }
-
-  override func layout() {
-    super.layout()
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    card.frame = bounds
-    card.applyPaletteCorner(radius: cornerRadius)
-    shadowLayer.frame = bounds
-    shadowLayer.shadowPath = CGPath(
-      roundedRect: bounds, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
-    CATransaction.commit()
-  }
-
-  override func setFrameSize(_ newSize: NSSize) {
-    super.setFrameSize(newSize)
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    card.frame = bounds
-    CATransaction.commit()
-  }
-}
-
 enum DeckIcons {
   static func icon(for kind: AgentActivity.Kind) -> BolttyIcon {
     switch kind {
@@ -166,8 +108,20 @@ enum DeckIcons {
     case .read: .doc
     case .search: .magnifier
     case .command: .terminal
-    case .agent: .sparkles
+    case .agent: .agent
     case .other: .checkCircle
+    }
+  }
+
+  static func solid(for kind: AgentActivity.Kind) -> BolttyIcon {
+    switch kind {
+    case .edit: .solidPencil
+    case .browse: .solidLink
+    case .read: .solidDoc
+    case .search: .solidMagnifier
+    case .command: .solidTerminal
+    case .agent: .solidAgent
+    case .other: .solidCheck
     }
   }
 }

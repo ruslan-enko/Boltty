@@ -213,7 +213,7 @@ private struct SuggestionAnchor: NSViewRepresentable {
       item.state = binding == current ? .on : .off
       item.subtitle = probe(binding).isFree
         ? String(localized: "Press together and let go")
-        : String(localized: "Press together and let go · needs Input Monitoring")
+        : String(localized: "Press together and let go. Needs Input Monitoring.")
       item.toolTip = suggestion.rationale
       menu.addItem(item)
     }

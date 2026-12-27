@@ -66,7 +66,7 @@ final class AskBolttyConfigurationTests: XCTestCase {
   func testASpentAgentIsTriedLastAndTheSkipIsSaid() {
     let lineup = lineup(AppSettings(), candidates: ["claude", "codex"], chosen: "claude", spent: ["claude"])
     XCTAssertEqual(lineup.targets.map(\.providerID), ["codex", "claude"])
-    XCTAssertEqual(lineup.note, "Claude Code's limit is used up · Codex CLI answers")
+    XCTAssertEqual(lineup.note, "Claude Code's limit is used up. Codex CLI answers.")
   }
 
   func testOnTheFixedRouteTheSkippedPresetIsSaid() {

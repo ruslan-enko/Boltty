@@ -61,11 +61,11 @@ final class PressFeedbackTests: XCTestCase {
       option: .init(label: "Keep it", detail: nil), multiple: false
     )
     row.frame = NSRect(x: 0, y: 0, width: 400, height: 40)
-    let resting = row.fillAlphaForTesting
+    let resting = row.fillForTesting
     row.isHoveredForTesting = true
-    let hovered = row.fillAlphaForTesting
+    let hovered = row.fillForTesting
     row.isFocused = true
-    let lit = row.fillAlphaForTesting
+    let lit = row.fillForTesting
 
     XCTAssertNotEqual(hovered, resting)
     XCTAssertNotEqual(lit, resting)
@@ -103,12 +103,11 @@ final class PressFeedbackTests: XCTestCase {
       option: .init(label: "Keep it", detail: "and the sentence under it"), multiple: false
     )
     row.frame = NSRect(x: 0, y: 0, width: 400, height: 60)
-    let resting = row.fillAlphaForTesting
+    let resting = row.fillForTesting
     row.isPressedForTesting = true
 
-    XCTAssertNotEqual(row.fillAlphaForTesting, resting)
+    XCTAssertNotEqual(row.fillForTesting, resting)
     XCTAssertEqual(row.textScaleForTesting, 1)
-    XCTAssertTrue(row.markUsesSystemControlForTesting)
   }
 
   func testAPressOnAnOptionsWordsReachesTheRow() {

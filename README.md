@@ -39,10 +39,10 @@ already on your Mac. It has no model or account of its own.
   languages) and Supertonic (reads answers aloud in 31) run on your Mac if you
   download them.
 - **See what's going on.** Each agent has its own face. While it works it stands
-  by the notch in a ring of its steps, and the notch opens into a small card when it
+  by the notch in a ring that says how far it is, and the notch opens into a small card when it
   is done or needs you: allow a command or answer a short question right there. It
   steps aside when you go to the menu bar, and one switch turns it off. Boltty shows
-  how much of each plan is used, too.
+  how much of each plan is left, too.
 - **You have the last word.** Boltty asks before a command or an edit, unless you
   choose a mode that doesn't.
 

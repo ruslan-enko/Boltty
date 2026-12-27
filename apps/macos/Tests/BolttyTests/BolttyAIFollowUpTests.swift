@@ -77,7 +77,7 @@ final class BolttyAIFollowUpTests: XCTestCase {
   func testStatusLabelUsesTheAgentsOwnReport() {
     XCTAssertEqual(BolttyAIFollowUp.statusLabel(reported: .blocked), "Waiting for you")
     XCTAssertEqual(BolttyAIFollowUp.statusLabel(reported: .running), "Working")
-    XCTAssertEqual(BolttyAIFollowUp.statusLabel(reported: .finished), "Finished")
+    XCTAssertEqual(BolttyAIFollowUp.statusLabel(reported: .finished), "Done")
     XCTAssertEqual(BolttyAIFollowUp.statusLabel(reported: .failed), "Failed")
     XCTAssertEqual(BolttyAIFollowUp.statusLabel(reported: nil), "Running")
   }
@@ -96,16 +96,11 @@ final class PermissionCardTextTests: XCTestCase {
     )
   }
 
-  func testASingleChoiceFooterNamesConfirmAndNotSpace() {
-    let footer = question(kind: .permission, multiple: false).keyboardFooter
-    XCTAssertTrue(footer.contains("↵ Confirm"), footer)
-    XCTAssertFalse(footer.contains("Space"), "Space does nothing here: \(footer)")
-  }
-
-  func testAMultipleChoiceFooterNamesSpace() {
-    let footer = question(kind: .question, multiple: true).keyboardFooter
-    XCTAssertTrue(footer.contains("Space 1 Choose"), footer)
-    XCTAssertTrue(footer.contains("↵ Send"), footer)
+  func testOnlyAChoiceOfSeveralNamesSpace() throws {
+    XCTAssertNil(question(kind: .permission, multiple: false).hint, "its buttons say it")
+    let several = try XCTUnwrap(question(kind: .question, multiple: true).hint)
+    XCTAssertTrue(several.contains("Space"), several)
+    XCTAssertNil(question(kind: .question, multiple: false).hint, "Space does nothing here")
   }
 
   func testATypedAnswerTakesNoNumbers() {
@@ -114,24 +109,9 @@ final class PermissionCardTextTests: XCTestCase {
       options: [.init(label: "A", detail: nil), .init(label: "B", detail: nil)],
       allowsMultiple: false, allowsCustom: true)
     XCTAssertFalse(typed.answersByNumber)
-    XCTAssertFalse(typed.keyboardFooter.contains("1–"), typed.keyboardFooter)
-    XCTAssertTrue(typed.keyboardFooter.contains("type your own answer"), typed.keyboardFooter)
+    XCTAssertNil(typed.hint, "the field beneath it says it")
     XCTAssertTrue(typed.takesWordsAsAnswer)
     XCTAssertFalse(question(kind: .permission, multiple: false).takesWordsAsAnswer)
-  }
-
-  @MainActor
-  func testAQuestionIsHeadedByItsOwnHeader() {
-    func titled(_ header: String?) -> String {
-      BolttyAIPreviewCard.title(of: AgentQuestion(
-        kind: .question, requestID: "q", header: header, prompt: "Which?",
-        options: [], allowsMultiple: false, allowsCustom: true))
-    }
-    XCTAssertEqual(titled("1/2 · Зберігання пароля"), "1/2 · Зберігання пароля")
-    XCTAssertEqual(titled("  "), "Question")
-    XCTAssertEqual(titled(nil), "Question")
-    XCTAssertEqual(BolttyAIPreviewCard.title(of: question(kind: .permission, multiple: false)),
-                   "Needs your approval")
   }
 
   func testOnlyAnAnswerThatTookTheWordsEmptiesTheComposer() {

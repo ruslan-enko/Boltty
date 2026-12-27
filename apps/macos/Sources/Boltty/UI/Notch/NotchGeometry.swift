@@ -3,14 +3,13 @@ import AppKit
 struct NotchGeometry: Equatable {
   static let menuBarFloor: CGFloat = 24
   static let cardCorner: CGFloat = 42
-  private static let bubbleLimit: CGFloat = 26
+  private static let bubbleLimit: CGFloat = 28
   private static let bubbleInset: CGFloat = 4
   private static let bubbleGap: CGFloat = 4
   private static let rim: CGFloat = 1.5
-  private static let step: CGFloat = 20.0 / 26
-  private static let restLine: CGFloat = 2.2 / 26
-  private static let restFace: CGFloat = 15.5 / 26
-  private static let restGap: CGFloat = 1.3
+  private static let step: CGFloat = 26.0 / 28
+  private static let restLine: CGFloat = 2.7 / 28
+  private static let restFace: CGFloat = 16.5 / 28
   private static let leastWing: CGFloat = 64
   private static let hangingBand: CGFloat = 30
   private static let cardTop: CGFloat = 4
@@ -103,7 +102,7 @@ struct NotchGeometry: Equatable {
   private func resting(x: CGFloat, y: CGFloat) -> NotchPose.Seat {
     NotchPose.Seat(
       x: x, y: y, face: bubble * Self.restFace, ring: bubble - Self.rim * 2, line: bubble * Self.restLine,
-      span: 360, gap: Self.restGap, shows: 1, bead: 1)
+      span: 360, shows: 1, bead: 1)
   }
 
   private func beside(_ posture: NotchIsland.Posture, status: NotchStatus) -> NotchPose {
@@ -149,11 +148,13 @@ struct NotchGeometry: Equatable {
       (chats, rings) = (card.id.chat.map { [$0] } ?? [], [layout.ring])
     }
     let leaders = Set(status.leaders.map(\.id))
+    let working = Set(status.rows.filter { $0.badge == .working }.map(\.id))
     for (id, ring) in zip(chats, rings) {
+      // At work there is nothing to notice: no sign, so no gap for one.
+      let isPlain = working.contains(id)
       pose.seats[id] = NotchPose.Seat(
         x: origin.x + ring.x, y: origin.y + ring.y, face: ring.face, ring: ring.size, line: ring.line,
-        span: NotchArcs.openSpan, gap: 2.5, shows: 1, bead: leaders.contains(id) ? 1 : 0, label: 1,
-        ticks: card.id.badge == .working && chats.count == 1 ? 1 : 0)
+        span: isPlain ? 360 : NotchArc.openSpan, badge: isPlain ? 0 : ring.badge, shows: 1, bead: leaders.contains(id) ? 1 : 0)
     }
     for chat in status.leaders where pose.seats[chat.id] == nil {
       pose.seats[chat.id] = chats.first.flatMap { pose.seats[$0] }
@@ -208,11 +209,10 @@ struct NotchGeometry: Equatable {
     return inBar ? .menuBar : .elsewhere
   }
 
-  func cardWouldCover(_ point: CGPoint) -> Bool {
-    let place = local(point)
-    let card = CGRect(
-      x: cardMinX, y: bar, width: cardWidth, height: cardTop + NotchCardLayout.turnHeight - bar)
-    return card.insetBy(dx: -Self.cardSide, dy: 0).contains(place)
+  func cardWouldCover(_ point: CGPoint, card: NotchCard) -> Bool {
+    let foot = cardFrame(NotchCardLayout(card)).maxY + Self.cardSide
+    return CGRect(x: cardMinX, y: bar, width: cardWidth, height: foot - bar)
+      .insetBy(dx: -Self.cardSide, dy: 0).contains(local(point))
   }
 
   func takesPress(at point: CGPoint, posture: NotchIsland.Posture, pose: NotchPose) -> Bool {
@@ -230,13 +230,11 @@ struct NotchPose: Equatable {
     var ring: CGFloat = 0
     var line: CGFloat = 0
     var span: CGFloat = 0
-    var gap: CGFloat = 0
+    var badge: CGFloat = 0
     var shows: CGFloat = 0
     var bead: CGFloat = 0
-    var label: CGFloat = 0
-    var ticks: CGFloat = 0
 
-    mutating func leave() { (shows, bead, label, ticks) = (0, 0, 0, 0) }
+    mutating func leave() { (shows, bead, badge) = (0, 0, 0) }
   }
 
   var minX: CGFloat = 0

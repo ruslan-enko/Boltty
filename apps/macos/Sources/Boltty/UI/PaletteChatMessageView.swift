@@ -16,7 +16,7 @@ enum ChatAction {
   case resume(at: Date?)
   case handOver(to: AgentId)
   case chooseModel
-  case chooseAgent(from: NSView)
+  case showMenu(NSMenu, under: NSView)
   case chooseFolder
   case rename(UUID, to: String)
   case stopBackgroundWork([String])

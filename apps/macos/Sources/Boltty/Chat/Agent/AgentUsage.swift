@@ -57,7 +57,7 @@ struct AgentUsageWindow: Equatable, Sendable {
   var resetsAt: Date?
   var label: String?
 
-  var title: String { label.map { "\($0) · \(kind.title)" } ?? kind.title }
+  var title: String { label.map { "\($0) \(kind.title)" } ?? kind.title }
 
   var severity: Severity {
     if usedPercent >= 100 { return .exhausted }
@@ -66,6 +66,10 @@ struct AgentUsageWindow: Equatable, Sendable {
   }
 
   static let highThreshold = 80
+
+  /// What the person is shown everywhere: how much of the plan is still theirs.
+  var leftPercent: Int { min(100, max(0, 100 - usedPercent)) }
+  var isNearlySpent: Bool { usedPercent >= Self.highThreshold }
 }
 
 extension AgentUsage {
@@ -195,6 +199,8 @@ struct AgentContextUsage: Equatable, Sendable {
     return min(100, Int((Double(usedTokens) / Double(limitTokens) * 100).rounded()))
   }
 
+  var leftPercent: Int { 100 - percent }
+
   static let compactOfferThreshold = 70
 
   static let coldCacheOfferThreshold = 40
@@ -239,7 +245,7 @@ enum AgentCompaction {
   static func activity(id: String, before: Int? = nil, after: Int? = nil) -> AgentActivity {
     var summary = String(localized: "Compacted the chat")
     if let before, let after, before > after {
-      summary += String(localized: " · \(tokens(before)) → \(tokens(after)) tokens")
+      summary = String(localized: "Compacted the chat from \(tokens(before)) to \(tokens(after)) tokens")
     }
     return AgentActivity(
       id: id, name: toolName, summary: summary, state: .completed,

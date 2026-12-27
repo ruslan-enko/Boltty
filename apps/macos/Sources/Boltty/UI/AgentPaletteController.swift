@@ -150,7 +150,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       question: { [weak self] in self?.conversations?.preview(for: $0)?.question },
       automations: { [weak self] in self?.conversations?.automationRows(now: Date()) ?? [] },
       usage: { [weak self] in self?.conversations?.usage(providerID: $0.rawValue) },
-      context: { [weak self] in self?.conversations?.contextUsage(for: $0) },
       canRetry: { [weak self] in self?.retryPrompt(for: $0) != nil })
     panelView.onCancelQueuedPrompt = { [weak self] sessionID in
       guard let self else { return nil }
@@ -240,9 +239,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     panelView.onModelMenu = { [weak self] in
       self?.showModelMenu()
-    }
-    panelView.onAgentMenu = { [weak self] source in
-      self?.showAgentMenu(under: source)
     }
     panelView.onCyclePermissionMode = { [weak self] in
       guard let self, let id = self.panelView.addressedSessionID else { return }
@@ -393,9 +389,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private func syncAgentChoicesToPanel() {
     let launchable = conversations?.launchableProviderIDs().compactMap(AgentId.init(rawValue:)) ?? []
     let planned = conversations?.plannedProviderID().flatMap(AgentId.init(rawValue:))
-    panelView.setAgentChoices(
-      launchable, planned: planned,
-      order: conversations?.newChatOrder().compactMap(AgentId.init(rawValue:)) ?? [])
+    panelView.setAgentChoices(launchable, planned: planned)
     panelView.setListedAgents(conversations?.listedProviderIDs().compactMap(AgentId.init(rawValue:)) ?? [])
   }
 
@@ -973,7 +967,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   static let screenRecordingNeeded = String(localized: "Boltty needs Screen Recording to see the screen.")
 
   private func showScreenRecordingNeeded() {
-    panelView.showError(Self.screenRecordingNeeded, look: .waiting(.lock), action: String(localized: "Open System Settings")) {
+    panelView.showError(Self.screenRecordingNeeded, look: .waiting(.solidLock), action: String(localized: "Open System Settings")) {
       guard let pane = AccessKind.screen.settingsPane else { return }
       NSWorkspace.shared.open(pane)
     }
@@ -1187,7 +1181,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     if offers.contains(.model), let menu = modelMenu(nestsModels: false) {
       actions.append(PaletteAction(
-        String(localized: "Change Model…"), icon: .sparkles, section: section, keys: ComposerChord.model.display,
+        String(localized: "Change Model…"), icon: .brain, section: section, keys: ComposerChord.model.display,
         page: { MenuActions.actions(from: menu, section: String(localized: "Model"), icon: Self.icon(of:)) }))
     }
     if offers.contains(.folder), let menu = workingDirectoryMenu() {
@@ -1304,8 +1298,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       continueIn(id, with: agent)
     case .chooseModel:
       showModelMenu()
-    case let .chooseAgent(source):
-      showAgentMenu(under: source)
+    case let .showMenu(menu, source):
+      show(menu, under: source)
     case .chooseFolder:
       chooseWorkingDirectory()
     case let .stopBackgroundWork(tasks):
@@ -1503,7 +1497,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
        let flat = modelMenu(nestsModels: false) {
       conversations?.refreshModelsIfStale()
       panelView.showActionPalette(
-        MenuActions.actions(from: flat, section: String(localized: "Model"), icon: { _ in .sparkles }),
+        MenuActions.actions(from: flat, section: String(localized: "Model"), icon: { _ in .brain }),
         placeholder: String(localized: "Search models…"))
       return
     }
@@ -1516,12 +1510,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     suppressResignHide = false
   }
 
-  private func showAgentMenu(under source: NSView) {
-    guard let conversations, let id = panelView.addressedSessionID else { return }
-    let next = conversations.preview(for: id)?.nextAgent
-    let agents = [next].compactMap { $0 } + conversations.offers(id).forkAgents.filter { $0 != next }
-    guard !agents.isEmpty else { return }
-    let menu = ModelMenu.continueIn(agents) { [weak self] agent in self?.continueIn(id, with: agent) }
+  private func show(_ menu: NSMenu, under source: NSView) {
     PaletteHelpPresenter.shared.dismiss()
     suppressResignHideWorkItem?.cancel()
     suppressResignHide = true
@@ -1563,7 +1552,6 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   func workingDirectoryMenu() -> NSMenu? {
     guard let conversations else { return nil }
     let chatID = panelView.addressedSessionID
-    let conversation = chatID.flatMap(conversations.conversation(id:))
     let canChoose = chatID.map { conversations.offers($0).movesFolder } ?? true
     let home = conversations.defaultWorkingDirectory()
     let current = currentWorkingDirectory()
@@ -1710,7 +1698,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       panelView.cancelScreenSelection()
       panelView.showError(
         String(localized: "No agent that can see the screen is ready. Turn one on in Settings › Agents."),
-        look: .waiting(.power))
+        look: .waiting(.solidPower))
       return
     }
     readRegionAhead()
@@ -1898,7 +1886,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
           others
             ? String(localized: "\($0.displayName) isn't ready. Press ⇧⇥ for another agent.")
             : String(localized: "\($0.displayName) isn't ready. Check Agents in Settings.")
-        } ?? String(localized: "No enabled agent is available. Check Agents in Settings."), look: .waiting(.power))
+        } ?? String(localized: "No enabled agent is available. Check Agents in Settings."), look: .waiting(.solidPower))
         _ = panelView.focusField()
         return
       }
@@ -1974,6 +1962,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
           panelView.currentDraft.isEffectivelyEmpty
     else { return }
     startingAutomation = nil
+  }
+
+  func showList(on page: HistoryPage) {
+    if !isShowing { show() }
+    panelView.openList(on: page)
   }
 
   func addressConversation(_ sessionID: UUID) {
@@ -2062,7 +2055,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   ) {
     let preview = conversations?.preview(for: sessionID)
     if let preview, let question = preview.question, !question.isLate {
-      panelView.showError(BolttyAIFollowUp.busyMessage(agent: preview.agent), look: .info(.arrowUpCircle))
+      panelView.showError(BolttyAIFollowUp.busyMessage(agent: preview.agent), look: .info(.solidArrowUp))
       panelView.layoutSubtreeIfNeeded()
       _ = panelView.focusField()
       return
