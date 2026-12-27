@@ -4,6 +4,8 @@ What changed from release to release. The newest is at the top.
 
 ## Unreleased
 
+- On Auto, the panel follows the Mac as it turns dark or light: no bright line along its
+  top and foot, and no light boxes under white words in permission and failure cards.
 - The app icons are drawn anew: flat and in one colour, like Boltty's own. Each agent you
   have switched on has one, in its face's shape and colour, and it changes by itself when
   you give the agent another face.
