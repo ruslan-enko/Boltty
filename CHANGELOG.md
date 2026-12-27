@@ -2,6 +2,10 @@
 
 What changed from release to release. The newest is at the top.
 
+## Unreleased
+
+- The film at the first launch is set in SF Pro, as the rest of Boltty is.
+
 ## 0.29.0
 
 - Tab picks the next agent on the first screen and in the chat beside an area; ⇧Tab did before.
