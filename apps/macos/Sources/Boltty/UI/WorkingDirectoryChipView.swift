@@ -131,7 +131,7 @@ final class WorkingDirectoryChipView: PaletteIconButton {
     let chat = isChatSized
     syncIcon()
     if let name = label {
-      nameLabel.font = roundedAppFont(size: AgentPaletteMetrics.folderChipFontSize(chat: chat))
+      nameLabel.font = appFont(size: AgentPaletteMetrics.folderChipFontSize(chat: chat))
       nameLabel.stringValue = name
       nameLabel.isHidden = false
       restingBackground = AgentPaletteMetrics.folderChipFill

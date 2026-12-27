@@ -35,7 +35,7 @@ final class PaletteWorkLine: NSView {
     super.init(frame: frameRect)
     wantsLayer = true
     glyph.imageScaling = .scaleProportionallyDown
-    words.font = roundedAppFont(size: M.workLineFontSize).withMonospacedDigits
+    words.font = appFont(size: M.workLineFontSize).withMonospacedDigits
     words.lineBreakMode = .byTruncatingTail
     for label in [words, fact] {
       label.isSelectable = false

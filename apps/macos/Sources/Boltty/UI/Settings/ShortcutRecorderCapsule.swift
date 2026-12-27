@@ -278,7 +278,7 @@ final class ShortcutRecorderButton: NSButton {
     paragraph.alignment = .center
     paragraph.lineBreakMode = .byTruncatingMiddle
     attributedTitle = NSAttributedString(string: title, attributes: [
-      .font: roundedAppFont(size: NSFont.systemFontSize),
+      .font: appFont(size: NSFont.systemFontSize),
       .foregroundColor: ink,
       .paragraphStyle: paragraph,
     ])

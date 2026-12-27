@@ -39,7 +39,7 @@ final class PaletteSelectionBar: NSView, NSTextFieldDelegate {
     row.spacing = AgentPaletteMetrics.selectionBarSpacing
     row.translatesAutoresizingMaskIntoConstraints = false
     ask.placeholderString = Self.askPlaceholder
-    ask.font = roundedAppFont(size: AgentPaletteMetrics.selectionBarFontSize)
+    ask.font = appFont(size: AgentPaletteMetrics.selectionBarFontSize)
     ask.textColor = PaletteInk.primary
     ask.isBordered = false
     ask.drawsBackground = false

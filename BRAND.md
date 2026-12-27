@@ -7,13 +7,13 @@ colour goes.
 ## The idea
 
 Boltty is a small warm thing on a Mac that gets out of the way: one key, a panel,
-an answer. The brand is **a honey-coloured hexagon and rounded type**, on top of a
-Mac that otherwise looks like a Mac.
+an answer. The brand is **a honey-coloured hexagon and a name in rounded type**, on
+top of a Mac that otherwise looks like a Mac.
 
 Three rules follow from that:
 
-- **Native first.** Windows, controls and materials are the system's. Boltty adds
-  a colour, a face, a typeface and a voice, not a skin.
+- **Native first.** Windows, controls and materials are the system's, and so is the type.
+  Boltty adds a colour, faces and a voice, not a skin.
 - **Yellow is rare, so it means something.** It says "on", "chosen" or "this is
   the one to press". A screen with yellow everywhere has said nothing.
 - **Yellow is a fill, never words.** Yellow on white can't be read, and darkened
@@ -180,8 +180,13 @@ page is a quiet grey fill, not yellow.
 
 ## Type
 
-**SF Pro Rounded, everywhere**, the same family in the icon's company, in Settings
-and in the panel. Whole points only, no tracking (`.kern`).
+**SF Pro in the app**, the Mac's own: the panel, the chats, Settings, setup and the
+notch. Code and output are in SF Mono, and Japanese, Chinese and Korean in the fonts
+macOS gives them. Whole points only, no tracking (`.kern`).
+
+**SF Pro Rounded is the name's**, and only where "Boltty" stands as a logo: beside the
+icon, on the site, in a film, on a release's picture. Inside a sentence the name is set as
+the sentence is ("Boltty is up to date"), and nothing else is set in it.
 
 | Size | In the code | Where |
 |---|---|---|
@@ -196,8 +201,8 @@ size, setup's titles and the name in the launch film too; everything else is reg
 is larger, has more room or a stronger ink, never a heavier weight. Semibold is only for the bold
 words and headings inside an answer.
 
-Settings uses the system's text styles in the rounded design
-(`BolttyInterfaceTypography`), so it follows Dynamic Type.
+Settings uses the system's text styles (`BolttyInterfaceTypography`), so it follows
+Dynamic Type.
 
 ## Shape
 

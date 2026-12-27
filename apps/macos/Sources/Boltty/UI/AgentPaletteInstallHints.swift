@@ -20,7 +20,7 @@ final class BolttyAINoAgentsView: NSView {
     face.translatesAutoresizingMaskIntoConstraints = false
 
     let title = NSTextField(labelWithString: areInstalled ? String(localized: "No agent is ready") : String(localized: "No agents found"))
-    title.font = roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize, weight: .medium)
+    title.font = appFont(size: AgentPaletteMetrics.resultsTitleFontSize, weight: .medium)
     title.textColor = .labelColor
 
     let subtitle = NSTextField(
@@ -29,7 +29,7 @@ final class BolttyAINoAgentsView: NSView {
           ? String(localized: "Sign in to one, or switch one on in Settings.")
           : String(localized: "Boltty works with the CLI agents on this Mac. Install one in Settings.")
     )
-    subtitle.font = roundedAppFont(size: AgentPaletteMetrics.resultsSubtitleFontSize)
+    subtitle.font = appFont(size: AgentPaletteMetrics.resultsSubtitleFontSize)
     subtitle.textColor = .secondaryLabelColor
     subtitle.alignment = .center
     subtitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

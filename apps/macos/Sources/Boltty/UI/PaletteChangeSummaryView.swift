@@ -58,7 +58,7 @@ final class PaletteChangeSummaryView: NSView {
     mark.image = BolttyIcon.plusMinus.image(size: M.iconSide(M.previewChangesGlyph))
     mark.contentTintColor = PaletteInk.secondary
     mark.setAccessibilityElement(false)
-    title.font = roundedAppFont(size: M.typeSecondary, weight: .medium)
+    title.font = appFont(size: M.typeSecondary, weight: .medium)
     title.textColor = PaletteInk.primary
     title.lineBreakMode = .byTruncatingTail
     for label in [title, totals] { label.isSelectable = false }
@@ -418,7 +418,7 @@ final class PaletteChangeRowView: NSView {
   }
 
   private func applyInk() {
-    let font = roundedAppFont(size: M.typeSecondary)
+    let font = appFont(size: M.typeSecondary)
     let words = NSMutableAttributedString(string: place.folder, attributes: [
       .font: font, .foregroundColor: PaletteInk.secondary,
     ])
@@ -451,7 +451,7 @@ final class PaletteChangeRowView: NSView {
     let width = min(whole, max(0, right - inset - side - M.workLineChevronGap))
     path.frame = NSRect(x: inset - M.labelBleed, y: y, width: width, height: lineHeight)
     path.toolTip = width < whole ? file?.path : nil
-    let caps = baseline - roundedAppFont(size: M.typeSecondary).capHeight / 2
+    let caps = baseline - appFont(size: M.typeSecondary).capHeight / 2
     chevron.frame = NSRect(
       x: path.frame.maxX + M.workLineChevronGap, y: (caps - side / 2).rounded(), width: side, height: side)
   }

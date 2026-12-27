@@ -245,7 +245,7 @@ final class BolttyAIEmptyResultsView: NSView, FillsResultsViewport {
     label.lineBreakMode = .byTruncatingTail
     translatesAutoresizingMaskIntoConstraints = false
 
-    label.font = roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize)
+    label.font = appFont(size: AgentPaletteMetrics.resultsTitleFontSize)
     label.textColor = NSColor.secondaryLabelColor
     label.alignment = .center
     label.translatesAutoresizingMaskIntoConstraints = false

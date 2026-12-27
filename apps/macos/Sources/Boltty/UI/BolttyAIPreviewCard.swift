@@ -45,7 +45,7 @@ final class BolttyAIPreviewCard: NSView {
     button.translatesAutoresizingMaskIntoConstraints = false
     button.isBordered = false
     button.title = String(localized: "Restore Unsent Message")
-    button.font = roundedAppFont(size: AgentPaletteMetrics.workLineFontSize)
+    button.font = appFont(size: AgentPaletteMetrics.workLineFontSize)
     button.image = BolttyIcon.undoCircle.image(
       size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.workLineFontSize + 2))
     button.imagePosition = .imageLeading
@@ -260,7 +260,7 @@ final class BolttyAIPreviewCard: NSView {
     content.setHuggingPriority(.defaultLow - 1, for: .vertical)
     statusLabel.translatesAutoresizingMaskIntoConstraints = false
     statusLabel.textColor = .secondaryLabelColor
-    statusLabel.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize)
+    statusLabel.font = appFont(size: AgentPaletteMetrics.previewBodyFontSize)
     editQueuedButton.title = String(localized: "Edit Message")
     editQueuedButton.target = self
     editQueuedButton.action = #selector(cancelQueued(_:))
@@ -337,7 +337,7 @@ final class BolttyAIPreviewCard: NSView {
       addSubview(disc)
     }
 
-    headerTitle.font = roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium)
+    headerTitle.font = appFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium)
     headerTitle.textColor = PaletteInk.primary
     headerTitle.alignment = .center
     headerTitle.lineBreakMode = .byTruncatingTail
@@ -1979,7 +1979,7 @@ final class BolttyAIPreviewCard: NSView {
     return NSAttributedString(
       string: body,
       attributes: [
-        .font: roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: weight),
+        .font: appFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: weight),
         .foregroundColor: color,
         .paragraphStyle: paragraph,
       ]
@@ -2184,7 +2184,7 @@ final class PaletteAgentChangeView: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = roundedAppFont(size: AgentPaletteMetrics.previewTurnHeaderFontSize)
+    label.font = appFont(size: AgentPaletteMetrics.previewTurnHeaderFontSize)
     label.textColor = PaletteInk.secondary
     label.lineBreakMode = .byTruncatingTail
     addSubview(label)

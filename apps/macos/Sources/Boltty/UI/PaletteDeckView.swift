@@ -224,13 +224,13 @@ final class PaletteDeckPlanView: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    title.font = roundedAppFont(size: M.typeMeta, weight: .medium)
+    title.font = appFont(size: M.typeMeta, weight: .medium)
     title.textColor = PaletteInk.secondary
     title.lineBreakMode = .byTruncatingTail
-    hint.font = roundedAppFont(size: M.headerAgentLineFontSize)
+    hint.font = appFont(size: M.headerAgentLineFontSize)
     hint.textColor = PaletteInk.tertiary
     hint.alignment = .right
-    more.font = roundedAppFont(size: M.typeMeta)
+    more.font = appFont(size: M.typeMeta)
     more.textColor = PaletteInk.tertiary
     for view in [title, hint, more] { addSubview(view) }
     heightConstraint = heightAnchor.constraint(equalToConstant: 0)
@@ -447,7 +447,7 @@ final class DeckPlanRow: NSView {
     fill.isHidden = true
     mark.image = BolttyIcon.circle.image(size: M.iconSide(M.deckGlyph))
     mark.imageScaling = .scaleProportionallyDown
-    label.font = roundedAppFont(size: M.typeSecondary)
+    label.font = appFont(size: M.typeSecondary)
     label.lineBreakMode = .byTruncatingTail
     label.maximumNumberOfLines = 1
     remove.image = BolttyIcon.xmark.image(size: M.iconSide(M.deckPlanRemoveGlyph))
@@ -460,12 +460,12 @@ final class DeckPlanRow: NSView {
     remove.toolTip = Self.dropTitle
     remove.target = self
     remove.action = #selector(removePressed)
-    caption.font = roundedAppFont(size: M.headerAgentLineFontSize)
+    caption.font = appFont(size: M.headerAgentLineFontSize)
     caption.textColor = PaletteInk.tertiary
     bar.wantsLayer = true
     bar.layer?.paint(BolttyBrand.accent)
     noteLabel.lineBreakMode = .byTruncatingTail
-    noteState.font = roundedAppFont(size: M.headerAgentLineFontSize)
+    noteState.font = appFont(size: M.headerAgentLineFontSize)
     noteState.textColor = PaletteInk.secondary
     noteState.alignment = .right
     for view in [fill, mark, label, remove, caption, bar, noteLabel, noteState] as [NSView] { addSubview(view) }
@@ -509,7 +509,7 @@ final class DeckPlanRow: NSView {
     fill.isHidden = !isChosen
     mark.contentTintColor = isFirst ? PaletteInk.secondary : PaletteInk.tertiary
     let ink: NSColor = isDropped ? PaletteInk.tertiary : isFirst ? PaletteInk.primary : PaletteInk.secondary
-    var attributes: [NSAttributedString.Key: Any] = [.font: roundedAppFont(size: M.typeSecondary), .foregroundColor: ink]
+    var attributes: [NSAttributedString.Key: Any] = [.font: appFont(size: M.typeSecondary), .foregroundColor: ink]
     if isDropped {
       attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
       attributes[.strikethroughColor] = PaletteInk.tertiary
@@ -524,9 +524,9 @@ final class DeckPlanRow: NSView {
     if let note, hasNote {
       let words = NSMutableAttributedString(
         string: String(localized: "Your note:") + "  ",
-        attributes: [.font: roundedAppFont(size: M.typeMeta), .foregroundColor: PaletteInk.secondary])
+        attributes: [.font: appFont(size: M.typeMeta), .foregroundColor: PaletteInk.secondary])
       words.append(NSAttributedString(
-        string: note.text, attributes: [.font: roundedAppFont(size: M.typeMeta), .foregroundColor: PaletteInk.primary]))
+        string: note.text, attributes: [.font: appFont(size: M.typeMeta), .foregroundColor: PaletteInk.primary]))
       noteLabel.attributedStringValue = words
       noteLabel.toolTip = note.text
       noteState.stringValue = note.delivered

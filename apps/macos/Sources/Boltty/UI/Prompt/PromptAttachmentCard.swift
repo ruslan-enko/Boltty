@@ -99,7 +99,7 @@ final class PromptAttachmentCard: NSView {
 
   static func width(for look: Look) -> CGFloat {
     guard let quote = look.quote else { return AgentPaletteMetrics.attachmentCardSide }
-    let font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    let font = appFont(size: AgentPaletteMetrics.typeMeta)
     let line = quote.replacingOccurrences(of: "\n", with: " ")
     let words = ceil(NSAttributedString(string: line, attributes: [.font: font]).size().width)
     let chrome = AgentPaletteMetrics.attachmentCardInset * 2
@@ -288,7 +288,7 @@ final class PromptAttachmentCard: NSView {
     tagBackground.wantsLayer = true
     tagBackground.layer?.paint(AgentPaletteMetrics.attachmentTagFill)
     surface.addSubview(tagBackground)
-    tagLabel.font = roundedAppFont(size: AgentPaletteMetrics.typeFootnote)
+    tagLabel.font = appFont(size: AgentPaletteMetrics.typeFootnote)
     tagLabel.textColor = PaletteInk.secondary
     tagLabel.isSelectable = false
     tagLabel.alignment = .center
@@ -483,7 +483,7 @@ final class PromptAttachmentCard: NSView {
   private func applyWords() {
     let inset = AgentPaletteMetrics.attachmentCardInset
     let width = bounds.width - inset * 2
-    let font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    let font = appFont(size: AgentPaletteMetrics.typeMeta)
     switch look.words {
     case let .path(path):
       wordsLabel.attributedStringValue = Self.pathText(

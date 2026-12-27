@@ -230,7 +230,7 @@ final class PaletteMoreLinesButton: NSView {
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
-    label.font = roundedAppFont(size: AgentPaletteMetrics.stepCardFontSize, weight: .medium)
+    label.font = appFont(size: AgentPaletteMetrics.stepCardFontSize, weight: .medium)
     label.isSelectable = false
     label.setAccessibilityElement(false)
     button.target = self

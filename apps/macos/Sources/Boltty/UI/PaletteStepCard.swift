@@ -128,7 +128,7 @@ enum StepWords {
 
   private static func input(_ input: String, kind: AgentActivity.Kind) -> NSAttributedString {
     let isProse = kind == .agent
-    let font = isProse ? roundedAppFont(size: M.stepCardFontSize) : DiffPage.font
+    let font = isProse ? appFont(size: M.stepCardFontSize) : DiffPage.font
     let paragraph = paragraph(lineHeight: M.answerCodeBlockLineHeight)
     if kind == .command { paragraph.headIndent = indent(of: "$ ", font: font) }
     let lines = input.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n", omittingEmptySubsequences: false)
@@ -141,7 +141,7 @@ enum StepWords {
 
   private static func run(_ run: SubagentRun) -> NSAttributedString {
     let paragraph = paragraph(lineHeight: M.answerCodeBlockLineHeight)
-    let font = roundedAppFont(size: M.stepCardFontSize)
+    let font = appFont(size: M.stepCardFontSize)
     var lines = run.steps.map { "• " + $0 }
     if let doing = run.doing, doing != run.steps.last { lines.append("• " + doing + "…") }
     let text = NSMutableAttributedString(string: lines.joined(separator: "\n"), attributes: [
@@ -158,7 +158,7 @@ enum StepWords {
   private static func output(
     _ raw: String, hiddenLines: Int, showsEnd: Bool = false, isProse: Bool, isCut: Bool
   ) -> NSAttributedString {
-    let font = isProse ? roundedAppFont(size: M.workLineFontSize) : DiffPage.font
+    let font = isProse ? appFont(size: M.workLineFontSize) : DiffPage.font
     let paragraph = paragraph(lineHeight: isProse ? M.previewAnswerLineHeight : M.answerCodeBlockLineHeight)
     if !isProse { paragraph.headIndent = indent(of: "  ", font: font) }
     var words = isProse ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : shown(raw, hiddenLines: hiddenLines, showsEnd: showsEnd)
@@ -215,7 +215,7 @@ final class PaletteStepCardView: NSView {
     well.layer?.paint(M.stepCardWellFill)
     for field in [label, counts, outcome] { field.isSelectable = false }
     label.lineBreakMode = .byTruncatingMiddle
-    outcome.font = roundedAppFont(size: M.stepCardFontSize)
+    outcome.font = appFont(size: M.stepCardFontSize)
     outcomeMark.setAccessibilityElement(false)
     for (button, action) in [(askButton, #selector(ask)), (copyButton, #selector(copyStep))] {
       button.isBordered = false
@@ -249,7 +249,7 @@ final class PaletteStepCardView: NSView {
     step = value
     showsAll = all
     content = made
-    label.font = roundedAppFont(size: M.stepCardFontSize, weight: .medium)
+    label.font = appFont(size: M.stepCardFontSize, weight: .medium)
     label.textColor = made.namesFile ? PaletteInk.primary : PaletteInk.secondary
     label.stringValue = made.label
     counts.attributedStringValue = made.counts

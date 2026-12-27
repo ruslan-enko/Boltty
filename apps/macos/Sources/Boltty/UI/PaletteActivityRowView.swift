@@ -90,7 +90,7 @@ final class PaletteActivityRowView: NSView {
 
   static func quietFact(_ words: String, ink: NSColor = PaletteInk.tertiary) -> NSAttributedString {
     NSAttributedString(string: words, attributes: [
-      .font: roundedAppFont(size: M.stepCardFontSize).withMonospacedDigits, .foregroundColor: ink,
+      .font: appFont(size: M.stepCardFontSize).withMonospacedDigits, .foregroundColor: ink,
     ])
   }
 
@@ -239,7 +239,7 @@ final class PaletteActivityRowView: NSView {
     glyph.contentTintColor = tint
     let label = NSTextField(labelWithString: step.text)
     label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = roundedAppFont(size: M.workLineFontSize)
+    label.font = appFont(size: M.workLineFontSize)
     label.textColor = tint
     label.lineBreakMode = .byTruncatingTail
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

@@ -177,7 +177,7 @@ enum EffortMeter {
 final class ModelChipButton: PaletteIconButton {
   private let nameLabel = NSTextField(labelWithString: "")
   private let effortLabel = NSTextField(labelWithString: "")
-  private static var chipFont: NSFont { roundedAppFont(size: AgentPaletteMetrics.folderChipFontSize(chat: true)) }
+  private static var chipFont: NSFont { appFont(size: AgentPaletteMetrics.folderChipFontSize(chat: true)) }
 
   var titleForTesting: String { nameLabel.stringValue + effortLabel.stringValue }
 

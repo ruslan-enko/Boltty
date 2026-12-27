@@ -74,7 +74,7 @@ final class PaletteNoticeView: NSView {
     wantsLayer = true
     layer?.paint(SignalInk.ground)
     label.textColor = SignalInk.words
-    label.font = roundedAppFont(size: AgentPaletteMetrics.promptNoteFontSize, weight: .medium)
+    label.font = appFont(size: AgentPaletteMetrics.promptNoteFontSize, weight: .medium)
     label.isSelectable = false
     label.lineBreakMode = .byWordWrapping
     label.maximumNumberOfLines = 0

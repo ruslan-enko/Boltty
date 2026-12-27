@@ -120,7 +120,7 @@ enum PaletteAnswerText {
     let style = NSMutableParagraphStyle()
     style.minimumLineHeight = height
     style.maximumLineHeight = height
-    return NSAttributedString(string: "\n", attributes: [.paragraphStyle: style, .font: roundedAppFont(size: 1)])
+    return NSAttributedString(string: "\n", attributes: [.paragraphStyle: style, .font: appFont(size: 1)])
   }
 
   private static func kind(of block: AttributedSubstring) -> Kind {
@@ -275,7 +275,7 @@ enum PaletteAnswerText {
     if let marker = kind.marker {
       var attributes = bodyAttributes(color: color, style: style)
       if case .listItem(.some, _) = kind {
-        attributes[.font] = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .medium)
+        attributes[.font] = appFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .medium)
       }
       out.append(NSAttributedString(string: marker, attributes: attributes))
     }
@@ -356,15 +356,11 @@ enum PaletteAnswerText {
     var attributes: [NSAttributedString.Key: Any] = [
       .font: font(size: isCode ? AgentPaletteMetrics.answerCodeFontSize : kind.fontSize,
                   weight: bold ? .semibold : .regular,
-                  italic: italic && kind == .code,
+                  italic: italic,
                   mono: isCode && !inlineCode),
       .foregroundColor: kind.ink(color),
       .paragraphStyle: style,
     ]
-    if italic, kind != .code {
-      // SF Pro Rounded has no italic: asked for one, it hands back the upright face.
-      attributes[.obliqueness] = AgentPaletteMetrics.answerObliqueness
-    }
     if struck {
       attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
     }
@@ -390,9 +386,9 @@ enum PaletteAnswerText {
   ) -> NSFont {
     let base = mono
       ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
-      : roundedAppFont(size: size, weight: weight)
+      : appFont(size: size, weight: weight)
     guard italic else { return base }
-    let descriptor = base.fontDescriptor.withSymbolicTraits(.italic)
+    let descriptor = base.fontDescriptor.withSymbolicTraits(base.fontDescriptor.symbolicTraits.union(.italic))
     return NSFont(descriptor: descriptor, size: size) ?? base
   }
 
@@ -401,7 +397,7 @@ enum PaletteAnswerText {
     style: NSParagraphStyle
   ) -> [NSAttributedString.Key: Any] {
     [
-      .font: roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize),
+      .font: appFont(size: AgentPaletteMetrics.previewBodyFontSize),
       .foregroundColor: color,
       .paragraphStyle: style,
     ]
@@ -933,7 +929,7 @@ final class PaletteCodeBlockView: NSView {
     layer?.paint(AgentPaletteMetrics.answerCodeBlockFill)
     addSubview(text)
     languageLabel.translatesAutoresizingMaskIntoConstraints = false
-    languageLabel.font = roundedAppFont(size: AgentPaletteMetrics.answerCodeLanguageFontSize)
+    languageLabel.font = appFont(size: AgentPaletteMetrics.answerCodeLanguageFontSize)
     languageLabel.textColor = PaletteInk.secondary
     languageLabel.isSelectable = false
     languageLabel.isHidden = true

@@ -102,7 +102,7 @@ final class PromptSampleRow: NSView {
     face = MascotNSView(conversationID: UUID(), look: .face(for: nil))
     face.reduceMotion = MotionPreferences.reduceMotion
     super.init(frame: .zero)
-    hint.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    hint.font = appFont(size: AgentPaletteMetrics.typeMeta)
     hint.textColor = PaletteInk.secondary
     hint.lineBreakMode = .byTruncatingTail
     let glyphs = [BolttyIcon.folder, .mic].map { icon -> NSImageView in

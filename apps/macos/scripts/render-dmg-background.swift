@@ -79,13 +79,12 @@ func render(scale: CGFloat) -> Data {
   let ctx = NSGraphicsContext(cgContext: cg, flipped: false)
   NSGraphicsContext.current = ctx
   let font = NSFont.systemFont(ofSize: 15, weight: .medium)
-  let rounded = font.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 15) } ?? font
   let shadow = NSShadow()
   shadow.shadowColor = NSColor(white: 0, alpha: 0.3)
   shadow.shadowBlurRadius = 4
   shadow.shadowOffset = NSSize(width: 0, height: -1)
   let text = NSAttributedString(string: "Drag Boltty into Applications", attributes: [
-    .font: rounded, .foregroundColor: NSColor(white: 1, alpha: 0.9), .shadow: shadow,
+    .font: font, .foregroundColor: NSColor(white: 1, alpha: 0.9), .shadow: shadow,
   ])
   let t = text.size()
   text.draw(at: CGPoint(x: (size.width - t.width) / 2, y: 58))

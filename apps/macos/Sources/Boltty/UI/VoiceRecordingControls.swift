@@ -270,7 +270,7 @@ final class ChatDictationBar: NSView {
     stopDisc.button.helpShortcut = ComposerChord.dictate.display
     stopDisc.button.setAccessibilityIdentifier("boltty.ask.voice.stop")
 
-    timerLabel.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .medium).withMonospacedDigits
+    timerLabel.font = appFont(size: AgentPaletteMetrics.typeMeta, weight: .medium).withMonospacedDigits
     timerLabel.textColor = ComposerControlGroup.restingInk
     timerLabel.alignment = .right
     timerLabel.setContentHuggingPriority(.required, for: .horizontal)

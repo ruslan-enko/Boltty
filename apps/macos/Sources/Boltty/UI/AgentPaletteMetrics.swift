@@ -45,7 +45,7 @@ enum AgentPaletteMetrics {
     + ComposerControlGroup.glyph + {
       // `PromptTextView.textOnlyLineHeight(for: chatComposerFont)`, which is
       // the main actor's; the same sum, read off the same face.
-      let font = roundedAppFont(size: previewBodyFontSize)
+      let font = appFont(size: previewBodyFontSize)
       return ceil(font.ascender - font.descender + font.leading)
     }()
   }
@@ -485,7 +485,7 @@ enum AgentPaletteMetrics {
   static let historyTabMascotTextSpacing: CGFloat = fromHistoryMock(4)
   static var historyTabFontSize: CGFloat { typeSecondary }
   static var historyTabLabelHeight: CGFloat {
-    let font = roundedAppFont(size: historyTabFontSize)
+    let font = appFont(size: historyTabFontSize)
     return ceil(font.ascender - font.descender + font.leading)
   }
   static var historyTabHeight: CGFloat {
@@ -533,7 +533,6 @@ enum AgentPaletteMetrics {
   static var answerInlineCodeFill: NSColor { PaletteInk.surface }
   static var answerInlineCodeCornerRadius: CGFloat { 6 }
   static let answerInlineCodeInset: CGFloat = 4
-  static let answerObliqueness: CGFloat = 0.18
   static let transcriptBlockCorner: CGFloat = 10
   static let transcriptBlockPadding: CGFloat = 16
   static var transcriptCardCorner: CGFloat { previewUserBubbleCornerRadius }

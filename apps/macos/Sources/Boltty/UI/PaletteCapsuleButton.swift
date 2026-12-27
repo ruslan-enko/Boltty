@@ -133,7 +133,7 @@ final class GlassPillLabelButton: PaletteIconButton {
       colour = isHovered ? hoverTint : restingTint
     }
     let words = NSMutableAttributedString()
-    let font = roundedAppFont(size: titleFontSize, weight: .medium)
+    let font = appFont(size: titleFontSize, weight: .medium)
     if let icon = leadingIcon.flatMap({ Self.picture(of: $0, colour: colour, font: font) }) {
       words.append(icon)
       if !word.isEmpty { words.append(Self.gap) }

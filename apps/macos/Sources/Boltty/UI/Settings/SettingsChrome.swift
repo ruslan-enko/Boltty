@@ -8,7 +8,6 @@ enum SettingsSurfacePalette {
 extension View {
   func bolttyInterfaceTypography() -> some View {
     font(BolttyInterfaceTypography.body)
-      .fontDesign(.rounded)
   }
 }
 

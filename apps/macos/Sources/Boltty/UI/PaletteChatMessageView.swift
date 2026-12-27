@@ -387,7 +387,7 @@ final class PaletteChatMessageView: NSView {
     copyButton.setAccessibilityIdentifier("boltty.ask.chat.message.copyQuestion")
     questionStatus.contentTintColor = ComposerControlGroup.restingInk
     questionStatus.imageScaling = .scaleNone
-    questionTime.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    questionTime.font = appFont(size: AgentPaletteMetrics.typeMeta)
     questionTime.textColor = ComposerControlGroup.restingInk
     questionTime.isSelectable = false
     questionTime.stringValue = Self.sentTime(message.createdAt)
@@ -804,7 +804,7 @@ final class PaletteChatMessageView: NSView {
         case .note:
           let note = NSTextField(labelWithString: "")
           note.translatesAutoresizingMaskIntoConstraints = false
-          note.font = roundedAppFont(size: AgentPaletteMetrics.workLineFontSize)
+          note.font = appFont(size: AgentPaletteMetrics.workLineFontSize)
           note.textColor = PaletteInk.secondary
           bodyStack.insertArrangedSubview(note, at: place)
           note.heightAnchor.constraint(

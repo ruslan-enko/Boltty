@@ -16,7 +16,7 @@ final class PromptAttachmentCardTests: XCTestCase {
     PromptAttachment.file(URL(fileURLWithPath: path))
   }
 
-  private let font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+  private let font = appFont(size: AgentPaletteMetrics.typeMeta)
   private var wordsWidth: CGFloat {
     AgentPaletteMetrics.attachmentCardSide - AgentPaletteMetrics.attachmentCardInset * 2
   }

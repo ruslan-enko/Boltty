@@ -54,7 +54,7 @@ final class AgentHistorySectionHeaderView: NSView {
     label.lineBreakMode = .byTruncatingTail
     addSubview(label)
     addSubview(ring)
-    words.font = roundedAppFont(size: M.typeSecondary, weight: .medium).withMonospacedDigits
+    words.font = appFont(size: M.typeSecondary, weight: .medium).withMonospacedDigits
     words.textColor = PaletteInk.primary
     words.setAccessibilityElement(false)
     addSubview(words)
@@ -65,7 +65,7 @@ final class AgentHistorySectionHeaderView: NSView {
     }
     addSubview(badge)
     folderIcon.image = BolttyIcon.folder.image(size: M.iconSide(M.resultsTitleFontSize))
-    count.font = roundedAppFont(size: M.typeMeta).withMonospacedDigits
+    count.font = appFont(size: M.typeMeta).withMonospacedDigits
     count.textColor = PaletteInk.tertiary
     count.setAccessibilityElement(false)
     addSubview(count)
@@ -108,8 +108,8 @@ final class AgentHistorySectionHeaderView: NSView {
   private func show(_ section: AgentHistory.Section) {
     label.stringValue = section.title
     label.font = section.isFolder
-      ? roundedAppFont(size: M.resultsTitleFontSize)
-      : roundedAppFont(size: M.historyHeaderFontSize, weight: .medium)
+      ? appFont(size: M.resultsTitleFontSize)
+      : appFont(size: M.historyHeaderFontSize, weight: .medium)
     folderIcon.isHidden = !section.isFolder
     count.stringValue = "\(section.count)"
     let icon: BolttyIcon = section.collapsed ? .chevronRight : .chevronDown
@@ -268,7 +268,7 @@ final class AgentHistorySectionHeaderView: NSView {
       count.frame = NSRect(x: after, y: countTop, width: countWidth, height: countHeight)
       after = count.frame.maxX + gap
     }
-    let font = label.font ?? roundedAppFont(size: M.resultsTitleFontSize)
+    let font = label.font ?? appFont(size: M.resultsTitleFontSize)
     let capsMiddle = baseline - font.capHeight / 2
     chevron.frame = NSRect(x: after, y: (capsMiddle - chevronSide / 2).rounded(), width: chevronSide, height: chevronSide)
   }

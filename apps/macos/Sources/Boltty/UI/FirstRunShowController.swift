@@ -131,7 +131,7 @@ private final class FirstRunFilmView: NSView {
     layer?.masksToBounds = true
     layer?.addSublayer(picture)
 
-    skip.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    skip.font = appFont(size: AgentPaletteMetrics.typeMeta)
     skip.textColor = NSColor.black.withAlphaComponent(0.45)
     skip.sizeToFit()
     skip.frame.origin = CGPoint(x: bounds.maxX - skip.frame.width - 28, y: 24)

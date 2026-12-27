@@ -48,7 +48,7 @@ final class PaletteFileRowView: NSView {
     icon.imageScaling = .scaleProportionallyDown
 
     nameLabel.translatesAutoresizingMaskIntoConstraints = false
-    nameLabel.font = roundedAppFont(size: AgentPaletteMetrics.previewFileNameFontSize)
+    nameLabel.font = appFont(size: AgentPaletteMetrics.previewFileNameFontSize)
     nameLabel.textColor = PaletteInk.primary
     nameLabel.stringValue = name ?? url.lastPathComponent
     nameLabel.lineBreakMode = .byTruncatingMiddle
@@ -57,7 +57,7 @@ final class PaletteFileRowView: NSView {
     nameLabel.toolTip = path
 
     sizeLabel.translatesAutoresizingMaskIntoConstraints = false
-    sizeLabel.font = roundedAppFont(size: AgentPaletteMetrics.previewFileSizeFontSize)
+    sizeLabel.font = appFont(size: AgentPaletteMetrics.previewFileSizeFontSize)
     sizeLabel.textColor = PaletteInk.secondary
     sizeLabel.stringValue = exists ? Self.detail(ofPath: path) : String(localized: "No longer on disk")
     sizeLabel.setContentHuggingPriority(.required, for: .horizontal)
@@ -575,7 +575,7 @@ final class PaletteLightboxView: NSView {
     picture.layer?.cornerRadius = AgentPaletteMetrics.lightboxCorner
     picture.layer?.masksToBounds = true
     addSubview(picture)
-    caption.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .medium)
+    caption.font = appFont(size: AgentPaletteMetrics.typeMeta, weight: .medium)
     caption.textColor = PaletteInk.secondary
     caption.alignment = .center
     caption.lineBreakMode = .byTruncatingMiddle

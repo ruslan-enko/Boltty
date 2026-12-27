@@ -46,7 +46,7 @@ final class KeycapShotsOnScreen: XCTestCase {
       row.alignment = .centerY
       row.spacing = 16
       let label = NSTextField(labelWithString: title)
-      label.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+      label.font = appFont(size: AgentPaletteMetrics.typeMeta)
       label.textColor = PaletteInk.primary
       label.isSelectable = false
       let caps = NSStackView(views: PaletteHelpPresenter.keys(of: shortcut).map {
@@ -111,7 +111,7 @@ final class KeycapShotsOnScreen: XCTestCase {
 
   private func heading(_ words: String) -> NSTextField {
     let label = NSTextField(labelWithString: words)
-    label.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    label.font = appFont(size: AgentPaletteMetrics.typeMeta)
     label.textColor = PaletteInk.secondary
     label.isSelectable = false
     return label

@@ -1,14 +1,14 @@
 import AppKit
 
 enum NotchType {
-  static var wing: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .medium).withMonospacedDigits }
-  static var title: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium) }
-  static var words: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .medium) }
+  static var wing: NSFont { appFont(size: AgentPaletteMetrics.typeMeta, weight: .medium).withMonospacedDigits }
+  static var title: NSFont { appFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium) }
+  static var words: NSFont { appFont(size: AgentPaletteMetrics.typeMeta, weight: .medium) }
   static var command: NSFont { NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.typeMeta, weight: .medium) }
-  static var wait: NSFont { roundedAppFont(size: AgentPaletteMetrics.typePrimary, weight: .medium).withMonospacedDigits }
-  static var button: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .medium) }
-  static var value: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium).withMonospacedDigits }
-  static var caption: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeFootnote, weight: .medium) }
+  static var wait: NSFont { appFont(size: AgentPaletteMetrics.typePrimary, weight: .medium).withMonospacedDigits }
+  static var button: NSFont { appFont(size: AgentPaletteMetrics.typeMeta, weight: .medium) }
+  static var value: NSFont { appFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium).withMonospacedDigits }
+  static var caption: NSFont { appFont(size: AgentPaletteMetrics.typeFootnote, weight: .medium) }
 
   static func width(_ text: String, _ font: NSFont) -> CGFloat {
     ceil((text as NSString).size(withAttributes: [.font: font]).width)
