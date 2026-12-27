@@ -45,6 +45,8 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   }
 
   func saveDraft(_ draft: PromptDraft, for id: UUID) { conversationsByID[id]?.panelDraft = draft }
+  var unsentDrafts: [UUID: PromptDraft] = [:]
+  func takeUnsentDraft(for id: UUID) -> PromptDraft? { unsentDrafts.removeValue(forKey: id) }
   func stopConversation(id: UUID) async {}
 
   private(set) var switcherReads = 0

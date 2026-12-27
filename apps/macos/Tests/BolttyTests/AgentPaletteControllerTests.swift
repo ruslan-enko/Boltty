@@ -367,6 +367,24 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(view.currentDraft.typedText, "Unsent new question")
   }
 
+  func testWordsThatNeverArrivedStandInTheComposerBeforeWhatWasTypedSince() async throws {
+    let (_, controller, conversations) = makeController()
+    let chat = conversations.addConversation(title: "Saved chat")
+    conversations.previews[chat.id] = .init(id: chat.id, title: chat.title,
+      agent: .opencode, state: .finished, body: "Saved answer")
+    controller.show()
+    defer { controller.hide() }
+    let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
+    conversations.unsentDrafts[chat.id] = PromptDraft("How is it there?")
+    conversations.conversationsByID[chat.id]?.panelDraft = PromptDraft("And the subtitles?")
+
+    controller.addressConversation(chat.id)
+
+    XCTAssertEqual(view.currentDraft.typedText, "How is it there?\n\nAnd the subtitles?")
+    XCTAssertEqual(
+      conversations.conversation(id: chat.id)?.panelDraft?.typedText, "How is it there?\n\nAnd the subtitles?")
+  }
+
   func testConfirmingALiveAgentOpensThePreviewInsteadOfTheTab() throws {
     let (_, controller, conversations) = makeController()
     let agent = conversations.addConversation(title: "fix login")

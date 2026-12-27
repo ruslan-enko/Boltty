@@ -859,6 +859,21 @@ final class BolttyAIFailureCardTests: XCTestCase {
     XCTAssertEqual(sent, ["Check my SSD"], "a second press is a duplicate turn, not a faster one")
   }
 
+  func testRetryCanBePressedAgainAfterTheSameFailure() {
+    let failed = failedPreview(retryPrompt: "Check my SSD")
+    let card = card(failed)
+    var sent: [String] = []
+    card.onAction = { if case let .retry(prompt) = $0 { sent.append(prompt) } }
+
+    card.failureCardForTesting.retryForTesting()
+    card.apply(BolttyAISessionPreview(
+      id: failed.id, title: "Chat", agent: .opencode, state: .running, body: "", messages: []))
+    card.apply(failed)
+    card.failureCardForTesting.retryForTesting()
+
+    XCTAssertEqual(sent, ["Check my SSD", "Check my SSD"])
+  }
+
   func testTheRestoreButtonStandsDownWhileTheCardIsUp() {
     XCTAssertFalse(
       card(failedPreview(retryPrompt: "Check my SSD")).isRecoverVisibleForTesting

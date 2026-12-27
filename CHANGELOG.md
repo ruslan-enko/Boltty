@@ -12,6 +12,13 @@ What changed from release to release. The newest is at the top.
 - A chosen icon is worn everywhere: the Dock, Finder, Spotlight and, after you next log
   in, notifications. It follows the Mac's icon style, clear and tinted too.
 - The faces' shapes have new names: Halushka, Malva, Kovbaska, Pampuh, Vushko and Haika.
+- A chat started right after Boltty opens shows its steps and its end at once. Before, they
+  waited until every agent's list of models had been read.
+- A message that never reached the agent is back in the composer, as its card says, and Retry
+  can be pressed again when a second try fails the same way.
+- Boltty no longer opens Antigravity's sign-in page in the browser by itself. It did when it
+  read the plan's limits while you were signed out or the network was down.
+- An agent switched off in Settings › Agents is no longer asked for its limits.
 
 ## 0.28.0
 

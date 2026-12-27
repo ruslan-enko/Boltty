@@ -148,6 +148,7 @@ final class BolttyAIFailureCard: NSView {
   }
 
   func apply(_ report: AgentFailureReport) {
+    retryButton.button.isEnabled = report.canRetry
     guard self.report != report else { return }
     self.report = report
     let look = PaletteNoticeView.Look(report.kind)
@@ -159,7 +160,6 @@ final class BolttyAIFailureCard: NSView {
       report.details.isEmpty ? AgentPaletteMetrics.transcriptCardActionsGap : AgentPaletteMetrics.transcriptCardHeadGap,
       after: sentence)
     retryButton.isHidden = !report.canRetry
-    retryButton.button.isEnabled = report.canRetry
     chooseModelButton.isHidden = !report.offersModelChoice
     chooseFolderButton.isHidden = !report.offersFolderChoice
     handOverButton.isHidden = report.handOver == nil

@@ -188,7 +188,11 @@ final class ChatOutbox {
       if !sent { self.failed[id] = prompt }
       if self.automatic[id] != nil {
         // After this task has let go of the chat: the hand-over sends again.
-        Task { @MainActor [weak self] in self?.handOverIfDue(id) }
+        Task { @MainActor [weak self] in
+          guard let self, !self.handOverIfDue(id), !sent else { return }
+          self.automatic[id] = nil
+          self.store.objectWillChange.send()
+        }
       }
     }
   }
