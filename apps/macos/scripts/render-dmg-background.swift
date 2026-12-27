@@ -2,6 +2,7 @@
 
 import AppKit
 
+// With --sky <file.png> it writes the sky alone: cwebp -q 90 <file.png> -o Resources/stage-wallpaper.webp
 let size = CGSize(width: 660, height: 400)
 let out = URL(fileURLWithPath: CommandLine.arguments.first.map { _ in
   FileManager.default.currentDirectoryPath } ?? ".")
@@ -14,13 +15,22 @@ func colour(_ hex: String, _ alpha: CGFloat = 1) -> CGColor {
                  blue: CGFloat(v & 0xff) / 255, alpha: alpha)
 }
 
-func render(scale: CGFloat) -> Data {
-  let w = Int(size.width * scale), h = Int(size.height * scale)
-  let space = CGColorSpace(name: CGColorSpace.sRGB)!
-  let cg = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                     space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+func canvas(_ size: CGSize, scale: CGFloat) -> CGContext {
+  let cg = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
+                     bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
   cg.scaleBy(x: scale, y: scale)
+  return cg
+}
 
+func png(_ cg: CGContext, size: CGSize) -> Data {
+  let rep = NSBitmapImageRep(cgImage: cg.makeImage()!)
+  rep.size = size
+  return rep.representation(using: .png, properties: [:])!
+}
+
+func paintSky(_ cg: CGContext, size: CGSize) {
+  let space = CGColorSpace(name: CGColorSpace.sRGB)!
   let stops = ["#22468f", "#3a6db0", "#5a8ac0", "#a9a0b4", "#e8a67c", "#f4a24e", "#e2461b"]
   let locations: [CGFloat] = [0, 0.3, 0.46, 0.6, 0.72, 0.84, 1].map { 1 - $0 }.reversed()
   let sky = CGGradient(colorsSpace: space, colors: stops.reversed().map { colour($0) } as CFArray,
@@ -37,6 +47,11 @@ func render(scale: CGFloat) -> Data {
     cg.drawRadialGradient(glow, startCenter: c, startRadius: 0, endCenter: c, endRadius: r, options: [])
   }
   cg.setBlendMode(.normal)
+}
+
+func render(scale: CGFloat) -> Data {
+  let cg = canvas(size, scale: scale), space = CGColorSpace(name: CGColorSpace.sRGB)!
+  paintSky(cg, size: size)
 
   let band = CGGradient(colorsSpace: space, colors: [colour("#000000", 0), colour("#000000", 0.18),
                                                      colour("#000000", 0)] as CFArray,
@@ -76,9 +91,14 @@ func render(scale: CGFloat) -> Data {
   text.draw(at: CGPoint(x: (size.width - t.width) / 2, y: 58))
   NSGraphicsContext.current = nil
 
-  let rep = NSBitmapImageRep(cgImage: cg.makeImage()!)
-  rep.size = size
-  return rep.representation(using: .png, properties: [:])!
+  return png(cg, size: size)
+}
+
+if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--sky" {
+  let wide = CGSize(width: 1280, height: 720), cg = canvas(wide, scale: 1)
+  paintSky(cg, size: wide)
+  try png(cg, size: wide).write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
+  exit(0)
 }
 
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)

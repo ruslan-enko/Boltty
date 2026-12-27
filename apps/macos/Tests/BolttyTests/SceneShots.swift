@@ -11,6 +11,10 @@ struct Scene {
 
   static let all: [Scene] = [
     Scene(name: "prompt", summary: "the first screen, empty") { _ in },
+    Scene(name: "prompt-no-agents", summary: "the first screen with no agent on the Mac: Boltty itself says so") { stage in
+      stage.view.setInstallHints(AgentHistory.tabOrder)
+      stage.view.revealInstallHintsIfNeeded()
+    },
     Scene(name: "prompt-draft", summary: "the first screen with a long draft typed") { stage in
       stage.view.field.setDraft(PromptDraft(
         "Find the biggest files in Downloads and tell me which ones are safe to delete, oldest first"))
@@ -793,7 +797,14 @@ struct Scene {
       let setup = SetupWindowController(model: stage.settings, access: access)
       stage.show(setup)
     },
-  ]
+  ] + [(SetupStep.agents, "agents"), (.mascots, "faces"), (.keys, "keys"), (.voice, "voice"), (.access, "access")].map { step, name in
+    Scene(name: "setup-\(name)", summary: "the setup card with agents on this Mac, at its \(name)") { stage in
+      let access = AccessPermissionsModel(probe: AccessProbe(
+        status: { $0 == .dictation ? .allowed : .notAsked }, request: { _ in .notAsked }, openPane: { _ in }))
+      stage.show(SetupWindowController(model: await SceneLimits.settings(in: stage), access: access, startingAt: step))
+      try await Task.sleep(for: .seconds(1))
+    }
+  }
 
   static func named(_ name: String) -> Scene? { all.first { $0.name == name } }
 }

@@ -73,15 +73,14 @@ final class MascotRosterTests: XCTestCase {
     XCTAssertEqual(roster.look(for: .grok).shape, .orb)
   }
 
-  func testNoAgentWearsThePreferredAgentsFace() {
-    XCTAssertEqual(MascotRoster().look(for: nil), MascotRoster().look(for: .claude))
-    let roster = MascotRoster(preferred: .grok)
-    XCTAssertEqual(roster.look(for: nil), roster.look(for: .grok))
-    XCTAssertEqual(MascotRoster(preferred: .custom).restingAgent, .claude, "not an adapter: the first tab")
-
+  func testWhereNoAgentSpeaksBolttyDoesInAFaceNoAgentCanHave() {
     let defaults = defaults()
     defaults.set(AgentId.codex.rawValue, forKey: AppSettings.agentPresetKey)
-    XCTAssertEqual(MascotLook.face(for: nil, defaults: defaults), MascotLook.face(for: .codex, defaults: defaults))
+    XCTAssertEqual(MascotLook.face(for: nil, defaults: defaults), .boltty)
+    XCTAssertFalse(MascotPalette.catalog.contains(.honey), "it is not among an agent's gradients")
+    XCTAssertNil(MascotPalette.palette(withID: MascotPalette.honey.id))
+    XCTAssertEqual(MascotRoster(preferred: .grok).restingAgent, .grok, "a sample in Settings still shows an agent")
+    XCTAssertEqual(MascotRoster(preferred: .custom).restingAgent, .claude, "not an adapter: the first tab")
   }
 
   func testThePreferredAgentIsNotSpecial() throws {

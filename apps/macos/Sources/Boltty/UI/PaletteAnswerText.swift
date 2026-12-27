@@ -275,7 +275,7 @@ enum PaletteAnswerText {
     if let marker = kind.marker {
       var attributes = bodyAttributes(color: color, style: style)
       if case .listItem(.some, _) = kind {
-        attributes[.font] = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .semibold)
+        attributes[.font] = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .medium)
       }
       out.append(NSAttributedString(string: marker, attributes: attributes))
     }

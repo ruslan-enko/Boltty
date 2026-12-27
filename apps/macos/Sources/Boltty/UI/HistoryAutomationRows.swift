@@ -113,7 +113,7 @@ final class HistoryAutomationRowView: HistoryPressRow {
 
   private(set) var row: AutomationListRow
   private let face: ChatRingFaceView
-  private let name = historyLabel("", size: AgentPaletteMetrics.typeSecondary, weight: .semibold)
+  private let name = historyLabel("", size: AgentPaletteMetrics.typeSecondary, weight: .medium)
   private let says = historyLabel("", size: AgentPaletteMetrics.typeMeta, colour: PaletteInk.secondary)
   private let figure = RowFigureView()
   private let toggle = HistorySwitch()
@@ -236,7 +236,7 @@ final class HistorySuggestionTile: HistoryPressRow {
     self.build = build
     ring = RingView(line: build.line, gap: RingView.foot, isBare: true)
     let unbroken = suggestion.name.replacingOccurrences(of: "-", with: "\u{2011}")
-    name = historyLabel(unbroken, size: AgentPaletteMetrics.typeSecondary, weight: .semibold)
+    name = historyLabel(unbroken, size: AgentPaletteMetrics.typeSecondary, weight: .medium)
     when = historyLabel(
       AutomationWords.chip(suggestion.schedule), size: AgentPaletteMetrics.typeMeta, colour: PaletteInk.secondary)
     super.init(corner: H.cardCorner, inset: 0, restingFill: PaletteInk.surface)
@@ -268,7 +268,7 @@ final class HistorySuggestionTile: HistoryPressRow {
 
   private func syncFonts() {
     name.font = roundedAppFont(
-      size: isNarrow ? AgentPaletteMetrics.typeMeta : AgentPaletteMetrics.typeSecondary, weight: .semibold)
+      size: isNarrow ? AgentPaletteMetrics.typeMeta : AgentPaletteMetrics.typeSecondary, weight: .medium)
     when.font = roundedAppFont(
       size: isNarrow ? AgentPaletteMetrics.typeFootnote : AgentPaletteMetrics.typeMeta)
   }
@@ -356,7 +356,7 @@ final class HistorySuggestionsPage: NSView, FillsResultsViewport {
   private let title = historyLabel(
     String(localized: "history.automations.empty", defaultValue: "No automations yet",
            comment: "Title of the Automations page while there is no automation, over ready-made ones"),
-    size: AgentPaletteMetrics.typePrimary, weight: .semibold)
+    size: AgentPaletteMetrics.typePrimary, weight: .medium)
   private lazy var least = heightAnchor.constraint(greaterThanOrEqualToConstant: 0)
 
   override var isFlipped: Bool { true }

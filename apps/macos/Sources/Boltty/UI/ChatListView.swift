@@ -78,6 +78,7 @@ final class ChatListView: NSView {
   private var shownRows: [BolttyAISessionItem] = []
   private var shownSections: [AgentHistory.Section] = []
   private var drawnPage: HistoryPage?
+  private var restPage: HistoryRestPage?
   private var lines: [ChatListLine] = []
   private var lineIndexByRow: [Int] = []
   private var rowViews: [UUID: BolttyAISessionRowView] = [:]
@@ -374,6 +375,7 @@ final class ChatListView: NSView {
     automationViews = [:]
     suggestionTiles = nil
     suggestionsPage = nil
+    restPage = nil
   }
 
   private var lineWidth: CGFloat {
@@ -383,6 +385,7 @@ final class ChatListView: NSView {
 
   private func setLines(_ made: [ChatListLine], rowLines: [Int] = []) {
     suggestionsPage = nil
+    restPage = nil
     lines = made
     lineIndexByRow = rowLines
     stack.setLines(made.map(\.listLine)) { [weak self] index in
@@ -397,9 +400,11 @@ final class ChatListView: NSView {
     let (query, agent) = shown.search
     guard !shownRows.isEmpty || shownSections.contains(where: \.collapsed) else {
       if shownPage == .now {
-        setLines([.message(String(
-          localized: "history.now.empty", defaultValue: "Nothing needs you right now.",
-          comment: "The Now page with nothing waiting, working or unread"))])
+        guard restPage?.agents != picker.listed else { return }
+        discardRows()
+        let page = HistoryRestPage(picker.listed)
+        restPage = page
+        stack.addArrangedSubview(page)
         return
       }
       discardRows()
@@ -600,8 +605,6 @@ final class ChatListView: NSView {
       return view
     case .suggestions:
       return suggestionTiles ?? NSView()
-    case .message(let text):
-      return HistoryPageMessageView(text)
     }
   }
 
@@ -915,7 +918,6 @@ private enum ChatListLine {
   case nowCard(BolttyAISessionItem, question: AgentQuestion?, height: CGFloat)
   case automation(AutomationListRow)
   case suggestions([String], height: CGFloat)
-  case message(String)
 
   var listLine: ResultsListView.Line {
     switch self {
@@ -933,8 +935,6 @@ private enum ChatListLine {
       ResultsListView.Line(id: "automation.\(row.id.uuidString)", height: HistoryListMetrics.ringRowHeight)
     case .suggestions(_, let height):
       ResultsListView.Line(id: "suggestions", height: height)
-    case .message(let text):
-      ResultsListView.Line(id: "message.\(text)", height: HistoryListMetrics.messageLineHeight)
     }
   }
 }

@@ -7,7 +7,7 @@ struct SignalInk: Equatable {
 
   init(_ tone: RingTone) { self.tone = tone }
 
-  static let ground = NSColor.themed(light: .white, dark: OKLCH(0.27, 0, 0).color)
+  static let ground = NSColor.themed(light: .white, dark: OKLCH(0.275, 0.012, 75).color)
   static let groundLit = grey(light: 0.925, dark: 0.35)
   static let words = NSColor.themed(light: .black, dark: .white)
   static let detail = NSColor.themed(light: .black.withAlphaComponent(0.6), dark: .white.withAlphaComponent(0.64))
@@ -38,11 +38,18 @@ struct SignalInk: Equatable {
     }
   }
 
+  /// The button to press: on a card that waits for the person it is the brightest thing there, elsewhere a quiet step.
+  var press: NSColor { tone == .waiting ? mark : dim }
+  var pressHover: NSColor {
+    tone == .waiting ? .themed(light: OKLCH(0.62, 0.19, 46).color, dark: OKLCH(0.79, 0.165, 56).color) : dimHover
+  }
+  var pressWords: NSColor { tone == .waiting ? .black : buttonWords }
+
   var dim: NSColor { shade(0) }
   var dimHover: NSColor { shade(1) }
 
   private static func grey(light: Double, dark: Double) -> NSColor {
-    .themed(light: OKLCH(light, 0, 0).color, dark: OKLCH(dark, 0, 0).color)
+    .themed(light: OKLCH(light, 0.008, 80).color, dark: OKLCH(dark, 0.012, 75).color)
   }
 
   private func shade(_ step: Double) -> NSColor {
@@ -52,7 +59,7 @@ struct SignalInk: Equatable {
         dark: OKLCH(dark.l + 0.07 * step, dark.c, dark.h).color)
     }
     return switch tone {
-    case .idle: pair(OKLCH(0.935, 0, 0), OKLCH(0.385, 0, 0))
+    case .idle: pair(OKLCH(0.935, 0.008, 80), OKLCH(0.39, 0.012, 75))
     case .working: pair(OKLCH(0.94, 0.035, 215), OKLCH(0.38, 0.065, 205))
     case .waiting: pair(OKLCH(0.935, 0.042, 62), OKLCH(0.36, 0.09, 48))
     case .done: pair(OKLCH(0.94, 0.05, 147), OKLCH(0.39, 0.095, 145))

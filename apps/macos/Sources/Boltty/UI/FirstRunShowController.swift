@@ -124,7 +124,7 @@ private final class FirstRunFilmView: NSView {
     player.actionAtItemEnd = .pause
     player.preventsDisplaySleepDuringVideoPlayback = true
     wantsLayer = true
-    layer?.backgroundColor = OKLCH(0.9943, 0, 0).color.cgColor
+    layer?.backgroundColor = OKLCH(0.99, 0.007, 85).color.cgColor
     let picture = AVPlayerLayer(player: player)
     picture.frame = bounds
     picture.videoGravity = .resizeAspectFill

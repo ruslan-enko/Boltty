@@ -50,7 +50,7 @@ already on your Mac. It has no model or account of its own.
   choose a mode that doesn't.
 
 <p align="center">
-  <img src=".github/readme/ask-boltty.webp" width="100%" alt="The answer beside the agent's face, which points at the heading">
+  <img src=".github/readme/ask-boltty.webp" width="100%" alt="A small chat beside the selected heading answers, and the agent's pointer stands on it">
 </p>
 
 ## Install

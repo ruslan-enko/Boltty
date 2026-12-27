@@ -159,7 +159,7 @@ struct PaletteGlassVerticalOverlay: Equatable {
 
   let glassTintAlpha: CGFloat?
 
-  static let ground = (dark: CGFloat(13) / 255, light: CGFloat(241) / 255)
+  static let ground = (dark: OKLCH(0.17, 0.01, 75), light: OKLCH(0.96, 0.014, 83))
 
   static let bolttyAIPromptRamp = panelRamp(
     dark: [(0, 0.96), (0.4, 0.9), (0.7, 0.78), (1, 0.52)], light: [(0, 1), (0.4, 0.95), (0.7, 0.8), (1, 0.5)])
@@ -169,16 +169,14 @@ struct PaletteGlassVerticalOverlay: Equatable {
   var isPanelRamp: Bool { self == .bolttyAIPromptRamp || self == .bolttyAISolidRamp }
 
   static func groundColor(alpha: CGFloat) -> NSColor {
-    .themed(
-      light: PaletteGlassGradientStop.srgb(ground.light, ground.light, ground.light, alpha: alpha, at: 0).color,
-      dark: PaletteGlassGradientStop.srgb(ground.dark, ground.dark, ground.dark, alpha: alpha, at: 0).color)
+    .themed(light: ground.light.color(alpha: alpha), dark: ground.dark.color(alpha: alpha))
   }
 
   private typealias RampPoint = (at: CGFloat, alpha: CGFloat)
 
   private static func panelRamp(dark: [RampPoint], light: [RampPoint]) -> PaletteGlassVerticalOverlay {
-    func ramp(_ points: [RampPoint], _ ground: CGFloat) -> [PaletteGlassGradientStop] {
-      PaletteGlassRamp.resample(points.map { .srgb(ground, ground, ground, alpha: $0.alpha, at: $0.at) })
+    func ramp(_ points: [RampPoint], _ ground: OKLCH) -> [PaletteGlassGradientStop] {
+      PaletteGlassRamp.resample(points.map { PaletteGlassGradientStop(color: ground.color(alpha: $0.alpha), location: $0.at) })
     }
     func themed(dark: [RampPoint], light: [RampPoint]) -> [PaletteGlassGradientStop] {
       zip(ramp(dark, ground.dark), ramp(light, ground.light)).map { dark, light in

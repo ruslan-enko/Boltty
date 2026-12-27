@@ -3,17 +3,11 @@ import AppKit
 final class BolttyAINoAgentsView: NSView {
   var onOpenSettings: (() -> Void)?
 
-  private let mascotView = NSView()
-  private let faces = AgentHistory.tabOrder.map {
-    MascotNSView(conversationID: BolttyAINoAgentsView.identity, look: MascotLook.face(for: $0))
-  }
+  private let face = MascotNSView(conversationID: UUID(), look: .boltty)
   private let settingsButtonPill = GlassPillButton.titled(String(localized: "Open Settings"))
   private var settingsButton: NSButton { settingsButtonPill.button }
 
-  var faceLooksForTesting: [MascotLook] { faces.map(\.look) }
-
-  private static let identity = UUID()
-
+  var faceLookForTesting: MascotLook { face.look }
   var buttonTitleForTesting: String { settingsButton.title }
   func pressOpenSettingsForTesting() { openSettings(settingsButton) }
 
@@ -21,23 +15,12 @@ final class BolttyAINoAgentsView: NSView {
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
 
-    mascotView.translatesAutoresizingMaskIntoConstraints = false
-    let side = AgentPaletteMetrics.resultsEmptyMascotSize / 2
-    for (index, face) in faces.enumerated() {
-      face.emotion = .concerned
-      face.reduceMotion = MotionPreferences.reduceMotion
-      face.translatesAutoresizingMaskIntoConstraints = false
-      mascotView.addSubview(face)
-      NSLayoutConstraint.activate([
-        face.widthAnchor.constraint(equalToConstant: side),
-        face.heightAnchor.constraint(equalToConstant: side),
-        face.leadingAnchor.constraint(equalTo: mascotView.leadingAnchor, constant: CGFloat(index % 2) * side),
-        face.topAnchor.constraint(equalTo: mascotView.topAnchor, constant: CGFloat(index / 2) * side),
-      ])
-    }
+    face.emotion = .concerned
+    face.reduceMotion = MotionPreferences.reduceMotion
+    face.translatesAutoresizingMaskIntoConstraints = false
 
     let title = NSTextField(labelWithString: areInstalled ? String(localized: "No agent is ready") : String(localized: "No agents found"))
-    title.font = roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize)
+    title.font = roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize, weight: .medium)
     title.textColor = .labelColor
 
     let subtitle = NSTextField(
@@ -64,19 +47,19 @@ final class BolttyAINoAgentsView: NSView {
     stack.setCustomSpacing(12, after: subtitle)
     stack.translatesAutoresizingMaskIntoConstraints = false
 
-    addSubview(mascotView)
+    addSubview(face)
     addSubview(stack)
     NSLayoutConstraint.activate([
-      mascotView.centerXAnchor.constraint(equalTo: centerXAnchor),
-      mascotView.topAnchor.constraint(
+      face.centerXAnchor.constraint(equalTo: centerXAnchor),
+      face.topAnchor.constraint(
         equalTo: topAnchor, constant: AgentPaletteMetrics.resultsEmptyOwnVerticalPadding),
-      mascotView.widthAnchor.constraint(
+      face.widthAnchor.constraint(
         equalToConstant: AgentPaletteMetrics.resultsEmptyMascotSize),
-      mascotView.heightAnchor.constraint(
+      face.heightAnchor.constraint(
         equalToConstant: AgentPaletteMetrics.resultsEmptyMascotSize),
 
       stack.topAnchor.constraint(
-        equalTo: mascotView.bottomAnchor, constant: AgentPaletteMetrics.resultsEmptyMascotTextSpacing),
+        equalTo: face.bottomAnchor, constant: AgentPaletteMetrics.resultsEmptyMascotTextSpacing),
       stack.bottomAnchor.constraint(
         equalTo: bottomAnchor, constant: -AgentPaletteMetrics.resultsEmptyOwnVerticalPadding),
       stack.centerXAnchor.constraint(equalTo: centerXAnchor),

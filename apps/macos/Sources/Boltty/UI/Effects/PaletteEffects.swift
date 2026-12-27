@@ -12,7 +12,6 @@ final class PaletteEffects {
   private let queue: MTLCommandQueue
   private let reveal: MTLRenderPipelineState
   private let whip: MTLRenderPipelineState
-  private let selectionGlow: MTLRenderPipelineState
 
   private init?() {
     guard let device = MTLCreateSystemDefaultDevice(),
@@ -21,16 +20,12 @@ final class PaletteEffects {
           let reveal = Self.pipeline(
             device, library, vertex: "revealVertex", fragment: "revealFragment", label: "Reveal"),
           let whip = Self.pipeline(
-            device, library, vertex: "whipVertex", fragment: "whipFragment", label: "Whip"),
-          let selectionGlow = Self.pipeline(
-            device, library, vertex: "selectionGlowVertex", fragment: "selectionGlowFragment",
-            label: "Selection glow")
+            device, library, vertex: "whipVertex", fragment: "whipFragment", label: "Whip")
     else { return nil }
     self.device = device
     self.queue = queue
     self.reveal = reveal
     self.whip = whip
-    self.selectionGlow = selectionGlow
   }
 
   private static func pipeline(
@@ -112,46 +107,6 @@ final class PaletteEffects {
     return u
   }
 
-  static func selectionGlowUniforms(
-    size: CGSize, region: CGRect, pixelSize: CGFloat, clock: Double, colors: [SIMD4<Float>]
-  ) -> PaletteSelectionGlowUniforms {
-    var u = PaletteSelectionGlowUniforms()
-    u.size = simd_float2(Float(size.width), Float(size.height))
-    u.region = simd_float4(
-      Float(region.minX), Float(region.minY), Float(region.width), Float(region.height))
-    u.pixelSize = Float(max(0.25, pixelSize))
-    u.cornerRadius = Float(AgentPaletteMetrics.screenSelectionCornerRadius)
-    u.lineWidth = Float(AgentPaletteMetrics.screenSelectionLineWidth)
-    u.glowDepth = Float(AgentPaletteMetrics.screenSelectionInnerGlowDepth)
-    u.glowStrength = Float(AgentPaletteMetrics.screenSelectionInnerGlowStrength)
-    u.haloReach = Float(AgentPaletteMetrics.screenSelectionHaloReach)
-    u.haloStrength = Float(AgentPaletteMetrics.screenSelectionHaloStrength)
-    u.clock = Float(clock.truncatingRemainder(dividingBy: 2 * .pi * 100))
-    u.waveAmplitude = Float(AgentPaletteMetrics.screenSelectionWaveAmplitude)
-    u.driftAmplitude = Float(AgentPaletteMetrics.screenSelectionDriftAmplitude)
-    withUnsafeMutableBytes(of: &u.colors) { raw in
-      let slots = raw.bindMemory(to: SIMD4<Float>.self)
-      for index in slots.indices {
-        slots[index] = colors.isEmpty ? SIMD4(1, 1, 1, 1) : colors[min(index, colors.count - 1)]
-      }
-    }
-    return u
-  }
-
-  static func glowColors(_ palette: [NSColor]) -> [SIMD4<Float>] {
-    let count = Int(PaletteSelectionGlowStops)
-    guard let first = palette.first else { return Array(repeating: SIMD4(1, 1, 1, 1), count: count) }
-    return (0..<count).map { index in
-      let t = CGFloat(index) / CGFloat(count - 1) * CGFloat(max(palette.count - 1, 0))
-      let lower = min(Int(t), palette.count - 1)
-      let upper = min(lower + 1, palette.count - 1)
-      let colour = palette.count == 1
-        ? first : MascotPalette.mix(palette[lower], palette[upper], t - CGFloat(lower))
-      let srgb = colour.usingColorSpace(.sRGB) ?? colour
-      return SIMD4(Float(srgb.redComponent), Float(srgb.greenComponent), Float(srgb.blueComponent), 1)
-    }
-  }
-
   private static func smoothstep(_ edge0: CGFloat, _ edge1: CGFloat, _ x: CGFloat) -> CGFloat {
     let t = min(1, max(0, (x - edge0) / max(edge1 - edge0, 0.0001)))
     return t * t * (3 - 2 * t)
@@ -163,10 +118,6 @@ final class PaletteEffects {
 
   func render(_ uniforms: PaletteWhipUniforms, texture: MTLTexture, in view: MTKView) {
     encode(whip, uniforms, texture: texture, in: view)
-  }
-
-  func render(_ uniforms: PaletteSelectionGlowUniforms, in view: MTKView) {
-    encode(selectionGlow, uniforms, texture: nil, in: view)
   }
 
 
@@ -204,12 +155,6 @@ final class PaletteEffects {
   func image(of uniforms: PaletteWhipUniforms, texture: MTLTexture, scale: CGFloat = 2) -> CGImage? {
     image(whip, uniforms, size: CGSize(width: CGFloat(uniforms.size.x), height: CGFloat(uniforms.size.y)),
           texture: texture, scale: scale)
-  }
-
-  func image(of uniforms: PaletteSelectionGlowUniforms, scale: CGFloat = 2) -> CGImage? {
-    image(selectionGlow, uniforms,
-          size: CGSize(width: CGFloat(uniforms.size.x), height: CGFloat(uniforms.size.y)),
-          texture: nil, scale: scale)
   }
 
   private func image<U: BitwiseCopyable>(
@@ -486,129 +431,5 @@ final class PaletteWhipView: PaletteEffectView {
       size: bounds.size, frame: frame, velocity: velocity, pixelSize: pixelSize,
       opacity: opacity)
     effects.render(uniforms, texture: texture, in: self)
-  }
-}
-
-@MainActor
-final class ScreenSelectionGlowView: MTKView, MTKViewDelegate {
-  static var margin: CGFloat {
-    AgentPaletteMetrics.screenSelectionHaloReach + AgentPaletteMetrics.screenSelectionLineWidth
-  }
-
-  private let effects: PaletteEffects
-  private var colors: [SIMD4<Float>] = []
-  private var link: CADisplayLink?
-  private var occlusion: NSObjectProtocol?
-
-  var region: CGRect = .zero {
-    didSet { if region != oldValue { drawIfStill() } }
-  }
-
-  var palette: [NSColor] = [] {
-    didSet {
-      guard palette != oldValue else { return }
-      colors = PaletteEffects.glowColors(palette)
-      drawIfStill()
-    }
-  }
-
-  static func make() -> ScreenSelectionGlowView? {
-    PaletteEffects.shared.map(ScreenSelectionGlowView.init(effects:))
-  }
-
-  private init(effects: PaletteEffects) {
-    self.effects = effects
-    super.init(frame: .zero, device: effects.device)
-    isPaused = true
-    enableSetNeedsDisplay = false
-    delegate = self
-    colorPixelFormat = .bgra8Unorm
-    framebufferOnly = true
-    clearColor = MTLClearColorMake(0, 0, 0, 0)
-    wantsLayer = true
-    layer?.isOpaque = false
-    layer?.masksToBounds = false
-    (layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-    setAccessibilityElement(false)
-  }
-
-  @available(*, unavailable)
-  required init(coder: NSCoder) {
-    fatalError("init(coder:) has not been implemented")
-  }
-
-  override var allowsVibrancy: Bool { false }
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-  override func viewDidMoveToWindow() {
-    super.viewDidMoveToWindow()
-    if let occlusion { NotificationCenter.default.removeObserver(occlusion) }
-    occlusion = nil
-    guard let window else {
-      stop()
-      return
-    }
-    occlusion = NotificationCenter.default.addObserver(
-      forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.syncRunning() }
-    }
-    syncRunning()
-  }
-
-  override func viewDidHide() {
-    super.viewDidHide()
-    syncRunning()
-  }
-
-  override func viewDidUnhide() {
-    super.viewDidUnhide()
-    syncRunning()
-  }
-
-  private func syncRunning() {
-    let seen = window.map { $0.isVisible && $0.occlusionState.contains(.visible) } ?? false
-    if seen, !isHiddenOrHasHiddenAncestor, !MotionPreferences.reduceMotion {
-      guard link == nil else { return }
-      let link = displayLink(target: self, selector: #selector(tick))
-      link.preferredFrameRateRange = MotionPreferences.highFrameRateRange
-      link.add(to: .main, forMode: .common)
-      self.link = link
-      draw()
-    } else {
-      stop()
-      if seen { draw() }
-    }
-  }
-
-  private func stop() {
-    link?.invalidate()
-    link = nil
-  }
-
-  @objc private func tick() {
-    draw()
-  }
-
-  private func drawIfStill() {
-    guard link == nil, window != nil else { return }
-    draw()
-  }
-
-  func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
-
-  func draw(in view: MTKView) {
-    guard bounds.width > 1, bounds.height > 1, region.width > 1, region.height > 1 else { return }
-    let clock = MotionPreferences.reduceMotion
-      ? 0 : Motion.now * MascotSpec.speed * MascotSpec.gradientRate
-    effects.render(PaletteEffects.selectionGlowUniforms(
-      size: bounds.size, region: region,
-      pixelSize: 1 / max(1, window?.backingScaleFactor ?? 2), clock: clock, colors: colors),
-      in: self)
-  }
-
-  isolated deinit {
-    link?.invalidate()
-    if let occlusion { NotificationCenter.default.removeObserver(occlusion) }
   }
 }

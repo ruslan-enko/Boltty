@@ -46,7 +46,7 @@ def max_chroma(l, h):
 
 
 HUES = {
-    'neutral': dict(h=0, peak=0, anchors={950: (.145, 0)}),
+    'neutral': dict(h=78, peak=.013, anchors={}),
     'yellow': dict(h=87.2, peak=.203, anchors={300: (.86, .203)}),
     'orange': dict(h=55, peak=.19, anchors={400: (.76, .19)}),
     'red': dict(h=29, peak=.24, anchors={400: (.68, .24)}),

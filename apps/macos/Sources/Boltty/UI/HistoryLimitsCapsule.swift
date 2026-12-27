@@ -125,9 +125,10 @@ final class HistoryLimitButton: PaletteIconButton {
   override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
   func show(_ limit: HistoryLimit) {
-    face.image = ChatRingFaceView.image(of: agent, side: M.historyLimitsFace)
+    let isSpent = limit.usage.pressing?.leftPercent == 0
+    face.image = ChatRingFaceView.image(of: agent, mood: isSpent ? .sleeping : .curious, side: M.historyLimitsFace)
     ring.show(limit.look)
-    let alpha = limit.usage.pressing?.leftPercent == 0 ? Self.spentFace : 1
+    let alpha = isSpent ? Self.spentFace : 1
     if face.alphaValue != alpha {
       NSAnimationContext.runAnimationGroup { context in
         context.duration = window?.isVisible == true ? Motion.scaled(Motion.standard) : 0

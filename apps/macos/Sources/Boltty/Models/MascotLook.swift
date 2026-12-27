@@ -27,6 +27,8 @@ struct MascotLook: Equatable, Hashable, Identifiable, Sendable {
     "\(shape.displayName), \(palette.displayName), \(finish.displayName)"
   }
 
+  static let boltty = MascotLook(shape: .hex, palette: .honey)
+
   static func face(for agent: AgentId?, defaults: UserDefaults = .standard) -> MascotLook {
     MascotRoster.load(defaults: defaults).look(for: agent)
   }
@@ -119,7 +121,7 @@ struct MascotRoster: Equatable, Sendable {
   }
 
   func look(for agent: AgentId?) -> MascotLook {
-    let agent = agent ?? restingAgent
+    guard let agent else { return .boltty }
     return looks()[agent] ?? Self.orphanLook(for: agent)
   }
 

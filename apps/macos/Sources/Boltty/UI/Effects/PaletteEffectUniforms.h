@@ -34,22 +34,4 @@ typedef struct {
   float opacity;
 } PaletteWhipUniforms;
 
-#define PaletteSelectionGlowStops 16
-
-typedef struct {
-  simd_float2 size;
-  simd_float4 region;
-  float pixelSize;
-  float cornerRadius;
-  float lineWidth;
-  float glowDepth;
-  float glowStrength;
-  float haloReach;
-  float haloStrength;
-  float clock;
-  float waveAmplitude;
-  float driftAmplitude;
-  simd_float4 colors[PaletteSelectionGlowStops];
-} PaletteSelectionGlowUniforms;
-
 #endif /* PaletteEffectUniforms_h */

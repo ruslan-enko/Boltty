@@ -3,6 +3,8 @@ import AppKit
 /// What a card leads with: a solid sign, or how much of a wait is left, as a strip of ticks under its title.
 enum SignalMark: Equatable {
   case sign(BolttyIcon)
+  /// The chat's own face asks, the sign on it as a badge.
+  case face(BolttyIcon)
   case wait(from: Date, until: Date)
 
   func left(now: Date) -> Double {
@@ -100,6 +102,8 @@ final class SignalCardView: NSView {
   }
 
   private let sign = NSImageView()
+  let faceSlot = FaceSlot()
+  private let badge = RingBadge()
   private let strip = SignalStrip()
   private let number = NSTextField(labelWithString: "")
   let title = NSTextField(wrappingLabelWithString: "")
@@ -127,7 +131,8 @@ final class SignalCardView: NSView {
     number.setAccessibilityElement(false)
     number.alignment = .right
     number.lineBreakMode = .byClipping
-    for part in [sign, strip, number] { addSubview(part) }
+    for part in [sign, strip, number, faceSlot, badge] { addSubview(part) }
+    faceSlot.onChange = { [weak self] in self?.showBadge($0) }
     for label in [title, detail] {
       label.isSelectable = false
       label.lineBreakMode = .byWordWrapping
@@ -153,7 +158,7 @@ final class SignalCardView: NSView {
     }
     ink = SignalInk(next.tone)
     content = next
-    title.attributedStringValue = Self.line(next.title, M.typeChat, .semibold, ink.accent, M.signalTitleLine)
+    title.attributedStringValue = Self.line(next.title, M.typeChat, .medium, ink.accent, M.signalTitleLine)
     title.maximumNumberOfLines = next.lines
     detail.attributedStringValue = detailText(next)
     detail.isHidden = (next.detail ?? "").isEmpty
@@ -161,7 +166,8 @@ final class SignalCardView: NSView {
       sign.image = icon.image(size: M.signalMark)
       sign.contentTintColor = ink.mark
     }
-    sign.isHidden = isWait
+    showBadge(!faceSlot.subviews.isEmpty)
+    sign.isHidden = isWait || isFace
     strip.isHidden = !isWait
     number.isHidden = !isWait
     if middle?.view !== body?.view {
@@ -186,6 +192,24 @@ final class SignalCardView: NSView {
   private var isWait: Bool {
     guard case .wait = content?.mark else { return false }
     return true
+  }
+
+  /// The sign comes once there is a face to wear it.
+  private func showBadge(_ isWorn: Bool) {
+    guard isWorn, let content, case let .face(icon) = content.mark else {
+      return badge.show(nil, nil, animated: false)
+    }
+    badge.show(content.tone, .icon(icon), animated: window?.isVisible == true)
+  }
+
+  private var isFace: Bool {
+    guard case .face = content?.mark else { return false }
+    return true
+  }
+
+  /// Where the words begin, past the sign or the face.
+  private var wordsLeading: CGFloat {
+    isFace ? M.signalFaceInset + M.signalFace + M.signalFaceGap : M.signalInset + M.signalMark + M.signalGap
   }
 
   private static func line(
@@ -293,7 +317,7 @@ final class SignalCardView: NSView {
 
   private func signPlan(width: CGFloat) -> Plan {
     var plan = Plan()
-    let left = M.signalInset + M.signalMark + M.signalGap
+    let left = wordsLeading
     let room = width - left - M.signalButtonsInset
     let wants = max(Self.wide(title), Self.wide(detail))
     let all = Self.width(of: extras + buttons), few = Self.width(of: extras)
@@ -348,7 +372,7 @@ final class SignalCardView: NSView {
 
   private func bodyWidth(_ width: CGFloat, _ body: Body) -> CGFloat {
     if isWait { return width - 2 * M.signalInset }
-    return body.isWords ? width - 2 * M.signalInset - M.signalMark - M.signalGap : width - 2 * M.signalPadding
+    return body.isWords ? width - M.signalInset - wordsLeading : width - 2 * M.signalPadding
   }
 
   func height(width: CGFloat) -> CGFloat { plan(width: width).height }
@@ -383,10 +407,15 @@ final class SignalCardView: NSView {
   }
 
   private func layoutSign(_ plan: Plan) {
-    let left = M.signalInset + M.signalMark + M.signalGap
+    let left = wordsLeading
     let words = plan.titleHeight + plan.detailHeight
     let line = M.signalPadding + M.signalHead / 2
     sign.frame = CGRect(x: M.signalInset, y: line - M.signalMark / 2, width: M.signalMark, height: M.signalMark)
+    let face = CGRect(x: M.signalFaceInset, y: line - M.signalFace / 2, width: M.signalFace, height: M.signalFace)
+    faceSlot.frame = face
+    badge.frame = CGRect(
+      x: face.maxX - M.signalFaceBadge, y: face.maxY - M.signalFaceBadge + 1, width: M.signalFaceBadge,
+      height: M.signalFaceBadge)
     var top = M.signalPadding + max(0, ((M.signalHead - words) / 2).rounded())
     title.frame = CGRect(x: left - 2, y: top, width: plan.wordsWidth, height: plan.titleHeight)
     top += plan.titleHeight

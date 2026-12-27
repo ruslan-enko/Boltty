@@ -126,6 +126,14 @@ struct MascotPalette: Identifiable, Equatable, Hashable, Sendable {
                   positions: [0, 0.24, 0.46, 0.65, 0.83, 1]),
   ]
 
+  /// Boltty's own, as its icon is: never offered for an agent.
+  static let honey = MascotPalette(
+    id: "honey", displayName: "Honey",
+    stops: [
+      OKLCH(0.92, 0.17, 98), OKLCH(0.895, 0.182, 94), OKLCH(0.875, 0.187, 90),
+      OKLCH(0.86, 0.19, 87), OKLCH(0.83, 0.187, 80), OKLCH(0.785, 0.18, 71)
+    ])
+
   private static let legacyCatalog: [MascotPalette] = [
     MascotPalette(id: "electric", displayName: String(localized: "Electric"),
                   stops: [

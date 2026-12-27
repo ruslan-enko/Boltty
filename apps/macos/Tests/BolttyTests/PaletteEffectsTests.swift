@@ -92,57 +92,7 @@ final class PaletteEffectsContactSheet: XCTestCase {
     }
     try write(strip(flight), to: directory.appendingPathComponent("effects-whip.png"))
 
-    for id in ["citrus", "ember", "slate"] {
-      let palette = try XCTUnwrap(MascotPalette.palette(withID: id))
-        .light(atLeast: AgentPaletteMetrics.screenSelectionLightness)
-      for dark in [false, true] {
-        let frames = try [0.0, 1.5, 3.0, 4.5].map { clock in
-          try Self.selectionFrame(effects, palette: palette, clock: clock, dark: dark)
-        }
-        try write(strip(frames), to: directory.appendingPathComponent(
-          "effects-selection-\(id)\(dark ? "-dark" : "").png"))
-      }
-    }
-
     print("BOLTTY_EFFECTS_SHEET \(directory.path)")
-  }
-
-  private static func selectionFrame(
-    _ effects: PaletteEffects, palette: [NSColor], clock: Double, dark: Bool
-  ) throws -> CGImage {
-    let size = CGSize(width: 420, height: 300)
-    let region = CGRect(x: 60, y: 60, width: 300, height: 180)
-    let scale: CGFloat = 2
-    let context = try XCTUnwrap(CGContext(
-      data: nil, width: Int(size.width * scale), height: Int(size.height * scale),
-      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue))
-    context.scaleBy(x: scale, y: scale)
-    context.setFillColor(dark
-      ? CGColor(srgbRed: 0.09, green: 0.09, blue: 0.1, alpha: 1)
-      : CGColor(srgbRed: 0.94, green: 0.94, blue: 0.95, alpha: 1))
-    context.fill(CGRect(origin: .zero, size: size))
-    context.setFillColor(dark
-      ? CGColor(srgbRed: 0.55, green: 0.56, blue: 0.6, alpha: 1)
-      : CGColor(srgbRed: 0.35, green: 0.36, blue: 0.4, alpha: 1))
-    for row in 0..<12 {
-      context.fill(CGRect(x: 30, y: 30 + CGFloat(row) * 20, width: CGFloat(140 + (row * 37) % 200), height: 6))
-    }
-    context.setFillColor(CGColor(srgbRed: 0.2, green: 0.45, blue: 0.85, alpha: 1))
-    context.fill(CGRect(x: 250, y: 150, width: 130, height: 110))
-    let dim = CGMutablePath()
-    dim.addRect(CGRect(origin: .zero, size: size))
-    dim.addPath(CGPath(
-      roundedRect: region, cornerWidth: AgentPaletteMetrics.screenSelectionCornerRadius,
-      cornerHeight: AgentPaletteMetrics.screenSelectionCornerRadius, transform: nil))
-    context.addPath(dim)
-    context.setFillColor(CGColor(gray: 0, alpha: AgentPaletteMetrics.screenSelectionDim))
-    context.fillPath(using: .evenOdd)
-    let glow = try XCTUnwrap(effects.image(of: PaletteEffects.selectionGlowUniforms(
-      size: size, region: region, pixelSize: 1 / scale, clock: clock,
-      colors: PaletteEffects.glowColors(palette)), scale: scale))
-    context.draw(glow, in: CGRect(origin: .zero, size: size))
-    return try XCTUnwrap(context.makeImage())
   }
 
   private static func card(showing picture: CGImage) -> CGImage? {

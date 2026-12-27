@@ -7,6 +7,9 @@ final class PaletteDeckView: NSView {
   }
 
   private(set) var hostsQuestion = false
+  /// The chat's own face stands on the line; else a plain arc turns there.
+  var wearsFace = false
+  var faceSlot: FaceSlot { list.faceSlot }
   private(set) var isDoneOpen = false
   private var steps: [AgentActivity] = []
   private var words = ""
@@ -73,9 +76,14 @@ final class PaletteDeckView: NSView {
   func tick() { applyContent() }
 
   private var head: PaletteWorkLine.Content {
+    if hostsQuestion, let first = steps.first(where: { !$0.isThought }) {
+      return PaletteWorkLine.Content(
+        icon: DeckIcons.icon(for: AgentActivityGroup.kind(of: first)), words: AgentActivityGroup.summary(of: steps),
+        isOpen: isDoneOpen)
+    }
     let seconds = max(1, Int(Date().timeIntervalSince(startedAt ?? Date()).rounded()))
     return PaletteWorkLine.Content(
-      spins: true, words: words,
+      spins: !wearsFace, wearsFace: wearsFace, words: words,
       fact: PaletteActivityRowView.quietFact(PaletteTurnWork.duration(seconds)),
       opens: !steps.isEmpty, isOpen: isDoneOpen)
   }
@@ -216,7 +224,7 @@ final class PaletteDeckPlanView: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    title.font = roundedAppFont(size: M.typeMeta, weight: .semibold)
+    title.font = roundedAppFont(size: M.typeMeta, weight: .medium)
     title.textColor = PaletteInk.secondary
     title.lineBreakMode = .byTruncatingTail
     hint.font = roundedAppFont(size: M.headerAgentLineFontSize)

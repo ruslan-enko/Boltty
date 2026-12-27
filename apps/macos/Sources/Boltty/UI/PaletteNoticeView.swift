@@ -8,6 +8,14 @@ final class PaletteNoticeView: NSView {
     static let failure = Look(icon: .solidAlert, tone: .failed)
     static func waiting(_ icon: BolttyIcon) -> Look { Look(icon: icon, tone: .waiting) }
     static func info(_ icon: BolttyIcon) -> Look { Look(icon: icon, tone: .idle) }
+
+    var mood: MascotEmotion {
+      switch tone {
+      case .failed: .sad
+      case .waiting: .concerned
+      default: .curious
+      }
+    }
   }
 
   var look = Look.failure {
@@ -15,7 +23,7 @@ final class PaletteNoticeView: NSView {
   }
 
   let label = NSTextField(wrappingLabelWithString: "")
-  private let mark = NSImageView()
+  private let mark = BolttyMark()
   private let actionButton = GlassPillLabelButton(frame: .zero)
   private var action: (() -> Void)?
   private var labelToEdge: NSLayoutConstraint!
@@ -52,8 +60,7 @@ final class PaletteNoticeView: NSView {
 
   private func wear(_ look: Look) {
     let ink = SignalInk(look.tone)
-    mark.image = look.icon.image(size: AgentPaletteMetrics.noticeMark)
-    mark.contentTintColor = ink.mark
+    mark.wear(look)
     actionButton.signal = ink
     actionButton.isPrimary = true
     actionButton.height = AgentPaletteMetrics.noticeActionHeight
@@ -67,9 +74,6 @@ final class PaletteNoticeView: NSView {
     wantsLayer = true
     layer?.paint(SignalInk.ground)
     label.textColor = SignalInk.words
-    mark.imageScaling = .scaleNone
-    mark.setAccessibilityElement(false)
-
     label.font = roundedAppFont(size: AgentPaletteMetrics.promptNoteFontSize, weight: .medium)
     label.isSelectable = false
     label.lineBreakMode = .byWordWrapping
@@ -143,5 +147,37 @@ final class PaletteNoticeView: NSView {
     label.preferredMaxLayoutWidth = max(
       0, maximumWidth - M.noticeMarkInset - M.noticeMark - M.noticeGlyphSpacing - trailing)
     invalidateIntrinsicContentSize()
+  }
+}
+
+/// Boltty's own face before what Boltty itself says, with the sign it says it under.
+private final class BolttyMark: NSView {
+  private let face = NSImageView()
+  private let badge = RingBadge()
+
+  init() {
+    super.init(frame: .zero)
+    face.imageScaling = .scaleNone
+    face.setAccessibilityElement(false)
+    addSubview(face)
+    addSubview(badge)
+    setAccessibilityElement(false)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func wear(_ look: PaletteNoticeView.Look) {
+    let side = AgentPaletteMetrics.noticeFaceStage
+    face.image = MascotSnapshotCache.image(.boltty, mood: look.mood, size: side, scale: AgentHistoryFaces.scale)
+      .map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) }
+    badge.show(look.tone, .icon(look.icon), animated: false)
+  }
+
+  override func layout() {
+    super.layout()
+    let stage = AgentPaletteMetrics.noticeFaceStage, disc = AgentPaletteMetrics.noticeBadge
+    face.frame = NSRect(x: (bounds.width - stage) / 2, y: (bounds.height - stage) / 2, width: stage, height: stage)
+    badge.frame = NSRect(x: bounds.maxX - disc + 2, y: bounds.minY - 2, width: disc, height: disc)
   }
 }

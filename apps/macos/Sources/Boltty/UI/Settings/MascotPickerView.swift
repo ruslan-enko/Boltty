@@ -35,8 +35,52 @@ struct MascotFace: NSViewRepresentable {
   }
 }
 
+/// A face too large for its card: it leans in from the lower left and the card's edge crops it.
+struct LeaningFace: NSViewRepresentable {
+  let look: MascotLook
+  let mood: MascotEmotion
+  var corner: CGFloat
+
+  final class Window: NSView {
+    let face: MascotNSView
+
+    init(_ look: MascotLook, mood: MascotEmotion, corner: CGFloat) {
+      face = MascotNSView(conversationID: MascotStill.identity, look: look)
+      super.init(frame: .zero)
+      wantsLayer = true
+      layer?.masksToBounds = true
+      layer?.applyPaletteCorner(radius: corner)
+      layer?.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+      face.leansIn = true
+      face.reduceMotion = MotionPreferences.reduceMotion
+      face.stand(as: mood)
+      face.setAccessibilityElement(false)
+      addSubview(face)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+      super.layout()
+      let side = (bounds.height * 1.3).rounded()
+      face.frame = NSRect(x: (-side * 0.08).rounded(), y: (-side * 0.2).rounded(), width: side, height: side)
+    }
+  }
+
+  func makeNSView(context: Context) -> Window { Window(look, mood: mood, corner: corner) }
+
+  func updateNSView(_ view: Window, context: Context) {
+    let isNew = view.face.look != look
+    view.face.apply(look: look)
+    view.face.emotion = mood
+    if isNew { view.face.poke() }
+  }
+}
+
 struct MascotStill: View {
   let look: MascotLook
+  var mood: MascotEmotion = .curious
   let size: CGFloat
   @Environment(\.displayScale) private var displayScale
 
@@ -44,7 +88,7 @@ struct MascotStill: View {
 
   var body: some View {
     Group {
-      if let image = Self.image(look, size: size, scale: displayScale) {
+      if let image = Self.image(look, mood: mood, size: size, scale: displayScale) {
         Image(decorative: image, scale: displayScale)
           .resizable()
           .interpolation(.high)
@@ -56,8 +100,8 @@ struct MascotStill: View {
   }
 
   @MainActor
-  static func image(_ look: MascotLook, size: CGFloat, scale: CGFloat) -> CGImage? {
-    MascotSnapshotCache.image(look, size: size, scale: scale)
+  static func image(_ look: MascotLook, mood: MascotEmotion = .curious, size: CGFloat, scale: CGFloat) -> CGImage? {
+    MascotSnapshotCache.image(look, mood: mood, size: size, scale: scale)
   }
 }
 

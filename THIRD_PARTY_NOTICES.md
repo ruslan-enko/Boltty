@@ -10,6 +10,11 @@ each licence as its authors wrote it. This file and `LICENSE` are copied into
 Boltty's interface sounds are its own: synthesized from sine waves by
 `apps/macos/scripts/render-sounds.py` and covered by Boltty's licence.
 
+The launch film's soundtrack (`first-run.mp4`) uses recordings of a piano and a woodblock from the
+Versilian Community Sample Library, which its authors gave to the public domain (CC0 1.0).
+
+Source: https://github.com/sgossner/VCSL
+
 ## FluidAudio (ported code)
 
 Boltty runs the Supertonic-3 voice with its own Core ML code. Parts of it
