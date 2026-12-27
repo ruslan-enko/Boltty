@@ -3,15 +3,15 @@ import Foundation
 enum NotchBadge: Hashable {
   case working, approval, answer, limit, failed, stopped, done
 
-  var icon: BolttyIcon? {
+  var icon: BolttyIcon {
     switch self {
-    case .working: nil
-    case .approval: .lock
-    case .answer: .sparkles
-    case .limit: .clock
-    case .failed: .warning
-    case .stopped: .stop
-    case .done: .check
+    case .working: .solidThinking
+    case .approval: .solidLock
+    case .answer: .solidQuestion
+    case .limit: .solidHourglass
+    case .failed: .solidAlert
+    case .stopped: .solidStop
+    case .done: .solidCheck
     }
   }
 }
@@ -102,7 +102,7 @@ struct NotchStatus: Equatable {
     }
     return NotchChat(
       id: conversation.id, agent: agent, state: state, title: title, badge: badge, words: words,
-      line: Attention.statusLine(words, name: name))
+      line: [name, words].joined(separator: ", "))
   }
 
   static func asks(in transcripts: [UUID: ConversationTranscript]) -> [UUID: PendingInteraction.Kind] {

@@ -65,7 +65,7 @@ holds, and colours are mixed in Oklab.
 |---|---|---|---|---|
 | **Honey** | `#FFEB01` | | icon only | the field's top |
 | **Amber** | `#FFA500` | | icon only | the field's foot |
-| **Accent** | `#FFBF00` `oklch(0.845 0.2 82.7)` | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accent`, `Color.bolttyAccent` | always a fill: what is selected, a switch that is on, a meter, a chosen ring |
+| **Accent** | `#FFBF00` `oklch(0.845 0.2 82.7)` | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accent`, `Color.bolttyAccent` | always a fill: what is selected, a switch that is on, a chosen tile's ring |
 | **On accent** | `#000000` | `#000000` | `BolttyBrand.onAccent`, `Color.bolttyOnAccent` | words and glyphs on an accent fill |
 
 ### Errors
@@ -78,6 +78,31 @@ Two colours of their own, for marks only, never fills or words, on the panel's g
 | **Waiting** | `oklch(0.62 0.175 45)` | `oklch(0.76 0.19 55)` | `BolttyBrand.waiting` | something waits on the person or on time: a limit, a sign-in, a permission |
 
 A hint that is neither keeps the secondary label colour.
+
+### States
+
+A ring round an agent's face or a disc at its corner, on the notch island, in the chat list and in its tabs, says a
+state by its colour (`RingInk`); the face says who. Each colour is flat, with no gradient, and has one shade for either theme,
+and what is not done of a ring is a dark (on light, a pale) shade of the same hue; a plain
+measure's and Needs you's is see-through. A ring is drawn only where something is measured, and a
+disc only for what wants the person: work has none.
+
+| State | Light | Dark | For |
+|---|---|---|---|
+| **Works** | `oklch(0.62 0.125 220)` | `oklch(0.86 0.145 200)` | a turn at work |
+| **Needs you** | `oklch(0.67 0.19 47)` | `oklch(0.73 0.185 51)` | it asks, or its turn stopped at a spent limit |
+| **Done** | `oklch(0.61 0.17 146)` | `oklch(0.87 0.21 142)` | finished and not read yet; lines added |
+| **Failed** | `oklch(0.6 0.225 25)` | `oklch(0.69 0.2 22)` | it did not finish |
+| **Measure** | `oklch(0.42 0 0)` | `oklch(0.94 0 0)` | time, a context: nothing to tell |
+
+A card that says something happened (`SignalInk`: a permission, a question, a plan, a failure, a spent
+limit, background work, a notice) is a dark grey, white on light, and black on the island, with its theme's
+colour in its title, its solid sign and its main button's words, that button's fill a quiet step of
+the hue, and everything else white, black or grey. No gradient, no glow.
+
+A plan's limit is told by how much is left, wherever it is drawn, with no step between:
+green (`oklch(0.7 0.2 143)` light, Done's on dark) from 80%, yellow (`oklch(0.82 0.17 92)` light, `oklch(0.91 0.18 103)` dark) at
+half, Needs you's orange at 20%, Failed's red at none. What is used is see-through.
 
 ### Contrast, measured
 
@@ -95,10 +120,11 @@ A hint that is neither keeps the secondary label colour.
 | A shortcut's key while it listens for a new one | A darkened yellow or brown, anywhere |
 | A chosen name under a face: a yellow capsule | Button and menu labels (they stay in label colour) |
 | | Large backgrounds and page washes |
-| A switch that is on | A warning or an error (those have their own two colours, above) |
+| A switch that is on, and the plus that turns an automation on | A warning or an error (those have their own two colours, above) |
 | A chosen ring or outline | Agents' faces and chat backdrops |
 | | The selected page in the sidebar (grey) and a chosen segment (glass) |
-| A plan limit's meter, with its figure beside it | Every button in a row, and a button's fill (the primary word button is white) |
+| | A plan limit's meter (green, yellow, orange, red by what is left) |
+| | Every button in a row, and a button's fill (the primary word button is white) |
 
 While the window is not the one in use, a selection goes the system's quiet grey,
 as a Mac's own selections and switches do.
@@ -157,9 +183,9 @@ Settings uses the system's text styles in the rounded design
   Shadows belong to the panel's glass alone.
 - Glass is the system's, and density goes over it, never into its tint. Never tint
   glass with brand yellow as a surface. A button's fill is white when it is the
-  primary, and the accent stays off it.
+  primary (on a card that says something happened, a quiet step of its hue), and the accent stays off it.
 - Icons are Boltty's own (`BolttyIcon`): a 16 × 16 grid, 1.25 stroke, round ends, lines and
-  true arcs only, every corner evenly round and none sharp, one colour, outlines only, the ink nearly filling the box and broken where a small solid detail stands. Never SF Symbols.
+  true arcs only, every corner evenly round and none sharp, one colour, an outline (solid only as a card's sign or on a badge's disc), the ink nearly filling the box and broken where a small solid detail stands. Never SF Symbols.
 
 ## Voice
 
@@ -182,7 +208,10 @@ Boltty speaks like a helpful person who respects your time.
   everywhere else. British spelling ("Behaviour").
 - **Progress is one or two words:** `Working`, `Thinking`, `Reading upscale.py`,
   `Needs your approval`, `Listening`.
-- **Banners name the chat and the state, never the reply.**
+- **Banners name the chat and say who did what** ("Codex needs your approval"), never the reply.
+- **One word for one thing:** Allow Once, Deny, Done, Failed, Stopped, "limit is used up".
+- **As few words as will do.** No slogans or cute headings, and nothing joined by a dot or a bar:
+  a sentence, a comma or two places. What only explains goes on the help tag.
 
 Code, identifiers and commits are in English. The app's own words are too; answers
 come in the language of the question.

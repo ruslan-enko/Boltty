@@ -55,8 +55,7 @@ final class Attention {
         conversationID: id,
         event: event,
         title: Self.title(conversation, transcript: transcript(id)),
-        status: Self.statusLine(Self.words(for: state, ask: event == .needsApproval ? .approval : .answer),
-                                name: AgentId(rawValue: conversation.providerID)?.shortDisplayName),
+        status: Self.sentence(event, agent: AgentId(rawValue: conversation.providerID)?.shortDisplayName),
         rings: !seen,
         marksUnread: !seen,
         readsAloud: event == .finished
@@ -102,16 +101,22 @@ extension Attention {
     switch state {
     case .working: String(localized: "Working")
     case .waiting: ask == .approval ? String(localized: "Needs your approval") : String(localized: "Needs your answer")
-    case .failed: String(localized: "Didn't finish")
-    case .interrupted: String(localized: "Interrupted")
-    case .rateLimited: String(localized: "Limit reached")
+    case .failed: RowFigure.failed
+    case .interrupted: RowFigure.stopped
+    case .rateLimited: String(localized: "Limit used up")
     case .idle: String(localized: "Done")
     }
   }
 
-  nonisolated static func statusLine(_ words: String, name: String?) -> String {
-    guard let name, !name.isEmpty else { return words }
-    return "\(words) · \(name)"
+  nonisolated static func sentence(_ event: Event, agent: String?) -> String {
+    let name = agent ?? "Boltty"
+    return switch event {
+    case .finished: String(localized: "\(name) finished")
+    case .failed: String(localized: "\(name) didn't finish")
+    case .limited: String(localized: "\(name)'s limit is used up")
+    case .needsApproval: String(localized: "\(name) needs your approval")
+    case .needsAnswer: String(localized: "\(name) needs your answer")
+    }
   }
 }
 

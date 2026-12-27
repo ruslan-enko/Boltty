@@ -208,17 +208,21 @@ enum UsagePillText {
   static func title(for usage: AgentUsage, now: Date = Date()) -> String? {
     guard let window = usage.pressing else { return nil }
     if window.severity == .exhausted {
-      guard let reset = window.resetsAt else { return String(localized: "Limit reached") }
-      return String(localized: "Limit reached · back \(when(reset, now: now))")
+      guard let reset = window.resetsAt else { return String(localized: "Limit used up") }
+      return String(localized: "Limit used up, back \(when(reset, now: now))")
     }
-    return "\(window.title) \(window.usedPercent)%"
+    return left(window)
+  }
+
+  static func left(_ window: AgentUsageWindow) -> String {
+    String(localized: "\(window.title) \(window.leftPercent)% left")
   }
 
   static func windowDetails(for usage: AgentUsage, now: Date = Date()) -> String {
     usage.windows.map { window in
-      var line = String(localized: "\(window.title): \(window.usedPercent)% used")
-      if let reset = resetDetail(window, now: now) { line += ", " + reset }
-      return line
+      guard let reset = window.resetsAt, reset > now else { return left(window) }
+      let time = AgentUsageWindow.countdown(to: reset, now: now)
+      return String(localized: "\(window.title) \(window.leftPercent)% left, resets in \(time)")
     }.joined(separator: "\n")
   }
 
@@ -235,9 +239,7 @@ enum UsagePillText {
 }
 
 enum PlanUsageRingReading {
-  static func percent(_ usage: AgentUsage?) -> Int {
-    min(100, max(0, usage?.pressing?.usedPercent ?? 0))
-  }
+  static func left(_ usage: AgentUsage?) -> Int { usage?.pressing?.leftPercent ?? 0 }
   static func detail(
     usage: AgentUsage?, agent: AgentId?, context: AgentContextUsage?, chatIsOpen: Bool, isReading: Bool = false
   ) -> String {
@@ -247,7 +249,7 @@ enum PlanUsageRingReading {
     } ?? (isReading ? UsageGlanceText.waiting(isReading: true) : String(localized: "Usage isn't available from this agent."))
     let contextText = (chatIsOpen ? context : nil).map {
       let used = AgentCompaction.tokens($0.usedTokens), limit = AgentCompaction.tokens($0.limitTokens)
-      return String(localized: "Chat context: \($0.percent)% used\n\(used) of \(limit) tokens")
+      return String(localized: "Chat context: \($0.leftPercent)% left\n\(used) of \(limit) tokens used")
     } ?? (chatIsOpen ? String(localized: "Chat context: usage isn't available.") : String(localized: "Chat context: available after a chat starts."))
     return "\(heading)\n\(plan)\n\n\(contextText)"
   }
@@ -284,10 +286,11 @@ final class PlanUsageRingView: PaletteIconButton {
   }
   var onCompact: (() -> Void)?
   private lazy var motion = MeterMotion { [weak self] in self?.needsDisplay = true }
-  var percentForTesting: Int { PlanUsageRingReading.percent(usage) }
+  private var isNearlySpent: Bool { hasReading && shownPercent <= 100 - AgentUsageWindow.highThreshold }
+  var percentForTesting: Int { PlanUsageRingReading.left(usage) }
   var showsContext: Bool { usage?.windows.isEmpty == true && context != nil }
   var shownPercent: Int {
-    showsContext ? min(100, max(0, context?.percent ?? 0)) : PlanUsageRingReading.percent(usage)
+    showsContext ? context?.leftPercent ?? 0 : PlanUsageRingReading.left(usage)
   }
   var titleForTesting: String { usage.flatMap { UsagePillText.title(for: $0) } ?? String(localized: "Plan usage unavailable") }
   var detailForTesting: String { toolTip ?? "" }
@@ -325,10 +328,14 @@ final class PlanUsageRingView: PaletteIconButton {
     self.usage = usage
     self.agent = agent
     awaitsReading = awaiting
-    motion.set(Double(shownPercent) / 100)
-    needsDisplay = true
+    syncMotion()
     syncWidth()
     refreshHelp()
+  }
+  private var limit: LimitRing? { hasReading && !showsContext ? LimitRing(left: shownPercent) : nil }
+  private func syncMotion() {
+    motion.set(limit?.share ?? Double(shownPercent) / 100)
+    needsDisplay = true
   }
   func apply(context: AgentContextUsage?, canCompact: Bool, cacheIsCold: Bool = false) {
     guard self.context != context || self.canCompact != canCompact || self.cacheIsCold != cacheIsCold
@@ -336,8 +343,7 @@ final class PlanUsageRingView: PaletteIconButton {
     self.context = context
     self.canCompact = canCompact
     self.cacheIsCold = cacheIsCold
-    motion.set(Double(shownPercent) / 100)
-    needsDisplay = true
+    syncMotion()
     syncWidth()
     refreshHelp()
   }
@@ -348,7 +354,7 @@ final class PlanUsageRingView: PaletteIconButton {
         ? String(localized: "\n\nThe cache has expired: compacting makes the next message cheaper")
         : "")
     setAccessibilityValue(showsContext
-      ? String(localized: "Chat context: \(shownPercent)% used") : titleForTesting)
+      ? String(localized: "Chat context: \(shownPercent)% left") : titleForTesting)
     if PaletteHelpPresenter.shared.isPinned(for: self) { showLimits() }
   }
   @objc private func showLimits() {
@@ -374,18 +380,15 @@ final class PlanUsageRingView: PaletteIconButton {
     let stroke = ringOuterDiameter * AgentPaletteMetrics.planRingStrokeRatio
     let diameter = ringOuterDiameter - stroke
     let center = NSPoint(x: bounds.midX, y: bounds.midY)
-    let percent = shownPercent
-    let nearlySpent = percent >= AgentPaletteMetrics.planRingWarningPercent
+    let ink = limit?.ink ?? (isNearlySpent ? .waiting : nil)
     SegmentedUsageMeter.drawRing(
       center: center, radius: diameter / 2, stroke: stroke, flipped: isFlipped,
-      used: motion.shown,
-      fill: nearlySpent ? BolttyBrand.accent : contentTintColor ?? AgentPaletteMetrics.planRingInk,
-      track: AgentPaletteMetrics.planRingTrack,
-      light: motion.light()
-    )
-    guard nearlySpent, NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor else { return }
+      share: motion.shown,
+      fill: ink?.fill ?? contentTintColor ?? AgentPaletteMetrics.planRingInk,
+      track: AgentPaletteMetrics.planRingTrack)
+    guard isNearlySpent, let ink, NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor else { return }
     let dot = stroke * 1.8
-    BolttyBrand.accent.setFill()
+    ink.fill.setFill()
     NSBezierPath(ovalIn: NSRect(x: center.x - dot / 2, y: center.y - dot / 2, width: dot, height: dot)).fill()
   }
 }

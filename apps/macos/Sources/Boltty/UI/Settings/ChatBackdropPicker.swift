@@ -123,7 +123,7 @@ struct AppearancePicker: View {
       guard case let .agent(other) = other else { return false }
       return model.mascotLook(for: other).shape == face.shape
     }
-    return alike.count > 1 ? "\(face.shape.displayName) · \(face.palette.displayName)" : face.shape.displayName
+    return alike.count > 1 ? "\(face.shape.displayName) \(face.palette.displayName)" : face.shape.displayName
   }
 
   private func help(for icon: AppIconChoice) -> String? {

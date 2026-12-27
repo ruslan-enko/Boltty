@@ -10,19 +10,13 @@ struct UsageGlanceRow: Equatable {
 
   let agent: AgentId
   let content: Content
-  var takesNextChat = false
   var readAt: Date?
   var isStale = false
-  var awaitsReading = false
-
-  var showsBeforeReading: Bool { awaitsReading && agent != .opencode }
 }
 
 enum UsageGlanceText {
-  static let takesNextChat = String(localized: "Next chat")
-
-  static func used(_ window: AgentUsageWindow) -> String {
-    String(localized: "\(min(100, max(0, window.usedPercent)))% used")
+  static func left(_ window: AgentUsageWindow) -> String {
+    String(localized: "\(window.leftPercent)% left")
   }
 
   static func reset(_ window: AgentUsageWindow, now: Date = Date()) -> String? {

@@ -127,6 +127,8 @@ struct AutomationSuggestion: Identifiable {
   let id: String
   let icon: BolttyIcon
   let name: String
+  /// What it does, in a few words under its name.
+  let says: String
   let request: String
   let schedule: AutomationSchedule
 
@@ -134,16 +136,22 @@ struct AutomationSuggestion: Identifiable {
     AutomationSuggestion(
       id: "git", icon: .gitBranch,
       name: String(localized: "suggestion.git.name", defaultValue: "Unfinished Work", comment: "A ready-made automation's name"),
+      says: String(localized: "suggestion.git.says", defaultValue: "Finds work not committed or pushed",
+                   comment: "What the ready-made automation 'Unfinished Work' does, under its name on a small tile: at most six words"),
       request: "Find the git repositories in my home folder that have uncommitted changes or commits not pushed yet, and list them with one line each on what is left.",
       schedule: .daily(hour: 18, minute: 0, weekdays: AutomationSchedule.weekdays)),
     AutomationSuggestion(
       id: "downloads", icon: .folder,
       name: String(localized: "suggestion.downloads.name", defaultValue: "Downloads Clean-Up", comment: "A ready-made automation's name"),
+      says: String(localized: "suggestion.downloads.says", defaultValue: "Lists old files that look safe to delete",
+                   comment: "What the ready-made automation 'Downloads Clean-Up' does, under its name on a small tile: at most six words"),
       request: "Look through my Downloads folder and list what is older than a month and looks safe to delete, biggest first. Don't delete anything.",
       schedule: .daily(hour: 9, minute: 0, weekdays: [2])),
     AutomationSuggestion(
       id: "disk", icon: .hexGrid,
       name: String(localized: "suggestion.disk.name", defaultValue: "Disk Space", comment: "A ready-made automation's name"),
+      says: String(localized: "suggestion.disk.says", defaultValue: "Says what is free and what takes room",
+                   comment: "What the ready-made automation 'Disk Space' does, under its name on a small tile: at most six words"),
       request: "Tell me how much free space this Mac's disk has, and which folders in my home folder take the most room.",
       schedule: .daily(hour: 9, minute: 0, weekdays: [6])),
   ]

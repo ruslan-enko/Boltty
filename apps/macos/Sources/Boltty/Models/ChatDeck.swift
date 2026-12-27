@@ -13,7 +13,7 @@ enum ChatDeck {
     let kind = AgentActivityGroup.runsInShell(step) ? .command : AgentActivityGroup.kind(of: step)
     let name = step.files.first.map { ($0 as NSString).lastPathComponent }
     let input = step.input?.split(whereSeparator: \.isNewline).first
-      .map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "  ", with: " · ") }
+      .map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "  ", with: ", ") }
     switch kind {
     case .edit:
       guard let name else { break }

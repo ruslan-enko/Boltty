@@ -73,8 +73,8 @@ final class PermissionDisclosureTests: XCTestCase {
 
   func testTheAnswersAreADialogsButtons() throws {
     let card = permissionCard()
-    let bar = try XCTUnwrap(card.approvalBarForTesting)
-    XCTAssertEqual(bar.buttonTitlesForTesting, ["Allow Once", "Deny"])
+    let bar = try XCTUnwrap(card.answerButtonsForTesting)
+    XCTAssertEqual(bar.buttonTitlesForTesting, ["Deny", "Allow Once"], "the one Return presses is last")
     XCTAssertEqual(bar.returnTitleForTesting, "Allow Once")
 
     XCTAssertTrue(card.moveOptionFocus(by: 1))
@@ -91,8 +91,8 @@ final class PermissionDisclosureTests: XCTestCase {
     card.frame = NSRect(x: 0, y: 0, width: AgentPaletteMetrics.promptSize.width, height: 320)
     card.apply(Self.preview(PermissionCardContactSheet.external))
     card.layoutSubtreeIfNeeded()
-    let bar = try XCTUnwrap(card.approvalBarForTesting)
-    XCTAssertEqual(bar.buttonTitlesForTesting, ["Allow Once", "Always Allow", "Deny"])
+    let bar = try XCTUnwrap(card.answerButtonsForTesting)
+    XCTAssertEqual(bar.buttonTitlesForTesting, ["Deny", "Always Allow", "Allow Once"])
     XCTAssertEqual(
       bar.buttonForTesting("Always Allow")?.toolTip,
       "Always Allow applies to /private/var/folders/98/tmp/* in this chat.")
@@ -134,7 +134,7 @@ final class PermissionDisclosureTests: XCTestCase {
     card.layoutSubtreeIfNeeded()
 
     XCTAssertNil(card.permissionWellTextForTesting)
-    XCTAssertNil(card.approvalBarForTesting, "a question keeps its rows")
+    XCTAssertNil(card.answerButtonsForTesting, "a question keeps its rows")
     XCTAssertEqual(card.optionLabelsForTesting, ["SwiftUI"])
   }
 }
@@ -326,7 +326,7 @@ final class PermissionAnsweringTests: XCTestCase {
 
   func testDownMovesReturnToTheNextAnswerAndUpBringsItBack() throws {
     let (view, answered) = panel()
-    let bar = try XCTUnwrap(view.previewCardForTesting.approvalBarForTesting)
+    let bar = try XCTUnwrap(view.previewCardForTesting.answerButtonsForTesting)
     key(view, #selector(NSResponder.moveDown(_:)))
     XCTAssertEqual(bar.returnTitleForTesting, "Always Allow")
     key(view, #selector(NSResponder.moveDown(_:)))
@@ -350,7 +350,7 @@ final class PermissionAnsweringTests: XCTestCase {
   func testClickingAButtonSendsItsAnswer() throws {
     for (label, value) in [("Allow Once", "once"), ("Always Allow", "always"), ("Deny", "reject")] {
       let (view, answered) = panel()
-      let bar = try XCTUnwrap(view.previewCardForTesting.approvalBarForTesting)
+      let bar = try XCTUnwrap(view.previewCardForTesting.answerButtonsForTesting)
       try XCTUnwrap(bar.buttonForTesting(label)).performClick(nil)
       XCTAssertEqual(answered(), [value], label)
     }
@@ -391,7 +391,7 @@ final class PermissionAnsweringTests: XCTestCase {
     let (view, answered) = panel()
     XCTAssertEqual(view.promptPlaceholderForTesting, "Or tell OpenCode what to do instead")
     type("use pnpm", into: view)
-    let bar = try XCTUnwrap(view.previewCardForTesting.approvalBarForTesting)
+    let bar = try XCTUnwrap(view.previewCardForTesting.answerButtonsForTesting)
     XCTAssertNil(bar.returnTitleForTesting, "Return presses no button while words stand")
     XCTAssertNil(bar.defaultTitleForTesting)
     XCTAssertEqual(view.trailingHintForTesting, ["Deny and send ↵"])
@@ -403,7 +403,7 @@ final class PermissionAnsweringTests: XCTestCase {
     let (view, answered) = panel()
     type("use pnpm", into: view)
     type("", into: view)
-    let bar = try XCTUnwrap(view.previewCardForTesting.approvalBarForTesting)
+    let bar = try XCTUnwrap(view.previewCardForTesting.answerButtonsForTesting)
     XCTAssertEqual(bar.returnTitleForTesting, "Allow Once")
     key(view, #selector(NSResponder.insertNewline(_:)))
     XCTAssertEqual(answered(), ["once"])
@@ -422,11 +422,10 @@ final class PermissionAnsweringTests: XCTestCase {
     options: [.init(label: "Keychain (macOS)", detail: nil), .init(label: "Файл з правами 600", detail: nil)],
     allowsMultiple: false, allowsCustom: true)
 
-  func testAQuestionThatTakesATypedAnswerSaysSo() throws {
+  func testAQuestionThatTakesATypedAnswerSaysSo() {
     let (view, _) = panel(Self.typeable)
     XCTAssertEqual(view.promptPlaceholderForTesting, "Or type your own answer")
-    let footer = try XCTUnwrap(view.previewCardForTesting.optionsFooterForTesting)
-    XCTAssertTrue(footer.contains("type your own answer"), footer)
+    XCTAssertNil(view.previewCardForTesting.questionHintForTesting, "said once, in the field")
   }
 
   func testTypedWordsAreTheAnswerReturnSends() {
@@ -435,10 +434,10 @@ final class PermissionAnsweringTests: XCTestCase {
     XCTAssertEqual(card.chosenRowsForTesting, [0])
     type("а в самому застосунку?", into: view)
     XCTAssertEqual(card.chosenRowsForTesting, [], "no row is what Return sends")
-    XCTAssertEqual(card.optionsFooterForTesting, AgentQuestion.typedAnswerFooter)
+    XCTAssertEqual(card.questionHintForTesting, AgentQuestion.typedAnswerHint)
     type("", into: view)
     XCTAssertEqual(card.chosenRowsForTesting, [0])
-    XCTAssertEqual(card.optionsFooterForTesting, Self.typeable.keyboardFooter)
+    XCTAssertEqual(card.questionHintForTesting, Self.typeable.hint)
     type("а в самому застосунку?", into: view)
     key(view, #selector(NSResponder.insertNewline(_:)))
     XCTAssertEqual(answered(), ["а в самому застосунку?"])
@@ -542,11 +541,10 @@ final class PlanCardTests: XCTestCase {
 
   func testThePlanIsTitledByItsHeadingAndAnsweredWithButtons() throws {
     let card = card()
-    XCTAssertNil(card.questionTitleForTesting, "the plan stands over the card; nothing names it twice")
-    let bar = try XCTUnwrap(card.approvalBarForTesting)
-    XCTAssertEqual(bar.buttonTitlesForTesting, ["Approve", "Request Changes", "Quit"],
-                   "set from the leading edge, the default first")
-    XCTAssertEqual(bar.rowTitlesForTesting, ["Approve", "Request Changes", "Quit", "Copy"])
+    XCTAssertEqual(card.bodyForTesting, "Plan ready", "the plan stands over the card; nothing names it twice")
+    let bar = try XCTUnwrap(card.answerButtonsForTesting)
+    XCTAssertEqual(bar.buttonTitlesForTesting, ["Quit", "Request Changes", "Approve"], "the default is last")
+    XCTAssertNotNil(bar.copyButton)
     XCTAssertEqual(bar.returnTitleForTesting, "Approve")
   }
 
@@ -558,7 +556,7 @@ final class PlanCardTests: XCTestCase {
 
   func testReturnNeverReachesQuit() throws {
     let card = card()
-    let bar = try XCTUnwrap(card.approvalBarForTesting)
+    let bar = try XCTUnwrap(card.answerButtonsForTesting)
     XCTAssertTrue(card.moveOptionFocus(by: 5))
     XCTAssertEqual(bar.returnTitleForTesting, "Request Changes")
     XCTAssertEqual(Self.plan().returnReachableCount, 2)
@@ -566,7 +564,7 @@ final class PlanCardTests: XCTestCase {
 
   func testEachButtonSendsItsOwnAnswer() throws {
     let card = card()
-    let bar = try XCTUnwrap(card.approvalBarForTesting)
+    let bar = try XCTUnwrap(card.answerButtonsForTesting)
     var sent: [[String]] = []
     card.onAnswer = { _, answer in sent.append(answer.values) }
 
@@ -582,7 +580,7 @@ final class PlanCardTests: XCTestCase {
 
   func testCopyCopiesThePlanAndAnswersNothing() throws {
     let card = card()
-    let bar = try XCTUnwrap(card.approvalBarForTesting)
+    let bar = try XCTUnwrap(card.answerButtonsForTesting)
     var sent: [[String]] = []
     card.onAnswer = { _, answer in sent.append(answer.values) }
     let pasteboard = NSPasteboard.general
@@ -592,7 +590,7 @@ final class PlanCardTests: XCTestCase {
       if let saved { pasteboard.setString(saved, forType: .string) }
     }
 
-    let copy = try XCTUnwrap(bar.copyButtonForTesting)
+    let copy = try XCTUnwrap(bar.copyButton)
     copy.performClick(nil)
 
     XCTAssertEqual(pasteboard.string(forType: .string), Self.markdown)
@@ -602,9 +600,9 @@ final class PlanCardTests: XCTestCase {
   func testAnEmptyPlanSaysSoAndKeepsItsAnswers() throws {
     let card = card(Self.plan(""))
     XCTAssertEqual(card.bodyForTesting, "No plan written yet")
-    let bar = try XCTUnwrap(card.approvalBarForTesting)
-    XCTAssertEqual(bar.buttonTitlesForTesting, ["Approve", "Request Changes", "Quit"])
-    XCTAssertNil(bar.copyButtonForTesting, "nothing to copy")
+    let bar = try XCTUnwrap(card.answerButtonsForTesting)
+    XCTAssertEqual(bar.buttonTitlesForTesting, ["Quit", "Request Changes", "Approve"])
+    XCTAssertNil(bar.copyButton, "nothing to copy")
   }
 
   func testWordsOnAPlanRequestChanges() {

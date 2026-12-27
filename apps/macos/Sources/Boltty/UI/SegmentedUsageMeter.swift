@@ -1,34 +1,17 @@
 import AppKit
 
-struct MeterLight: Equatable {
-  var sweep: CGFloat?
-  var glow: CGFloat = 0
-
-  static let none = MeterLight()
-}
-
 @MainActor
 final class MeterMotion {
   static let response = 0.7
-  static let sweepDelay = 0.35
-  static let sweepDuration = 1.3
-  static let sweepPause = 2.2
-  static let sweeps = 2
-  static let glowFrom = 0.8
-  static let glowPeriod = 2.2
-  static let glowResting: CGFloat = 0.45
 
   private(set) var shown: Double = 0
   private(set) var target: Double = 0
   private var velocity: Double = 0
-  private var sweepStart: CFTimeInterval?
   private var timer: Timer?
   private var lastTick: CFTimeInterval = 0
-  private var skipsGlowFrame = false
   private weak var window: NSWindow?
   private var occlusion: NSObjectProtocol?
   private var reducesMotion: Bool { MotionPreferences.reduceMotion }
-  var growsOnAppear = true
   let redraw: () -> Void
 
   init(redraw: @escaping () -> Void) {
@@ -37,28 +20,21 @@ final class MeterMotion {
 
   var isSettled: Bool { abs(shown - target) < 0.0005 && abs(velocity) < 0.0005 }
 
-  func set(_ used: Double) {
-    let used = min(max(used, 0), 1)
-    guard used != target else { return }
-    target = used
+  func set(_ share: Double) {
+    let share = min(max(share, 0), 1)
+    guard share != target else { return }
+    target = share
     if reducesMotion || !isVisible {
-      shown = used
+      shown = share
       velocity = 0
     }
     redraw()
     tickIfNeeded()
   }
 
-  func appear(now: CFTimeInterval = Motion.now) {
-    if growsOnAppear && !reducesMotion {
-      shown = 0
-      velocity = 0
-      sweepStart = now + Self.sweepDelay
-    } else {
-      shown = target
-      velocity = 0
-      sweepStart = nil
-    }
+  func appear() {
+    shown = reducesMotion ? target : 0
+    velocity = 0
     redraw()
     tickIfNeeded()
   }
@@ -99,43 +75,8 @@ final class MeterMotion {
     }
   }
 
-  func light(at now: CFTimeInterval = Motion.now) -> MeterLight {
-    MeterLight(sweep: sweep(at: now), glow: glow(at: now))
-  }
-
-  func sweep(at now: CFTimeInterval) -> CGFloat? {
-    guard let sweepStart, target > 0, now >= sweepStart else { return nil }
-    let lap = Self.sweepDuration + Self.sweepPause
-    let elapsed = now - sweepStart
-    guard elapsed < lap * Double(Self.sweeps - 1) + Self.sweepDuration else { return nil }
-    let into = elapsed.truncatingRemainder(dividingBy: lap)
-    guard into < Self.sweepDuration else { return nil }
-    let t = into / Self.sweepDuration
-    return CGFloat(t * t * (3 - 2 * t)) * 1.3 - 0.15
-  }
-
-  func glow(at now: CFTimeInterval) -> CGFloat {
-    guard target >= Self.glowFrom else { return 0 }
-    guard !reducesMotion else { return Self.glowResting }
-    let phase = (now / Self.glowPeriod).truncatingRemainder(dividingBy: 1)
-    return CGFloat(0.25 + 0.45 * (0.5 - 0.5 * cos(2 * .pi * phase)))
-  }
-
-  private func isSweeping(at now: CFTimeInterval) -> Bool {
-    guard let sweepStart else { return false }
-    let lap = Self.sweepDuration + Self.sweepPause
-    if now - sweepStart >= lap * Double(Self.sweeps - 1) + Self.sweepDuration {
-      self.sweepStart = nil
-      return false
-    }
-    return true
-  }
-
-  private var pulses: Bool { target >= Self.glowFrom && !reducesMotion }
-
   private func tickIfNeeded() {
-    guard timer == nil, isVisible else { return }
-    guard !isSettled || sweepStart != nil || pulses else { return }
+    guard timer == nil, isVisible, !isSettled else { return }
     lastTick = Motion.now
     let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.tick() }
@@ -148,18 +89,8 @@ final class MeterMotion {
     let now = Motion.now
     let delta = min(now - lastTick, 1.0 / 30.0)
     lastTick = now
-    let moving = !isSettled
-    if moving { step(delta) }
-    let sweeping = isSweeping(at: now)
-    guard moving || sweeping || pulses, isVisible else {
-      stopTicking()
-      redraw()
-      return
-    }
-    if !moving && !sweeping {
-      skipsGlowFrame.toggle()
-      if skipsGlowFrame { return }
-    }
+    guard !isSettled, isVisible else { return stopTicking() }
+    step(delta)
     redraw()
   }
 
@@ -174,16 +105,17 @@ final class MeterMotion {
   }
 }
 
+/// What is left of a plan's window, in the colour of how much that is.
 final class SegmentedUsageMeter: NSView {
+  private(set) lazy var motion = MeterMotion { [weak self] in self?.needsDisplay = true }
+  private(set) var ink = RingInk.idle
   var segments = 1 { didSet { if segments != oldValue { needsDisplay = true } } }
-  var used: Double = 0 { didSet { if used != oldValue { motion.set(used) } } }
-  var fill: NSColor = BolttyBrand.accent { didSet { needsDisplay = true } }
-  var track: NSColor = .quaternaryLabelColor { didSet { needsDisplay = true } }
-  var growsOnAppear: Bool {
-    get { motion.growsOnAppear }
-    set { motion.growsOnAppear = newValue }
+
+  func show(_ window: AgentUsageWindow) {
+    ink = LimitRing(left: window.leftPercent).ink
+    motion.set(Double(window.leftPercent) / 100)
+    needsDisplay = true
   }
-  private lazy var motion = MeterMotion { [weak self] in self?.needsDisplay = true }
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -193,14 +125,10 @@ final class SegmentedUsageMeter: NSView {
   }
 
   override func draw(_ dirtyRect: NSRect) {
-    Self.draw(
-      in: bounds, segments: segments, used: motion.shown, fill: fill, track: track,
-      light: motion.light())
+    Self.draw(in: bounds, segments: segments, share: motion.shown, fill: ink.fill, track: ink.track)
   }
 
-  static func draw(
-    in rect: NSRect, segments: Int, used: Double, fill: NSColor, track: NSColor, light: MeterLight = .none
-  ) {
+  static func draw(in rect: NSRect, segments: Int, share: Double, fill: NSColor, track: NSColor) {
     guard let context = NSGraphicsContext.current?.cgContext else { return }
     let shapes = UsageSegments.rects(in: rect, count: segments).map { piece in
       CGPath(
@@ -212,7 +140,7 @@ final class SegmentedUsageMeter: NSView {
       context.addPath(shape)
       context.fillPath()
     }
-    let fraction = CGFloat(min(max(used, 0), 1))
+    let fraction = CGFloat(min(max(share, 0), 1))
     guard fraction > 0.001 else { return }
     let reach = max(rect.width * fraction, rect.height)
     let run = CGPath(
@@ -225,36 +153,18 @@ final class SegmentedUsageMeter: NSView {
     context.clip()
     context.setFillColor(fill.cgColor)
     context.fill(rect)
-    if let sweep = light.sweep, let band = bandGradient {
-      let width = max(rect.height * sweepThickness, sweepMinimum)
-      let centre = rect.minX + reach * sweep
-      context.drawLinearGradient(
-        band,
-        start: CGPoint(x: centre - width / 2, y: rect.midY),
-        end: CGPoint(x: centre + width / 2, y: rect.midY),
-        options: [])
-    }
-    if light.glow > 0, let glow = glowGradient(light.glow) {
-      let tip = CGPoint(x: rect.minX + reach - rect.height / 2, y: rect.midY)
-      context.drawRadialGradient(
-        glow, startCenter: tip, startRadius: 0, endCenter: tip,
-        endRadius: rect.height * glowReach, options: [])
-    }
     context.restoreGState()
   }
 
   static func drawRing(
     center: NSPoint, radius: CGFloat, stroke: CGFloat, flipped: Bool,
-    used: Double, fill: NSColor, track: NSColor, light: MeterLight = .none
+    share: Double, fill: NSColor, track: NSColor
   ) {
     guard let context = NSGraphicsContext.current?.cgContext else { return }
     let circumference = 2 * .pi * radius
     let visualTop: CGFloat = flipped ? -.pi / 2 : .pi / 2
     let turn: CGFloat = flipped ? 1 : -1
     func angle(_ along: CGFloat) -> CGFloat { visualTop + turn * along / radius }
-    func point(_ along: CGFloat) -> CGPoint {
-      CGPoint(x: center.x + radius * cos(angle(along)), y: center.y + radius * sin(angle(along)))
-    }
 
     context.setFillColor(track.cgColor)
     context.addPath(CGPath(
@@ -262,7 +172,7 @@ final class SegmentedUsageMeter: NSView {
       transform: nil
     ).copy(strokingWithWidth: stroke, lineCap: .butt, lineJoin: .round, miterLimit: 1))
     context.fillPath()
-    let fraction = CGFloat(min(max(used, 0), 1))
+    let fraction = CGFloat(min(max(share, 0), 1))
     guard fraction > 0.001 else { return }
     let reach = max(circumference * fraction, stroke)
     let arc = CGMutablePath()
@@ -283,59 +193,6 @@ final class SegmentedUsageMeter: NSView {
     context.fill(CGRect(
       x: center.x - radius - stroke, y: center.y - radius - stroke,
       width: 2 * (radius + stroke), height: 2 * (radius + stroke)))
-    if let sweep = light.sweep {
-      let width = max(stroke * sweepThickness, sweepMinimum)
-      let centre = reach * sweep
-      let steps = max(Int((width / ringSweepStep).rounded(.up)), 1)
-      let step = width / CGFloat(steps)
-      let outer = radius + stroke
-      context.setShouldAntialias(false)
-      for index in 0..<steps {
-        let from = centre - width / 2 + CGFloat(index) * step
-        let t = (CGFloat(index) + 0.5) / CGFloat(steps)
-        let path = CGMutablePath()
-        path.move(to: center)
-        path.addArc(
-          center: center, radius: outer, startAngle: angle(from), endAngle: angle(from + step), clockwise: !flipped)
-        path.closeSubpath()
-        context.setFillColor(NSColor.white.withAlphaComponent(sweepPeak * bandProfile(t)).cgColor)
-        context.addPath(path)
-        context.fillPath()
-      }
-      context.setShouldAntialias(true)
-    }
-    if light.glow > 0, let glow = glowGradient(light.glow) {
-      let tip = point(reach - stroke / 2)
-      context.drawRadialGradient(
-        glow, startCenter: tip, startRadius: 0, endCenter: tip,
-        endRadius: stroke * glowReach, options: [])
-    }
     context.restoreGState()
-  }
-
-  static let sweepThickness: CGFloat = 5
-  static let sweepMinimum: CGFloat = 10
-  static let sweepPeak: CGFloat = 0.6
-  static let glowReach: CGFloat = 2.6
-  static let ringSweepStep: CGFloat = 0.5
-  static let bandStops = 16
-
-  static func bandProfile(_ t: CGFloat) -> CGFloat {
-    let t = min(max(t, 0), 1)
-    return 0.5 - 0.5 * cos(2 * .pi * t)
-  }
-
-  private static let bandGradient: CGGradient? = {
-    let locations = (0...bandStops).map { CGFloat($0) / CGFloat(bandStops) }
-    let colors = locations.map { NSColor.white.withAlphaComponent(sweepPeak * bandProfile($0)).cgColor }
-    return CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray, locations: locations)
-  }()
-
-  private static func glowGradient(_ strength: CGFloat) -> CGGradient? {
-    let colors = [
-      NSColor.white.withAlphaComponent(strength).cgColor,
-      NSColor.white.withAlphaComponent(0).cgColor,
-    ]
-    return CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray, locations: [0, 1])
   }
 }

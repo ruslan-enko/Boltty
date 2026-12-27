@@ -299,10 +299,11 @@ final class ConversationEngine: ObservableObject {
     return options
   }
 
-  func refreshUsage(force: Bool = false) async {
+  func refreshUsage(force: Bool = false, of only: String? = nil) async {
     let now = Date()
     let due = Set(registry.ready.map(\.provider.rawValue).filter(routing.isEnabled).filter { providerID in
-      force || usageStale.contains(providerID)
+      guard only == nil || providerID == only else { return false }
+      return force || usageStale.contains(providerID)
         || usageTriedAt[providerID].map { now.timeIntervalSince($0) >= Self.usageRefreshInterval } ?? true
     })
     guard !due.isEmpty else { return }

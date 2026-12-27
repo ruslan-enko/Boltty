@@ -29,6 +29,23 @@ final class ChatPickerTests: XCTestCase {
     XCTAssertEqual(withCurrent.selectedID, older.id)
   }
 
+  func testAChoiceIsThePersonsOnceWalkedToOrPointedAt() {
+    let a = BolttyAISessionItem.row("a")
+    let b = BolttyAISessionItem.row("b")
+    var picker = picker([a, b])
+    picker.open()
+    XCTAssertTrue(picker.isFirstChoice)
+    XCTAssertNotNil(picker.move(by: 1, pointer: still))
+    XCTAssertFalse(picker.isFirstChoice)
+
+    picker.close()
+    picker.open()
+    XCTAssertTrue(picker.isFirstChoice)
+    XCTAssertTrue(picker.hover(.chat(a.id), pointer: CGPoint(x: 40, y: 40)))
+    XCTAssertFalse(picker.isFirstChoice)
+    XCTAssertFalse(picker.hover(.chat(a.id), pointer: CGPoint(x: 41, y: 40)))
+  }
+
   func testAnOpenListHoldsItsOrderAndANewChatComesFirst() {
     let a = BolttyAISessionItem.row("a")
     let b = BolttyAISessionItem.row("b")
@@ -67,7 +84,8 @@ final class ChatPickerTests: XCTestCase {
     XCTAssertNil(picker.move(by: -1, pointer: still))
     XCTAssertEqual(picker.move(by: 10, pointer: still), .chat(rows[3].id))
     XCTAssertNil(picker.move(by: 1, pointer: still))
-    XCTAssertEqual(picker.highlight(at: 0, pointer: still)?.id, rows[0].id)
+    XCTAssertEqual(picker.moveToEnd(last: false, pointer: still), .chat(rows[0].id))
+    XCTAssertEqual(picker.moveToEnd(last: true, pointer: still), .chat(rows[3].id))
     XCTAssertNil(picker.selectedFolder)
   }
 
@@ -86,9 +104,9 @@ final class ChatPickerTests: XCTestCase {
     picker.toggleFolder(homeFolder)
     XCTAssertEqual(picker.selectedFolder, homeFolder, "folding keeps its heading chosen")
     XCTAssertEqual(picker.stops.last, .folder(homeFolder))
-    XCTAssertTrue(picker.hover(work.id, pointer: CGPoint(x: 40, y: 40)))
+    XCTAssertTrue(picker.hover(.chat(work.id), pointer: CGPoint(x: 40, y: 40)))
     XCTAssertNil(picker.selectedFolder)
-    XCTAssertTrue(picker.hoverFolder(workFolder, pointer: CGPoint(x: 50, y: 50)))
+    XCTAssertTrue(picker.hover(.folder(workFolder), pointer: CGPoint(x: 50, y: 50)))
     XCTAssertEqual(picker.selectedStop, .folder(workFolder))
   }
 
@@ -138,10 +156,10 @@ final class ChatPickerTests: XCTestCase {
     picker.open()
     _ = picker.move(by: 1, pointer: still)
     XCTAssertTrue(picker.hoverIsQuiet)
-    XCTAssertFalse(picker.hover(a.id, pointer: still))
+    XCTAssertFalse(picker.hover(.chat(a.id), pointer: still))
     XCTAssertEqual(picker.selectedID, b.id)
 
-    XCTAssertTrue(picker.hover(a.id, pointer: CGPoint(x: 40, y: 10)))
+    XCTAssertTrue(picker.hover(.chat(a.id), pointer: CGPoint(x: 40, y: 10)))
     XCTAssertFalse(picker.hoverIsQuiet)
     XCTAssertEqual(picker.selectedID, a.id)
   }

@@ -177,7 +177,6 @@ private struct SettingsSidebarRow: View {
           .foregroundStyle(.secondary)
           .accessibilityHidden(true)
         Text(page.title)
-          .fontWeight(isSelected ? .semibold : .regular)
           .foregroundStyle(.primary)
         Spacer(minLength: 0)
       }

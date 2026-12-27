@@ -456,6 +456,47 @@ final class AgentPaletteViewTests: XCTestCase {
     motion.settle()
   }
 
+  func testTheMenuBarOpensTheListOnItsPageFromTheFirstScreenAndFromAChat() {
+    let view = makeView()
+    let chat = BolttyAISessionItem.row("First")
+    view.setSessions([chat], activeSessionID: nil)
+    view.openList(on: .automations)
+    XCTAssertTrue(view.isShowingSessions)
+    XCTAssertEqual(view.chatList.picker.page, .automations)
+
+    view.openList(on: .now)
+    XCTAssertEqual(view.chatList.picker.page, .now, "with the list open only the page turns")
+
+    view.closeSwitcher()
+    view.enterAddressing(BolttyAISessionPreview(id: chat.id, title: "First", agent: .claude, state: .finished, body: "Done."))
+    view.openList(on: .automations)
+    XCTAssertNil(view.addressedSessionID)
+    XCTAssertEqual(view.chatList.picker.page, .automations)
+  }
+
+  func testAnEmptyAutomationsPageOffersTilesAndTheArrowsWalkThem() {
+    let view = makeView()
+    var started: [String] = []
+    view.onListEvent = { if case let .startSuggestion(suggestion) = $0 { started.append(suggestion.id) } }
+    view.setSessions([.row("First")], activeSessionID: nil)
+    view.openList(on: .automations)
+    XCTAssertEqual(tiles(in: view.chatList).count, AutomationSuggestion.all.count)
+
+    view.chatList.stepPage(by: 1)
+    XCTAssertEqual(view.chatList.picker.selectedStop, .suggestion(AutomationSuggestion.all[1].id))
+    XCTAssertTrue(tiles(in: view.chatList)[2].accessibilityPerformPress())
+    XCTAssertEqual(started, [AutomationSuggestion.all[2].id])
+
+    view.chatList.stepPage(by: -1)
+    view.chatList.stepPage(by: -1)
+    XCTAssertEqual(view.chatList.picker.page, .chats, "past the first tile ← turns the page")
+    XCTAssertTrue(tiles(in: view.chatList).isEmpty)
+  }
+
+  private func tiles(in view: NSView) -> [HistorySuggestionTile] {
+    view.subviews.flatMap { ($0 as? HistorySuggestionTile).map { [$0] } ?? tiles(in: $0) }
+  }
+
   func testEscapeReturnsToTheChosenRowThenToPrompt() {
     let view = makeView()
     let rows: [BolttyAISessionItem] = [.row("First"), .row("Second")]
@@ -1617,7 +1658,7 @@ final class AgentPaletteViewTests: XCTestCase {
     let ring = view.planRingForTesting
     view.setContext(AgentContextUsage(usedTokens: 20_000, limitTokens: 200_000), canCompact: true)
     view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(ring.detailForTesting.contains("Chat context: 10% used"))
+    XCTAssertTrue(ring.detailForTesting.contains("Chat context: 90% left"))
     XCTAssertFalse(ring.offersCompactForTesting)
     view.setContext(AgentContextUsage(usedTokens: 160_000, limitTokens: 200_000), canCompact: false)
     XCTAssertFalse(ring.offersCompactForTesting)
@@ -1787,7 +1828,7 @@ final class AgentPaletteViewTests: XCTestCase {
     view.layoutSubtreeIfNeeded()
     XCTAssertTrue(view.isModelChipVisibleForTesting)
     let button = view.modelChipButtonForTesting
-    XCTAssertEqual(button.titleForTesting, "Opus · High")
+    XCTAssertEqual(button.titleForTesting, "Opus  High")
     XCTAssertEqual(button.restingTint, ComposerControlGroup.footInk)
     XCTAssertEqual(button.helpShortcut, "⇧⌘M")
     let field = view.promptCapsuleFrameForTesting

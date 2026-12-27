@@ -4,27 +4,47 @@ What changed from release to release. The newest is at the top.
 
 ## Unreleased
 
-- On Auto, the panel follows the Mac as it turns dark or light: no bright line along its
-  top and foot, and no light boxes under white words in permission and failure cards.
-- The app icons are drawn anew: flat and in one colour, like Boltty's own. Each agent you
-  have switched on has one, in its face's shape and colour, and it changes by itself when
-  you give the agent another face.
-- A chosen icon is worn everywhere: the Dock, Finder, Spotlight and, after you next log
-  in, notifications. It follows the Mac's icon style, clear and tinted too.
-- The faces' shapes have new names: Halushka, Malva, Kovbaska, Pampuh, Vushko and Haika.
+- What a chat tells you is a card with one colour, dark on the dark theme and white on the light one: a permission, a
+  question, a plan, a failure, a used-up limit, a queued message, work in the background. Most
+  are one line with their buttons beside the words.
+- The dark theme is darker, and what is behind the panel shows through the glass toward its
+  foot. The light one is a touch greyer, so white cards stand out on it.
+- A used-up limit shows how much of the wait is left as a row of ticks, with the time beside
+  its buttons.
+- A ring stands only where something is measured, and a face wears a sign only when its chat
+  asks, failed or is done.
+- Fewer words everywhere: a row says one thing once, a failure says what to do and no more,
+  and each thing has one name. Folders, steps and changed files show that they open before
+  you point at them.
+- The meters of a plan's limits no longer shine or pulse.
 - The face by the notch is a small island now, as on an iPhone. While an agent works it is a
-  drop no larger than a menu bar icon, with a ring round its face: the steps of its plan, or
-  what it has done so far. The ring turns orange when a chat waits for you, green when it is
-  done, red when it failed.
+  drop no larger than a menu bar icon, with a ring round its face that shows how much of its
+  plan is done. The ring turns orange when a chat waits for you, green when it is done, red
+  when it failed.
 - When a chat is done or needs you, the drop runs into the notch and the notch grows into a
   card. A command you can read whole is allowed or denied right there, a short question is
   answered there, and a used-up plan counts down to its reset.
 - Resting the pointer on the notch opens it: the plan, how much of the limit and the context
-  is used, files changed and commands run. Several chats stand as a ring each. A press opens
+  is left, and what the agent does now. Several chats stand as a ring each. A press opens
   the chat. On a Mac with no notch it stands in the middle of the menu bar.
 - It keeps out of the way: the pointer in the menu bar sends it into the notch, and a card
   stands for five seconds and never comes up under the pointer.
 - Settings › General › While Agents Work switches it off.
+- The Automations page shows each automation in its agent's ring: how long until it runs
+  again, how far it is while it works, and what it said the last time. What asks or failed
+  stands first. The arrow keys walk the page, Return opens the chat, and Space switches an
+  automation off or on.
+- Ready-made automations are tiles on that page: a name, when it runs, and a plus.
+- One colour means one thing everywhere: blue works, orange needs you, green is done, red
+  failed. The colours are chosen for the light and the dark theme apart.
+- The list's tabs say what is new before you open them: how many chats want you, and how
+  soon the next automation runs.
+- At the foot of the list stands every agent in a ring of how much of its limit is left; the
+  numbers are on its help tag. Settings and the composer show what is left, too. A limit's
+  colour runs from green through yellow and orange to red as it is used.
+- The menu bar's menu says what goes on: the chats that ask, work or are done, each with a
+  mark of its state, and when the next automation runs. It opens Boltty AI and switches the agents by
+  the notch. The limits are no longer in it.
 - A chat started right after Boltty opens shows its steps and its end at once. Before, they
   waited until every agent's list of models had been read.
 - A message that never reached the agent is back in the composer, as its card says, and Retry
@@ -32,6 +52,14 @@ What changed from release to release. The newest is at the top.
 - Boltty no longer opens Antigravity's sign-in page in the browser by itself. It did when it
   read the plan's limits while you were signed out or the network was down.
 - An agent switched off in Settings › Agents is no longer asked for its limits.
+- The app icons are drawn anew: flat and in one colour, like Boltty's own. Each agent you
+  have switched on has one, in its face's shape and colour, and it changes by itself when
+  you give the agent another face.
+- A chosen icon is worn everywhere: the Dock, Finder, Spotlight and, after you next log
+  in, notifications. It follows the Mac's icon style, clear and tinted too.
+- The faces' shapes have new names: Halushka, Malva, Kovbaska, Pampuh, Vushko and Haika.
+- On Auto, the panel follows the Mac as it turns dark or light: no bright line along its
+  top and foot, and no light boxes under white words in permission and failure cards.
 
 ## 0.28.0
 

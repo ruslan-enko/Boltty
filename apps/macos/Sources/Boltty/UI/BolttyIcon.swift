@@ -33,7 +33,6 @@ enum BolttyIcon: String, CaseIterable {
   case expand
   case undo
   case undoCircle = "undo-circle"
-  case stopCircle = "stop-circle"
   case circle
   case clock
   case circleDashed = "circle-dashed"
@@ -51,6 +50,8 @@ enum BolttyIcon: String, CaseIterable {
   case speakingPerson = "speaking-person"
   case region
   case sparkles
+  case agent
+  case slash
   case film
   case photo
   case sort
@@ -65,6 +66,25 @@ enum BolttyIcon: String, CaseIterable {
   case keyControl = "key-control"
   case keyDelete = "key-delete"
   case keyTab = "key-tab"
+  case solidLock = "solid-lock"
+  case solidAlert = "solid-alert"
+  case solidQuestion = "solid-question"
+  case solidPlan = "solid-plan"
+  case solidTerminal = "solid-terminal"
+  case solidCheck = "solid-check"
+  case solidThinking = "solid-thinking"
+  case solidMagnifier = "solid-magnifier"
+  case solidDoc = "solid-doc"
+  case solidFolder = "solid-folder"
+  case solidPerson = "solid-person"
+  case solidPower = "solid-power"
+  case solidArrowUp = "solid-arrow-up"
+  case solidLink = "solid-link"
+  case solidPencil = "solid-pencil"
+  case solidAgent = "solid-agent"
+  case solidHourglass = "solid-hourglass"
+  case solidClock = "solid-clock"
+  case solidStop = "solid-stop"
 
   static func disclosure(isOpen: Bool) -> BolttyIcon { isOpen ? .chevronDown : .chevronRight }
 
@@ -80,6 +100,24 @@ enum BolttyIcon: String, CaseIterable {
     image.isTemplate = true
     image.accessibilityDescription = description
     return image
+  }
+
+  /// Drawn whole, for a disc of colour.
+  var isSolid: Bool { rawValue.hasPrefix("solid-") }
+
+  /// A stroke 0.4 heavier: on a small disc of colour the plain one is lost.
+  func heavyImage(size: CGFloat) -> NSImage? {
+    guard let template = image(size: size) else { return nil }
+    let made = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+      for turn in 0..<8 {
+        let angle = CGFloat(turn) * .pi / 4
+        template.draw(
+          in: rect.offsetBy(dx: 0.2 * cos(angle), dy: 0.2 * sin(angle)), from: .zero, operation: .sourceOver, fraction: 1)
+      }
+      return true
+    }
+    made.isTemplate = true
+    return made
   }
 
   func image(size: CGFloat, nudgedLeft nudge: CGFloat, description: String? = nil) -> NSImage? {

@@ -159,7 +159,7 @@ struct AgentInstallation: Identifiable, Equatable, Sendable {
   var statusText: String {
     switch availability {
     case let .available(version):
-      return version.map { String(localized: "Ready · \(Self.displayVersion($0))") } ?? String(localized: "Ready")
+      return version.map { String(localized: "Version \(Self.displayVersion($0))") } ?? String(localized: "Ready")
     case .notInstalled:
       return String(localized: "Not installed")
     case let .needsLogin(detail):

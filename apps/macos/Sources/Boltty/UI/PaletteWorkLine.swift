@@ -11,7 +11,6 @@ final class PaletteWorkLine: NSView {
     var fact = NSAttributedString()
     var opens = true
     var isOpen = false
-    var keepsChevron = true
     var opensBelow = false
   }
 
@@ -76,17 +75,7 @@ final class PaletteWorkLine: NSView {
     words.textColor = button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
     glyph.contentTintColor = lit && content.iconInk == PaletteInk.secondary ? PaletteInk.primary : content.iconInk
     chevron.ink = lit ? PaletteInk.primary : PaletteInk.tertiary
-    let shown = content.opens && (content.keepsChevron || content.isOpen || lit)
-    let alpha: CGFloat = shown ? 1 : 0
-    guard chevron.alphaValue != alpha else { return }
-    guard window?.isVisible == true else {
-      chevron.alphaValue = alpha
-      return
-    }
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = M.hoverFadeDuration
-      chevron.animator().alphaValue = alpha
-    }
+    chevron.isHidden = !content.opens
   }
 
   @objc private func pressed() { onPress?() }

@@ -34,15 +34,15 @@ final class ChatProgressTests: XCTestCase {
   func testAPlansShareIsTheStepsDoneInItsLatestList() {
     let transcript = turn([plan([.inProgress, .pending]), plan([.completed, .completed, .inProgress, .pending])])
     let ring = ring(chat(.working), transcript)
-    XCTAssertEqual(ring?.share, 0.5)
+    XCTAssertEqual(ring?.share, .part(0.5))
     XCTAssertEqual(ring?.words(), "2 of 4")
-    XCTAssertEqual(ring?.tone, .working(.claude))
+    XCTAssertEqual(ring?.tone, .working)
   }
 
   func testWorkWithNoPlanClaimsNoShareAndSaysItsTime() {
     let ring = ring(chat(.working), turn([]))
     XCTAssertNotNil(ring)
-    XCTAssertNil(ring?.share)
+    XCTAssertNil(ring?.drawn(), "with nothing measured there is no ring to draw")
     XCTAssertEqual(ring?.words(now: start.addingTimeInterval(41)), "0:41")
   }
 
@@ -57,8 +57,8 @@ final class ChatProgressTests: XCTestCase {
     let transcript = turn([plan([.completed, .completed, .completed, .pending])], ended: start, failure: busy)
     let shown = ring(chat(.failed, unread: true), transcript)
     XCTAssertEqual(shown?.tone, .failed)
-    XCTAssertEqual(shown?.share, 0.75)
-    XCTAssertEqual(ChatProgress.of(chat(.failed, unread: true), transcript).reason, "Servers are busy")
+    XCTAssertEqual(shown?.share, .part(0.75))
+    XCTAssertEqual(ChatProgress.of(chat(.failed, unread: true), transcript).why, .busy)
     XCTAssertNil(ring(chat(.failed), transcript))
   }
 
@@ -68,17 +68,23 @@ final class ChatProgressTests: XCTestCase {
     let shown = ring(chat(.rateLimited, unread: true), transcript)
     XCTAssertEqual(shown?.tone, .waiting)
     XCTAssertEqual(shown?.words(), "49m")
+    XCTAssertEqual(shown?.beat, 20, "a countdown goes on by itself")
   }
 
-  func testAFinishedTurnSaysHowLongItTookAndWhatItChanged() {
+  func testACountdownRunsOutOverItsPeriod() {
+    let share = ChatRing.Share.left(from: start, to: start.addingTimeInterval(100))
+    let ring = ChatRing(tone: .idle, share: share, icon: .clock, figure: RowFigure(.left(until: start), .words("")))
+    XCTAssertEqual([0, 75, 500].map { ring.drawn(now: start.addingTimeInterval($0)) }, [1, 0.25, 0])
+  }
+
+  func testAFinishedTurnSaysWhatItChanged() {
     let edit = AgentActivity(
       id: "e", name: "Edit", state: .completed, files: ["/tmp/a.swift"],
       diff: FileDiff(lines: "+a", added: 3, removed: 1), kind: .edit)
     let command = AgentActivity(id: "c", name: "Bash", state: .completed, kind: .command)
     let progress = ChatProgress.of(
       chat(.idle, unread: true), turn([.activity(edit), .activity(command)], ended: start.addingTimeInterval(68)))
-    XCTAssertEqual(progress.seconds, 68)
-    XCTAssertEqual([progress.added, progress.removed, progress.files, progress.commands], [3, 1, 1, 1])
+    XCTAssertEqual([progress.added, progress.removed, progress.files], [3, 1, 1])
   }
 
   func testAQuietChatHasNoRing() {

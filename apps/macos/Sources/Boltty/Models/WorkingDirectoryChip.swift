@@ -49,11 +49,7 @@ struct WorkingDirectoryChip: Equatable, Sendable {
   }
 
   var shortPath: String {
-    if isHome { return String(localized: "Home") }
-    let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
-    let home = WorkingDirectoryResolver.homeDirectoryPath
-    guard trimmed.hasPrefix(home + "/") else { return trimmed }
-    return "~" + trimmed.dropFirst(home.count)
+    isHome ? String(localized: "Home") : ChatFolder.shortPath(path)
   }
 
   var accessibilityLabel: String {

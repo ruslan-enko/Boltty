@@ -599,9 +599,9 @@ final class AgentPaletteControllerTests: XCTestCase {
     let asker = chatMaking(conversations)
     _ = try openRegionChat(controller, view, asker: asker)
 
-    asker.onNotice?("Claude Code's limit is used up · Codex answers", false)
+    asker.onNotice?("Claude Code's limit is used up. Codex answers.", false)
 
-    XCTAssertEqual(view.visibleErrorForTesting, "Claude Code's limit is used up · Codex answers")
+    XCTAssertEqual(view.visibleErrorForTesting, "Claude Code's limit is used up. Codex answers.")
   }
 
   func testARegionOverAnOpenChatIsACardInItsComposer() throws {
@@ -1574,7 +1574,7 @@ final class BolttyAIBusyQueueTests: XCTestCase {
     defer { controller.hide() }
     controller.addressConversation(id)
     let panel = try view(controller)
-    let bar = try XCTUnwrap(panel.previewCardForTesting.approvalBarForTesting)
+    let bar = try XCTUnwrap(panel.previewCardForTesting.answerButtonsForTesting)
 
     panel.field.setDraft(PromptDraft("smaller steps"))
     bar.pressForTesting(1)

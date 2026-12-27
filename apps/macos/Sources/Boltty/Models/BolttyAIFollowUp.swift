@@ -45,8 +45,8 @@ enum BolttyAIFollowUp {
     switch reported {
     case .blocked: String(localized: "Waiting for you")
     case .running: String(localized: "Working")
-    case .finished: String(localized: "Finished")
-    case .failed: String(localized: "Failed")
+    case .finished: RowFigure.done
+    case .failed: RowFigure.failed
     case nil: String(localized: "Running")
     }
   }
@@ -59,7 +59,7 @@ struct BolttyAIModelChip: Equatable, Sendable {
   var isGone = false
   var help: String
 
-  var title: String { [name, effort, mode].compactMap { $0 }.joined(separator: " · ") }
+  var title: String { [name, effort, mode].compactMap { $0 }.joined(separator: ", ") }
 }
 
 struct BolttyAIModelMenu: Equatable, Sendable {
@@ -99,6 +99,8 @@ struct BolttyAISessionPreview: Equatable, Sendable {
   var nextAgent: AgentId? = nil
   var canResume = false
   var resumesAt: Date? = nil
+  /// How long the spent window lasts, so what is left of it can be drawn.
+  var limitWindow: TimeInterval? = nil
   var repetition: AutomationRepetition? = nil
   var canUndo = false
   var canBranch = false

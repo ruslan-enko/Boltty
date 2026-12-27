@@ -185,9 +185,9 @@ final class NotchMotion: NSObject {
     speed.seats[id] = pace
   }
 
-  private static let cuts: [WritableKeyPath<NotchPose.Seat, CGFloat> & Sendable] = [\.span, \.gap, \.ticks]
-  private static let shades: [WritableKeyPath<NotchPose.Seat, CGFloat> & Sendable] = [\.shows, \.bead, \.label]
-  private static let sizes: [WritableKeyPath<NotchPose.Seat, CGFloat> & Sendable] = [\.x, \.y, \.face, \.ring, \.span]
+  private static let cuts: [WritableKeyPath<NotchPose.Seat, CGFloat> & Sendable] = [\.span, \.badge]
+  private static let shades: [WritableKeyPath<NotchPose.Seat, CGFloat> & Sendable] = [\.shows, \.bead]
+  private static let sizes: [WritableKeyPath<NotchPose.Seat, CGFloat> & Sendable] = [\.x, \.y, \.face, \.ring, \.span, \.badge]
 
   private var isAtRest: Bool {
     func still(_ value: CGFloat, _ goal: CGFloat, _ speed: CGFloat, _ near: CGFloat) -> Bool {
@@ -200,7 +200,7 @@ final class NotchMotion: NSObject {
     return target.seats.allSatisfy { id, goal in
       guard let seat = pose.seats[id], let pace = speed.seats[id] else { return true }
       return Self.sizes.allSatisfy { still(seat[keyPath: $0], goal[keyPath: $0], pace[keyPath: $0], 0.1) }
-        && (Self.shades + [\.ticks]).allSatisfy { still(seat[keyPath: $0], goal[keyPath: $0], pace[keyPath: $0], 0.01) }
+        && Self.shades.allSatisfy { still(seat[keyPath: $0], goal[keyPath: $0], pace[keyPath: $0], 0.01) }
         && still(seat.line, goal.line, pace.line, 0.02)
     }
   }

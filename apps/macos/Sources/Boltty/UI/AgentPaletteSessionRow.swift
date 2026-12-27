@@ -13,7 +13,9 @@ final class BolttyAISessionRowView: NSView {
     var snippet: String?
     var folder: String?
     var query: String?
-    var facts: [HistoryNowFact] = []
+    var figure: RowFigure?
+    /// Its step says it all: no word stands at the end.
+    var saysWhy = false
     var retries = false
   }
 
@@ -40,7 +42,7 @@ final class BolttyAISessionRowView: NSView {
   private let face: ChatRingFaceView
   private let titleMark = SearchMarkView()
   private let besideMark = SearchMarkView()
-  private var factViews: [HistoryNowFactView] = []
+  private var figureView: RowFigureView?
   private var retryButton: GlassPillLabelButton?
   private(set) var beside = Beside()
   private let region = NSView()
@@ -55,8 +57,8 @@ final class BolttyAISessionRowView: NSView {
   var ring: ChatRing? { face.ring }
   var liveFace: MascotNSView? { face.liveFace }
 
-  static func height(_ style: Style) -> CGFloat {
-    style == .list ? AgentPaletteMetrics.resultsRowHeight : HistoryListMetrics.nowRowHeight
+  nonisolated static func height(_ style: Style) -> CGFloat {
+    style == .list ? AgentPaletteMetrics.resultsRowHeight : HistoryListMetrics.ringRowHeight
   }
 
   private var corner: CGFloat {
@@ -84,13 +86,12 @@ final class BolttyAISessionRowView: NSView {
     for (label, size, weight) in [
       (titleLabel, M.resultsTitleFontSize, NSFont.Weight.regular),
       (besideLabel, M.typeMeta, .regular),
-      (stateLabel, M.typeMeta, .semibold),
+      (stateLabel, M.typeMeta, .regular),
     ] {
       label.font = roundedAppFont(size: size, weight: weight)
       label.lineBreakMode = .byTruncatingTail
       background.addSubview(label)
     }
-    stateLabel.font = roundedAppFont(size: M.typeMeta, weight: .semibold).withMonospacedDigits
     titleLabel.textColor = M.historyRowRestingInk
     besideLabel.textColor = PaletteInk.secondary
     besideLabel.setAccessibilityElement(false)
@@ -195,24 +196,14 @@ final class BolttyAISessionRowView: NSView {
       let size = retryButton.intrinsicContentSize
       retryButton.frame = NSRect(
         x: right - size.width, y: ((pill.height - size.height) / 2).rounded(), width: size.width, height: size.height)
-      right = retryButton.frame.minX - H.factGap
+      right = retryButton.frame.minX - H.figureGap
     }
-    let wanted = min(PaletteChangeSummaryView.fullWidth(of: titleLabel), H.nowWidestTitle)
-    var room = right
-    for (index, view) in factViews.enumerated().reversed() {
-      let width = view.width
-      let fits = room - width - H.factGap - leading >= wanted
-      view.isHidden = !fits
-      guard fits else {
-        for earlier in factViews[..<index] { earlier.isHidden = true }
-        break
-      }
-      view.frame = NSRect(
-        x: room - width, y: ((pill.height - HistoryNowFactView.height) / 2).rounded(),
-        width: width, height: HistoryNowFactView.height)
-      room -= width + H.factGap
+    if let figureView {
+      let width = figureView.width
+      figureView.frame = NSRect(x: right - width, y: 0, width: width, height: pill.height)
+      if width > 0 { right -= width + H.figureGap }
     }
-    let width = max(0, room - leading)
+    let width = max(0, right - leading)
     let title = ceil(titleLabel.intrinsicContentSize.height)
     guard !besideLabel.isHidden else {
       return place(titleLabel, x: leading, width: width, middle: middle)
@@ -253,21 +244,21 @@ final class BolttyAISessionRowView: NSView {
   }
 
   private var titleFont: NSFont {
-    let weight: NSFont.Weight = item.hasUnread || style == .now ? .semibold : ring == nil ? .regular : .medium
+    let weight: NSFont.Weight = item.hasUnread || style == .now || ring != nil ? .semibold : .regular
     return roundedAppFont(size: M.resultsTitleFontSize, weight: weight)
   }
 
   private func syncState() {
     let ring = face.ring
-    let words = ring?.words() ?? beside.folder ?? ""
+    let words = beside.saysWhy ? "" : ring?.words() ?? beside.folder ?? ""
     stateLabel.isHidden = style == .now || words.isEmpty
     if stateLabel.stringValue != words {
       if stateLabel.stringValue.count != words.count { needsLayout = true }
       stateLabel.stringValue = words
     }
-    stateLabel.textColor = ring.map { RingInk.of($0.tone).words } ?? PaletteInk.tertiary
+    stateLabel.textColor = ring == nil ? PaletteInk.tertiary : PaletteInk.primary
     stateLabel.font = ring == nil
-      ? roundedAppFont(size: M.typeMeta) : roundedAppFont(size: M.typeMeta, weight: .semibold).withMonospacedDigits
+      ? roundedAppFont(size: M.typeMeta) : roundedAppFont(size: M.typeSecondary, weight: .semibold).withMonospacedDigits
   }
 
   func setBeside(_ next: Beside) {
@@ -278,27 +269,26 @@ final class BolttyAISessionRowView: NSView {
     besideLabel.isHidden = words.isEmpty
     besideLabel.textColor = next.snippet == nil ? PaletteInk.secondary : PaletteInk.tertiary
     syncState()
-    syncFacts(next.facts)
+    syncFigure(next.figure)
     syncRetry(next.retries)
     setAccessibilityLabel(accessibilityText)
     needsLayout = true
   }
 
-  private func syncFacts(_ facts: [HistoryNowFact]) {
-    let started = item.progress.startedAt
-    var kept = factViews
-    factViews = facts.map { fact in
-      if let index = kept.firstIndex(where: { $0.takes(fact) }) {
-        let view = kept.remove(at: index)
-        view.show(fact, startedAt: started)
-        return view
-      }
-      let view = HistoryNowFactView(fact, startedAt: started)
-      background.addSubview(view)
-      if window != nil { MotionPreferences.fadeIn(view, over: Motion.standard) }
-      return view
+  private func syncFigure(_ figure: RowFigure?) {
+    guard let figure else {
+      figureView?.removeFromSuperview()
+      figureView = nil
+      return
     }
-    kept.forEach { $0.removeFromSuperview() }
+    let view = figureView ?? {
+      let made = RowFigureView()
+      background.addSubview(made)
+      figureView = made
+      if window != nil { MotionPreferences.fadeIn(made, over: Motion.standard) }
+      return made
+    }()
+    view.show(figure, animated: window != nil)
   }
 
   private func syncRetry(_ retries: Bool) {
@@ -306,6 +296,7 @@ final class BolttyAISessionRowView: NSView {
     let button = retryButton ?? {
       let made = GlassPillLabelButton(frame: .zero)
       made.title = String(localized: "Retry")
+      made.cornerRadius = nil
       made.target = self
       made.action = #selector(retry)
       background.addSubview(made)
@@ -323,8 +314,8 @@ final class BolttyAISessionRowView: NSView {
 
   func tick() {
     face.tick()
-    if face.ring?.ticks == true { syncState() }
-    for fact in factViews { fact.tick() }
+    if face.ring?.beat != nil { syncState() }
+    figureView?.tick()
   }
 
   private func syncRegion() {
@@ -346,8 +337,7 @@ final class BolttyAISessionRowView: NSView {
   }
 
   private var accessibilityText: String {
-    let facts = beside.facts.map { $0.spoken(startedAt: item.progress.startedAt) }
-    let said = [item.title, ring?.words(), beside.snippet ?? beside.step ?? item.subtitle] + facts
+    let said = [item.title, beside.figure?.spoken() ?? ring?.words(), beside.snippet ?? beside.step ?? item.subtitle]
     return said.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
       + (item.repeats ? String(localized: ", repeats") : "")
       + (item.hasUnread ? String(localized: ", unread") : "")

@@ -135,6 +135,10 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "While the search field is empty")
         ),
         BuiltInKey(id: "listOpen", title: String(localized: "Open the chat"), keys: "↩", detail: nil),
+        BuiltInKey(
+          id: "listSwitch", title: String(localized: "Pause or resume the automation"), keys: "Space",
+          detail: String(localized: "While the search field is empty")
+        ),
         BuiltInKey(id: "listNew", title: String(localized: "New chat"), keys: PanelChord.newChat.display, detail: nil),
         BuiltInKey(id: "listBack", title: String(localized: "Back"), keys: "Esc", detail: nil),
       ]),

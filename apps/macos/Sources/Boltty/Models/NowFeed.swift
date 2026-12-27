@@ -28,6 +28,24 @@ enum NowFeed {
       .map(\.0)
   }
 
+  /// The line under a chat's name: what it asks, why it failed, what it does or said.
+  static func says(_ item: BolttyAISessionItem, asks: @autoclosure () -> String?) -> String {
+    switch urgency(item) {
+    case .waits: asks() ?? item.subtitle
+    case .failed: item.progress.why?.words ?? item.subtitle
+    case .works, .done, nil: item.subtitle
+    }
+  }
+
+  /// The line under its name already says what it asks or why it failed, so no word at the row's end repeats it.
+  static func saysWhy(_ item: BolttyAISessionItem, asks: @autoclosure () -> String? = nil) -> Bool {
+    switch urgency(item) {
+    case .waits: asks() != nil
+    case .failed: if case .limit? = item.progress.end { false } else { true }
+    case .works, .done, nil: false
+    }
+  }
+
   /// What the Now page's badge counts: what waits and what finished unread, not what works.
   static func badge(_ items: [BolttyAISessionItem]) -> Int {
     items.filter { waits($0) || isDoneUnread($0) }.count

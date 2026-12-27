@@ -258,7 +258,7 @@ final class PaletteFileRowView: NSView {
     let size = values?.fileSize.map {
       ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file)
     }
-    return [kindWord(ofPath: path), size].compactMap { $0 }.joined(separator: " · ")
+    return size ?? kindWord(ofPath: path) ?? ""
   }
 
   static func kindWord(ofPath path: String) -> String? {
@@ -627,7 +627,7 @@ final class PaletteLightboxView: NSView {
       parts.append(String(
         localized: "\(index + 1) of \(gallery.count)", comment: "Which picture of how many, over the picture shown"))
     }
-    caption.stringValue = parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    caption.stringValue = parts.filter { !$0.isEmpty }.joined(separator: "   ")
   }
 
   override func hitTest(_ point: NSPoint) -> NSView? {

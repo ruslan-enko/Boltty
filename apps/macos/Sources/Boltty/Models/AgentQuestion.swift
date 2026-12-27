@@ -37,41 +37,12 @@ struct AgentQuestion: Equatable, Sendable {
   var copyText: String? = nil
   var isLate: Bool = false
 
-  struct KeyHint: Equatable, Sendable {
-    var keys: [String]
-    var words: String
+  /// The keys that choose several; anything else the card and the field beneath it already say.
+  var hint: String? {
+    kind == .question && allowsMultiple ? String(localized: "Choose with Space, send with Return") : nil
   }
 
-  var keyHints: [KeyHint] {
-    let move = KeyHint(keys: ["↑", "↓"], words: String(localized: "keyHint.move", defaultValue: "Move"))
-    let choose = KeyHint(keys: ["Space"], words: String(localized: "keyHint.choose", defaultValue: "Choose"))
-    let send = KeyHint(keys: ["↵"], words: String(localized: "keyHint.send", defaultValue: "Send"))
-    let confirm = KeyHint(keys: ["↵"], words: String(localized: "keyHint.confirm", defaultValue: "Confirm"))
-    if takesWordsAsAnswer {
-      let typed = KeyHint(keys: [], words: String(localized: "keyHint.orType", defaultValue: "or type your own answer"))
-      return allowsMultiple ? [move, choose, send, typed] : [move, confirm, typed]
-    }
-    let numbers = answersByNumber ? (options.count == 1 ? "1" : "1–\(options.count)") : nil
-    if allowsMultiple {
-      var chooseKeys = choose
-      if let numbers { chooseKeys.keys.append(numbers) }
-      return [move, chooseKeys, send]
-    }
-    guard let numbers else { return [move, confirm] }
-    return [move, confirm, KeyHint(keys: [numbers], words: String(localized: "keyHint.pick", defaultValue: "Pick by Number"))]
-  }
-
-  var keyboardFooter: String { Self.plain(keyHints) }
-
-  static let typedAnswerHints = [
-    KeyHint(keys: ["↵"], words: String(localized: "keyHint.sendAnswer", defaultValue: "Send Your Answer"))
-  ]
-
-  static var typedAnswerFooter: String { plain(typedAnswerHints) }
-
-  static func plain(_ hints: [KeyHint]) -> String {
-    hints.map { ($0.keys + [$0.words]).joined(separator: " ") }.joined(separator: " · ")
-  }
+  static var typedAnswerHint: String { String(localized: "Return sends your answer") }
 
   var answersByNumber: Bool {
     !allowsCustom && !takesWordsAsRefusal && (1...9).contains(options.count)

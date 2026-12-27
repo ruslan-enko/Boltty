@@ -68,17 +68,29 @@ final class NotchCardTests: XCTestCase {
     XCTAssertEqual(actions(.failed), [.open], "with nothing to press for it, the chat says the rest")
   }
 
-  func testAPlanCutsTheRingIntoItsStepsAndWithoutOneItIsTheWorkDone() {
-    var turn = NotchTurn(plan: .init(done: 2, count: 5))
-    XCTAssertEqual(NotchRing.parts(of: turn, now: now).map { $0.fill >= 1 }, [true, true, false, false, false])
-    turn = NotchTurn(steps: [NotchStep(kind: .read, seconds: 1), NotchStep(kind: .run, seconds: 60)])
-    let parts = NotchRing.parts(of: turn, now: now)
-    XCTAssertEqual(parts.map(\.kind), [.read, .run, nil])
-    XCTAssertGreaterThan(parts[1].share, parts[0].share, "a longer step is a longer part")
-    XCTAssertTrue(parts[2].isRoom, "a turn just begun is not a full ring")
-    XCTAssertEqual(parts.reduce(0) { $0 + $1.share }, 1, accuracy: 0.001)
-    turn.steps = (0..<90).map { NotchStep(kind: $0 % 2 == 0 ? .read : .edit) }
-    XCTAssertEqual(NotchRing.parts(of: turn, now: now).count, NotchRing.mostParts)
+  func testTheRingIsThePlansShareAndWithoutOneThereIsNone() {
+    let working = chat(.working)
+    XCTAssertEqual(NotchRing.of(working, NotchFacts(turn: NotchTurn(plan: .init(done: 2, count: 5)))).share, 0.4)
+    XCTAssertNil(NotchRing.of(working, NotchFacts(turn: NotchTurn(made: 12))).share, "nothing measured, no ring")
+    XCTAssertNil(NotchRing.of(chat(.waiting), NotchFacts(turn: NotchTurn(plan: .init(done: 2, count: 5)))).share)
+    let half = NotchFacts.Failure(resets: now.addingTimeInterval(9000), window: 18_000)
+    XCTAssertEqual(NotchRing.of(chat(.rateLimited), NotchFacts(failure: half), now: now).share, 0.5)
+  }
+
+  func testTheColourSaysTheStateAndNeverTheAgent() {
+    let tones = [ConversationExecutionState.working, .waiting, .rateLimited, .failed, .interrupted, .idle]
+      .map { NotchRing.of(chat($0), NotchFacts()).tone }
+    XCTAssertEqual(tones, [.working, .waiting, .waiting, .failed, .idle, .done])
+  }
+
+  func testATurnsFootSaysItsStepsAndDoneWhatChanged() {
+    func figure(_ state: ConversationExecutionState, _ turn: NotchTurn) -> RowFigure? {
+      if case let .turn(_, figure) = NotchCard.of(chat(state), NotchFacts(turn: turn), now: now).shape { figure } else { nil }
+    }
+    XCTAssertNil(figure(.working, NotchTurn(made: 12)), "a count with no end says nothing")
+    XCTAssertEqual(figure(.working, NotchTurn(made: 9, plan: .init(done: 3, count: 7)))?.spoken(), "3 of 7 steps")
+    XCTAssertNil(figure(.working, NotchTurn()))
+    XCTAssertEqual(figure(.idle, NotchTurn(made: 12, files: 5, added: 188, removed: 6))?.spoken(), "+188 5 files")
   }
 
   func testATurnIsCountedByWhatItsStepsDid() throws {
@@ -94,18 +106,8 @@ final class NotchCardTests: XCTestCase {
       step("d", "edit", .edit, files: ["/tmp/b.swift"], state: .failed), step("e", "bash", .command),
     ])
     let turn = NotchTurn.reading(ConversationTranscript(messages: [asked, work]), isOver: false)
-    XCTAssertEqual([turn.count(.read), turn.count(.edit), turn.count(.run)], [1, 3, 1])
+    XCTAssertEqual(turn.made, 5)
     XCTAssertEqual(turn.files, 1, "a file edited twice is one, and an edit that failed changed none")
     XCTAssertEqual([turn.added, turn.removed], [diff.added * 2, diff.removed * 2])
-  }
-
-  func testAPlansPartOfTheLimitIsMeasuredInOneWindow() {
-    func window(_ kind: AgentUsageWindow.Kind, _ used: Int) -> AgentUsageWindow {
-      AgentUsageWindow(kind: kind, usedPercent: used, resetsAt: nil)
-    }
-    XCTAssertEqual(NotchReader.growth(from: window(.session, 30), to: window(.session, 36)), 6)
-    XCTAssertEqual(NotchReader.growth(from: window(.session, 90), to: window(.session, 2)), 0, "it was reset meanwhile")
-    XCTAssertEqual(NotchReader.growth(from: window(.session, 10), to: window(.weekly, 60)), 0)
-    XCTAssertEqual(NotchReader.growth(from: nil, to: window(.session, 36)), 0)
   }
 }

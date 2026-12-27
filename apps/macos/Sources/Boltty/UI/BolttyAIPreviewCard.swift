@@ -4,9 +4,8 @@ final class BolttyAIPreviewCard: NSView {
   var messageCountForTesting: Int { messageRows.count }
   func messageIdentityForTesting(_ id: String) -> ObjectIdentifier? { messageRows[id].map(ObjectIdentifier.init) }
   var bodyForTesting: String {
-    guard bodyLabel.isHidden, let timeline else {
-      return bodyLabel.attributedStringValue.string.replacingOccurrences(of: "\u{FFFC}", with: "")
-    }
+    if !questionCard.isHidden { return questionCard.content?.title ?? "" }
+    guard let timeline else { return "" }
     return timeline.visibleMessages.isEmpty && timeline.preview.question == nil ? timeline.preview.displayBody : ""
   }
   var isScrollableForTesting: Bool { scroll.documentVisibleRect.height < content.frame.height }
@@ -57,14 +56,13 @@ final class BolttyAIPreviewCard: NSView {
   }()
   private let failureCard = BolttyAIFailureCard()
   var onCancelQueued: ((String) -> Void)?
-  private let queuedRow = PaletteServiceStack(frame: .zero)
-  private let queuedLabel = NSTextField(wrappingLabelWithString: "")
-  private let cancelQueuedButton = GlassPillButton.titled(String(localized: "Edit Message"))
+  private let queuedCard = SignalCardView(frame: .zero)
+  private let editQueuedButton = GlassPillLabelButton(frame: .zero)
   private var queuedPrompt: String?
 
-  var queuedTextForTesting: String? { queuedRow.isHidden ? nil : queuedLabel.stringValue }
-  func cancelQueuedForTesting() { cancelQueued(cancelQueuedButton.button) }
-  var optionsFooterForTesting: String? { optionsFooter.isHidden ? nil : optionsFooter.plainText }
+  var queuedTextForTesting: String? { queuedCard.isHidden ? nil : queuedCard.title.stringValue }
+  func cancelQueuedForTesting() { cancelQueued(editQueuedButton) }
+  var questionHintForTesting: String? { questionCard.isHidden ? nil : questionCard.content?.detail }
   var chosenRowsForTesting: [Int] { optionRows.indices.filter { optionRows[$0].isChosen } }
 
   var failureCardForTesting: BolttyAIFailureCard { failureCard }
@@ -198,11 +196,11 @@ final class BolttyAIPreviewCard: NSView {
   private var timeline: ChatTimeline?
   private var displayedPreview: BolttyAISessionPreview? { timeline?.preview }
   private let options = NSStackView()
-  private let optionsFooter = CardKeyHintsView()
   private let permissionWell = BolttyAICommandWell(frame: .zero)
-  private let approvalHost = NSView()
-  private var approvalBar: BolttyAIApprovalBar?
+  private var answerButtons: CardAnswerButtons?
   private var typedWords = ""
+  private var questionFolder: String?
+  private var shownQuestion: AgentQuestion?
   private var optionRows: [BolttyAIOptionRow] = []
   private(set) var answering: CardAnswering?
   private var question: AgentQuestion? { answering?.question }
@@ -211,19 +209,12 @@ final class BolttyAIPreviewCard: NSView {
   var onChoose: (() -> Void)?
 
   var optionLabelsForTesting: [String] { optionRows.map(\.label) }
-  private let questionSurface = PaletteServiceStack(frame: .zero)
-  private let questionTitle = NSTextField(labelWithString: "")
-  private var questionWidthConstraints: [NSLayoutConstraint] = []
-  var questionTitleForTesting: String? { questionTitle.isHidden ? nil : questionTitle.stringValue }
-  private let bodyLabel = NSTextField(wrappingLabelWithString: "")
+  private let questionCard = SignalCardView(frame: .zero)
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-
-    bodyLabel.translatesAutoresizingMaskIntoConstraints = false
-    bodyLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
     scroll.drawsBackground = false
     scroll.automaticallyAdjustsContentInsets = false
@@ -257,45 +248,25 @@ final class BolttyAIPreviewCard: NSView {
     statusLabel.translatesAutoresizingMaskIntoConstraints = false
     statusLabel.textColor = .secondaryLabelColor
     statusLabel.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize)
-    bodyLabel.isSelectable = true
-    bodyLabel.allowsEditingTextAttributes = true
-    optionsFooter.isHidden = true
-
-    queuedLabel.translatesAutoresizingMaskIntoConstraints = false
-    queuedLabel.font = roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize)
-    queuedLabel.textColor = PaletteInk.primary
-    queuedLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    cancelQueuedButton.translatesAutoresizingMaskIntoConstraints = false
-    cancelQueuedButton.button.target = self
-    cancelQueuedButton.button.action = #selector(cancelQueued(_:))
-    cancelQueuedButton.setAccessibilityIdentifier("boltty.ask.chat.cancelQueued")
-    cancelQueuedButton.button.setContentHuggingPriority(.required, for: .horizontal)
-    queuedRow.orientation = .vertical
-    queuedRow.alignment = .leading
-    queuedRow.spacing = AgentPaletteMetrics.serviceActionsGap
-    queuedRow.translatesAutoresizingMaskIntoConstraints = false
-    queuedRow.setViews([queuedLabel, cancelQueuedButton], in: .leading)
-    queuedRow.toolTip = String(localized: "Sends after this turn finishes.")
-    queuedLabel.widthAnchor.constraint(equalTo: queuedRow.widthAnchor,
-      constant: -AgentPaletteMetrics.failureCardPadding * 2).isActive = true
-    queuedRow.isHidden = true
-
-    questionTitle.font = PaletteServiceStack.eyebrowFont
-    questionTitle.textColor = PaletteInk.secondary
-    questionTitle.lineBreakMode = .byTruncatingTail
-    questionTitle.isHidden = true
-    permissionWell.isHidden = true
-    permissionWell.onResize = { [weak self] in
-      self?.needsLayout = true
-      self?.superview?.needsLayout = true
+    editQueuedButton.title = String(localized: "Edit Message")
+    editQueuedButton.target = self
+    editQueuedButton.action = #selector(cancelQueued(_:))
+    editQueuedButton.setAccessibilityIdentifier("boltty.ask.chat.cancelQueued")
+    for card in [queuedCard, questionCard] {
+      card.isHidden = true
+      card.onResize = { [weak self] in
+        self?.needsLayout = true
+        self?.superview?.needsLayout = true
+      }
     }
-    approvalHost.translatesAutoresizingMaskIntoConstraints = false
-    approvalHost.isHidden = true
-    questionSurface.setViews([questionTitle, bodyLabel, permissionWell,
-                              options, optionsFooter, approvalHost], in: .leading)
-    questionSurface.setStyled(false)
+    permissionWell.translatesAutoresizingMaskIntoConstraints = true
+    permissionWell.onResize = { [weak self] in
+      guard let self else { return }
+      self.questionCard.fit(width: self.questionCard.bounds.width)
+      self.questionCard.needsLayout = true
+    }
     content.setViews(
-      [messages, deck, questionSurface, deckPlan, backgroundLine, queuedRow, statusLabel, failureCard, recoverButton],
+      [messages, deck, questionCard, deckPlan, backgroundLine, queuedCard, statusLabel, failureCard, recoverButton],
       in: .leading
     )
     deck.isHidden = true
@@ -429,9 +400,7 @@ final class BolttyAIPreviewCard: NSView {
     options.orientation = .vertical
     options.alignment = .leading
     options.distribution = .fill
-    options.spacing = AgentPaletteMetrics.previewOptionSpacing
-    options.translatesAutoresizingMaskIntoConstraints = false
-    options.isHidden = true
+    options.spacing = AgentPaletteMetrics.signalOptionGap
 
     let horizontal = AgentPaletteMetrics.previewContentHorizontalPadding
     let top = scroll.topAnchor.constraint(equalTo: topAnchor)
@@ -453,15 +422,10 @@ final class BolttyAIPreviewCard: NSView {
       content.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -horizontal),
       content.topAnchor.constraint(equalTo: document.topAnchor),
       content.bottomAnchor.constraint(equalTo: document.bottomAnchor),
-      questionSurface.widthAnchor.constraint(equalTo: content.widthAnchor),
-      queuedRow.widthAnchor.constraint(equalTo: content.widthAnchor),
+      questionCard.widthAnchor.constraint(equalTo: content.widthAnchor),
+      queuedCard.widthAnchor.constraint(equalTo: content.widthAnchor),
     ])
 
-    questionWidthConstraints = [bodyLabel, options, optionsFooter,
-                                permissionWell, approvalHost].map {
-      $0.widthAnchor.constraint(equalTo: questionSurface.widthAnchor)
-    }
-    NSLayoutConstraint.activate(questionWidthConstraints)
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
     setAccessibilityIdentifier("boltty.ask.preview")
@@ -488,17 +452,7 @@ final class BolttyAIPreviewCard: NSView {
     let width = contentLayoutWidth
     deck.fit(width: width)
     deckPlan.fit(width: width)
-    let bodyWidth = width - (question == nil ? 0 : AgentPaletteMetrics.failureCardPadding * 2)
-    guard bodyWidth > 0 else { return }
-    for label in [bodyLabel] where abs(label.preferredMaxLayoutWidth - bodyWidth) > 0.5 {
-      label.preferredMaxLayoutWidth = bodyWidth
-      label.invalidateIntrinsicContentSize()
-    }
-    let queuedWidth = width - AgentPaletteMetrics.failureCardPadding * 2
-    if abs(queuedLabel.preferredMaxLayoutWidth - queuedWidth) > 0.5 {
-      queuedLabel.preferredMaxLayoutWidth = queuedWidth
-      queuedLabel.invalidateIntrinsicContentSize()
-    }
+    for card in [questionCard, queuedCard] where !card.isHidden { card.fit(width: width) }
   }
 
   private func scheduleReflowSettle() {
@@ -518,13 +472,13 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   private func queuedWordsSnapshot() -> FlightOrigin? {
-    let bounds = queuedLabel.bounds
-    guard queuedLabel.window != nil, bounds.width > 1, bounds.height > 1,
-          let rep = queuedLabel.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
-    queuedLabel.cacheDisplay(in: bounds, to: rep)
+    let bounds = queuedCard.title.bounds
+    guard queuedCard.title.window != nil, bounds.width > 1, bounds.height > 1,
+          let rep = queuedCard.title.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+    queuedCard.title.cacheDisplay(in: bounds, to: rep)
     let image = NSImage(size: bounds.size)
     image.addRepresentation(rep)
-    return FlightOrigin(frameInWindow: queuedLabel.convert(bounds, to: nil), image: image)
+    return FlightOrigin(frameInWindow: queuedCard.title.convert(bounds, to: nil), image: image)
   }
 
   func prepareWordsFlight(_ origin: FlightOrigin?) {
@@ -1089,11 +1043,12 @@ final class BolttyAIPreviewCard: NSView {
     let gap = deck.isHidden ? AgentPaletteMetrics.previewOptionsTopSpacing : gapUnderTranscript
     if content.customSpacing(after: messages) != gap { content.setCustomSpacing(gap, after: messages) }
     let plans = !deckPlan.isHidden
-    let under = !deck.isHidden && (deck.hostsQuestion || plans) ? 0 : NSStackView.useDefaultSpacing
+    let under = deck.isHidden ? NSStackView.useDefaultSpacing
+      : deck.hostsQuestion ? AgentPaletteMetrics.signalGap : plans ? 0 : NSStackView.useDefaultSpacing
     if content.customSpacing(after: deck) != under { content.setCustomSpacing(under, after: deck) }
     let afterQuestion = plans ? 0 : NSStackView.useDefaultSpacing
-    if content.customSpacing(after: questionSurface) != afterQuestion {
-      content.setCustomSpacing(afterQuestion, after: questionSurface)
+    if content.customSpacing(after: questionCard) != afterQuestion {
+      content.setCustomSpacing(afterQuestion, after: questionCard)
     }
   }
 
@@ -1215,8 +1170,8 @@ final class BolttyAIPreviewCard: NSView {
     backgroundLine.apply(background, canStop: preview.canStopBackgroundWork && onAction != nil)
   }
 
-  var permissionWellTextForTesting: String? { permissionWell.isHidden ? nil : permissionWell.stringForTesting }
-  var approvalBarForTesting: BolttyAIApprovalBar? { approvalHost.isHidden ? nil : approvalBar }
+  var permissionWellTextForTesting: String? { permissionWell.superview == nil ? nil : permissionWell.stringForTesting }
+  var answerButtonsForTesting: CardAnswerButtons? { answerButtons }
 
   @objc private func closeChat() { onClose?() }
 
@@ -1226,7 +1181,7 @@ final class BolttyAIPreviewCard: NSView {
 
   @objc private func cancelQueued(_ sender: NSButton) {
     guard let prompt = queuedPrompt else { return }
-    queuedRow.isHidden = true
+    queuedCard.isHidden = true
     queuedPrompt = nil
     onCancelQueued?(prompt)
   }
@@ -1374,17 +1329,17 @@ final class BolttyAIPreviewCard: NSView {
     let scrollPosition = scroll.contentView.bounds.origin
     let reading = follows ? nil : readingAnchor()
     let wasWorking = !deck.isHidden
-    let cardsBefore = (question: questionSurface.isHidden, failure: failureCard.isHidden)
+    let cardsBefore = (question: questionCard.isHidden, failure: failureCard.isHidden)
     let placeBefore = scrollPlace
     let report = AgentFailureReport.make(from: preview)
     if preview.isBusy || report != retriedReport { retriedReport = nil }
     let cardReport = report == retriedReport ? nil : report
     if !changedConversation, !Self.personJustActed {
-      if question != nil, preview.question == nil { leaveFading(questionSurface) }
+      if question != nil, preview.question == nil { leaveFading(questionCard) }
       if !failureCard.isHidden, cardReport == nil { leaveFading(failureCard) }
     }
     timeline = next
-    applyQuestion(preview.question)
+    applyQuestion(preview.question, folder: preview.folder)
     let isTranscript = next.isTranscript
     messages.isHidden = !isTranscript
     let streamed = preview.isBusy ? next.streamedRowID : nil
@@ -1413,25 +1368,18 @@ final class BolttyAIPreviewCard: NSView {
       revealsArrivals: previous != nil && !changedConversation,
       sentID: sent?.id)
     applyDeck(next)
-    let body = preview.question == nil
-      ? ""
-      : (isTranscript ? preview.question?.prompt ?? "" : preview.displayBody)
-    bodyLabel.isHidden = preview.withholdsAnswer || body.isEmpty
-    let bodyText = preview.question.map { TranscriptCardTitle.make(body, icon: TranscriptCardTitle.icon(for: $0.kind)) }
-      ?? Self.bodyText(body, color: PaletteInk.primary)
-    if !bodyLabel.attributedStringValue.isEqual(to: bodyText) {
-      bodyLabel.attributedStringValue = bodyText
-    }
-    questionSurface.isHidden = bodyLabel.isHidden && preview.question == nil
-    applyServiceGaps()
-    if sent != nil, !queuedRow.isHidden, preview.queuedPrompt == nil, let origin = queuedWordsSnapshot() {
+    questionCard.isHidden = preview.question == nil
+    if sent != nil, !queuedCard.isHidden, preview.queuedPrompt == nil, let origin = queuedWordsSnapshot() {
       prepareWordsFlight(origin)
     }
     queuedPrompt = preview.queuedPrompt
-    queuedRow.isHidden = preview.queuedPrompt == nil
-    if let queued = preview.queuedPrompt {
-      queuedLabel.stringValue = queued
-      queuedLabel.toolTip = queued
+    queuedCard.isHidden = preview.queuedPrompt == nil
+    if let queued = preview.queuedPrompt, queued != queuedCard.content?.title {
+      queuedCard.show(
+        SignalCardView.Content(
+          tone: .idle, mark: .sign(.solidArrowUp), title: queued, detail: String(localized: "Sends after this turn finishes")),
+        buttons: [editQueuedButton])
+      queuedCard.title.toolTip = queued
     }
 
     if let cardReport {
@@ -1439,7 +1387,7 @@ final class BolttyAIPreviewCard: NSView {
     }
     failureCard.isHidden = cardReport == nil
     if retriedReport == nil { watchFailure(report) }
-    for (card, wasHidden) in [(questionSurface as NSView, cardsBefore.question), (failureCard, cardsBefore.failure)]
+    for (card, wasHidden) in [(questionCard as NSView, cardsBefore.question), (failureCard, cardsBefore.failure)]
     where wasHidden && !card.isHidden {
       if changedConversation {
         card.alphaValue = 1
@@ -1739,156 +1687,90 @@ final class BolttyAIPreviewCard: NSView {
     turnClock = nil
   }
 
-  var isAnswering: Bool { !optionRows.isEmpty }
+  var isAnswering: Bool { question?.options.isEmpty == false }
 
   var focusedOptionIndex: Int { answering?.focused ?? 0 }
 
   var pendingQuestion: AgentQuestion? { question }
 
-  private func applyQuestion(_ question: AgentQuestion?) {
+  private func applyQuestion(_ question: AgentQuestion?, folder: String?) {
     guard question != self.question else { return }
     answering = question.map { CardAnswering($0, typed: typedWords) }
-    questionSurface.setStyled(
-      question != nil, bottom: question.map(Self.serviceBottomInset(for:)))
-    questionTitle.isHidden = true
-    questionTitle.stringValue = question.map(Self.title(of:)) ?? ""
-    for constraint in questionWidthConstraints {
-      constraint.constant = question == nil ? 0 : -AgentPaletteMetrics.failureCardPadding * 2
-    }
-
+    questionFolder = folder
     for row in optionRows {
       options.removeArrangedSubview(row)
       row.removeFromSuperview()
     }
     optionRows = []
-
-    approvalBar?.removeFromSuperview()
-    approvalBar = nil
-    approvalHost.isHidden = true
-    permissionWell.isHidden = true
-
-    guard let question else {
-      options.isHidden = true
-      optionsFooter.isHidden = true
-      return
-    }
-    let isPermission = question.kind != .question
-    if isPermission {
+    answerButtons = nil
+    guard let question else { return }
+    if question.kind == .question {
+      for (index, option) in question.options.enumerated() {
+        let row = BolttyAIOptionRow(
+          option: option, multiple: question.allowsMultiple,
+          number: question.answersByNumber ? index + 1 : nil)
+        row.onClick = { [weak self] in self?.press(index) }
+        options.addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: options.widthAnchor).isActive = true
+        optionRows.append(row)
+      }
+    } else {
       permissionWell.show(question.detail ?? "")
-      permissionWell.isHidden = (question.detail ?? "").isEmpty
-      let bar = BolttyAIApprovalBar(
-        options: question.options, copyText: question.copyText,
-        returnReach: question.returnReachableCount)
-      bar.onClick = { [weak self] index in self?.press(index) }
-      approvalHost.addSubview(bar)
-      NSLayoutConstraint.activate([
-        bar.leadingAnchor.constraint(equalTo: approvalHost.leadingAnchor),
-        bar.trailingAnchor.constraint(equalTo: approvalHost.trailingAnchor),
-        bar.topAnchor.constraint(equalTo: approvalHost.topAnchor),
-        bar.bottomAnchor.constraint(equalTo: approvalHost.bottomAnchor),
-      ])
-      approvalBar = bar
-      approvalHost.isHidden = false
+      let buttons = CardAnswerButtons(options: question.options, copyText: question.copyText)
+      buttons.onClick = { [weak self] index in self?.press(index) }
+      answerButtons = buttons
     }
-    optionsFooter.isHidden = isPermission
-
-    for (index, option) in question.options.enumerated() {
-      let row = BolttyAIOptionRow(
-        option: option, multiple: question.allowsMultiple,
-        number: question.answersByNumber ? index + 1 : nil)
-      row.onClick = { [weak self] in self?.press(index) }
-      options.addArrangedSubview(row)
-      row.widthAnchor.constraint(equalTo: options.widthAnchor).isActive = true
-      optionRows.append(row)
-    }
-
-    options.isHidden = isPermission
     showAnswering()
+  }
+
+  private var questionBody: SignalCardView.Body? {
+    guard let question else { return nil }
+    if question.kind == .question {
+      guard !question.options.isEmpty else { return nil }
+      return SignalCardView.Body(view: options, isWords: false) { width in
+        question.options.reduce(CGFloat(question.options.count - 1) * AgentPaletteMetrics.signalOptionGap) {
+          $0 + BolttyAIOptionRow.height(for: $1, width: width)
+        }
+      }
+    }
+    guard let detail = question.detail, !detail.isEmpty else { return nil }
+    return SignalCardView.Body(view: permissionWell) { [permissionWell] width in
+      BolttyAICommandWell.height(for: detail, width: width, expanded: permissionWell.isExpanded)
+    }
+  }
+
+  private func showQuestion() {
+    guard let answering else { return }
+    let question = answering.question
+    let detail = question.kind == .permission
+      ? questionFolder.map { String(localized: "In \(ChatFolder.shortPath($0))") } : answering.hint
+    let next = SignalCardView.Content(
+      tone: .waiting, mark: .sign(question.kind.sign),
+      title: question.prompt.isEmpty ? HistoryNowCardView.stateWords(for: question) : question.prompt,
+      detail: detail, lines: 0, answersAtFoot: question.kind != .question)
+    guard question != shownQuestion || next != questionCard.content || answerButtons.map({ $0.row != questionCard.buttons }) == true
+      || questionCard.isHidden else { return }
+    shownQuestion = question
+    questionCard.show(
+      next, buttons: answerButtons?.row ?? [], extras: [answerButtons?.copyButton].compactMap { $0 }, body: questionBody)
   }
 
   @discardableResult
   func moveOptionFocus(by delta: Int) -> Bool {
     guard answering?.walkOptions(by: delta) == true else { return false }
     showAnswering()
-    let row = optionRows[focusedOptionIndex]
-    row.scrollToVisible(row.bounds)
+    if optionRows.indices.contains(focusedOptionIndex) {
+      let row = optionRows[focusedOptionIndex]
+      row.scrollToVisible(row.bounds)
+    }
     return true
   }
 
   @discardableResult
   func moveApprovalFocus(by step: Int) -> Bool {
-    guard answering?.walkButtons(by: step) == true else { return false }
+    guard answering?.walkButtons(by: -step) == true else { return false }
     showAnswering()
     return true
-  }
-
-  enum ServicePiece: Equatable {
-    case eyebrow, title, well, options, footer, actions
-  }
-
-  static func serviceGap(_ above: ServicePiece, _ below: ServicePiece) -> CGFloat {
-    switch (above, below) {
-    case (.options, .footer):
-      AgentPaletteMetrics.transcriptCardHeadGap
-    case (_, .actions):
-      AgentPaletteMetrics.serviceActionsGap
-    default:
-      AgentPaletteMetrics.serviceContentGap
-    }
-  }
-
-  static func serviceBottomInset(for question: AgentQuestion) -> CGFloat {
-    AgentPaletteMetrics.failureCardPadding
-  }
-
-  private func applyServiceGaps() {
-    let pieces: [(NSView, ServicePiece)] = [
-      (questionTitle, .eyebrow), (bodyLabel, .title), (permissionWell, .well),
-      (options, .options), (optionsFooter, .footer), (approvalHost, .actions),
-    ]
-    let shown = pieces.filter { !$0.0.isHidden }
-    for (above, below) in zip(shown, shown.dropFirst()) {
-      questionSurface.setCustomSpacing(Self.serviceGap(above.1, below.1), after: above.0)
-    }
-  }
-
-  static func serviceCardHeight(
-    for question: AgentQuestion, width: CGFloat, wellExpanded: Bool
-  ) -> CGFloat {
-    var pieces: [(ServicePiece, CGFloat)] = []
-    if !question.prompt.isEmpty {
-      let title = TranscriptCardTitle.make(question.prompt, icon: TranscriptCardTitle.icon(for: question.kind))
-        .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
-                      options: [.usesLineFragmentOrigin, .usesFontLeading])
-      pieces.append((.title, ceil(title.height)))
-    }
-    if question.kind == .question {
-      let rows = AgentPaletteMetrics.previewOptionsHeight(options: question.options, width: width)
-        - AgentPaletteMetrics.previewOptionsTopSpacing
-      pieces.append((.options, max(rows, 0)))
-      pieces.append((.footer, CardKeyHintsView.height))
-    } else {
-      if let detail = question.detail, !detail.isEmpty {
-        pieces.append((.well, BolttyAICommandWell.height(
-          for: detail, width: width, expanded: wellExpanded)))
-      }
-      pieces.append((.actions,
-        BolttyAIApprovalBar.height(
-          for: question.options, copies: question.copyText != nil,
-          returnReach: question.returnReachableCount, width: width)))
-    }
-    let gaps = zip(pieces, pieces.dropFirst()).reduce(CGFloat(0)) { total, pair in
-      total + serviceGap(pair.0.0, pair.1.0)
-    }
-    return PaletteServiceStack.eyebrowTopInset + serviceBottomInset(for: question)
-      + pieces.reduce(0) { $0 + $1.1 } + gaps
-  }
-
-  static func title(of question: AgentQuestion) -> String {
-    if question.kind == .permission { return String(localized: "Needs your approval") }
-    if question.kind == .plan { return question.header ?? String(localized: "Plan") }
-    let header = question.header?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return header.isEmpty ? String(localized: "Question") : header
   }
 
   func setTypedWords(_ words: String) {
@@ -1941,15 +1823,15 @@ final class BolttyAIPreviewCard: NSView {
 
   private func showAnswering() {
     guard let answering else { return }
-    optionsFooter.show(answering.keyHints)
+    showQuestion()
     let chosen = answering.shownChosen
     for (index, row) in optionRows.enumerated() {
       row.isFocused = index == answering.litOption
       row.isChosen = chosen.contains(index)
     }
-    approvalBar?.focusedIndex = answering.focused
-    approvalBar?.returnPressesAnAnswer = answering.words.isEmpty
-    approvalBar?.sentIndex = answering.sent
+    answerButtons?.focusedIndex = answering.focused
+    answerButtons?.returnPressesAnAnswer = answering.words.isEmpty
+    answerButtons?.sentIndex = answering.sent
   }
 
   static func bodyText(
@@ -2028,66 +1910,56 @@ extension BolttyAIPreviewCard: NSTextFieldDelegate {
   }
 }
 
-final class PaletteBackgroundWorkView: NSView {
+/// Work the agent left running after its turn: a card each, with its own Stop.
+final class PaletteBackgroundWorkView: NSStackView {
   typealias M = AgentPaletteMetrics
   var onStop: (([String]) -> Void)?
-  private let title = NSTextField(labelWithString: "")
-  private let rows = NSStackView()
   private var shown: [BackgroundTask] = []
   private var stoppable = false
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
-    wantsLayer = true
-    title.translatesAutoresizingMaskIntoConstraints = false
-    title.maximumNumberOfLines = 0
-    title.isSelectable = false
-    title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    rows.translatesAutoresizingMaskIntoConstraints = false
-    rows.orientation = .vertical
-    rows.alignment = .leading
-    rows.spacing = M.backgroundWorkRowGap
-    addSubview(title)
-    addSubview(rows)
-    let pad = M.transcriptCardPadding
-    NSLayoutConstraint.activate([
-      title.topAnchor.constraint(equalTo: topAnchor, constant: pad),
-      title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pad),
-      title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -pad),
-      rows.topAnchor.constraint(equalTo: title.bottomAnchor, constant: M.transcriptCardHeadGap),
-      rows.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -pad),
-      rows.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pad),
-      rows.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -pad),
-    ])
+    orientation = .vertical
+    alignment = .leading
+    spacing = M.backgroundWorkRowGap
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  override var wantsUpdateLayer: Bool { true }
-
-  override func updateLayer() {
-    layer?.paint(M.transcriptCardFill)
-    layer?.applyPaletteCorner(radius: M.transcriptCardCorner)
-  }
-
   func apply(_ tasks: [BackgroundTask], canStop: Bool) {
     guard tasks != shown || canStop != stoppable else { return }
-    shown = tasks
-    stoppable = canStop
-    let words = Self.words(for: tasks)
-    let agents = !tasks.isEmpty && tasks.allSatisfy { $0.kind == .agent }
-    title.attributedStringValue = TranscriptCardTitle.make(
-      words.prefix(1).uppercased() + words.dropFirst(), icon: agents ? .sparkles : .terminal)
-    rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    (shown, stoppable) = (tasks, canStop)
+    arrangedSubviews.forEach { $0.removeFromSuperview() }
     for task in tasks {
-      let row = PaletteBackgroundTaskRow(task, canStop: canStop)
-      row.onStop = { [weak self] in self?.onStop?([task.id]) }
-      rows.addArrangedSubview(row)
-      row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+      let card = SignalCardView(frame: .zero)
+      addArrangedSubview(card)
+      card.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+      card.show(
+        SignalCardView.Content(
+          tone: .working, mark: .sign(task.kind == .agent ? .solidAgent : .solidTerminal),
+          title: task.summary.isEmpty ? Self.words(for: [task]) : task.summary, lines: 2),
+        buttons: canStop ? [stopButton(for: task.id)] : [])
+      card.title.toolTip = task.summary
     }
-    setAccessibilityLabel(words)
+    setAccessibilityLabel(Self.words(for: tasks))
+  }
+
+  private func stopButton(for id: String) -> GlassPillLabelButton {
+    let button = GlassPillLabelButton(frame: .zero)
+    button.title = String(localized: "Stop")
+    button.identifier = NSUserInterfaceItemIdentifier(id)
+    button.target = self
+    button.action = #selector(stop(_:))
+    return button
+  }
+
+  @objc private func stop(_ sender: GlassPillLabelButton) {
+    guard let id = sender.identifier?.rawValue else { return }
+    sender.isEnabled = false
+    onStop?([id])
+    DispatchQueue.main.asyncAfter(deadline: .now() + M.backgroundStopGrace) { [weak sender] in sender?.isEnabled = true }
   }
 
   static func words(for tasks: [BackgroundTask]) -> String {
@@ -2102,94 +1974,12 @@ final class PaletteBackgroundWorkView: NSView {
   }
 }
 
-private final class PaletteBackgroundTaskRow: NSView {
-  typealias M = AgentPaletteMetrics
-  var onStop: (() -> Void)?
-  private let dot = MessageBubbleView()
-  private let kind = NSImageView()
-  private let label = NSTextField(labelWithString: "")
-  private let stopButton = PaletteIconButton()
-
-  init(_ task: BackgroundTask, canStop: Bool) {
-    super.init(frame: .zero)
-    translatesAutoresizingMaskIntoConstraints = false
-    wantsLayer = true
-    let side = M.backgroundWorkDotSize
-    dot.translatesAutoresizingMaskIntoConstraints = false
-    dot.fill = M.backgroundWorkDotInk
-    dot.radius = side / 2
-    let glyph = M.previewActivityGlyphPointSize
-    kind.translatesAutoresizingMaskIntoConstraints = false
-    kind.imageScaling = .scaleNone
-    kind.image = (task.kind == .agent ? BolttyIcon.sparkles : .terminal).image(size: glyph)
-    kind.contentTintColor = PaletteInk.secondary
-    kind.setAccessibilityElement(false)
-    label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = task.kind == .command
-      ? NSFont.monospacedSystemFont(ofSize: M.answerCodeFontSize, weight: .regular)
-      : roundedAppFont(size: M.typeChat)
-    label.textColor = PaletteInk.primary
-    label.lineBreakMode = .byTruncatingTail
-    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    let words = task.summary.isEmpty ? PaletteBackgroundWorkView.words(for: [task]) : task.summary
-    label.stringValue = words
-    label.toolTip = words
-    let title = String(localized: "Stop")
-    let stopSide = M.backgroundWorkStopSide
-    stopButton.translatesAutoresizingMaskIntoConstraints = false
-    stopButton.isBordered = false
-    stopButton.title = ""
-    stopButton.imagePosition = .imageOnly
-    stopButton.restingTint = PaletteInk.secondary
-    stopButton.hoverTint = PaletteInk.primary
-    stopButton.hoverBackground = PaletteInk.fill
-    stopButton.cornerRadius = stopSide / 2
-    stopButton.toolTip = title
-    stopButton.setAccessibilityLabel(title)
-    stopButton.image = BolttyIcon.stopCircle.image(size: M.iconSide(glyph), description: title)
-    stopButton.target = self
-    stopButton.action = #selector(stop)
-    stopButton.isHidden = !canStop
-    [dot, kind, label, stopButton].forEach(addSubview)
-    let pad = M.transcriptBlockPadding
-    NSLayoutConstraint.activate([
-      heightAnchor.constraint(equalToConstant: M.backgroundWorkRowHeight),
-      dot.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pad),
-      dot.centerYAnchor.constraint(equalTo: centerYAnchor),
-      dot.widthAnchor.constraint(equalToConstant: side),
-      dot.heightAnchor.constraint(equalToConstant: side),
-      kind.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: M.backgroundWorkDotGap),
-      kind.centerYAnchor.constraint(equalTo: centerYAnchor),
-      kind.widthAnchor.constraint(equalToConstant: glyph),
-      kind.heightAnchor.constraint(equalToConstant: glyph),
-      label.leadingAnchor.constraint(equalTo: kind.trailingAnchor, constant: M.transcriptCardIconGap),
-      label.centerYAnchor.constraint(equalTo: centerYAnchor),
-      label.trailingAnchor.constraint(lessThanOrEqualTo: stopButton.leadingAnchor, constant: -M.transcriptCardIconGap),
-      stopButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -(M.backgroundWorkRowHeight - stopSide) / 2),
-      stopButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-      stopButton.widthAnchor.constraint(equalToConstant: stopSide),
-      stopButton.heightAnchor.constraint(equalToConstant: stopSide),
-    ])
-    setAccessibilityElement(true)
-    setAccessibilityRole(.group)
-    setAccessibilityLabel(words)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override var wantsUpdateLayer: Bool { true }
-
-  override func updateLayer() {
-    layer?.paint(M.deckWellFill)
-    layer?.applyPaletteCorner(radius: M.transcriptBlockCorner)
-  }
-
-  @objc private func stop() {
-    stopButton.isEnabled = false
-    onStop?()
-    DispatchQueue.main.asyncAfter(deadline: .now() + M.backgroundStopGrace) { [weak self] in
-      self?.stopButton.isEnabled = true
+extension AgentQuestion.Kind {
+  var sign: BolttyIcon {
+    switch self {
+    case .permission: .solidLock
+    case .plan: .solidPlan
+    case .question: .solidQuestion
     }
   }
 }

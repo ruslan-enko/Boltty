@@ -6,7 +6,6 @@ final class NotchCardView: NSView {
   private static let timeToRead: TimeInterval = 0.5
   private static let leastScale: CGFloat = 0.96
   private static let rise: CGFloat = 6
-  private static let wellCorner: CGFloat = 12
   private static let pace = NotchSpring.Pace(0.4, 0.86)
 
   @MainActor private final class Item {
@@ -47,11 +46,10 @@ final class NotchCardView: NSView {
   private let title = NotchCardView.label(NotchType.title)
   private let words = NotchCardView.label(NotchType.words)
   private let command = NotchCardView.label(NotchType.command)
-  private let wait = NotchCardView.label(NotchType.wait())
-  private let well = CALayer()
-  private let beat = NotchBeatView()
+  private let wait = NotchCardView.label(NotchType.wait)
+  private let value = NotchCardView.label(NotchType.value)
+  private let caption = NotchCardView.label(NotchType.words)
   private let gauges = [NotchGaugeView(), NotchGaugeView()]
-  private let chips = [NotchChipView(), NotchChipView()]
   private var items: [Item] = []
   private var buttons: [GlassPillLabelButton] = []
 
@@ -69,17 +67,13 @@ final class NotchCardView: NSView {
   override init(frame: NSRect) {
     super.init(frame: frame)
     wantsLayer = true
-    well.applyPaletteCorner(radius: Self.wellCorner)
-    well.backgroundColor = NotchInk.well.cgColor
-    layer?.addSublayer(well)
-    for (index, gauge) in gauges.enumerated() {
-      items.append(Item(gauge, anchor: CGPoint(x: NotchGaugeView.canvas / 2, y: NotchGaugeView.canvas / 2)))
-      items.append(Item(chips[index], anchor: NotchChipView.middle))
+    for gauge in gauges {
+      items.append(Item(gauge, anchor: NotchGaugeView.middle))
       addSubview(gauge)
-      addSubview(chips[index])
     }
-    [name, time, title, words, command, wait, beat].forEach(addSubview)
-    time.alignment = .right
+    [name, time, title, words, command, wait, value, caption].forEach(addSubview)
+    [time, value, caption].forEach { $0.alignment = .right }
+    caption.textColor = NotchInk.secondary
     items.forEach { $0.view.alphaValue = 0 }
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
@@ -99,32 +93,27 @@ final class NotchCardView: NSView {
     return label
   }
 
-  func show(_ next: NotchCard, look: MascotLook, wing: CGFloat, inset: CGFloat, band: CGFloat) {
+  func show(_ next: NotchCard, wing: CGFloat, inset: CGFloat, band: CGFloat) {
     let isSame = card?.id == next.id
     guard next != card || wing != self.wing || band != self.band else { return }
     (self.wing, self.inset, self.band) = (wing, inset, band)
     let old = card
     card = next
-    if !isSame { readableAt = ProcessInfo.processInfo.systemUptime + Self.timeToRead }
     layoutOfCard = NotchCardLayout(next)
-    let ink = NotchInk.color(next.tint, look: look)
     name.stringValue = next.name
-    name.textColor = ink
     time.stringValue = next.time
-    let isWaiting = next.tint == .waiting
-    time.textColor = isWaiting ? ink : NotchInk.primary
     let fitsName = NotchType.width(next.name, NotchType.wing) + inset + Self.wingRoom <= wing
     name.isHidden = !fitsName
-    var said = "", detail = next.detail
-    if case let .aside(_, _, words, _) = next.shape { (said, detail) = (words, words) }
-    if !fitsName, said.isEmpty, case .turn = next.shape { detail = Attention.statusLine(next.name, name: next.detail) }
+    let detail = if case let .aside(_, _, words, _) = next.shape { words } else { next.detail }
     if isSame, old?.title != next.title || words.stringValue != detail { fade([title, words]) }
     title.stringValue = next.title
     words.stringValue = detail
-    fill(next, look: look, isSame: isSame)
+    fill(next, isSame: isSame)
     setAccessibilityLabel(next.spoken)
     needsLayout = true
   }
+
+  func forget() { card = nil }
 
   private func fade(_ labels: [NSTextField]) {
     guard window != nil, !MotionPreferences.reduceMotion else { return }
@@ -136,48 +125,49 @@ final class NotchCardView: NSView {
     }
   }
 
-  private func fill(_ card: NotchCard, look: MascotLook, isSame: Bool) {
-    var sides = [NotchCard.Side(), NotchCard.Side()]
+  private func fill(_ card: NotchCard, isSame: Bool) {
+    var shown: [NotchCard.Gauge] = []
+    var figure: RowFigure?
     var lines = (title: 1, words: 1)
     words.textColor = NotchInk.secondary
-    beat.isHidden = true
+    var ink: SignalInk?
+    defer { title.textColor = ink?.accent ?? NotchInk.primary }
     [command, wait].forEach { $0.isHidden = true }
-    well.isHidden = true
     switch card.shape {
-    case let .turn(left, right, beat):
-      sides = [left, right]
-      show(beat)
-    case let .group(_, beat):
-      show(beat)
+    case let .turn(gauges, said): (shown, figure) = (gauges, said)
+    case let .group(_, said): figure = said
     case let .aside(command, wait, _, buttons):
       lines = (NotchCardLayout.mostTitleLines, NotchCardLayout.mostWordLines)
       if let command {
         self.command.stringValue = command
         set(self.command, lines: NotchCardLayout.mostCommandLines)
         self.command.isHidden = false
-        well.isHidden = false
       }
       if let wait {
         self.wait.stringValue = wait
-        self.wait.font = NotchType.wait(wait)
         self.wait.isHidden = false
       }
-      make(buttons, look: look, tint: card.tint, isSame: isSame)
+      ink = SignalInk(card.tone)
+      make(buttons, isSame: isSame)
     }
-    if case .aside = card.shape {} else { make([], look: look, tint: card.tint, isSame: isSame) }
+    if case .aside = card.shape {} else { make([], isSame: isSame) }
+    show(figure, isSame: isSame)
     set(title, lines: lines.title)
     set(words, lines: lines.words)
-    for (index, side) in sides.enumerated() {
-      let place = NotchCardLayout.sides(gauge: side.gauge != nil, chip: side.chip != nil, isLeft: index == 0)
-      if let gauge = side.gauge { gauges[index].show(gauge) }
-      if let chip = side.chip { chips[index].show(chip) }
-      items[index * 2].go(to: side.gauge.map { _ in place.gauge })
-      items[index * 2 + 1].go(to: side.chip.map { _ in place.chip })
-      if !isSame {
-        items[index * 2].settle()
-        items[index * 2 + 1].settle()
-      }
+    for (index, gauge) in gauges.enumerated() {
+      let next = shown.indices.contains(index) ? shown[index] : nil
+      if let next { gauge.show(next) }
+      items[index].go(to: next.map { _ in NotchCardLayout.gauges[index] })
+      if !isSame { items[index].settle() }
     }
+  }
+
+  private func show(_ figure: RowFigure?, isSame: Bool) {
+    let said = [figure?.value.said() ?? "", figure?.caption.said() ?? ""]
+    let words = [value, caption]
+    if isSame, zip(words, said).contains(where: { $0.stringValue.count != $1.count }) { fade(words) }
+    for (label, text) in zip(words, said) where label.stringValue != text { label.stringValue = text }
+    value.textColor = figure?.isAdded == true ? RingInk.done.dark.fill.color : NotchInk.primary
   }
 
   private func set(_ label: NSTextField, lines: Int) {
@@ -187,25 +177,18 @@ final class NotchCardView: NSView {
     label.cell?.usesSingleLineMode = lines == 1
   }
 
-  private func show(_ next: NotchCard.Beat) {
-    beat.isHidden = next.steps.isEmpty
-    beat.show(next.steps, made: next.made)
-  }
-
-  private func make(_ next: [NotchCard.Button], look: MascotLook, tint: NotchRing.Tint, isSame: Bool) {
-    if !isSame || buttons.count != next.count {
+  private func make(_ next: [NotchCard.Button], isSame: Bool) {
+    if !isSame || buttons.map(\.title) != next.map(\.title) {
       buttons.forEach { $0.removeFromSuperview() }
       buttons = next.map { _ in GlassPillLabelButton(frame: .zero) }
       isPressed = false
+      readableAt = ProcessInfo.processInfo.systemUptime + Self.timeToRead
     }
     for (index, item) in next.enumerated() {
       let button = buttons[index]
       button.title = item.title
-      button.restingBackground = item.isMain ? NotchInk.color(tint, look: look) : NotchInk.button
-      button.hoverBackground = item.isMain ? NotchInk.hover(tint, look: look) : NotchInk.buttonHover
-      button.restingTint = item.isMain ? .black : NotchInk.primary
-      button.hoverTint = item.isMain ? .black : .white
-      button.cornerRadius = NotchCardLayout.buttonHeight / 2
+      button.signal = card.map { SignalInk($0.tone) }
+      button.isPrimary = item.isMain
       button.tracksInAnyWindow = true
       button.tag = index
       button.target = self
@@ -232,11 +215,10 @@ final class NotchCardView: NSView {
   /// An answer that has just come up under the pointer waits to be read: a second click meant the one before it.
   var takesPress: Bool { alphaValue > 0.6 && ProcessInfo.processInfo.systemUptime >= readableAt }
 
-  var rests: Bool { items.allSatisfy(\.rests) && gauges.allSatisfy(\.rests) && beat.rests }
+  var rests: Bool { items.allSatisfy(\.rests) && gauges.allSatisfy(\.rests) }
 
   func advance(by elapsed: CGFloat) {
     gauges.forEach { $0.advance(by: elapsed) }
-    beat.advance(by: elapsed)
     guard !items.allSatisfy(\.rests) else { return }
     items.forEach { $0.advance(by: elapsed) }
     placeItems()
@@ -244,7 +226,6 @@ final class NotchCardView: NSView {
 
   func settle() {
     gauges.forEach { $0.settle() }
-    beat.settle()
     items.forEach { $0.settle() }
     placeItems()
   }
@@ -290,20 +271,19 @@ final class NotchCardView: NSView {
       put(wait, layout.wait)
       CATransaction.begin()
       CATransaction.setDisableActions(true)
-      well.frame = layout.well.offsetBy(dx: origin.x, dy: origin.y)
       CATransaction.commit()
       for (button, place) in zip(buttons, layout.buttons) { button.frame = place.offsetBy(dx: origin.x, dy: origin.y) }
-    case let .turn(_, _, beat), let .group(_, beat):
+    case .turn, .group:
       let inset = NotchCardLayout.footInset, first = NotchType.line(NotchType.title), second = NotchType.line(NotchType.words)
       let top = layout.height - inset.height - first - second
-      let wide = NotchBeatView.width(beat.steps.count)
+      let wide = max(
+        NotchType.width(value.stringValue, NotchType.value), NotchType.width(caption.stringValue, NotchType.words))
       let end = NotchCardLayout.width - inset.width
-      let width = end - inset.width - (wide > 0 ? wide + 12 : 0)
+      let width = end - inset.width - (wide > 0 ? wide + NotchCardLayout.figureGap : 0)
       put(title, CGRect(x: inset.width, y: top, width: width, height: first))
       put(words, CGRect(x: inset.width, y: top + first, width: width, height: second))
-      self.beat.frame = CGRect(
-        x: origin.x + end - wide, y: origin.y + top + (first + second - NotchBeatView.height) / 2,
-        width: wide, height: NotchBeatView.height)
+      put(value, CGRect(x: end - wide, y: top, width: wide, height: first))
+      put(caption, CGRect(x: end - wide, y: top + first, width: wide, height: second))
     }
   }
 }

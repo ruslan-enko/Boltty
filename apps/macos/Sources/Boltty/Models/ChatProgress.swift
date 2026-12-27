@@ -6,13 +6,14 @@ struct ChatProgress: Equatable, Sendable {
   var done = 0
   var steps = 0
   var startedAt: Date?
-  var seconds: Int?
   var end: End?
-  var reason: String?
+  var why: AgentFailureReport.Brief?
+  var ask: Attention.Ask?
   var added = 0
   var removed = 0
   var files = 0
-  var commands = 0
+  /// What it does this moment; none while it thinks.
+  var doing: AgentActivity.Kind?
 
   var share: Double? { steps > 0 ? Double(done) / Double(steps) : nil }
 
@@ -23,10 +24,6 @@ struct ChatProgress: Equatable, Sendable {
     let asked = transcript.messages.lastIndex { $0.role == .user }
     let turn = transcript.messages[(asked.map { $0 + 1 } ?? 0)...]
     progress.startedAt = asked.map { transcript.messages[$0].createdAt }
-    if state != .working, state != .waiting, let start = progress.startedAt,
-       let ended = turn.compactMap(\.completedAt).max() {
-      progress.seconds = max(1, Int(ended.timeIntervalSince(start).rounded()))
-    }
     var changed = Set<String>()
     for message in turn {
       for case let .activity(activity) in message.parts {
@@ -34,8 +31,11 @@ struct ChatProgress: Equatable, Sendable {
           (progress.done, progress.steps) = (plan.count { $0.status == .completed }, plan.count)
           continue
         }
+        if state == .working {
+          progress.doing = activity.state == .running || activity.state == .pending
+            ? AgentActivityGroup.kind(of: activity) : nil
+        }
         guard activity.state == .completed else { continue }
-        if AgentActivityGroup.kind(of: activity) == .command { progress.commands += 1 }
         let paths = TurnChanges.changed(by: activity)
         guard !paths.isEmpty else { continue }
         changed.formUnion(paths)
@@ -51,69 +51,120 @@ struct ChatProgress: Equatable, Sendable {
     case .rateLimited: progress.end = .limit(until: failure?.rateLimit?.resetsAt)
     case .idle, .working, .waiting: break
     }
-    if state == .failed { progress.reason = failure.flatMap(AgentFailureReport.brief) }
+    if state == .failed { progress.why = failure.flatMap(AgentFailureReport.brief) }
+    if state == .waiting, let open = transcript.openInteraction ?? transcript.interactions.last {
+      progress.ask = Attention.ask(for: open.kind)
+    }
     return progress
   }
 }
 
-struct ChatRing: Equatable {
-  enum Tone: Equatable { case working(AgentId), waiting, done, failed, stopped }
-  enum Label: Equatable { case words(String), clock(since: Date) }
+struct ChatRing: Equatable, Sendable {
+  enum Share: Equatable, Sendable {
+    case part(Double)
+    case left(from: Date, to: Date)
 
-  var tone: Tone
-  /// None is work with no plan to measure it by: it is drawn as beads, never as a share.
-  var share: Double?
-  var label: Label
+    func value(now: Date) -> Double {
+      switch self {
+      case .part(let part): return min(1, max(0, part))
+      case let .left(from, to):
+        let whole = to.timeIntervalSince(from)
+        return whole > 0 ? min(1, max(0, to.timeIntervalSince(now) / whole)) : 0
+      }
+    }
+  }
+
+  var tone: RingTone
+  /// None measures nothing, as work with no plan: then there is no ring, only the face and its badge.
+  var share: Share?
+  var parts = 1
+  var icon: BolttyIcon
+  var figure: RowFigure
+
+  /// The sign on the face, only where something is to be noticed: work and a wait for the next run are how things are.
+  var badge: BolttyIcon? {
+    if case .left = share, tone == .idle { return nil }
+    return tone == .working ? nil : icon
+  }
+
+  func drawn(now: Date = Date()) -> Double? { parts > 1 ? 1 : share?.value(now: now) }
+
+  func words(now: Date = Date()) -> String { figure.value.said(now: now) }
+
+  var beat: TimeInterval? {
+    var beats = [figure.beat].compactMap { $0 }
+    if case .left = share { beats.append(20) }
+    return beats.min()
+  }
 
   static func of(_ item: BolttyAISessionItem, now: Date = Date()) -> ChatRing? {
     let progress = item.progress
+    let part = progress.share.map(Share.part)
     switch item.state {
     case .running:
-      let label: Label = progress.steps > 0
-        ? .words(String(localized: "\(progress.done) of \(progress.steps)"))
-        : progress.startedAt.map { .clock(since: $0) } ?? .words("")
-      return ChatRing(tone: .working(item.agent), share: progress.share, label: label)
+      let clock = progress.startedAt.map { LiveWords.clock(since: $0) } ?? .words("")
+      let figure = progress.steps > 0
+        ? RowFigure(String(localized: "\(progress.done) of \(progress.steps)"), clock)
+        : RowFigure(clock)
+      return ChatRing(tone: .working, share: part, icon: progress.doing.map(DeckIcons.solid) ?? .solidThinking, figure: figure)
     case .blocked:
-      return ChatRing(tone: .waiting, share: 1, label: .words(String(
-        localized: "history.ring.asks", defaultValue: "Asks",
-        comment: "One short word in a chat's ring and at its row's end: the agent asks the person something")))
+      return ChatRing(
+        tone: .waiting, icon: progress.ask == .answer ? .solidQuestion : .solidLock,
+        figure: RowFigure(RowFigure.asks))
     case .failed where item.hasUnread:
-      let share = progress.share ?? 1
       switch progress.end {
       case .limit(let until):
-        let back = until.flatMap { $0 > now ? AgentUsageWindow.countdown(to: $0, now: now) : nil }
-        return ChatRing(tone: .waiting, share: share, label: .words(back ?? String(
-          localized: "history.ring.limit", defaultValue: "Limit",
-          comment: "One short word in a chat's ring: the plan's limit is used up")))
-      case .stopped:
-        return ChatRing(tone: .stopped, share: share, label: .words(String(
-          localized: "history.ring.stopped", defaultValue: "Stopped",
-          comment: "One short word in a chat's ring: the turn was cut off")))
-      case .broke, nil:
-        return ChatRing(tone: .failed, share: share, label: .words(String(
-          localized: "history.ring.failed", defaultValue: "Failed",
-          comment: "One short word in a chat's ring: the turn failed")))
+        return ChatRing(tone: .waiting, share: part, icon: .solidHourglass, figure: .limit(until: until, now: now))
+      case .stopped: return ChatRing(tone: .idle, share: part, icon: .solidStop, figure: RowFigure(RowFigure.stopped))
+      case .broke, nil: return ChatRing(tone: .failed, share: part, icon: .solidAlert, figure: RowFigure(RowFigure.failed))
       }
     case .finished where item.hasUnread, nil where item.hasUnread:
-      return ChatRing(tone: .done, share: 1, label: .words(String(
-        localized: "history.ring.done", defaultValue: "Done",
-        comment: "One short word in a chat's ring: it finished and was not read yet")))
+      return ChatRing(tone: .done, icon: .solidCheck, figure: RowFigure(RowFigure.done))
     case .failed, .finished, nil:
       return nil
     }
   }
 
-  func words(now: Date = Date()) -> String {
-    switch label {
-    case let .words(words): words
-    case let .clock(since): Self.clock(max(0, Int(now.timeIntervalSince(since))))
-    }
+  /// The one number at a Now row's end: what a finished turn changed, else what the ring says.
+  static func figure(of item: BolttyAISessionItem) -> RowFigure? {
+    guard let ring = of(item), !NowFeed.saysWhy(item) else { return nil }
+    let progress = item.progress
+    guard ring.tone == .done, progress.files > 0 else { return ring.figure }
+    return .changed(added: progress.added, removed: progress.removed, files: progress.files)
+  }
+}
+
+extension RowFigure {
+  static var asks: String {
+    String(localized: "history.ring.asks", defaultValue: "Asks",
+           comment: "One short word at a chat's row's end: the agent asks the person something")
+  }
+  static var failed: String {
+    String(localized: "history.ring.failed", defaultValue: "Failed",
+           comment: "One short word at a chat's row's end: the turn failed")
+  }
+  static var stopped: String {
+    String(localized: "history.ring.stopped", defaultValue: "Stopped",
+           comment: "One short word at a chat's row's end: the turn was cut off")
+  }
+  static var done: String {
+    String(localized: "history.ring.done", defaultValue: "Done",
+           comment: "One short word at a chat's row's end: it finished and was not read yet")
   }
 
-  var ticks: Bool { if case .clock = label { true } else { false } }
+  static func limit(until: Date?, now: Date) -> RowFigure {
+    guard let until, until > now else {
+      return RowFigure(String(localized: "history.ring.limit", defaultValue: "Limit",
+                              comment: "One short word at a chat's row's end: the plan's limit is used up"))
+    }
+    return RowFigure(.left(until: until), .words(String(
+      localized: "history.limit.toReset", defaultValue: "to reset",
+      comment: "Under a time left, on a chat's row: until the plan's limit resets, as in '3h' over 'to reset'")))
+  }
 
-  static func clock(_ seconds: Int) -> String {
-    guard seconds >= 3600 else { return "\(seconds / 60):\(String(format: "%02d", seconds % 60))" }
-    return String(localized: "\(seconds / 3600)h \(seconds % 3600 / 60)m")
+  static func changed(added: Int, removed: Int, files: Int) -> RowFigure {
+    RowFigure(
+      added > 0 || removed == 0 ? "+\(added)" : "−\(removed)", .words(String(localized: "\(files) files")),
+      isAdded: added > 0)
   }
 }

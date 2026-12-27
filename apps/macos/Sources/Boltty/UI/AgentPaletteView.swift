@@ -169,7 +169,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
   var onRepeatChip: ((NSView) -> Void)?
   var onModelMenu: (() -> Void)?
-  var onAgentMenu: ((NSView) -> Void)?
   var onCyclePermissionMode: (() -> Void)?
   private lazy var latestPillConstraints: [NSLayoutConstraint] = [
     latestPill.centerXAnchor.constraint(equalTo: promptCapsule.centerXAnchor),
@@ -733,7 +732,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let picker = ComposerSuggestionPicker<AgentCommand>(
       host: self, field: field, label: String(localized: "Skills and commands"), token: ComposerToken.command(in:caret:)
     ) { command in
-      ComposerSuggestion(icon: .sparkles, title: command.invocation, detail: command.summary,
+      ComposerSuggestion(icon: .slash, title: command.invocation, detail: command.summary,
                          detailKind: .leadingNote)
     }
     picker.shellFrame = { [weak self] in self?.surfaceFrame ?? .zero }
@@ -784,7 +783,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private var agentChoices: [AgentId] = []
   private var plannedAgent: AgentId?
-  private var newChatOrder: [AgentId] = []
   private(set) var chosenAgent: AgentId?
   var agentForNewPrompt: AgentId? { chosenAgent ?? plannedAgent }
   var onAgentChoiceChange: (() -> Void)?
@@ -1560,7 +1558,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if !notice.isHidden, notice.alphaValue > 0.01, notice.message == message {
       shakeNotice()
     } else {
-      showError(message, look: .info(.arrowUpCircle))
+      showError(message, look: .info(.solidArrowUp))
     }
     noticeQuestion = question.requestID
   }
@@ -2163,10 +2161,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       onSubmit?(field.draft)
       return
     }
-    if let folder = chatList.picker.selectedFolder, mode != .search {
-      chatList.toggleFolder(folder)
-      return
-    }
+    if mode != .search, let stop = chatList.picker.selectedStop, chatList.press(stop) { return }
     guard let selected = chatList.picker.selectedID else {
       if mode == .search {
         let query = field.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2227,13 +2222,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     syncFoot()
   }
 
-  func setAgentChoices(_ agents: [AgentId], planned: AgentId?, order: [AgentId] = []) {
-    guard agents != agentChoices || planned != plannedAgent || order != newChatOrder else { return }
+  func setAgentChoices(_ agents: [AgentId], planned: AgentId?) {
+    guard agents != agentChoices || planned != plannedAgent else { return }
     let changed = agents != agentChoices
     agentChoices = agents
     plannedAgent = planned
-    newChatOrder = order
-    chatList.newChatOrder = [planned].compactMap { $0 } + order
     chatList.canStartChat = !agents.isEmpty
     if let chosen = chosenAgent, !agents.contains(chosen) { chosenAgent = nil }
     if changed, isResultsExpanded { refreshResults(keepingSelection: true) }
@@ -2386,8 +2379,15 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func pressChatChord(_ chord: ChatChord) -> Bool {
     guard regionChat == nil, !asksInRegion, !dictatesInChat, finding == nil else { return false }
-    let id = addressedPreview?.id ?? (mode != .prompt || isHistoryOpen ? chatList.picker.selectedID : nil)
+    let id = addressedPreview?.id ?? (mode != .prompt || isHistoryOpen ? chatList.picker.selectedChat : nil)
     return onChatChord?(chord, id) ?? false
+  }
+
+  func openList(on page: HistoryPage) {
+    guard regionChat == nil else { return }
+    openSwitcher()
+    chatList.pages.onSelect?(page)
+    _ = focusField()
   }
 
   func leaveChatForList() {
@@ -2857,26 +2857,32 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     latestPill.setAccessibilityIdentifier("boltty.ask.chat.latest")
     latestPill.isHidden = true
 
-    routingLabel.font = roundedAppFont(size: AgentPaletteMetrics.promptNoteFontSize)
-    routingLabel.textColor = PaletteInk.secondary
+    routingLabel.font = roundedAppFont(size: AgentPaletteMetrics.promptNoteFontSize, weight: .medium)
+    routingLabel.textColor = SignalInk.words
     routingLabel.lineBreakMode = .byTruncatingTail
     routingLabel.translatesAutoresizingMaskIntoConstraints = false
     routingButton.button.target = self
     routingButton.button.action = #selector(openSettingsFromRouting)
     routingButton.button.setAccessibilityIdentifier("boltty.ask.routing.openSettings")
+    routingButton.button.signal = SignalInk(.idle)
+    routingButton.button.height = AgentPaletteMetrics.noticeActionHeight
     routingButton.setContentHuggingPriority(.required, for: .horizontal)
     routingRow.orientation = .horizontal
     routingRow.alignment = .centerY
-    routingRow.spacing = 8
+    routingRow.spacing = AgentPaletteMetrics.noticeGlyphSpacing
     routingRow.translatesAutoresizingMaskIntoConstraints = false
     routingRow.setViews([routingLabel, routingButton], in: .leading)
-    routingRow.edgeInsets = NSEdgeInsets(top: 4, left: 12, bottom: 4, right: 4)
+    let inset = AgentPaletteMetrics.noticeActionInset
+    routingRow.edgeInsets = NSEdgeInsets(
+      top: inset, left: AgentPaletteMetrics.noticeHorizontalPadding, bottom: inset, right: inset)
     routingRow.wantsLayer = true
-    PaletteHelpBackdrop.install(in: routingRow)
+    routingRow.layer?.paint(SignalInk.ground)
+    routingRow.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.noticeCornerRadius)
+    routingRow.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.noticeHeight).isActive = true
     routingRow.isHidden = true
 
     bottomBar.orientation = .vertical
-    bottomBar.alignment = .leading
+    bottomBar.alignment = .centerX
     bottomBar.spacing = AgentPaletteMetrics.errorTopSpacing
     bottomBar.translatesAutoresizingMaskIntoConstraints = false
     bottomBar.setViews([routingRow], in: .leading)
@@ -3050,7 +3056,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let chat = addressedPreview != nil
     promptHost.apply(surfaceStyle: chat ? .bolttyAIComposer : .bolttyAI)
     applySurfaceStyle(shellStyle)
-    errorTopToPromptConstraint.constant = AgentPaletteMetrics.errorTopSpacing
+    errorTopToPromptConstraint.constant = AgentPaletteMetrics.noticeShellSpacing
+      + (chat ? AgentPaletteMetrics.shellContentInset : 0)
     let height = promptCapsuleHeightConstraint.constant
     let grown = height > AgentPaletteMetrics.chatComposerHeight + 1
     promptHost.cornerRadius = chat
@@ -3809,6 +3816,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       return false
     }
     if !notice.isHidden, notice.frame.contains(point) { return false }
+    if !routingRow.isHidden, routingRow.convert(routingRow.bounds, to: self).contains(point) { return false }
     return true
   }
 
@@ -4363,7 +4371,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       extraHeight += AgentPaletteMetrics.resultsShadowBleed
     }
     if !routingRow.isHidden {
-      extraHeight += AgentPaletteMetrics.errorTopSpacing
+      extraHeight += AgentPaletteMetrics.noticeShellSpacing + (addressedPreview == nil ? 0 : AgentPaletteMetrics.shellContentInset)
         + max(bottomBar.fittingSize.height, AgentPaletteMetrics.errorMinimumHeight)
     }
     if !notice.isHidden, addressedPreview == nil {
@@ -4846,6 +4854,7 @@ extension AgentPaletteView: NSTextViewDelegate {
     }
     if replacementString == " ", field.isWhollyEmpty, addressedPreview != nil,
        previewCard.toggleFocusedOption() { return false }
+    if replacementString == " ", mode == .picking, field.isWhollyEmpty, chatList.flipChosenAutomation() { return false }
     if let typed = replacementString, typed.count == 1, let number = Int(typed), number > 0,
        field.isWhollyEmpty, addressedPreview != nil,
        previewCard.chooseOption(number: number) { return false }
@@ -4919,8 +4928,8 @@ extension AgentPaletteView: NSTextViewDelegate {
     case .approvalFocus(let delta): return previewCard.moveApprovalFocus(by: delta) ? true : nil
     case .optionFocus(let delta): return previewCard.moveOptionFocus(by: delta) ? true : nil
     case .historyTab(let delta): chatList.stepPage(by: delta)
-    case .highlightFirstRow: chatList.highlight(at: 0)
-    case .highlightLastRow: chatList.highlight(at: chatList.picker.rows.count - 1)
+    case .highlightFirstRow: chatList.moveToEnd(last: false)
+    case .highlightLastRow: chatList.moveToEnd(last: true)
     case .moveRow(let delta): chatList.move(by: delta)
     case .movePage(let delta): chatList.movePage(by: delta)
     case .stepRecall(let delta): return stepRecall(by: delta)
@@ -5099,7 +5108,7 @@ extension AgentPaletteView: NSTextViewDelegate {
       field.insertPlainText(text)
       hideNotice()
     case let .tooManyFiles(limit):
-      showError(String(localized: "Too many files — paste up to \(limit) at once."), look: .info(.doc))
+      showError(String(localized: "Too many files — paste up to \(limit) at once."), look: .info(.solidDoc))
     case .nothing:
       break
     }

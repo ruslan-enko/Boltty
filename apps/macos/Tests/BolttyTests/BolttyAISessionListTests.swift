@@ -142,7 +142,7 @@ final class BolttyAISessionListTests: XCTestCase {
       selectedID: nil
     )
 
-    XCTAssertEqual(items.map(\.subtitle), ["Working…", "Waiting for you", "Didn't finish"])
+    XCTAssertEqual(items.map(\.subtitle), ["Working…", "Waiting for you", "Failed"])
   }
 
   func testDamagedHistorySaysSo() {
@@ -273,7 +273,7 @@ final class BolttyAISessionListTests: XCTestCase {
       BolttyAISessionList.plainPreview(
         "Done. Output: `out.mp4`\n\n| | Source (.mkv) | Output (.mp4) |\n|---|:---:|---|\n| Size | 1.2 GB | 240 MB |\n\n---\nAll good."
       ),
-      "Done. Output: out.mp4 Source (.mkv) · Output (.mp4) Size · 1.2 GB · 240 MB All good.")
+      "Done. Output: out.mp4 Source (.mkv), Output (.mp4) Size, 1.2 GB, 240 MB All good.")
     XCTAssertEqual(BolttyAISessionList.plainPreview("a\n***\nb\n___\nc"), "a b c")
   }
 

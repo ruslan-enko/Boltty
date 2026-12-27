@@ -1,7 +1,8 @@
 import Foundation
 
 struct AgentFailureReport: Equatable, Sendable {
-  let sentence: String
+  /// What happened, then what to do about it.
+  let words: Words
   let details: String
   let retryPrompt: String?
 
@@ -23,21 +24,24 @@ struct AgentFailureReport: Equatable, Sendable {
 
   var kind: Kind = .broke
 
+  /// The wait a spent limit asks for, from when it began to when it ends.
+  var wait: DateInterval? = nil
+  /// The CLI's own words stand in the card only when Boltty has none better.
+  var opensDetails = false
+
+  struct Words: Equatable, Sendable {
+    var title: String
+    var hint: String? = nil
+    var code: String? = nil
+
+    var spoken: String { [title, hint].compactMap { $0 }.joined(separator: ". ") }
+  }
+
   var canRetry: Bool { retryPrompt != nil }
 
-  static let universalSentence = String(localized: "This turn didn't finish. Your chat is saved.")
-
-  static let quitSentence = String(localized: "Boltty quit while this turn ran. Your chat is saved.")
+  static let unfinished = String(localized: "This turn didn't finish")
 
   static let continueRequest = "Continue where you left off."
-
-  static let modelGoneSentence = String(localized: "This model isn't available any more. Choose another, then try again.")
-
-  static let freeLimitSentence = String(localized: "This free model's limit is used up for now. Choose another model, then try again.")
-
-  static let folderGoneSentence = String(localized: "This chat's folder is gone. Choose another, then try again.")
-
-  static let folderGoneFixedSentence = String(localized: "This chat's folder is gone. Put it back to go on here.")
 
   static func saysModelIsGone(_ failure: MessageFailure) -> Bool {
     if failure.name == "provider.no-route" { return true }
@@ -72,40 +76,59 @@ struct AgentFailureReport: Equatable, Sendable {
     return nil
   }
 
-  static func sentence(for reason: Reason, agent: String) -> String {
-    switch reason {
-    case .signedOut: String(localized: "\(agent) isn't signed in. Sign in from a terminal, then try again. Your chat is saved.")
-    case .busy: String(localized: "\(agent)'s servers are busy. Try again in a few minutes. Your chat is saved.")
-    case .offline: String(localized: "\(agent) couldn't reach its server. Check your connection, then try again. Your chat is saved.")
-    case .stopped: String(localized: "\(agent) stopped unexpectedly. Your chat is saved.")
+  static func words(for reason: Reason?, agent: AgentId, signIn: String?) -> Words {
+    let name = agent.shortDisplayName
+    return switch reason {
+    case .signedOut:
+      Words(
+        title: String(localized: "\(name) is signed out"),
+        hint: signIn.map { String(localized: "Run \($0) in a terminal") } ?? String(localized: "Sign in from a terminal"),
+        code: signIn)
+    case .busy:
+      Words(title: String(localized: "\(name)'s servers are busy"), hint: String(localized: "Try again in a few minutes"))
+    case .offline:
+      Words(title: String(localized: "\(name) can't reach its server"), hint: String(localized: "Check your connection"))
+    case .stopped: Words(title: String(localized: "\(name) stopped unexpectedly"))
+    case nil: Words(title: unfinished)
     }
   }
 
-  static func brief(_ failure: MessageFailure) -> String? {
-    if saysModelIsGone(failure) {
-      return String(localized: "failure.brief.model", defaultValue: "Model isn't available",
-                    comment: "Why a chat failed, a few words in its row of the chat list")
+  /// The reset is said once: by the button that goes on then, or here.
+  private static func limitWords(agent: AgentId, reset: Date?, resumesAt: Date?, armed: Date?) -> Words {
+    if let armed {
+      return Words(title: String(localized: "Goes on by itself at \(AgentUsageWindow.resetPhrase(armed))"))
     }
-    return switch reason(in: [describe(failure)]) {
-    case .signedOut: String(localized: "failure.brief.signedOut", defaultValue: "Signed out",
-                            comment: "Why a chat failed, a few words in its row of the chat list")
-    case .busy: String(localized: "failure.brief.busy", defaultValue: "Servers are busy",
-                       comment: "Why a chat failed, a few words in its row of the chat list")
-    case .offline: String(localized: "failure.brief.offline", defaultValue: "No connection",
+    return Words(
+      title: String(localized: "\(agent.shortDisplayName)'s limit is used up"),
+      hint: resumesAt != nil ? nil : reset.map { String(localized: "Back at \(AgentUsageWindow.resetPhrase($0))") })
+  }
+
+  /// Why it failed in a few words; stored with an automation's run, so it is kept as a name, not as words.
+  enum Brief: String, Codable, Equatable, Sendable {
+    case model, signedOut, busy, offline
+
+    var words: String {
+      switch self {
+      case .model: String(localized: "failure.brief.model", defaultValue: "Model isn't available",
                           comment: "Why a chat failed, a few words in its row of the chat list")
+      case .signedOut: String(localized: "failure.brief.signedOut", defaultValue: "Signed out",
+                              comment: "Why a chat failed, a few words in its row of the chat list")
+      case .busy: String(localized: "failure.brief.busy", defaultValue: "Servers are busy",
+                         comment: "Why a chat failed, a few words in its row of the chat list")
+      case .offline: String(localized: "failure.brief.offline", defaultValue: "No connection",
+                            comment: "Why a chat failed, a few words in its row of the chat list")
+      }
+    }
+  }
+
+  static func brief(_ failure: MessageFailure) -> Brief? {
+    if saysModelIsGone(failure) { return .model }
+    return switch reason(in: [describe(failure)]) {
+    case .signedOut: .signedOut
+    case .busy: .busy
+    case .offline: .offline
     case .stopped, nil: nil
     }
-  }
-
-  static func rateLimitSentence(_ hit: RateLimitHit, now: Date = Date()) -> String {
-    guard let reset = hit.resetsAt, reset > now else {
-      return String(localized: "Your plan's limit is used up — try again once it resets.")
-    }
-    return String(localized: "Your plan's limit is used up until \(AgentUsageWindow.resetPhrase(reset, now: now)).")
-  }
-
-  static func resumingSentence(at date: Date, now: Date = Date()) -> String {
-    String(localized: "Your plan's limit is used up. This chat goes on by itself at \(AgentUsageWindow.resetPhrase(date, now: now)).")
   }
 
   static func make(from preview: BolttyAISessionPreview) -> AgentFailureReport? {
@@ -143,7 +166,10 @@ struct AgentFailureReport: Equatable, Sendable {
 
     if preview.folderIsGone {
       return AgentFailureReport(
-        sentence: preview.canChooseFolder ? folderGoneSentence : folderGoneFixedSentence,
+        words: Words(
+          title: String(localized: "This chat's folder is gone"),
+          hint: preview.canChooseFolder ? preview.folder.map(ChatFolder.shortPath)
+            : String(localized: "Put it back to go on here")),
         details: evidence.joined(separator: "\n\n"),
         retryPrompt: preview.retryPrompt,
         offersFolderChoice: preview.canChooseFolder,
@@ -152,7 +178,7 @@ struct AgentFailureReport: Equatable, Sendable {
     }
     if preview.cutOffByQuit, evidence.isEmpty {
       return AgentFailureReport(
-        sentence: quitSentence,
+        words: Words(title: String(localized: "Boltty quit while this turn ran")),
         details: "",
         retryPrompt: preview.retryPrompt ?? continueRequest,
         kind: .quit
@@ -163,11 +189,14 @@ struct AgentFailureReport: Equatable, Sendable {
       ? preview.agent.signInCommand : nil
     let armed = preview.resumesAt
     let resumeAt = armed ?? (preview.canResume ? reset : nil)
+    let waitEnds = armed ?? reset
+    let began = preview.messages.last { $0.failure != nil }.map { $0.completedAt ?? $0.createdAt } ?? Date()
+    let another = String(localized: "Choose another model to go on")
     return AgentFailureReport(
-      sentence: freeLimit ? freeLimitSentence
-        : armed.map { resumingSentence(at: $0) }
-        ?? latestHit.map { rateLimitSentence($0) } ?? (modelGone ? modelGoneSentence
-          : cause.map { sentence(for: $0, agent: preview.agent.displayName) } ?? universalSentence),
+      words: freeLimit ? Words(title: String(localized: "This free model's limit is used up"), hint: another)
+        : armed != nil || latestHit != nil ? limitWords(agent: preview.agent, reset: reset, resumesAt: resumeAt, armed: armed)
+        : modelGone ? Words(title: String(localized: "This model isn't available any more"), hint: another)
+        : words(for: cause, agent: preview.agent, signIn: signIn),
       details: evidence.isEmpty
         ? String(localized: "The agent stopped without giving a reason.")
         : evidence.joined(separator: "\n\n"),
@@ -179,7 +208,11 @@ struct AgentFailureReport: Equatable, Sendable {
       resumesAt: freeLimit ? nil : resumeAt,
       resumes: armed != nil,
       signInCommand: signIn,
-      kind: freeLimit || latestHit != nil ? .limit : modelGone ? .model : cause == .signedOut ? .signIn : .broke
+      kind: freeLimit || latestHit != nil ? .limit : modelGone ? .model : cause == .signedOut ? .signIn : .broke,
+      wait: freeLimit ? nil : waitEnds.map { ends in
+        DateInterval(start: min(ends, preview.limitWindow.map { ends.addingTimeInterval(-$0) } ?? began), end: ends)
+      },
+      opensDetails: !freeLimit && armed == nil && latestHit == nil && !modelGone && cause == nil && !evidence.isEmpty
     )
   }
 

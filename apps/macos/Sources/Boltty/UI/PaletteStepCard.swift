@@ -142,8 +142,8 @@ enum StepWords {
   private static func run(_ run: SubagentRun) -> NSAttributedString {
     let paragraph = paragraph(lineHeight: M.answerCodeBlockLineHeight)
     let font = roundedAppFont(size: M.stepCardFontSize)
-    var lines = run.steps.map { "· " + $0 }
-    if let doing = run.doing, doing != run.steps.last { lines.append("· " + doing + "…") }
+    var lines = run.steps.map { "• " + $0 }
+    if let doing = run.doing, doing != run.steps.last { lines.append("• " + doing + "…") }
     let text = NSMutableAttributedString(string: lines.joined(separator: "\n"), attributes: [
       .font: font, .foregroundColor: PaletteInk.secondary, .paragraphStyle: paragraph,
     ])

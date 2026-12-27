@@ -9,8 +9,11 @@ struct ChatPicker {
   private(set) var rows: [BolttyAISessionItem] = []
   private(set) var sections: [AgentHistory.Section] = []
   private(set) var collapsedFolders: Set<String> = []
-  private(set) var selectedID: UUID?
-  private(set) var selectedFolder: String?
+  private(set) var selectedStop: Stop?
+  /// The choice the page opened with, which nobody has walked to or pointed at.
+  private(set) var isFirstChoice = true
+  private(set) var automations: [AutomationListRow] = []
+  private(set) var suggestions: [String] = []
   private(set) var folderOrder: AgentHistory.FolderOrder = .mostChats
   private(set) var chatOrder: AgentHistory.ChatOrder = .recent
   private(set) var returnTo: UUID?
@@ -19,26 +22,33 @@ struct ChatPicker {
   var searchTranscript: ((UUID) -> ConversationTranscript?)?
   private var transcripts: [UUID: ConversationTranscript] = [:]
   private var held: [BolttyAISessionItem]?
+  private var heldAutomations: [UUID]?
   private var keyboardAnchor: CGPoint?
 
-  enum Stop: Equatable { case chat(UUID), folder(String) }
+  enum Stop: Equatable { case chat(UUID), folder(String), automation(UUID), suggestion(String) }
 
   var stops: [Stop] {
+    if query == nil, page == .automations {
+      return automations.map { .automation($0.id) } + suggestions.map { .suggestion($0) }
+    }
     guard query == nil, page == .chats else { return rows.map { .chat($0.id) } }
     return sections.flatMap { section in
       (section.isFolder ? [Stop.folder(section.id)] : []) + section.items.map { Stop.chat($0.id) }
     }
   }
 
-  var selectedStop: Stop? { selectedFolder.map(Stop.folder) ?? selectedID.map(Stop.chat) }
+  var selectedID: UUID? { if case .chat(let id) = selectedStop { id } else { nil } }
+  var selectedFolder: String? { if case .folder(let id) = selectedStop { id } else { nil } }
+
+  /// The chat the chosen row stands for: itself, or an automation's latest run.
+  var selectedChat: UUID? {
+    if case .automation(let id) = selectedStop { return automations.first { $0.id == id }?.latestChat }
+    return selectedID
+  }
 
   var selectedIndex: Int? { selectedID.flatMap { id in rows.firstIndex { $0.id == id } } }
   var selected: BolttyAISessionItem? { selectedIndex.map { rows[$0] } }
   var isBrowsing: Bool { query == nil }
-  var nowBadge: Int { NowFeed.badge(listedItems) }
-  var nowUrgency: NowFeed.Urgency? {
-    listedItems.lazy.filter { !NowFeed.works($0) }.compactMap(NowFeed.urgency).min()
-  }
 
   func snippet(for item: BolttyAISessionItem) -> String? {
     guard let query, !item.title.localizedCaseInsensitiveContains(query.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -51,7 +61,14 @@ struct ChatPicker {
       .flatMap { BolttyAISessionList.snippet(of: words, in: $0.plainText) }
   }
   var hoverIsQuiet: Bool { keyboardAnchor != nil }
-  var isAtTop: Bool { selectedStop.map { stops.firstIndex(of: $0) ?? 0 } ?? -1 <= 0 }
+  var isAtTop: Bool { selectedStop.map { column.firstIndex(of: $0) ?? 0 } ?? -1 <= 0 }
+
+  /// What ↑ and ↓ walk: the suggestions stand side by side, so they are one step, taken on the one chosen.
+  private var column: [Stop] {
+    guard query == nil, page == .automations, let first = suggestions.first else { return stops }
+    let chosen: Stop = if case .suggestion? = selectedStop, let selectedStop { selectedStop } else { .suggestion(first) }
+    return automations.map { .automation($0.id) } + [chosen]
+  }
 
   var listedItems: [BolttyAISessionItem] {
     guard listed != AgentHistory.tabOrder else { return all }
@@ -70,6 +87,19 @@ struct ChatPicker {
     if isOpen { refresh(keepingSelection: true) }
   }
 
+  mutating func setAutomations(_ next: [AutomationListRow], suggestions offered: [String]) {
+    let order = isOpen ? heldAutomations ?? [] : []
+    let place = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+    automations = next.enumerated()
+      .sorted { a, b in (place[a.element.id] ?? -1, a.offset) < (place[b.element.id] ?? -1, b.offset) }
+      .map(\.element)
+    suggestions = offered
+    heldAutomations = isOpen ? automations.map(\.id) : nil
+    if isOpen, query == nil, page == .automations, !(selectedStop.map(stops.contains) ?? false) {
+      selectedStop = stops.first
+    }
+  }
+
   mutating func open(query: String? = nil) {
     if !isOpen {
       held = all
@@ -77,12 +107,14 @@ struct ChatPicker {
     }
     isOpen = true
     self.query = query
+    isFirstChoice = true
     refresh(keepingSelection: false)
   }
 
   mutating func close() {
     isOpen = false
     held = nil
+    heldAutomations = nil
     keyboardAnchor = nil
     showNothing()
   }
@@ -90,8 +122,7 @@ struct ChatPicker {
   mutating func showNothing() {
     rows = []
     sections = []
-    selectedID = nil
-    selectedFolder = nil
+    selectedStop = nil
   }
 
   @discardableResult
@@ -113,6 +144,7 @@ struct ChatPicker {
   mutating func choose(page newPage: HistoryPage) -> Bool {
     guard newPage != page else { return false }
     page = newPage
+    isFirstChoice = true
     if isOpen { refresh(keepingSelection: false) }
     return true
   }
@@ -124,41 +156,35 @@ struct ChatPicker {
     return choose(page: next)
   }
 
-  mutating func highlight(at index: Int, pointer: CGPoint) -> BolttyAISessionItem? {
-    guard rows.indices.contains(index), index != selectedIndex || selectedFolder != nil else { return nil }
-    selectedID = rows[index].id
-    selectedFolder = nil
-    keyboardAnchor = pointer
-    return rows[index]
-  }
-
   mutating func move(by delta: Int, pointer: CGPoint) -> Stop? {
-    let stops = stops
+    let stops = column
     guard !stops.isEmpty else { return nil }
     let at = selectedStop.flatMap { stops.firstIndex(of: $0) } ?? -1
     let next = stops[min(max(at + delta, 0), stops.count - 1)]
     guard next != selectedStop else { return nil }
-    select(next)
+    isFirstChoice = false
+    selectedStop = next
     keyboardAnchor = pointer
     return next
   }
 
-  private mutating func select(_ stop: Stop) {
-    switch stop {
-    case let .chat(id): selectedID = id; selectedFolder = nil
-    case let .folder(id): selectedFolder = id; selectedID = nil
-    }
+  /// ← and → among the suggestions; past either end they are the pages'.
+  mutating func moveAside(by delta: Int, pointer: CGPoint) -> Stop? {
+    guard query == nil, page == .automations, case .suggestion(let id) = selectedStop,
+      let at = suggestions.firstIndex(of: id), suggestions.indices.contains(at + delta) else { return nil }
+    let next = Stop.suggestion(suggestions[at + delta])
+    selectedStop = next
+    keyboardAnchor = pointer
+    return next
   }
 
-  mutating func hoverFolder(_ id: String, pointer: CGPoint) -> Bool {
-    guard sections.contains(where: { $0.id == id && $0.isFolder }) else { return false }
-    if let anchor = keyboardAnchor, abs(anchor.x - pointer.x) < 0.1, abs(anchor.y - pointer.y) < 0.1 {
-      return false
-    }
-    keyboardAnchor = nil
-    guard selectedFolder != id else { return false }
-    select(.folder(id))
-    return true
+  mutating func moveToEnd(last: Bool, pointer: CGPoint) -> Stop? {
+    let ends = query == nil && page == .automations ? column : rows.map { .chat($0.id) }
+    guard let end = last ? ends.last : ends.first, end != selectedStop else { return nil }
+    isFirstChoice = false
+    selectedStop = end
+    keyboardAnchor = pointer
+    return end
   }
 
   mutating func sort(folders: AgentHistory.FolderOrder, chats: AgentHistory.ChatOrder) {
@@ -168,20 +194,22 @@ struct ChatPicker {
     if isOpen { refresh(keepingSelection: true) }
   }
 
-  mutating func hover(_ id: UUID, pointer: CGPoint) -> Bool {
-    guard rows.contains(where: { $0.id == id }) else { return false }
+  mutating func hover(_ stop: Stop, pointer: CGPoint) -> Bool {
+    guard stops.contains(stop) else { return false }
     if let anchor = keyboardAnchor, abs(anchor.x - pointer.x) < 0.1, abs(anchor.y - pointer.y) < 0.1 {
       return false
     }
     keyboardAnchor = nil
-    guard id != selectedID else { return false }
-    select(.chat(id))
+    let wasFirst = isFirstChoice
+    isFirstChoice = false
+    guard stop != selectedStop else { return wasFirst }
+    selectedStop = stop
     return true
   }
 
   mutating func reselect(_ id: UUID) -> Bool {
     guard rows.contains(where: { $0.id == id }) else { return false }
-    select(.chat(id))
+    selectedStop = .chat(id)
     return true
   }
 
@@ -207,8 +235,7 @@ struct ChatPicker {
   mutating func forgetReturn() { returnTo = nil }
 
   private mutating func refresh(keepingSelection: Bool) {
-    let previous = keepingSelection ? selectedID : nil
-    let previousFolder = keepingSelection ? selectedFolder : nil
+    let previous = keepingSelection ? selectedStop : nil
     let newSections: [AgentHistory.Section]
     let newRows: [BolttyAISessionItem]
     if let query {
@@ -227,16 +254,14 @@ struct ChatPicker {
     }
     rows = newRows
     sections = newSections
-    selectedFolder = nil
-    if let previousFolder, query == nil, sections.contains(where: { $0.id == previousFolder }) {
-      selectedID = nil
-      selectedFolder = previousFolder
-    } else if let previous, rows.contains(where: { $0.id == previous }) {
-      selectedID = previous
+    if let previous, stops.contains(previous) {
+      selectedStop = previous
+    } else if query == nil, page == .automations {
+      selectedStop = stops.first
     } else if query == nil, let current = rows.first(where: \.isCurrent) {
-      selectedID = current.id
+      selectedStop = .chat(current.id)
     } else {
-      selectedID = rows.first?.id
+      selectedStop = rows.first.map { .chat($0.id) }
     }
   }
 }

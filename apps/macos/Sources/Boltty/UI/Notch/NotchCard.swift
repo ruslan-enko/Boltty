@@ -8,23 +8,10 @@ struct NotchCard: Equatable {
   }
 
   struct Gauge: Equatable {
-    enum Tint: Equatable { case limit, context, lines }
-    var tint: Tint
-    var parts: [NotchRing.Part]
-    var value: String
-    var unit = ""
+    var left: Int
+    var ink = RingInk.idle
+    var share: Double
     var caption: String
-  }
-
-  struct Chip: Equatable {
-    var icon: BolttyIcon
-    var kind: NotchStep.Kind
-    var caption: String
-  }
-
-  struct Side: Equatable {
-    var gauge: Gauge?
-    var chip: Chip?
   }
 
   struct Button: Equatable {
@@ -34,29 +21,27 @@ struct NotchCard: Equatable {
   }
 
   enum Shape: Equatable {
-    case turn(left: Side, right: Side, beat: Beat)
+    case turn(gauges: [Gauge], figure: RowFigure?)
     case aside(command: String?, wait: String?, words: String, buttons: [Button])
-    case group(count: Int, beat: Beat)
-  }
-
-  struct Beat: Equatable {
-    var steps: [NotchStep] = []
-    var made = 0
-
-    init(_ turn: NotchTurn, length: Int = NotchCard.beatLength) {
-      (steps, made) = (Array(turn.steps.suffix(length)), turn.steps.count)
-    }
+    case group(count: Int, figure: RowFigure?)
   }
 
   var id: ID
   var name = ""
   var time = ""
-  var tint = NotchRing.Tint.agent
   var title: String
   var detail = ""
   var shape: Shape
 
-  static let beatLength = 10
+  var tone: RingTone {
+    switch id.badge {
+    case .working: .working
+    case .approval, .answer, .limit: .waiting
+    case .failed: .failed
+    case .done: .done
+    case .stopped: .idle
+    }
+  }
 
   static func of(_ chat: NotchChat, _ facts: NotchFacts, now: Date = Date()) -> NotchCard {
     switch chat.badge {
@@ -68,33 +53,56 @@ struct NotchCard: Equatable {
 
   private static func turn(_ chat: NotchChat, _ facts: NotchFacts, now: Date) -> NotchCard {
     let turn = facts.turn, works = chat.badge == .working
-    let limit = facts.limit.map(Gauge.limit), context = facts.context.map(Gauge.context)
-    let first = works ? limit ?? context : turn.added + turn.removed > 0 ? Gauge.lines(turn) : context
-    let second = works ? (limit == nil ? nil : context) : limit
-    let reads = Chip.some(.magnifier, .read, turn.count(.read)) { String(localized: "\($0) reads") }
-    let edits = Chip.some(.pencil, .edit, turn.files) { String(localized: "\($0) files") }
     return NotchCard(
       id: ID(chat: chat.id, badge: chat.badge),
       name: works ? chat.agent?.shortDisplayName ?? "Boltty" : chat.words,
-      time: turn.seconds(now: now).map(NotchClock.words) ?? "",
-      tint: NotchRing.of(chat, facts, now: now).tint, title: chat.title,
+      time: turn.seconds(now: now).map(NotchClock.words) ?? "", title: chat.title,
       detail: works ? turn.doing.isEmpty ? chat.words : turn.doing
         : turn.answer.isEmpty ? chat.agent?.shortDisplayName ?? "" : turn.answer,
       shape: .turn(
-        left: Side(gauge: first, chip: works ? edits ?? reads : reads),
-        right: Side(gauge: second, chip: .some(.terminal, .run, turn.count(.run)) { String(localized: "\($0) runs") }),
-        beat: Beat(turn)))
+        gauges: [facts.limitLeft.map(Gauge.limit), facts.contextLeft.map(Gauge.context)].compactMap { $0 },
+        figure: works || turn.files == 0
+          ? steps(of: turn) : .changed(added: turn.added, removed: turn.removed, files: turn.files)))
   }
 
-  static func group(_ status: NotchStatus, _ facts: [UUID: NotchFacts], pointed: UUID?) -> NotchCard? {
+  private static func steps(of turn: NotchTurn) -> RowFigure? {
+    func words(_ count: Int) -> LiveWords {
+      // The word alone, in the number's plural: the catalog refuses a plural that leaves its number out.
+      .words(String(localized: "\(count) steps").filter { !$0.isNumber }.trimmingCharacters(in: .whitespaces))
+    }
+    if let plan = turn.plan {
+      return RowFigure(String(localized: "\(plan.done) of \(plan.count)"), words(plan.count))
+    }
+    return nil
+  }
+
+  static func group(
+    _ status: NotchStatus, _ facts: [UUID: NotchFacts], pointed: UUID?, now: Date = Date()
+  ) -> NotchCard? {
     let rows = status.rows
     guard rows.count > 1, let chat = rows.first(where: { $0.id == pointed }) ?? rows.first else { return nil }
-    let turn = facts[chat.id]?.turn ?? NotchTurn()
-    let says = chat.badge == .working && !turn.doing.isEmpty ? turn.doing : chat.words
+    let own = facts[chat.id] ?? NotchFacts()
+    let says = chat.badge == .working && !own.turn.doing.isEmpty ? own.turn.doing
+      : own.question.map { $0.prompt.isEmpty ? chat.words : $0.prompt } ?? chat.words
     return NotchCard(
       id: ID(), time: status.hiddenCount > 0 ? "+\(status.hiddenCount)" : "", title: chat.title,
-      detail: Attention.statusLine(says, name: chat.agent?.shortDisplayName),
-      shape: .group(count: rows.count, beat: Beat(turn, length: 8)))
+      detail: says,
+      shape: .group(count: rows.count, figure: figure(chat, own, now: now)))
+  }
+
+  private static func figure(_ chat: NotchChat, _ facts: NotchFacts, now: Date) -> RowFigure? {
+    let turn = facts.turn, took = LiveWords.words(turn.seconds(now: now).map(LiveWords.clock) ?? "")
+    let saysWhy = facts.question?.prompt.isEmpty == false
+    switch chat.badge {
+    case .working:
+      guard let plan = turn.plan else { return RowFigure(took) }
+      return RowFigure(String(localized: "\(plan.done) of \(plan.count)"), took)
+    case .approval, .answer: return saysWhy ? nil : RowFigure(RowFigure.asks)
+    case .limit: return .limit(until: facts.failure?.resets, now: now)
+    case .failed: return RowFigure(RowFigure.failed)
+    case .stopped: return RowFigure(RowFigure.stopped)
+    case .done: return RowFigure(RowFigure.done)
+    }
   }
 
   private static func ask(_ chat: NotchChat, _ facts: NotchFacts, now: Date) -> NotchCard {
@@ -103,7 +111,7 @@ struct NotchCard: Equatable {
       id: ID(chat: chat.id, badge: chat.badge, ask: facts.question.map { $0.requestID + $0.prompt }),
       name: chat.agent?.shortDisplayName ?? "Boltty",
       time: facts.askedAt.map { NotchClock.words(max(0, Int(now.timeIntervalSince($0)))) } ?? "",
-      tint: .waiting, title: chat.words, detail: chat.title,
+      title: chat.words, detail: chat.title,
       shape: .aside(command: nil, wait: nil, words: chat.title, buttons: [open]))
     guard let question = facts.question else { return card }
     switch question.kind {
@@ -114,7 +122,7 @@ struct NotchCard: Equatable {
         command: command.isEmpty ? nil : command, wait: nil, words: command.isEmpty ? chat.title : "",
         buttons: !command.isEmpty && NotchCardLayout.showsWhole(command: command) ? [
           Button(title: String(localized: "Deny"), action: .answer(question, .permission(.reject))),
-          Button(title: String(localized: "Allow"), action: .answer(question, .permission(.once)), isMain: true),
+          Button(title: String(localized: "Allow Once"), action: .answer(question, .permission(.once)), isMain: true),
         ] : [open])
     case .question:
       card.title = question.prompt
@@ -172,14 +180,16 @@ struct NotchCard: Equatable {
     if buttons.isEmpty || !NotchCardLayout.showsWhole(buttons: buttons) {
       buttons = [Button(title: String(localized: "Open Chat"), action: .open, isMain: true)]
     }
-    let says = failure.sentence.isEmpty || failure.sentence == AgentFailureReport.universalSentence
     let wait = failure.resumes ? nil : resets.map { AgentUsageWindow.countdown(to: $0, now: now) }
+    let saysWhen = buttons.contains { if case .resume = $0.action { true } else { false } }
     return NotchCard(
       id: ID(chat: chat.id, badge: chat.badge), name: chat.agent?.shortDisplayName ?? "Boltty",
-      tint: chat.badge == .limit ? .waiting : .failed, title: chat.words, detail: chat.title,
+      time: facts.turn.seconds(now: now).map(NotchClock.words) ?? "",
+      title: chat.badge == .limit ? chat.words : failure.words?.title ?? chat.words, detail: chat.title,
       shape: .aside(
         command: nil, wait: wait,
-        words: wait != nil ? String(localized: "until the limit resets") : says ? chat.title : failure.sentence,
+        words: wait == nil ? failure.words?.hint ?? chat.title
+          : saysWhen ? "" : String(localized: "until the limit resets"),
         buttons: buttons))
   }
 
@@ -194,34 +204,16 @@ struct NotchCard: Equatable {
 }
 
 extension NotchCard.Gauge {
-  static func limit(_ limit: NotchFacts.Limit) -> Self {
-    let used = Double(min(100, max(0, limit.used))) / 100, grew = min(used, Double(max(0, limit.grew)) / 100)
-    return Self(
-      tint: .limit, parts: [.init(share: 1, fill: used), .init(share: 1, fill: grew)],
-      value: "\(limit.used)", unit: "%",
-      caption: limit.grew > 0 ? "+\(limit.grew)%" : String(localized: "notch.limit", defaultValue: "Limit",
-        comment: "Under a small ring in the notch island: how much of the agent's plan is used"))
+  static func limit(_ left: Int) -> Self {
+    let ring = LimitRing(left: left)
+    return Self(left: left, ink: ring.ink, share: ring.share, caption: String(
+      localized: "notch.limit.left", defaultValue: "Limit left",
+      comment: "Under a small ring in the notch island: how much of the agent's plan is left"))
   }
 
-  static func context(_ percent: Int) -> Self {
-    Self(
-      tint: .context, parts: [.init(share: 1, fill: Double(min(100, max(0, percent))) / 100)],
-      value: "\(percent)", unit: "%",
-      caption: String(localized: "notch.context", defaultValue: "Context",
-        comment: "Under a small ring in the notch island: how full the chat's context is"))
-  }
-
-  static func lines(_ turn: NotchTurn) -> Self {
-    let all = Double(max(1, turn.added + turn.removed))
-    return Self(
-      tint: .lines, parts: [.init(share: Double(turn.added) / all, fill: 1), .init(share: Double(turn.removed) / all, fill: 1)],
-      value: turn.added > 0 ? "+\(turn.added)" : "−\(turn.removed)",
-      caption: String(localized: "\(turn.files) files"))
-  }
-}
-
-extension NotchCard.Chip {
-  static func some(_ icon: BolttyIcon, _ kind: NotchStep.Kind, _ count: Int, _ caption: (Int) -> String) -> Self? {
-    count > 0 ? Self(icon: icon, kind: kind, caption: caption(count)) : nil
+  static func context(_ left: Int) -> Self {
+    Self(left: left, share: Double(left) / 100, caption: String(
+      localized: "notch.context.left", defaultValue: "Context left",
+      comment: "Under a small ring in the notch island: how much room the chat's context has left"))
   }
 }

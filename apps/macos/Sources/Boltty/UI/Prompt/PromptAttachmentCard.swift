@@ -8,11 +8,11 @@ extension PromptAttachment {
     case let .file(url):
       url.path
     case let .imageData(data, type):
-      String(localized: "Pasted \(type.localizedDescription ?? String(localized: "image")) · \(Self.byteLabel(data.count))")
+      String(localized: "Pasted \(type.localizedDescription ?? String(localized: "image")), \(Self.byteLabel(data.count))")
     case let .text(text) where kind == .quote:
       PromptAttachmentCard.excerpt(of: text)
     case let .text(text):
-      String(localized: "Pasted text · \(Self.byteLabel(text.utf8.count))")
+      String(localized: "Pasted text, \(Self.byteLabel(text.utf8.count))")
     case let .screen(selection):
       selection.context.map { String(localized: "Selected on screen in \($0)") } ?? String(localized: "Selected on screen")
     }

@@ -3,52 +3,24 @@ import AppKit
 final class PaletteNoticeView: NSView {
   struct Look: Equatable {
     var icon: BolttyIcon
-    var tint: NSColor
+    var tone: RingTone
 
-    static var failure: Look { Look(icon: .warning, tint: AgentPaletteMetrics.failureCardAccent) }
-    static func waiting(_ icon: BolttyIcon = .warning) -> Look {
-      Look(icon: icon, tint: AgentPaletteMetrics.waitingAccent)
-    }
-    static func info(_ icon: BolttyIcon) -> Look { Look(icon: icon, tint: PaletteInk.secondary) }
-
-    init(icon: BolttyIcon, tint: NSColor) {
-      self.icon = icon
-      self.tint = tint
-    }
-
-    init(_ kind: AgentFailureReport.Kind) {
-      switch kind {
-      case .broke: self = .failure
-      case .limit: self = .waiting(.circleDashed)
-      case .signIn: self = .waiting(.lock)
-      case .folder: self = .waiting(.folder)
-      case .model: self = .waiting()
-      case .quit: self = .info(.reload)
-      }
-    }
+    static let failure = Look(icon: .solidAlert, tone: .failed)
+    static func waiting(_ icon: BolttyIcon) -> Look { Look(icon: icon, tone: .waiting) }
+    static func info(_ icon: BolttyIcon) -> Look { Look(icon: icon, tone: .idle) }
   }
 
   var look = Look.failure {
-    didSet {
-      guard look != oldValue else { return }
-      glyph.image = look.icon.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.promptNoteFontSize + 3))
-      glyph.contentTintColor = look.tint
-    }
+    didSet { if look != oldValue { wear(look) } }
   }
 
-
   let label = NSTextField(wrappingLabelWithString: "")
-  private let glyph = NSImageView()
-  private let actionButton = GlassPillButton.titled("")
+  private let mark = NSImageView()
+  private let actionButton = GlassPillLabelButton(frame: .zero)
   private var action: (() -> Void)?
   private var labelToEdge: NSLayoutConstraint!
   private var labelToAction: NSLayoutConstraint!
   private let row = NSView()
-  private lazy var host = PaletteGlassHost(
-    content: row,
-    cornerRadius: AgentPaletteMetrics.noticeCornerRadius,
-    style: .bolttyAIControl
-  )
   private lazy var widthLimit = widthAnchor.constraint(lessThanOrEqualToConstant: 520)
 
   var maximumWidth: CGFloat = 520 {
@@ -78,21 +50,27 @@ final class PaletteNoticeView: NSView {
   }
 
 
+  private func wear(_ look: Look) {
+    let ink = SignalInk(look.tone)
+    mark.image = look.icon.image(size: AgentPaletteMetrics.noticeMark)
+    mark.contentTintColor = ink.mark
+    actionButton.signal = ink
+    actionButton.isPrimary = true
+    actionButton.height = AgentPaletteMetrics.noticeActionHeight
+  }
+
   @objc private func performAction(_ sender: NSButton) { action?() }
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    layer?.masksToBounds = false
+    layer?.paint(SignalInk.ground)
+    label.textColor = SignalInk.words
+    mark.imageScaling = .scaleNone
+    mark.setAccessibilityElement(false)
 
-    glyph.image = BolttyIcon.warning.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.promptNoteFontSize + 3))
-    glyph.contentTintColor = AgentPaletteMetrics.failureCardAccent
-    glyph.setContentHuggingPriority(.required, for: .horizontal)
-    glyph.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-    label.font = roundedAppFont(size: AgentPaletteMetrics.promptNoteFontSize)
-    label.textColor = PaletteInk.primary
+    label.font = roundedAppFont(size: AgentPaletteMetrics.promptNoteFontSize, weight: .medium)
     label.isSelectable = false
     label.lineBreakMode = .byWordWrapping
     label.maximumNumberOfLines = 0
@@ -100,25 +78,28 @@ final class PaletteNoticeView: NSView {
     label.setContentCompressionResistancePriority(.required, for: .horizontal)
 
     row.translatesAutoresizingMaskIntoConstraints = false
-    glyph.translatesAutoresizingMaskIntoConstraints = false
+    mark.translatesAutoresizingMaskIntoConstraints = false
     label.translatesAutoresizingMaskIntoConstraints = false
-    row.addSubview(glyph)
+    row.addSubview(mark)
     row.addSubview(label)
     actionButton.isHidden = true
-    actionButton.button.target = self
-    actionButton.button.action = #selector(performAction(_:))
+    actionButton.target = self
+    actionButton.action = #selector(performAction(_:))
     actionButton.setContentHuggingPriority(.required, for: .horizontal)
     actionButton.setContentCompressionResistancePriority(.required, for: .horizontal)
     row.addSubview(actionButton)
+    actionButton.translatesAutoresizingMaskIntoConstraints = false
     let horizontal = AgentPaletteMetrics.noticeHorizontalPadding
     let vertical = AgentPaletteMetrics.noticeVerticalPadding
+    let inset = AgentPaletteMetrics.noticeMarkInset
     NSLayoutConstraint.activate([
-      glyph.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: horizontal),
-      glyph.centerYAnchor.constraint(
-        equalTo: label.firstBaselineAnchor,
-        constant: -(label.font?.capHeight ?? 0) / 2),
+      mark.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: inset),
+      mark.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.noticeMark),
+      mark.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.noticeMark),
+      mark.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+      row.heightAnchor.constraint(greaterThanOrEqualToConstant: AgentPaletteMetrics.noticeHeight),
       label.leadingAnchor.constraint(
-        equalTo: glyph.trailingAnchor, constant: AgentPaletteMetrics.noticeGlyphSpacing),
+        equalTo: mark.trailingAnchor, constant: AgentPaletteMetrics.noticeGlyphSpacing),
       label.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: vertical),
       label.centerYAnchor.constraint(equalTo: row.centerYAnchor),
       actionButton.trailingAnchor.constraint(
@@ -135,14 +116,13 @@ final class PaletteNoticeView: NSView {
       equalTo: actionButton.leadingAnchor, constant: -AgentPaletteMetrics.noticeGlyphSpacing * 2)
     labelToEdge.isActive = true
 
-    addSubview(host)
+    addSubview(row)
     NSLayoutConstraint.activate([
-      host.leadingAnchor.constraint(equalTo: leadingAnchor),
-      host.trailingAnchor.constraint(equalTo: trailingAnchor),
-      host.topAnchor.constraint(equalTo: topAnchor),
-      host.bottomAnchor.constraint(equalTo: bottomAnchor),
-      widthLimit,
+      row.leadingAnchor.constraint(equalTo: leadingAnchor), row.trailingAnchor.constraint(equalTo: trailingAnchor),
+      row.topAnchor.constraint(equalTo: topAnchor), row.bottomAnchor.constraint(equalTo: bottomAnchor),
     ])
+    widthLimit.isActive = true
+    wear(look)
     setAccessibilityElement(true)
     setAccessibilityRole(.staticText)
     applyWrapWidth()
@@ -151,20 +131,17 @@ final class PaletteNoticeView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  private func applyWrapWidth() {
-    let glyphWidth = glyph.image?.size.width ?? 0
-    let actionWidth = actionButton.isHidden ? 0
-      : actionButton.fittingSize.width + AgentPaletteMetrics.noticeGlyphSpacing * 2
-        + AgentPaletteMetrics.noticeActionInset - AgentPaletteMetrics.noticeHorizontalPadding
-    label.preferredMaxLayoutWidth = max(
-      0,
-      maximumWidth - AgentPaletteMetrics.noticeHorizontalPadding * 2
-        - glyphWidth - AgentPaletteMetrics.noticeGlyphSpacing - actionWidth)
-    invalidateIntrinsicContentSize()
-  }
-
   override func layout() {
     super.layout()
-    host.cornerRadius = min(AgentPaletteMetrics.noticeCornerRadius, bounds.height / 2)
+    layer?.applyPaletteCorner(radius: min(AgentPaletteMetrics.noticeCornerRadius, bounds.height / 2))
+  }
+
+  private func applyWrapWidth() {
+    typealias M = AgentPaletteMetrics
+    let trailing = actionButton.isHidden ? M.noticeHorizontalPadding
+      : actionButton.intrinsicContentSize.width + M.noticeGlyphSpacing * 2 + M.noticeActionInset
+    label.preferredMaxLayoutWidth = max(
+      0, maximumWidth - M.noticeMarkInset - M.noticeMark - M.noticeGlyphSpacing - trailing)
+    invalidateIntrinsicContentSize()
   }
 }

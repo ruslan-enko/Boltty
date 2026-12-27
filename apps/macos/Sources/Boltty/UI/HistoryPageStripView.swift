@@ -1,20 +1,25 @@
 import AppKit
 
-/// Now · Chats · Automations over the chat list: one glass capsule, and a lens of brighter glass
-/// under the chosen page. On a change the lens stretches over both pages, then settles on the new
-/// one, with no overshoot; under Reduce Motion it jumps (HISTORY-SPEC.md, sections 4 and 10).
+/// Now · Chats · Automations over the chat list: a glass capsule of the limits' height, each page
+/// an icon or a ring with what it has to say, and a lens of brighter glass that opens to the chosen
+/// page's name.
 @MainActor
 final class HistoryPageStripView: NSView {
+  private typealias H = HistoryListMetrics
+
   var onSelect: ((HistoryPage) -> Void)?
   private(set) var page: HistoryPage = .chats
-  private var badgeCount = 0
+  private(set) var reading = HistoryPagesReading()
 
   private let track = PaletteGlassCircle.makeCapsule(height: HistoryListMetrics.stripHeight, interactive: false)
-  private let lens = NSGlassEffectView()
-  private var buttons: [HistoryPage: NSButton] = [:]
-  private let badge = HistoryPageBadge()
-  private var isMovingLens = false
-  private var pointerArea: NSTrackingArea?
+  private let lens = PaletteGlassCircle.makeCapsule(height: HistoryListMetrics.tabHeight, interactive: false)
+  private let tabs = HistoryPage.allCases.map { HistoryPageTab(page: $0) }
+  private lazy var change = GlassGrowth(host: self, value: Self.whole) { [weak self] in
+    self?.place(at: $0 / Self.whole)
+  }
+  /// The spring counts in points and rests within a quarter of one.
+  private static let whole: CGFloat = 100
+  private var leaves: (openness: [CGFloat], lens: ClosedRange<CGFloat>)?
 
   override var isFlipped: Bool { true }
 
@@ -22,26 +27,19 @@ final class HistoryPageStripView: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     addSubview(track)
-    lens.cornerRadius = HistoryListMetrics.lensHeight / 2
     addSubview(lens)
-    for page in HistoryPage.allCases {
-      let button = NSButton(title: page.title, target: self, action: #selector(press(_:)))
-      button.isBordered = false
-      button.focusRingType = .none
-      button.tag = page.rawValue
-      button.setAccessibilityRole(.radioButton)
-      button.setAccessibilityIdentifier("boltty.ask.history.page.\(page)")
-      addSubview(button)
-      buttons[page] = button
+    for tab in tabs {
+      tab.target = self
+      tab.action = #selector(press(_:))
+      addSubview(tab)
     }
-    badge.isHidden = true
-    addSubview(badge)
     setAccessibilityElement(true)
     setAccessibilityRole(.tabGroup)
     setAccessibilityLabel(String(localized: "history.pages", defaultValue: "Pages",
                                  comment: "VoiceOver name of the Now, Chats and Automations strip"))
-    heightAnchor.constraint(equalToConstant: HistoryListMetrics.stripAreaHeight).isActive = true
-    restyleTitles()
+    heightAnchor.constraint(equalToConstant: H.stripAreaHeight).isActive = true
+    for tab in tabs { tab.show(reading, isChosen: tab.page == page, animated: false) }
+    place(at: 1)
   }
 
   @available(*, unavailable)
@@ -49,164 +47,163 @@ final class HistoryPageStripView: NSView {
 
   func setVisible(_ visible: Bool) { isHidden = !visible }
 
-  func apply(page newPage: HistoryPage, badge count: Int, urgency: NowFeed.Urgency? = nil, animated: Bool) {
-    let old = page
-    page = newPage
-    if count != badgeCount {
-      badgeCount = count
-      badge.count = count
-      badge.isHidden = count == 0
+  func apply(page next: HistoryPage, reading newReading: HistoryPagesReading, animated: Bool) {
+    let moves = animated && window?.isVisible == true && !isHidden
+    let turns = next != page
+    guard turns || newReading != reading else { return }
+    if turns { leaves = (tabs.map(\.openness), lens.frame.minX...max(lens.frame.minX, lens.frame.maxX)) }
+    (page, reading) = (next, newReading)
+    for tab in tabs { tab.show(newReading, isChosen: tab.page == next, animated: moves) }
+    guard turns else { return }
+    let slides = moves && !MotionPreferences.reduceMotion
+    change.snap(to: slides ? 0 : Self.whole)
+    change.move(to: Self.whole, animated: slides)
+  }
+
+  func tick() {
+    for tab in tabs { tab.tick() }
+  }
+
+  @objc private func press(_ sender: HistoryPageTab) { onSelect?(sender.page) }
+
+  override func layout() {
+    super.layout()
+    place(at: change.spring.value / Self.whole)
+  }
+
+  /// A drop of glass, not a slide: the lens reaches the new page with its near edge first, and
+  /// the far one follows.
+  private func place(at done: CGFloat) {
+    for (index, tab) in tabs.enumerated() {
+      let target: CGFloat = tab.page == page ? 1 : 0
+      let from = leaves?.openness[index] ?? target
+      tab.openness = from + (target - from) * done
     }
-    if badge.urgency != urgency { badge.urgency = urgency }
-    restyleTitles()
-    layoutSegments()
-    guard animated, old != newPage, window != nil, !MotionPreferences.reduceMotion else {
-      placeLens()
-      return
+    let widths = tabs.map { $0.width }
+    let whole = widths.reduce(0, +) + H.stripGap * CGFloat(tabs.count - 1) + 2 * H.stripPadding
+    let left = (bounds.width - whole) / 2
+    track.frame = NSRect(x: left, y: H.stripTopInset, width: whole, height: H.stripHeight)
+    var x = left + H.stripPadding
+    let y = H.stripTopInset + (H.stripHeight - H.tabHeight) / 2
+    for (tab, width) in zip(tabs, widths) {
+      tab.frame = NSRect(x: x, y: y, width: width, height: H.tabHeight)
+      x += width + H.stripGap
     }
-    moveLens(from: lensFrame(for: old), to: lensFrame(for: newPage))
+    guard let chosen = tabs.first(where: { $0.page == page })?.frame else { return }
+    let from = leaves?.lens ?? chosen.minX...chosen.maxX
+    let near = 1 - pow(1 - min(1, max(0, done)), 2.4), far = pow(min(1, max(0, done)), 1.8)
+    let goesRight = chosen.midX > (from.lowerBound + from.upperBound) / 2
+    let start = from.lowerBound + (chosen.minX - from.lowerBound) * (goesRight ? far : near)
+    let end = from.upperBound + (chosen.maxX - from.upperBound) * (goesRight ? near : far)
+    lens.frame = NSRect(x: start, y: y, width: max(H.tabHeight, end - start), height: H.tabHeight)
+  }
+}
+
+/// One page: a disc with a count, a ring with a clock in it, else its icon alone, and its name as it opens.
+final class HistoryPageTab: PaletteIconButton {
+  private typealias H = HistoryListMetrics
+
+  let page: HistoryPage
+  var openness: CGFloat = 0 {
+    didSet { if openness != oldValue { needsLayout = true } }
   }
 
-  @objc private func press(_ sender: NSButton) {
-    guard let chosen = HistoryPage(rawValue: sender.tag) else { return }
-    onSelect?(chosen)
+  private let ring = RingView(line: HistoryListMetrics.tabRingLine, shape: .closed)
+  private let glyph = NSImageView()
+  private let count = RingBadge()
+  private var counted: HistoryPagesReading.Count?
+  private let clip = NSView()
+  private let name: NSTextField
+  private var next: ChatRing.Share?
+  private var isChosen = false
+
+  init(page: HistoryPage) {
+    self.page = page
+    name = historyLabel(page.title, size: AgentPaletteMetrics.typeSecondary, weight: .semibold)
+    super.init(frame: .zero)
+    title = ""
+    imagePosition = .noImage
+    isBordered = false
+    focusRingType = .none
+    hoverBackground = .clear
+    glyph.imageScaling = .scaleNone
+    glyph.wantsLayer = true
+    clip.wantsLayer = true
+    clip.layer?.masksToBounds = true
+    clip.addSubview(name)
+    [ring, glyph, count, clip].forEach(addSubview)
+    for part in [glyph, name] { part.setAccessibilityElement(false) }
+    setAccessibilityRole(.radioButton)
+    setAccessibilityIdentifier("boltty.ask.history.page.\(page)")
   }
 
-  // Set on every move: a cursor rect alone gives way to a text view's I-beam.
-  override func updateTrackingAreas() {
-    super.updateTrackingAreas()
-    if let pointerArea { removeTrackingArea(pointerArea) }
-    let area = NSTrackingArea(
-      rect: .zero, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect], owner: self)
-    addTrackingArea(area)
-    pointerArea = area
+  override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+  private var nameWidth: CGFloat { PaletteChangeSummaryView.fullWidth(of: name) }
+
+  var width: CGFloat { H.tabHeight + openness * (H.tabNameGap + nameWidth + H.tabNameTrailing) }
+
+  private var icon: BolttyIcon {
+    switch page {
+    case .now: .bolt
+    case .chats: .ask
+    case .automations: .clock
+    }
   }
 
-  override func mouseEntered(with event: NSEvent) { syncCursor(event) }
-  override func mouseMoved(with event: NSEvent) { syncCursor(event) }
-  override func cursorUpdate(with event: NSEvent) { syncCursor(event) }
-  override func mouseExited(with event: NSEvent) {
-    guard !AppDelegate.isHostingUnitTests, !isHidden else { return }
-    NSCursor.arrow.set()
+  func show(_ reading: HistoryPagesReading, isChosen chosen: Bool, animated: Bool) {
+    isChosen = chosen
+    counted = page == .now ? reading.now : nil
+    next = page == .automations ? reading.next : nil
+    ring.show(look, animated: animated)
+    count.show(counted?.tone, counted.map { .count($0.chats) }, animated: animated)
+    let picture = counted == nil ? icon.image(size: next == nil ? H.tabIcon : H.tabRingIcon) : nil
+    if glyph.image?.size != picture?.size {
+      if animated { MotionPreferences.crossfade(glyph, over: Motion.standard) }
+      glyph.image = picture
+    }
+    restingTint = chosen || next != nil ? PaletteInk.primary : PaletteInk.secondary
+    hoverTint = PaletteInk.primary
+
+    toolTip = chosen ? nil : page.title
+    setAccessibilityValue(chosen ? 1 : 0)
+    setAccessibilityLabel(spoken)
+    needsLayout = true
   }
 
-  private func syncCursor(_ event: NSEvent) {
-    guard !AppDelegate.isHostingUnitTests, !isHiddenOrHasHiddenAncestor else { return }
-    (page(at: event) == nil ? NSCursor.arrow : .pointingHand).set()
+  private var look: RingView.Look? { next.map { RingView.Look(tone: .idle, share: $0.value(now: Date())) } }
+
+  private var spoken: String {
+    if let counted {
+      return String(localized: "history.page.now.count", defaultValue: "Now, \(counted.chats) waiting",
+                    comment: "VoiceOver name of the Now page with a count of chats that want the person")
+    }
+    if case let .left(_, to) = next { return "\(page.title), \(AutomationWords.next(to))" }
+    return page.title
   }
 
-  private func page(at event: NSEvent) -> HistoryPage? {
-    let point = convert(event.locationInWindow, from: nil)
-    return HistoryPage.allCases.first { segmentFrame(for: $0).contains(point) }
+  func tick() {
+    if next != nil { ring.show(look) }
   }
 
-  override func mouseDown(with event: NSEvent) {
-    guard let page = page(at: event) else { return super.mouseDown(with: event) }
-    onSelect?(page)
+  override func applyTint() {
+    super.applyTint()
+    glyph.contentTintColor = contentTintColor
   }
 
   override func layout() {
     super.layout()
-    layoutSegments()
-    if !isMovingLens { placeLens() }
-  }
-
-  // MARK: Geometry
-
-  private func segmentWidth(_ page: HistoryPage) -> CGFloat {
-    let title = buttons[page]?.attributedTitle.size().width ?? 0
-    let extra = page == .now && badgeCount > 0 ? HistoryListMetrics.badgeGap + badge.fittingSize.width : 0
-    return ceil(title + extra) + HistoryListMetrics.segmentPadding * 2
-  }
-
-  private var trackWidth: CGFloat {
-    HistoryPage.allCases.map(segmentWidth).reduce(0, +)
-      + HistoryListMetrics.segmentGap * CGFloat(HistoryPage.allCases.count - 1)
-      + HistoryListMetrics.stripPadding * 2
-  }
-
-  private var trackFrame: NSRect {
-    let width = trackWidth
-    return NSRect(
-      x: ((bounds.width - width) / 2).rounded(), y: HistoryListMetrics.stripTopInset,
-      width: width, height: HistoryListMetrics.stripHeight)
-  }
-
-  private func segmentFrame(for page: HistoryPage) -> NSRect {
-    let track = trackFrame
-    var x = track.minX + HistoryListMetrics.stripPadding
-    for earlier in HistoryPage.allCases where earlier.rawValue < page.rawValue {
-      x += segmentWidth(earlier) + HistoryListMetrics.segmentGap
-    }
-    return NSRect(
-      x: x, y: track.minY + (HistoryListMetrics.stripHeight - HistoryListMetrics.lensHeight) / 2,
-      width: segmentWidth(page), height: HistoryListMetrics.lensHeight)
-  }
-
-  private func lensFrame(for page: HistoryPage) -> NSRect { segmentFrame(for: page) }
-
-  private func layoutSegments() {
-    track.frame = trackFrame
-    for page in HistoryPage.allCases {
-      guard let button = buttons[page] else { continue }
-      let segment = segmentFrame(for: page)
-      let titleWidth = ceil(button.attributedTitle.size().width)
-      let showsBadge = page == .now && badgeCount > 0
-      let badgeSize = badge.fittingSize
-      let content = titleWidth + (showsBadge ? HistoryListMetrics.badgeGap + badgeSize.width : 0)
-      let left = segment.minX + ((segment.width - content) / 2).rounded()
-      button.frame = NSRect(x: segment.minX, y: segment.minY, width: segment.width, height: segment.height)
-      button.alignment = showsBadge ? .left : .center
-      if showsBadge {
-        button.frame = NSRect(x: left, y: segment.minY, width: titleWidth + 2, height: segment.height)
-        badge.frame = NSRect(
-          x: left + titleWidth + HistoryListMetrics.badgeGap,
-          y: segment.midY - badgeSize.height / 2,
-          width: badgeSize.width, height: badgeSize.height)
-      }
-    }
-  }
-
-  private func placeLens() {
-    lens.frame = lensFrame(for: page)
-  }
-
-  /// Stretch over both pages, then settle on the new one: a drop of glass, not a slide.
-  private func moveLens(from: NSRect, to: NSRect) {
-    isMovingLens = true
-    let half = Motion.standard * 0.75
-    NSAnimationContext.runAnimationGroup({ context in
-      context.duration = half
-      context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-      context.allowsImplicitAnimation = true
-      lens.animator().frame = from.union(to)
-    }, completionHandler: { [weak self] in
-      MainActor.assumeIsolated {
-        guard let self else { return }
-        NSAnimationContext.runAnimationGroup({ context in
-          context.duration = half
-          context.timingFunction = Motion.standardCurve
-          context.allowsImplicitAnimation = true
-          self.lens.animator().frame = self.lensFrame(for: self.page)
-        }, completionHandler: { [weak self] in
-          MainActor.assumeIsolated { self?.isMovingLens = false }
-        })
-      }
-    })
-  }
-
-  private func restyleTitles() {
-    for (page, button) in buttons {
-      let chosen = page == self.page
-      button.attributedTitle = NSAttributedString(string: page.title, attributes: [
-        .font: roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .semibold),
-        .foregroundColor: chosen ? PaletteInk.primary : AgentPaletteMetrics.historyRowRestingInk,
-      ])
-      button.setAccessibilityValue(chosen ? 1 : 0)
-      button.setAccessibilityLabel(page == .now && badgeCount > 0
-        ? String(localized: "history.page.now.count", defaultValue: "Now, \(badgeCount) waiting",
-                 comment: "VoiceOver name of the Now page with a count of chats that want the person")
-        : page.title)
-    }
+    let box = NSRect(x: 0, y: 0, width: H.tabHeight, height: H.tabHeight)
+    let side = H.tabRing
+    ring.frame = NSRect(x: box.midX - side / 2, y: box.midY - side / 2, width: side, height: side)
+    glyph.frame = box
+    let disc = H.tabCount
+    count.frame = NSRect(x: box.midX - disc / 2, y: box.midY - disc / 2, width: disc, height: disc)
+    let start = H.tabHeight + H.tabNameGap
+    clip.frame = NSRect(x: start, y: 0, width: max(0, bounds.width - start), height: bounds.height)
+    let height = ceil(name.intrinsicContentSize.height)
+    name.frame = name.frame(forAlignmentRect: NSRect(
+      x: 0, y: ((bounds.height - height) / 2).rounded(), width: nameWidth, height: height))
+    clip.alphaValue = openness * openness
   }
 }

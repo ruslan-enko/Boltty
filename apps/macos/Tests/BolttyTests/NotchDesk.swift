@@ -55,10 +55,7 @@ final class NotchDesk {
 
   static func turn(_ steps: Int = 12, plan: NotchTurn.Plan? = nil, doing: String = "Running npm test",
                    for seconds: TimeInterval = 134, isOver: Bool = false) -> NotchTurn {
-    let kinds: [NotchStep.Kind] = [.read, .read, .think, .edit, .edit, .think, .run, .edit, .edit, .read, .run, .run]
-    let times: [TimeInterval] = [1, 9, 0, 26, 60, 1, 48, 6, 30, 3, 60, 14]
-    var turn = NotchTurn(steps: (0..<steps).map { NotchStep(kind: kinds[$0 % 12], seconds: times[$0 % 12]) }, plan: plan)
-    if !isOver, steps > 0 { turn.steps[steps - 1].since = Date().addingTimeInterval(-14) }
+    var turn = NotchTurn(made: steps, plan: plan)
     turn.doing = doing
     turn.since = Date().addingTimeInterval(-seconds)
     if isOver { turn.until = Date() }
@@ -66,7 +63,7 @@ final class NotchDesk {
     return turn
   }
 
-  static let plan = NotchTurn.Plan(done: 3, count: 7, stepsSince: 2)
+  static let plan = NotchTurn.Plan(done: 3, count: 7)
 
   static func ask(_ command: String = "rm -r ~/Downloads/old-builds") -> AgentQuestion {
     AgentQuestion(
@@ -81,7 +78,7 @@ final class NotchDesk {
   }
 
   static func works(plan: NotchTurn.Plan? = plan, steps: Int = 12) -> NotchFacts {
-    NotchFacts(turn: turn(steps, plan: plan), limit: .init(used: 36), context: 22)
+    NotchFacts(turn: turn(steps, plan: plan), limitLeft: 64, contextLeft: 78)
   }
 
   static func asks(_ question: AgentQuestion = ask()) -> NotchFacts {
@@ -89,7 +86,7 @@ final class NotchDesk {
   }
 
   static func done() -> NotchFacts {
-    var facts = NotchFacts(turn: turn(isOver: true), limit: .init(used: 41, grew: 5))
+    var facts = NotchFacts(turn: turn(isOver: true), limitLeft: 59, contextLeft: 70)
     facts.turn.answer = "Permissions now come last, after the first question."
     return facts
   }
@@ -199,7 +196,7 @@ final class NotchFilmOnScreen: XCTestCase {
     var claude = NotchDesk.chat(.claude, .working, "Rewrite the onboarding flow so permissions come last")
     var plan = NotchTurn.Plan(done: 0, count: 5)
     func facts(_ steps: Int, doing: String = "Editing Onboarding.swift") -> [UUID: NotchFacts] {
-      var facts = NotchFacts(turn: NotchDesk.turn(steps, plan: plan, doing: doing), limit: .init(used: 36), context: 22)
+      var facts = NotchFacts(turn: NotchDesk.turn(steps, plan: plan, doing: doing), limitLeft: 64, contextLeft: 78)
       facts.askedAt = Date()
       facts.question = NotchDesk.ask("git push origin onboarding")
       return [claude.id: facts]
@@ -208,14 +205,14 @@ final class NotchFilmOnScreen: XCTestCase {
     desk.tell(facts(0))
     for step in 1...3 {
       try await Task.sleep(for: .seconds(0.8))
-      (plan.done, plan.stepsSince) = (step / 2, step % 2)
+      plan.done = step / 2
       desk.tell(facts(step))
     }
     try await Task.sleep(for: .seconds(0.8))
     desk.point(desk.onNotch)
     for step in 4...6 {
       try await Task.sleep(for: .seconds(1))
-      (plan.done, plan.stepsSince) = (step / 2, step % 2)
+      plan.done = step / 2
       desk.tell(facts(step, doing: step == 6 ? "Running npm test" : "Editing Tour.swift"))
     }
     try await Task.sleep(for: .seconds(0.8))

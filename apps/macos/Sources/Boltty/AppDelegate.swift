@@ -13,7 +13,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var firstRunShow: FirstRunShowController?
   private var hotkey: GlobalHotkeyService?
   private var statusBar: StatusBarController?
-  private let limits = LimitsMenu()
   private var attentionNotifications: SystemAttentionNotificationService?
   private var sounds: InterfaceSounds?
   private var askBoltty: AskBolttyController?
@@ -172,9 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     automationScheduler = scheduler
     coordinator.onRunAutomationNow = { [weak scheduler] in scheduler?.runNow($0) }
     statusBar?.attach(coordinator)
-    limits.rows = { [weak coordinator] in coordinator?.usageGlanceRows() ?? [] }
-    limits.refresh = { [weak coordinator] in await coordinator?.refreshUsageForGlance() }
-    limits.changes = coordinator.usageChanged
+    statusBar?.live = trayItems(for: coordinator)
     if ProcessInfo.processInfo.arguments.contains(Self.uiTestingFlag) {
       requireSettingsWindow()?.present(activating: false)
     }
@@ -419,11 +416,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     presence.enterForeground { access.show() }
   }
 
+  private func trayItems(for chat: ChatWorkspaceCoordinator) -> TrayMenuItems {
+    let items = TrayMenuItems()
+    items.reads = { [weak self, weak chat] in
+      var menu = chat?.trayMenu() ?? TrayMenu()
+      menu.showsNotchIsland = self?.model?.settings.showsNotchIsland ?? true
+      return menu
+    }
+    items.launchKey = { [weak self] in self?.appliedHotkey?.displayName }
+    items.onAction = { [weak self] action in
+      switch action {
+      case .chat(let id): self?.requirePalette()?.addressConversation(id)
+      case .chats: self?.requirePalette()?.showList(on: .now)
+      case .panel: self?.requirePalette()?.show()
+      case .automations: self?.requirePalette()?.showList(on: .automations)
+      case .notchIsland(let isOn): self?.model?.updateSettings { $0.showsNotchIsland = isOn }
+      }
+    }
+    return items
+  }
+
   private func setupStatusBar() {
     let statusBar = StatusBarController()
     statusBar.onSettings = { [weak self] in self?.showSettings() }
     statusBar.onQuit = { [weak self] in self?.requestQuit() }
-    statusBar.limits = limits
     statusBar.install()
     self.statusBar = statusBar
   }

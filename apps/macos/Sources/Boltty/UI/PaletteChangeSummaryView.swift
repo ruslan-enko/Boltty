@@ -427,13 +427,7 @@ final class PaletteChangeRowView: NSView {
     ]))
     path.attributedStringValue = words
     chevron.ink = isHovered && !isPressed ? PaletteInk.primary : PaletteInk.tertiary
-    let alpha: CGFloat = file?.diff != nil && (isOpen || isHovered) ? 1 : 0
-    if chevron.alphaValue != alpha {
-      NSAnimationContext.runAnimationGroup { context in
-        context.duration = window?.isVisible == true ? M.hoverFadeDuration : 0
-        chevron.animator().alphaValue = alpha
-      }
-    }
+    chevron.isHidden = file?.diff == nil
     layer?.paint(isHovered ? M.previewChangesRowHoverFill : .clear)
     layer?.applyPaletteCorner(radius: M.previewChangesRowCornerRadius)
     setAccessibilityValue(

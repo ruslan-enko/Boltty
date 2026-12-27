@@ -21,6 +21,17 @@ final class GlassPillLabelButton: PaletteIconButton {
     }
   }
 
+  /// On a card that says something happened: a grey capsule, or the quiet step of the card's hue under words in it.
+  var signal: SignalInk? {
+    didSet {
+      guard signal != oldValue else { return }
+      cornerRadius = signal == nil ? AgentPaletteMetrics.paletteWordButtonCorner : nil
+      horizontalPadding = signal == nil ? Self.horizontalInset : AgentPaletteMetrics.signalButtonInset
+      height = signal == nil ? AgentPaletteMetrics.paletteWordButtonHeight : AgentPaletteMetrics.signalButtonHeight
+      applyChrome()
+    }
+  }
+
   var isBare = false {
     didSet { if isBare != oldValue { applyChrome() } }
   }
@@ -47,14 +58,19 @@ final class GlassPillLabelButton: PaletteIconButton {
   }
 
   private static let bareHoverFill = PaletteInk.tint(dark: 0.06, light: 0.06)
-  private static let quietFill = PaletteInk.tint(dark: 0.04, light: 0.05)
-  private static let quietHoverFill = PaletteInk.tint(dark: 0.09, light: 0.09)
+  private static let quietFill = PaletteInk.tint(dark: 0.08, light: 0.05)
+  private static let quietHoverFill = PaletteInk.tint(dark: 0.13, light: 0.09)
   private static let disabledActionFill = PaletteInk.tint(dark: 0.4, light: 0.3, contrasts: false)
   private static let disabledActionInk = NSColor.themed(
     light: NSColor.white.withAlphaComponent(0.8), dark: NSColor.black.withAlphaComponent(0.35))
 
   private func applyChrome() {
-    if isPrimary {
+    if let signal {
+      restingBackground = isPrimary ? signal.dim : SignalInk.button
+      hoverBackground = isPrimary ? signal.dimHover : SignalInk.buttonHover
+      restingTint = isPrimary ? signal.buttonWords : SignalInk.words
+      hoverTint = restingTint
+    } else if isPrimary {
       restingBackground = PaletteInk.action
       hoverBackground = PaletteInk.actionHover
       restingTint = PaletteInk.onAction
@@ -75,12 +91,21 @@ final class GlassPillLabelButton: PaletteIconButton {
 
   override var title: String {
     get { word }
-    set { word = newValue; applyTitle() }
+    set {
+      guard newValue != word else { return }
+      word = newValue
+      applyTitle()
+      invalidateIntrinsicContentSize()
+      superview?.invalidateIntrinsicContentSize()
+      superview?.needsLayout = true
+    }
   }
   private var word = ""
 
   override func applyTint() {
-    if isPrimary {
+    if signal != nil {
+      alphaValue = isEnabled ? 1 : 0.5
+    } else if isPrimary {
       let fill = isEnabled ? PaletteInk.action : Self.disabledActionFill
       if restingBackground != fill { restingBackground = fill }
     }
@@ -104,16 +129,16 @@ final class GlassPillLabelButton: PaletteIconButton {
 
   private func applyTitle() {
     let colour: NSColor
-    if !isEnabled {
+    if !isEnabled, signal == nil {
       colour = isPrimary ? Self.disabledActionInk : PaletteInk.tertiary
     } else {
       colour = isHovered ? hoverTint : restingTint
     }
     let words = NSMutableAttributedString()
-    let font = roundedAppFont(size: titleFontSize, weight: .medium)
+    let font = roundedAppFont(size: titleFontSize, weight: signal == nil ? .medium : .semibold)
     if let icon = leadingIcon.flatMap({ Self.picture(of: $0, colour: colour, font: font) }) {
       words.append(icon)
-      words.append(Self.gap)
+      if !word.isEmpty { words.append(Self.gap) }
     }
     words.append(NSAttributedString(string: word, attributes: [.font: font, .foregroundColor: colour]))
     if let icon = trailingIcon.flatMap({ Self.picture(of: $0, colour: colour, font: font) }) {
