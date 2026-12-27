@@ -119,12 +119,7 @@ struct AppSettings: Equatable, Sendable {
     let preset = defaults.string(forKey: Self.agentPresetKey)
       .flatMap { AgentId(rawValue: $0) }
 
-    let enabledProviderIDs: Set<String>
-    if let stored = defaults.array(forKey: enabledProviderIDsKey) as? [String] {
-      enabledProviderIDs = Set(stored)
-    } else {
-      enabledProviderIDs = Self.allAdapterProviderIDs
-    }
+    let enabledProviderIDs = Self.enabledProviderIDs(in: defaults)
     let defaultModelByProvider: [String: String]
     if let data = defaults.data(forKey: defaultModelByProviderKey),
        let decoded = try? JSONDecoder().decode([String: String].self, from: data)
@@ -193,6 +188,10 @@ struct AppSettings: Equatable, Sendable {
     }
     let legacy = defaults.stringArray(forKey: legacyAutoApproveProviderIDsKey) ?? []
     return Dictionary(uniqueKeysWithValues: legacy.map { ($0, PermissionMode.legacyAuto) })
+  }
+
+  static func enabledProviderIDs(in defaults: UserDefaults) -> Set<String> {
+    (defaults.array(forKey: enabledProviderIDsKey) as? [String]).map(Set.init) ?? allAdapterProviderIDs
   }
 
   func save(defaults: UserDefaults = .standard) {

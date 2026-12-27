@@ -6,13 +6,14 @@ struct AppearancePicker: View {
   @AppStorage(AppTheme.storageKey) private var storedTheme = AppTheme.auto.rawValue
   @AppStorage(ChatBackdrop.storageKey) private var stored = ChatBackdrop.standard.rawValue
   @AppStorage(AppIconChoice.storageKey) private var storedIcon = AppIconChoice.standard.stored
+  @ObservedObject private var iconWearer = AppIconWearer.shared
 
   static let tile = (size: CGSize(width: 96, height: 60), corner: CGFloat(14))
   private static var gap: CGFloat { 10 }
 
   private var chosenTheme: AppTheme { AppTheme(rawValue: storedTheme) ?? .auto }
   private var chosen: ChatBackdrop { ChatBackdrop(rawValue: stored) ?? .standard }
-  private var chosenIcon: AppIconChoice { AppIconChoice(stored: storedIcon) }
+  private var wornIcon: AppIconChoice { model.wornIcon(AppIconChoice(stored: storedIcon)) }
   private var look: MascotLook { model.mascotLook(for: model.mascotRoster.restingAgent) }
 
   var body: some View {
@@ -58,36 +59,42 @@ struct AppearancePicker: View {
   }
 
   private var appIcon: some View {
-    cluster(String(localized: "App icon")) {
-      ChoiceStrip(
-        title: nil, identifier: "boltty.settings.appIcon", chosen: chosenIcon.id, spacing: Self.gap
-      ) {
-        iconChoice(.standard)
-        Rectangle()
-          .fill(Color(nsColor: .separatorColor))
-          .frame(width: 1, height: Self.tile.size.height - 2 * Self.ruleInset)
-          .padding(.top, RingedChoice<EmptyView>.ringGap + RingedChoice<EmptyView>.ringWidth + Self.ruleInset)
-        ForEach(AgentHistory.tabOrder, id: \.self) { agent in
-          iconChoice(.agent(agent), help: agent.displayName)
+    let offered = model.offeredIcons(chosen: wornIcon)
+    return VStack(alignment: .leading, spacing: 6) {
+      cluster(String(localized: "App icon")) {
+        ChoiceStrip(
+          title: nil, identifier: "boltty.settings.appIcon", chosen: wornIcon.id, spacing: Self.gap
+        ) {
+          ForEach(offered) { icon in
+            iconChoice(icon, among: offered)
+          }
         }
+        .padding(.vertical, -ChoiceStrip<EmptyView>.choiceInset)
       }
-      .padding(.vertical, -ChoiceStrip<EmptyView>.choiceInset)
+      if iconWearer.bannersAreBehind {
+        Text("Notifications may show the old icon until you next log in.")
+          .font(BolttyInterfaceTypography.callout)
+          .foregroundStyle(.secondary)
+      }
     }
   }
 
-  private func iconChoice(_ icon: AppIconChoice, help: String? = nil) -> some View {
-    let tile = Self.iconTile(looks: icon.looks.count)
-    return RingedChoice(title: title(of: icon), isChosen: chosenIcon == icon, help: help, tile: tile) {
+  private func iconChoice(_ icon: AppIconChoice, among offered: [AppIconChoice]) -> some View {
+    let art = icon.art(in: model.mascotRoster)
+    return RingedChoice(
+      title: title(of: icon, among: offered), isChosen: wornIcon == icon, help: help(for: icon), tile: Self.tile
+    ) {
       withAnimation(SettingsMotion.quick) { storedIcon = icon.stored }
     } picture: { _ in
-      SettingsStage(width: tile.size.width, height: tile.size.height, corner: tile.corner) {
-        HStack(spacing: Self.squircleGap - (Self.picture - Self.squircle)) {
-          ForEach(icon.looks, id: \.self) { look in
-            if let picture = picture(of: icon, look: look) {
+      SettingsStage(width: Self.tile.size.width, height: Self.tile.size.height, corner: Self.tile.corner) {
+        HStack(spacing: Self.squircleGap) {
+          ForEach(AppIconLook.allCases, id: \.self) { look in
+            if let picture = Self.picture(art, look) {
               Image(nsImage: picture)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: Self.picture, height: Self.picture)
+                .frame(width: Self.squircle, height: Self.squircle)
+                .shadow(color: .black.opacity(0.28), radius: 1.5, y: 0.5)
             }
           }
         }
@@ -99,34 +106,29 @@ struct AppearancePicker: View {
 
   private static var squircle: CGFloat { 40 }
   private static var squircleGap: CGFloat { 4 }
-  private static var picture: CGFloat { (squircle / AgentAppIcon.squircleShare).rounded() }
-  private static var ruleInset: CGFloat { 8 }
 
-  private static func iconTile(looks: Int) -> (size: CGSize, corner: CGFloat) {
-    let margins = tile.size.width - (2 * squircle + squircleGap)
-    let width = CGFloat(looks) * squircle + CGFloat(max(looks - 1, 0)) * squircleGap + margins
-    return (CGSize(width: max(width, tile.size.width), height: tile.size.height), tile.corner)
+  private static var pictures: [URL: NSImage] = [:]
+
+  private static func picture(_ art: AppIconArt, _ look: AppIconLook) -> NSImage? {
+    guard let url = art.picture(look) else { return nil }
+    if let kept = pictures[url] { return kept }
+    pictures[url] = NSImage(contentsOf: url)
+    return pictures[url]
   }
 
-  private static let standardPictures = Dictionary(uniqueKeysWithValues: AppIconLook.allCases.compactMap { look in
-    AppIconChoice.standardPicture(look).flatMap(NSImage.init(contentsOf:)).map { (look, $0) }
-  })
-
-  private func picture(of icon: AppIconChoice, look: AppIconLook) -> NSImage? {
-    switch icon {
-    case .standard: Self.standardPictures[look]
-    case let .agent(agent): AgentAppIcon.image(agent, look: look, pixels: AgentAppIcon.tilePixels)
+  private func title(of icon: AppIconChoice, among offered: [AppIconChoice]) -> String {
+    guard case let .agent(agent) = icon else { return "Boltty" }
+    let face = model.mascotLook(for: agent)
+    let alike = offered.filter { other in
+      guard case let .agent(other) = other else { return false }
+      return model.mascotLook(for: other).shape == face.shape
     }
+    return alike.count > 1 ? "\(face.shape.displayName) · \(face.palette.displayName)" : face.shape.displayName
   }
 
-  private static let standardTitle = "Boltty"
-
-  private func title(of icon: AppIconChoice) -> String {
-    guard case let .agent(agent) = icon else { return Self.standardTitle }
-    let face = MascotLook.face(for: agent)
-    let name = face.shape.displayName
-    let names = AgentHistory.tabOrder.map { MascotLook.face(for: $0).shape.displayName } + [Self.standardTitle]
-    return names.filter { $0 == name }.count > 1 ? "\(name) · \(face.palette.displayName)" : name
+  private func help(for icon: AppIconChoice) -> String? {
+    guard case let .agent(agent) = icon else { return nil }
+    return agent.displayName
   }
 
   private func cluster<Choices: View>(

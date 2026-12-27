@@ -105,6 +105,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Boltty's icons | `UI/BolttyIcon.swift`, `Resources/Icons`, drawn by `scripts/render-icons.py` and judged by `scripts/check-icons.py` |
 | Brand colours | `UI/Appearance/BolttyBrand.swift`, [BRAND.md](BRAND.md) |
 | Shader effects | `UI/Effects/` |
+| App icon | `Models/AppIconChoice.swift`, `Services/AppIconWearer.swift`, `Services/BundleIcon.swift`, `Resources/AppIcons` drawn by `scripts/render-app-icons.swift` |
 | Theme (light, dark, the Mac's) | `Models/AppTheme.swift`, `UI/Appearance/AppThemeWearer.swift` (`CALayer.paint`), chosen in `UI/Settings/ChatBackdropPicker.swift` |
 | Backdrops | `UI/Backdrop/`, `Models/ChatBackdrop.swift`, chosen under the panel's glass in `UI/Settings/ChatBackdropPicker.swift` (`AppearancePicker`) |
 | First run | `UI/FirstRunShowController.swift`, `UI/Settings/SetupWindow.swift` |
@@ -1646,59 +1647,50 @@ Codex's own is still never offered (*Adapter facts*).
   none; New Chats and an agent's model had one and lost it.
 - **App icon**: Boltty's own or an agent's, chosen in Settings › General › Appearance
   under the backdrop (`AppIconChoice`, `boltty.icon`: `standard` or an agent's id). One
-  sideways row (`ChoiceStrip`, the backdrop's gap) of tiles of the backdrop's height over
-  the stage's wallpaper (`SettingsStage`), each showing every look its icon has, the
-  squircles 40 and 4 apart: **Boltty** (`AppIcon.icon`, Icon Composer; light, dark and
-  clear, so one tile wider), a rule, then all five agents (`AgentHistory.tabOrder`; light
-  and dark), named by their face's shape (Blossom, Spotty…; "shape · gradient" where a
-  name would come twice, Boltty's own among them), the agent's name on the help tag. An agent's icon is drawn by Boltty
-  (`AgentAppIcon`): its own face (Settings › Agents), happy (eyes ^ ^), half again the
-  squircle's size and leaning in from the lower left, so the icon's edge crops it, looking
-  up and out, seen by a nearer camera than the face's own (`MascotRenderer.Frame.camera`,
-  carried in `build.z`; 0 is the shader's 90) on a quiet ground: on light, white down to
-  a pale grey with no colour; on dark, deep and running down from its gradient's first
-  hue to its last. A centred face, a diagonal sweep of three hues with a light behind the
-  face, one tint, graphite, and the face's hues on the light ground were each tried and
-  refused. The fur's faint edge is cut away (`trimmed`: on a
-  dark ground the lit tips read as a glow), all inside Icon Composer's squircle, 824 in
-  1024 over a soft shadow, cut to it once (`cut`: ground and face each clipped let the
-  white ground through the edge's soft pixels). Under the face, a light glow of its own
-  colours (`glow`: the face blurred, 16 lower, at 0.35), as Icon Composer's coloured shadow
-  falls under a layer; Core Image's blur is the linter's, so it is Accelerate's tent filter. The system lights the edge of an icon made
-  in Icon Composer, light along the top and foot and shade down the sides, over its layers
-  too, but not of a picture handed to it, so that light is laid on here: added to the
-  colours as ictool adds it to a grey fill (half a level off on yellow and purple), from
-  `edge-light` and `edge-dark`. The look worn is the system's icon style, not dark mode,
-  not Boltty's theme (`AppleInterfaceStyle` is read, since `NSApp`'s appearance is the theme's) and
-  not the person's
-  (`SystemIconStyle`): System Settings › Appearance › Icon & widget style is SkyLight's
-  (`SLSIconAppearanceConfiguration`'s `appearanceTheme`: 1 Light, 2 Dark, else dark
-  mode), and `AppleIconAppearanceTheme` stays unset however it is chosen (macOS 27,
-  measured). Its changes come as `kSLSCoordinatedIconAppearanceConfigurationChangeNotificationName`,
-  distributed, so heard with `.deliverImmediately` (an inactive app's are held back),
-  and `NSWorkspaceIconAppearanceConfigurationDidChangeNotification`. The icon is drawn
-  0.35 s after the choice, so a tile's spring is not held up, and only when the choice,
-  the face or the look has changed. macOS has no alternate icons, so `AppIconWearer`
-  sets `applicationIconImage` for the running Dock tile and writes the picture onto the
-  bundle (`NSWorkspace.setIcon`, off the main thread) for Finder and a kept Dock tile;
-  Boltty's own takes it off. Boltty's own is `nil` on the Dock, which then draws the
-  bundle's icon itself, glass and every icon style; a picture handed over is flat. But
-  AppKit keeps the first icon it read, which may be an agent's written onto the bundle,
-  so once one has been there this run Boltty's own is read afresh from the bundle
-  (`NSWorkspace.icon(forFile:)`) after the file is gone, at 512 points: it comes at 32,
-  64 pixels, and the Dock blurred it. The update row in Settings shows the same picture
-  (`dockPicture`, else `applicationIconImage`). The written file breaks
-  the bundle's seal (`codesign --verify` fails; the app still opens), so Debug builds and
-  a second, read-only Boltty skip it: Xcode's codesign refuses it on the next build. An update brings a clean
-  bundle and the choice is written again at launch. `scripts/render-app-icons.swift`
-  (pass it `ictool`'s path) renders Boltty's looks, the squircle and the edge light
-  (what it adds in red, takes away in green; Dark's own gradient fitted out) into
-  `Resources/AppIcons`; the clear one is `ictool`'s `ClearLight`, a still stand-in for the
-  glass. `-boltty.dumpAppIcons <dir>` (Debug) writes every agent's icon to look at. A
-  cluster of every agent on one icon, five drawn faces with a ground chosen light or
-  dark, and a choice of four worn only on the running app (it showed only while a
-  window was open) were tried and removed. `boltty.appIcon` is that last one's retired
-  key, inert on disk.
+  sideways row (`ChoiceStrip`) of the backdrop's tiles over the stage's wallpaper, each
+  with the icon's light and dark look, 40 and 4 apart: **Boltty**, then the agents switched
+  on and on this Mac (`AppIconChoice.offered`), named by their face's shape (Halushka,
+  Malva…; "shape · gradient" where two share one), the agent's name on the help tag.
+  - **An agent's icon is Boltty's own, with another body**: flat, one colour and no
+    gradient, cropped by the same edge, with the same ^ ^ and smile. It follows the agent
+    by itself: its shape and gradient (`AppIconArt`, a colour for each gradient), and an
+    agent switched off gives way to Boltty's icon until it is on again (`worn`; the stored
+    choice stays). A gradient on the body, straight or leaning, and the group's
+    translucency, which lit its foot, were tried and refused, as were the ray-marched
+    faces before them.
+  - `scripts/render-app-icons.swift` draws all 36 into `Resources/AppIcons` as Icon Composer
+    documents made from `AppIcon.icon`: the outlines from `MascotShaders.metal`, the
+    gradients' ids from `MascotPalette.catalog`, the colours and each shape's place in the
+    script. Run it again when an outline, a gradient or `AppIcon.icon` changes (2 min;
+    `--sheet <png>` draws them all to look at). Each is an asset catalog of 42 KB: actool's
+    2 MB of sizes for older systems are taken out through CoreUI, since macOS 26 draws the
+    layers, in every icon style (light, dark, clear, tinted).
+  - **It is worn by the bundle** (`BundleIcon`): the catalog is written over the app's own
+    `Contents/Resources/Assets.car`, and Boltty's own waits beside it as `Assets.own.car`.
+    That is the one way macOS 27 shows it everywhere (measured): `NSWorkspace.setIcon`
+    reaches only Finder, alternate icons are refused on macOS, a banner's own icon is
+    ignored, and Info.plist is in the signature. Boltty's own put back is byte for byte, so
+    the seal is whole again; until then `codesign --verify` fails and the app still opens.
+    So Debug builds and a second, read-only Boltty write nothing and only their Dock tile
+    changes. An update brings a clean bundle, and the choice is written again at launch.
+  - **Pictures kept by bundle id never look at the bundle again**, not after a new
+    registration, version or copy; banners use those. `SystemIconCache` has IconServices
+    (private) draw each size and style anew. Notification Center also makes one icon
+    for an app and keeps its picture for as long as it runs. It looks an app up again only
+    when `usernoted` says the app moved on disk (`appLocationUpdated`), so nothing Boltty can
+    safely do reaches it: not new categories, permissions or a registration, nor restarting
+    `usernoted`. A process started afterwards draws the new icon, so the next login brings it
+    (expected, not yet seen). Restarting Notification Center for it was asked and refused.
+    Until then a line under the row says so (`BannerIcon`, `bannersAreBehind`: what it started
+    with against what is worn).
+  - **The running Dock tile** follows only a picture handed to it (`AppIconWearer`), drawn
+    by macOS from a bundle made for the moment, since the app's own icon is answered from
+    what was read at launch. Handed over it is flat, so it is drawn again as the system's
+    icon style changes; at the next launch the Dock reads the bundle and nothing is handed.
+    The update row shows the same picture (`dockPicture`, else `applicationIconImage`).
+  - A cluster of every agent on one icon, five drawn faces with a ground chosen light or
+    dark, and a choice of four worn only on the running app were tried and removed.
+    `boltty.appIcon` is that last one's retired key, inert on disk.
 - **Settings › Agents** opens on **New Chats** (two agents or more): a strip of
   tiles as Appearance's are (`AgentChoiceStrip`, `RingedChoice` with a `tile`): each
   face on a plain grey 60 × 60 tile (on the stage's wallpaper it outshone the faces), the chosen one ringed in the accent
@@ -1868,12 +1860,13 @@ Codex's own is still never offered (*Adapter facts*).
   a banner while a card waits goes to the chat's composer, not away.
   Xcode registers every build product with LaunchServices; unregister scratch
   builds (`lsregister -u`) or banners show a stale icon. Notification Center keeps
-  the icon it first read for a bundle id until `usernoted` restarts.
+  the icon it first read for a bundle id until the next login (*App icon*).
 
 ## The mascot
 
 - A ray-marched plush solid (`MascotShaders.metal`): six outlines (`MascotShape`,
-  stored as `bloom`, `capsule`, `daisy`, `hex`, `orb`, `triangle`), stuffed by a
+  stored as `bloom`, `capsule`, `daisy`, `hex`, `orb`, `triangle`, named in Ukrainian in
+  every language: Malva, Kovbaska, Halushka, Haika, Pampuh, Vushko), stuffed by a
   harmonic-distance field computed once per outline; eyes and smile are black
   plugs set into the cloth; matte soft-touch lighting in Oklab under a written
   studio of four softboxes; finishes velvet and fur.

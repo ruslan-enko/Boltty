@@ -6,6 +6,12 @@ What changed from release to release. The newest is at the top.
 
 - On Auto, the panel follows the Mac as it turns dark or light: no bright line along its
   top and foot, and no light boxes under white words in permission and failure cards.
+- The app icons are drawn anew: flat and in one colour, like Boltty's own. Each agent you
+  have switched on has one, in its face's shape and colour, and it changes by itself when
+  you give the agent another face.
+- A chosen icon is worn everywhere: the Dock, Finder, Spotlight and, after you next log
+  in, notifications. It follows the Mac's icon style, clear and tinted too.
+- The faces' shapes have new names: Halushka, Malva, Kovbaska, Pampuh, Vushko and Haika.
 
 ## 0.28.0
 

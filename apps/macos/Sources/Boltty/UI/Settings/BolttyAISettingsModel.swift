@@ -98,11 +98,23 @@ final class BolttyAISettingsModel: ObservableObject {
     engine.awaitsUsage(providerID: agent.rawValue)
   }
 
-  var listedAgents: [AgentId] {
-    let installed = engine.hasProbed
+  private var installedAgents: Set<String>? {
+    engine.hasProbed
       ? Set(engine.registry.installations.filter(\.availability.isInstalled).map(\.provider.rawValue))
       : nil
-    return AgentHistory.listed(enabled: appModel.settings.enabledProviderIDs, installed: installed)
+  }
+
+  var listedAgents: [AgentId] {
+    AgentHistory.listed(enabled: appModel.settings.enabledProviderIDs, installed: installedAgents)
+  }
+
+  func wornIcon(_ chosen: AppIconChoice) -> AppIconChoice {
+    chosen.worn(enabled: appModel.settings.enabledProviderIDs)
+  }
+
+  func offeredIcons(chosen: AppIconChoice) -> [AppIconChoice] {
+    AppIconChoice.offered(
+      enabled: appModel.settings.enabledProviderIDs, installed: installedAgents, chosen: chosen)
   }
 
   var mascotRoster: MascotRoster {

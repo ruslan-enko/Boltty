@@ -20,7 +20,7 @@ fi
 RULES=(
 'layer-radius :: \.cornerRadius[[:space:]]*=[[:space:]]*[0-9.]*[1-9] :: A corner comes from PaletteCorner (renderedCorner, inset(by:)) or a named AgentPaletteMetrics value, never a literal.'
 'nsvisualeffect :: NSVisualEffectView :: Glass is the system'"'"'s: PaletteGlassHost, GlassCircleButton, NSGlassEffectView.'
-'cifilter-blur :: CIFilter\(name:[[:space:]]*"CIGaussianBlur" :: No Core Image blur: Accelerate'"'"'s tent filter (AgentAppIcon.glow), or the system glass.'
+'cifilter-blur :: CIFilter\(name:[[:space:]]*"CIGaussianBlur" :: No Core Image blur: Accelerate'"'"'s tent filter or the system glass.'
 'nscolor-components :: NSColor\((srgbRed|red|calibratedRed|deviceRed|hue|white): :: A colour with a hue is OKLCH(l, c, h); white, black and greys are NSColor.white / .black or PaletteInk.'
 'nsfont-size :: NSFont\.systemFont\(ofSize: :: SF Pro Rounded: roundedAppFont(size:weight:) at a size from AgentPaletteMetrics.'
 'swiftui-corner :: \.cornerRadius\([^:]*\) :: RoundedRectangle(cornerRadius:style: .continuous) or ConcentricRectangle().'
