@@ -4284,8 +4284,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
     layer.masksToBounds = false
     layer.applyCorner(corner)
-    layer.paint(PaletteGlassHost.shadowInk, .shadowColor)
-    layer.shadowOpacity = PaletteGlassHost.floatingShadowOpacity
+    layer.paint(PaletteGlassHost.floatingShadowInk, .shadowColor)
+    layer.shadowOpacity = 1
     layer.shadowRadius = PaletteGlassHost.floatingShadowRadius
     layer.shadowOffset = PaletteGlassHost.floatingShadowOffset
     if view.bounds.isEmpty {
@@ -4301,21 +4301,20 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private func syncShellShadow() {
     guard let layer = surfaceContainer.layer else { return }
     let casts = !showsCompactListening
-    let contact: Float = casts ? PaletteGlassHost.floatingShadowOpacity : 0
-    let pool: Float = casts ? 1 : 0
+    let shown: Float = casts ? 1 : 0
     if casts != shellCastsShadow, window?.isVisible == true, !MotionPreferences.reduceMotion {
-      for (target, key, value) in [(layer, "shadowOpacity", contact), (ambientShadow, "opacity", pool)] {
+      for (target, key) in [(layer, "shadowOpacity"), (ambientShadow, "opacity")] {
         let fade = CABasicAnimation(keyPath: key)
         fade.fromValue = target.presentation()?.value(forKeyPath: key) ?? target.value(forKeyPath: key)
-        fade.toValue = value
+        fade.toValue = shown
         fade.duration = Motion.standard
         fade.timingFunction = Motion.standardCurve
         target.add(fade, forKey: key)
       }
     }
     shellCastsShadow = casts
-    layer.shadowOpacity = contact
-    ambientShadow.opacity = pool
+    layer.shadowOpacity = shown
+    ambientShadow.opacity = shown
   }
 
   private let ambientShadow = CALayer()
@@ -4323,8 +4322,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func applyAmbientShadow(in container: CALayer, corner: PaletteCorner) {
     if ambientShadow.superlayer !== container {
-      ambientShadow.paint(PaletteGlassHost.shadowInk, .shadowColor)
-      ambientShadow.shadowOpacity = PaletteGlassHost.ambientShadowOpacity
+      ambientShadow.paint(PaletteGlassHost.ambientShadowInk, .shadowColor)
+      ambientShadow.shadowOpacity = 1
       ambientShadow.shadowRadius = PaletteGlassHost.ambientShadowRadius
       ambientShadow.shadowOffset = PaletteGlassHost.ambientShadowOffset
       ambientShadow.zPosition = -1
@@ -4340,9 +4339,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       ambientShadow.shadowPath = nil
       return
     }
-    let shape = corner.path(in: bounds)
+    let inset = min(PaletteGlassHost.ambientShadowInset, bounds.width / 4, bounds.height / 4)
     ambientShadow.frame = bounds
-    ambientShadow.shadowPath = shape
+    ambientShadow.shadowPath = corner.inset(by: inset).path(in: bounds.insetBy(dx: inset, dy: inset))
     let reach = PaletteGlassHost.ambientShadowRadius * 3 + abs(PaletteGlassHost.ambientShadowOffset.height)
     let overlap = PaletteCorner.edgeOverlap
     let hole = corner.inset(by: overlap).path(in: bounds.insetBy(dx: overlap, dy: overlap))

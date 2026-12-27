@@ -72,13 +72,14 @@ holds, and colours are mixed in Oklab.
 
 ### Greys
 
-A drop of honey in every ground, too little to be seen as a colour: chroma about 0.01, hue 75–83.
+On the dark theme a drop of honey in every ground, too little to be seen as a colour: chroma about 0.01,
+hue 75. On the light theme the ground is white and the greys are plain: the same drop there read as yellow.
 
 | Ground | Light | Dark |
 |---|---|---|
-| **Panel** | `oklch(0.96 0.014 83)` | `oklch(0.17 0.01 75)` |
-| **Card** | white | `oklch(0.275 0.012 75)` |
-| **Settings** | `oklch(0.985 0.008 83)` | `oklch(0.235 0.008 75)` |
+| **Panel** | `#FAFAFA` `oklch(0.985 0 0)` | `oklch(0.17 0.01 75)` |
+| **Card** | `oklch(0.945 0 0)` | `oklch(0.275 0.012 75)` |
+| **Settings** | `#FAFAFA` `oklch(0.985 0 0)` | `oklch(0.235 0.008 75)` |
 
 Words are the system's label colour, untinted. The notch island is black, as the notch is.
 
@@ -117,7 +118,7 @@ disc only for what wants the person: work has none.
 | **Measure** | `oklch(0.42 0 0)` | `oklch(0.94 0 0)` | time, a context: nothing to tell |
 
 A card that says something happened (`SignalInk`: a permission, a question, a plan, a failure, a spent
-limit, background work, a notice) is a dark grey, white on light, and black on the island, with its theme's
+limit, background work, a notice) is a dark grey, a pale one on light, and black on the island, with its theme's
 colour in its title, its solid sign and its main button, bright orange under black words where it waits on the
 person and a quiet step of the hue elsewhere, and everything else white, black or grey. No gradient, no glow.
 
@@ -140,7 +141,7 @@ half, Needs you's orange at 20%, Failed's red at none. What is used is see-throu
 | A chosen tile's ring and its name's capsule | Words or icons in yellow, in either theme |
 | A shortcut's key while it listens for a new one | A darkened yellow or brown, anywhere |
 | A chosen name under a face: a yellow capsule | Button and menu labels (they stay in label colour) |
-| | Large backgrounds and page washes (the greys' drop of honey is not seen as yellow) |
+| | Large backgrounds and page washes (the dark greys' drop of honey is not seen as yellow) |
 | A switch that is on, and the plus that turns an automation on | A warning or an error (those have their own two colours, above) |
 | A chosen ring or outline | Agents' faces and chat backdrops |
 | | The selected page in the sidebar (grey) and a chosen segment (glass) |
