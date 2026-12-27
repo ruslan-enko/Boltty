@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum SettingsSurfacePalette {
-  static let background = NSColor.themed(light: OKLCH(0.985, 0.008, 83).color, dark: OKLCH(0.235, 0.008, 75).color)
+  static let background = NSColor.themed(light: OKLCH(0.985, 0, 0).color, dark: OKLCH(0.235, 0.008, 75).color)
 }
 
 extension View {

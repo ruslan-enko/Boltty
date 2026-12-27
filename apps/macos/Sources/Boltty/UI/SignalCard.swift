@@ -75,7 +75,7 @@ final class SignalStrip: NSView {
   }
 }
 
-/// A card of the open chat that says something happened, and what can be done about it: a dark grey, on light white,
+/// A card of the open chat that says something happened, and what can be done about it: a dark grey, on light a pale one,
 /// its title and sign in the hue of what kind of thing it is. The button to press wears that hue's quiet step.
 final class SignalCardView: NSView {
   private typealias M = AgentPaletteMetrics

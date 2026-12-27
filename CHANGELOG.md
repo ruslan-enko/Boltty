@@ -24,7 +24,7 @@ What changed from release to release. The newest is at the top.
   notch and in Settings alike.
 - Boltty has a face of its own, the icon's yellow hexagon: it takes you through setup and stands
   beside whatever Boltty itself has to say.
-- The greys are warmer, on both themes, in the panel and in Settings.
+- The dark theme's greys are warmer, in the panel and in Settings.
 - Every button with a word on it has one shape, and titles are lighter: size and room set them apart, not weight.
 - One sunrise everywhere: behind Settings' samples, in the installer and in the launch film, which
   is new, soundtrack and all, and shows Boltty as it is now.
@@ -35,11 +35,11 @@ What changed from release to release. The newest is at the top.
   until you install it.
 - An area of the screen is marked by four round corners in the agent's colours.
 - An agent's page in Settings opens with its face, large.
-- What a chat tells you is a card with one colour, dark on the dark theme and white on the light one: a permission, a
+- What a chat tells you is a card with one colour, dark on the dark theme and pale on the light one: a permission, a
   question, a plan, a failure, a used-up limit, a queued message, work in the background. Most
   are one line with their buttons beside the words.
 - The dark theme is darker, and what is behind the panel shows through the glass toward its
-  foot. The light one is a touch greyer, so white cards stand out on it.
+  foot.
 - A used-up limit shows how much of the wait is left as a row of ticks, with the time beside
   its buttons.
 - A ring stands only where something is measured, and a face wears a sign only when its chat
@@ -83,6 +83,9 @@ What changed from release to release. The newest is at the top.
 - Boltty no longer opens Antigravity's sign-in page in the browser by itself. It did when it
   read the plan's limits while you were signed out or the network was down.
 - An agent switched off in Settings › Agents is no longer asked for its limits.
+- The light panel is white down to its foot. Before, a warm desktop showed through it and
+  turned the chat's foot cream.
+- The panel's shadow falls under it, and there is no dark line round the light panel.
 - The app icons are drawn anew: flat and in one colour, like Boltty's own. Each agent you
   have switched on has one, in its face's shape and colour, and it changes by itself when
   you give the agent another face.

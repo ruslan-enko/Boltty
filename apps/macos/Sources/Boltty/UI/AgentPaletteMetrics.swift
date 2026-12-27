@@ -1076,7 +1076,7 @@ enum PaletteInk {
     NSColor(name: nil) { appearance in
       appearance.isDark
         ? OKLCH(0.4676, 0.014, 75).color(alpha: contrasted(dark))
-        : OKLCH(0.55, 0.02, 80).color(alpha: contrasted(light))
+        : OKLCH(0.55, 0, 0).color(alpha: contrasted(light))
     }
   }
 

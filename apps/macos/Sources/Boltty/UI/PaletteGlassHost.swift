@@ -159,12 +159,12 @@ struct PaletteGlassVerticalOverlay: Equatable {
 
   let glassTintAlpha: CGFloat?
 
-  static let ground = (dark: OKLCH(0.17, 0.01, 75), light: OKLCH(0.96, 0.014, 83))
+  static let ground = (dark: OKLCH(0.17, 0.01, 75), light: OKLCH(0.985, 0, 0))
 
   static let bolttyAIPromptRamp = panelRamp(
-    dark: [(0, 0.96), (0.4, 0.9), (0.7, 0.78), (1, 0.52)], light: [(0, 1), (0.4, 0.95), (0.7, 0.8), (1, 0.5)])
+    dark: [(0, 0.96), (0.4, 0.9), (0.7, 0.78), (1, 0.52)], light: [(0, 1), (1, 1)])
 
-  static let bolttyAISolidRamp = panelRamp(dark: [(0, 1), (1, 0.97)], light: [(0, 1), (1, 0.97)])
+  static let bolttyAISolidRamp = panelRamp(dark: [(0, 1), (1, 0.97)], light: [(0, 1), (1, 1)])
 
   var isPanelRamp: Bool { self == .bolttyAIPromptRamp || self == .bolttyAISolidRamp }
 
@@ -378,6 +378,7 @@ final class PaletteGlassHost: NSView {
   private var verticalOverlay: PaletteGlassVerticalOverlay?
   private var fadingOutOverlay: PaletteGlassVerticalOverlay?
   private var washFadeGeneration = 0
+  private var glassEdges: [NSLayoutConstraint] = []
   private var effectView: NSView?
   private let colorLayerView = NSView(frame: .zero)
   private let verticalOverlayView = PaletteGlassOverlayView(frame: .zero)
@@ -530,7 +531,7 @@ final class PaletteGlassHost: NSView {
 
     if let effectView {
       addSubview(effectView)
-      pinEdges(of: effectView, to: self)
+      glassEdges = pinEdges(of: effectView, to: self)
     }
 
     verticalOverlayView.wantsLayer = true
@@ -587,13 +588,26 @@ final class PaletteGlassHost: NSView {
     layer.endPoint = CGPoint(x: 0.5, y: 0)
   }
 
-  private func pinEdges(of child: NSView, to parent: NSView) {
-    NSLayoutConstraint.activate([
+  @discardableResult
+  private func pinEdges(of child: NSView, to parent: NSView) -> [NSLayoutConstraint] {
+    let edges = [
       child.leadingAnchor.constraint(equalTo: parent.leadingAnchor),
-      child.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
       child.topAnchor.constraint(equalTo: parent.topAnchor),
-      child.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
-    ])
+      parent.trailingAnchor.constraint(equalTo: child.trailingAnchor),
+      parent.bottomAnchor.constraint(equalTo: child.bottomAnchor),
+    ]
+    NSLayoutConstraint.activate(edges)
+    return edges
+  }
+
+  // On light the system's glass draws a dark hairline along its edge: it goes under the opaque ground.
+  private var glassInset: CGFloat {
+    verticalOverlay?.isPanelRamp == true && !effectiveAppearance.isDark ? 1 : 0
+  }
+
+  private func syncGlassInset() {
+    let inset = glassInset
+    for edge in glassEdges where edge.constant != inset { edge.constant = inset }
   }
 
   private func renderBackgroundStyle() {
@@ -624,10 +638,11 @@ final class PaletteGlassHost: NSView {
 
   private func applyCornerRadius() {
     let radius = effectiveCornerRadius
-    (effectView as? NSGlassEffectView)?.cornerRadius = radius
+    let glassRadius = max(0, radius - glassInset)
+    (effectView as? NSGlassEffectView)?.cornerRadius = glassRadius
     if let effectView {
       effectView.wantsLayer = true
-      applyContinuousCorner(to: effectView.layer, radius: radius, masksToBounds: false)
+      applyContinuousCorner(to: effectView.layer, radius: glassRadius, masksToBounds: false)
     }
     applyContinuousCorner(to: colorLayerView.layer, radius: radius, masksToBounds: true)
     applyContinuousCorner(to: verticalOverlayView.layer, radius: radius, masksToBounds: true)
@@ -709,11 +724,10 @@ final class PaletteGlassHost: NSView {
   }
 
   private func applyAppearance() {
-    effectiveAppearance.performAsCurrentDrawingAppearance {
-      for layer in rimShadeLayers + rimLightLayers { layer.repaint() }
-      colorLayerView.layer?.repaint()
-    }
+    for layer in rimShadeLayers + rimLightLayers { layer.repaint() }
+    colorLayerView.layer?.repaint()
     applyVerticalOverlayColors()
+    syncGlassInset()
     if let glass = effectView as? NSGlassEffectView {
       let tint = effectiveGlassTintAlpha
       glass.tintColor = tint > 0
@@ -800,21 +814,25 @@ final class PaletteGlassHost: NSView {
       return
     }
 
-    layer.paint(Self.shadowInk, .shadowColor)
-    layer.shadowOpacity = Self.floatingShadowOpacity
+    layer.paint(Self.floatingShadowInk, .shadowColor)
+    layer.shadowOpacity = 1
     layer.shadowRadius = Self.floatingShadowRadius
     layer.shadowOffset = Self.floatingShadowOffset
     layer.shadowPath = renderedCorner.path(in: bounds)
   }
 
   static let shadowInk = NSColor.themed(light: NSColor.black.withAlphaComponent(0.55), dark: .black)
-  static let floatingShadowOpacity: Float = 0.4
-  static let floatingShadowRadius: CGFloat = 6
-  static let floatingShadowOffset = CGSize(width: 0, height: -2)
 
-  static let ambientShadowOpacity: Float = 0.45
-  static let ambientShadowRadius: CGFloat = 16
-  static let ambientShadowOffset = CGSize(width: 0, height: -8)
+  static let floatingShadowInk = NSColor.themed(
+    light: NSColor.black.withAlphaComponent(0.08), dark: NSColor.black.withAlphaComponent(0.22))
+  static let floatingShadowRadius: CGFloat = 1.5
+  static let floatingShadowOffset = CGSize(width: 0, height: -1)
+
+  static let ambientShadowInk = NSColor.themed(
+    light: NSColor.black.withAlphaComponent(0.3), dark: NSColor.black.withAlphaComponent(0.62))
+  static let ambientShadowRadius: CGFloat = 13
+  static let ambientShadowOffset = CGSize(width: 0, height: -16)
+  static let ambientShadowInset: CGFloat = 12
 
   nonisolated static let edgeHighlightAlpha: CGFloat = 0.20
 

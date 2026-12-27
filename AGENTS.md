@@ -644,17 +644,19 @@ The loop that must keep working:
   `isWhollyEmpty` nothing at all.
 - **One background everywhere** (`bolttyAIPrompt`, `bolttyAIPromptRamp`): the first screen,
   the orb, the list, the chat, the `@`, `/` and ⌘K lists and setup stand on the system's regular
-  glass, the one it calls Tinted, under one ramp: on dark alpha 0.96, 0.9 at 0.4, 0.78 at 0.7, 0.52 at the foot (at 0.88 there the glass was not felt and Glass read as Solid); on light 1, 0.95, 0.8, 0.5, the foot
-  showing what is behind. Dark opened to 0.34 at the foot before, and the desktop through the glass turned the lower half grey: refused. Only the Solid, Sky and Space backdrops put another under the chat and the
-  list (`bolttyAISolidRamp`, 1 to 0.97, blending as the shell changes). It is
-  in `OKLCH(0.17, 0.01, 75)`, on the light theme `OKLCH(0.96, 0.014, 83)` (`PaletteGlassVerticalOverlay.ground`, the rim's shade too; #FAFAFA was there, and white cards were lost on it), with a drop of honey in it (*Colour*); #0D0D0D and #F1F1F1 stood there, plain grey as any app's, and before them #161616, #060606 and pure black. Regular glass blurs what is behind it past reading; on clear glass, which
+  glass, the one it calls Tinted, under one ramp: on dark alpha 0.96, 0.9 at 0.4, 0.78 at 0.7, 0.52 at the foot (at 0.88 there the glass was not felt and Glass read as Solid), the foot
+  showing what is behind. **On light it is opaque, white to the foot**: open there (0.5), a warm
+  desktop turned the foot and the composer cream (#FFF1E6), which read as a yellow panel. Dark opened to 0.34 at the foot before, and the desktop through the glass turned the lower half grey: refused. Only the Solid, Sky and Space backdrops put another under the chat and the
+  list (`bolttyAISolidRamp`, 1 to 0.97 on dark, blending as the shell changes). It is
+  in `OKLCH(0.17, 0.01, 75)`, with a drop of honey in it (*Colour*), on the light theme #FAFAFA, white with no honey (`PaletteGlassVerticalOverlay.ground`, the rim's shade too): `OKLCH(0.96, 0.014, 83)` there read as yellow and was refused; #0D0D0D stood on dark, plain grey as any app's, and before them #161616, #060606 and pure black. Regular glass blurs what is behind it past reading; on clear glass, which
   was there and was refused, a white page's words stood among the chat's own at 0.5. A choice of
   Clear or Frosted (`boltty.panel.clearGlass`) was removed; its key is inert. The glass lights its own rim, strongest
   along the foot and thinning up the corners; through the ramp's thin end that
   crescent read as a second, tighter corner inside the shell's, so the ramp is
   denser over the rim, at the foot and fading up the corners (`rimShade`). Shaded
   all the way round, with the glass half a point inside the ramp, the edge was a
-  black line: the glass runs to the shell's very edge. Over the shade lies a light
+  black line: the glass runs to the shell's very edge. On light the system's glass draws a dark hairline
+  of its own along that edge, so there it stands 1 in, under the opaque ground (`glassInset`). Over the shade lies a light
   rim of Boltty's own, as Siri's panel has (`rimLight`: white at 0.18 and 0.065, on light 0.9 and 0.4, half a
   point and a point): full at the top and the foot, fading over about a corner's
   radius to nothing down the sides, the same whether the panel is key or not. Only
@@ -992,14 +994,14 @@ The loop that must keep working:
 - A tool cut off with its turn (OpenCode's `error.type` `aborted`) is
   `AgentActivity.State.interrupted`: no warning and none of "Tool execution
   interrupted", since the turn's "Stopped" says it.
-- **A card that says something happened is a dark grey (L 0.27), on the light theme white** (`SignalCardView`, `SignalInk`), laid out as a Live
+- **A card that says something happened is a dark grey (L 0.27), on the light theme a pale one (L 0.945)** (`SignalCardView`, `SignalInk`), laid out as a Live
   Activity is: a permission, a question, a plan, a failure, a used-up limit, the queued message, background work, Now's
   waiting card and the notices; the island's cards wear the same colours on its black. Black cards were there and were lost on the panel's ground. No gradient, no light, no well inside: one flat hue says what kind of thing it is, in the title (15
   medium), the sign before it (`BolttyIcon.solid…`, 28) and the button to press. Where it waits on the person that button is the bright orange itself under
   black words (`SignalInk.press`), the brightest thing in the chat; elsewhere its fill is that hue's dark (on light, pale) step
-  under words in the hue. Orange words on dark orange were there for the waiting ones too, and Allow Once was no louder than Deny; the other buttons are grey (L 0.385, on light 0.935) with white (black) words, all capsules of 34. The rest of the
-  words are white (black), the second line at 64% (60%). White stands out from the light panel by the panel's own grey (#F1F1F1), with no shadow: on #FAFAFA
-  it needed one, which read as dirt round the card. On light, words in the hue are a step deeper than the sign (`accent`, `mark`): black cards there were refused. Orange waits on the person or on time, red broke, blue works or goes on by itself, white is
+  under words in the hue. Orange words on dark orange were there for the waiting ones too, and Allow Once was no louder than Deny; the other buttons are grey (L 0.385, on light 0.88) with white (black) words, all capsules of 34. The rest of the
+  words are white (black), the second line at 64% (60%). On light the panel is white and the card stands out by its own grey, with no shadow: white cards needed a grey or a
+  cream panel under them, or a shadow, which read as dirt round the card. On light, words in the hue are a step deeper than the sign (`accent`, `mark`): black cards there were refused. Orange waits on the person or on time, red broke, blue works or goes on by itself, white is
   only a hint. One line where the words and the buttons fit beside each other (64 high, corner 30); else the buttons
   stand across the foot, the main one last; one button never does. An answer's buttons always stand across the foot
   (`Content.answersAtFoot`). A limit whose reset is known has a strip of ticks in place of the sign (`SignalStrip`): what is left of the wait in the hue, what
@@ -2090,7 +2092,7 @@ Codex's own is still never offered (*Adapter facts*).
 - The listening orb is the shell's glass and draws no light of its own.
 - **Backdrops** (`AgentBackdropView`): what the chat list and the open chat
   wear behind their content, one choice for every agent in Settings › General ›
-  Appearance (`boltty.backdrop`): Glass (stored `standard`: the panel's one background, the desktop seen through its foot, blurred), Solid (stored `dark`, its name until there was a dark theme), Sky, Space (Black was removed; stored, it reads as Glass). The first
+  Appearance (`boltty.backdrop`): Glass (stored `standard`: the panel's one background, the desktop seen through its foot, blurred, on dark; on light it is white, as Solid is), Solid (stored `dark`, its name until there was a dark theme), Sky, Space (Black was removed; stored, it reads as Glass). The first
   screen and the listening orb stay glass: a sky squeezed into them read as
   flattened. Its colours are the face shown (the chat's agent);
   the list wears a neutral grey sky (`AgentBackdropSky.slots(for: nil)`),
@@ -2197,9 +2199,12 @@ Codex's own is still never offered (*Adapter facts*).
   answer, and Install once an update is ready. On a light page it is near-black
   with white words, no hairline: white with a hairline stood weaker than the grey quiet
   ones beside it. Icon discs, Send, chips and rows stay glass or flat.
-- The shell casts two shadows: a tight contact one and a pool behind the
-  glass with the shell's shape cut out. Close and dense, not spread, as Siri's: at radius 50
-  the pool read as a haze, and at 28 it was still too diffuse (now 16, the contact one 6).
+- The shell casts two shadows, lit from above: a contact line (radius 1.5, 1 down) and a pool under
+  it with the shell's shape cut out, 12 in from its edge and 16 down (`ambientShadowInset`, radius 13),
+  so it lies under the foot and the top and sides stay nearly clean. Each theme has its own strength
+  (`floatingShadowInk`, `ambientShadowInk`). Close, not spread: at radius 50 the pool read as a haze, at
+  28 still too diffuse; at 16 round every side, with a contact one of 6, it drew a dark line round
+  the light panel.
 - **One corner for the shell's edge** (`PaletteCorner`): the glass host works it
   out (`PaletteGlassHost.renderedCorner`, radius and curve) and every layer on
   the edge takes it whole — ramp, rim shades, backdrop, content masks, listening
@@ -2271,14 +2276,15 @@ Codex's own is still never offered (*Adapter facts*).
   red 400, an added line green 300). A new solid colour takes a step; one that
   must sit between steps is anchored in the script. The rings' and cards' five tones are their own (`RingInk`), flat and saturated, read off iOS's Live Activities, each
   chosen for its theme: one colour for both was pale on white. **What stands on the panel's glass
-  is one grey, `OKLCH(0.4676, 0.014, 75)` at 40%** (`PaletteInk.surface`; on light a mid grey at 12%, 21% lit): an opened step, the files changed, code blocks, inline code and
+  is one grey, `OKLCH(0.4676, 0.014, 75)` at 40%** (`PaletteInk.surface`; on light a plain mid grey at 12%, 21% lit): an opened step, the files changed, code blocks, inline code and
   bubble, the list's row under the pointer; what says something happened has a ground of its own (`SignalInk`). 60% for the chosen row and
   a lit card (`surfaceLit`). A pointed row in the list at 25% was not seen. White at 8 to 14% and a solid grey were there and were refused. On the composer's
   lighter glass that grey is not seen, so its chips (10%) and cards stay white at an alpha, as do other fills over glass,
   since what is under them varies; the faces, the backdrops and code's colours are their own.
-- **The greys are warm.** Every ground of Boltty's own, the panel, a card, the bubble, a help tag, the
+- **The dark theme's greys are warm, the light one's are plain.** On dark every ground of Boltty's own, the panel, a card, the bubble, a help tag, the
   pages of Settings and the permissions window (`SettingsSurfacePalette.background`), holds a drop of honey: a chroma of about 0.01 at a hue of
-  75–83, too little to be seen as a colour. Words stay the system's label colour; white cards stay white and the notch island black.
+  75, too little to be seen as a colour. On light the same drop, on a panel's whole ground, read as yellow: the ground is white and the cards on it grey.
+  Words stay the system's label colour and the notch island black.
 - **The accent is Boltty's, not the system's** (`BolttyBrand`, off the app icon;
   [BRAND.md](BRAND.md) says where it goes). `controlAccentColor` and
   `Color.accentColor` are not used: an `NSAccentColorName` counts only while the
