@@ -417,8 +417,10 @@ final class PromptAttachmentCard: NSView {
     if let sentURL { FileQuickLookStore.shared.show(url: sentURL, from: self) }
   }
 
-  override func menu(for event: NSEvent) -> NSMenu? {
-    guard let sentURL, !look.isMissing else { return super.menu(for: event) }
+  override func menu(for event: NSEvent) -> NSMenu? { cardMenu() ?? super.menu(for: event) }
+
+  private func cardMenu() -> NSMenu? {
+    guard let sentURL, !look.isMissing else { return nil }
     if look.quote != nil {
       guard onUse != nil else { return nil }
       let menu = NSMenu()
@@ -606,4 +608,13 @@ final class PromptAttachmentCard: NSView {
 private final class CardSurface: NSView {
   override var isFlipped: Bool { true }
   override var allowsVibrancy: Bool { false }
+}
+
+extension PromptAttachmentCard: KeyStopping {
+  var looksInside: Bool { false }
+
+  var keyStops: [KeyStop] {
+    guard opens || onRemove != nil || cardMenu() != nil else { return [] }
+    return [KeyStop(self, menu: { [weak self] in self?.cardMenu() }, light: { [weak self] in self?.setHovered($0) })]
+  }
 }

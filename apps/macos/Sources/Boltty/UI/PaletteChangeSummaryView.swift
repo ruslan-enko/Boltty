@@ -508,3 +508,7 @@ final class PaletteChangeRowView: NSView {
     return true
   }
 }
+
+extension PaletteChangeRowView: KeyStopping {
+  var keyStops: [KeyStop] { [KeyStop(self, menu: menuProvider)] }
+}

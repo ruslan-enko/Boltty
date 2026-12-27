@@ -65,14 +65,14 @@ enum ComposerChord: PanelKeyChord {
 }
 
 enum ChatChord: PanelKeyChord {
-  case rename, pin, markUnread, copyChat, actions
+  case rename, pin, markUnread, copyChat, copyAnswer, actions
 
   var key: String {
     switch self {
     case .rename: "r"
     case .pin: "p"
     case .markUnread: "u"
-    case .copyChat: "c"
+    case .copyChat, .copyAnswer: "c"
     case .actions: "k"
     }
   }
@@ -80,7 +80,7 @@ enum ChatChord: PanelKeyChord {
   var modifiers: NSEvent.ModifierFlags {
     switch self {
     case .rename, .markUnread: [.command, .option]
-    case .pin: [.command, .shift]
+    case .pin, .copyAnswer: [.command, .shift]
     case .copyChat: [.command, .option, .shift]
     case .actions: [.command]
     }
@@ -92,6 +92,7 @@ enum ChatChord: PanelKeyChord {
     case .pin: "⇧⌘P"
     case .markUnread: "⌥⌘U"
     case .copyChat: "⌥⇧⌘C"
+    case .copyAnswer: "⇧⌘C"
     case .actions: "⌘K"
     }
   }

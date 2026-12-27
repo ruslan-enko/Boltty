@@ -868,6 +868,52 @@ final class PaletteAnswerLayoutManager: NSLayoutManager {
   }
 }
 
+extension PaletteAnswerTextView: KeyStopping {
+  var keyStops: [KeyStop] {
+    guard let textStorage else { return [] }
+    var stops: [KeyStop] = []
+    textStorage.enumerateAttribute(.link, in: NSRange(location: 0, length: textStorage.length)) { link, range, _ in
+      guard let link, Self.file(ofLink: link) != nil || Self.opensOnClick(link) else { return }
+      stops.append(KeyStop(
+        self, label: (textStorage.string as NSString).substring(with: range),
+        area: { [weak self] in self?.firstLine(of: range) ?? .zero },
+        menu: { [weak self] in self?.linkMenu(link) },
+        press: { [weak self] in self?.clicked(onLink: link, at: range.location) }))
+    }
+    return stops
+  }
+
+  private func linkMenu(_ link: Any) -> NSMenu? {
+    if let file = Self.file(ofLink: link) {
+      return FileActions.menu(for: file) { [weak self] in FileQuickLookStore.shared.show(url: file, from: self, grows: false) }
+    }
+    guard let address = (link as? URL)?.absoluteString ?? link as? String else { return nil }
+    let menu = NSMenu()
+    menu.addItem(WorkingDirectoryMenuItem(title: PaletteChatMessageView.copyLinkTitle) {
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(address, forType: .string)
+    })
+    return menu
+  }
+
+  private func firstLine(of range: NSRange) -> NSRect? {
+    guard let layoutManager, let textContainer else { return nil }
+    let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+    var line: NSRect?
+    layoutManager.enumerateEnclosingRects(
+      forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: textContainer
+    ) { rect, stop in
+      line = rect
+      stop.pointee = true
+    }
+    guard let line else { return nil }
+    let height = min(line.height, AgentPaletteMetrics.answerLinkMarkHeight)
+    return NSRect(
+      x: line.minX + textContainerOrigin.x, y: line.midY - height / 2 + textContainerOrigin.y,
+      width: line.width, height: height)
+  }
+}
+
 final class PaletteCodeBlockView: NSView {
   let text = PaletteAnswerTextView()
   private let copyButton = PaletteIconButton()
@@ -1282,5 +1328,17 @@ enum GitHubLink {
     default:
       return nil
     }
+  }
+}
+
+extension PaletteCodeBlockView: KeyStopping {
+  var looksInside: Bool { false }
+
+  var keyStops: [KeyStop] {
+    guard !code.isEmpty else { return [] }
+    return [KeyStop(button: copyButton) { [weak self] lit in
+      self?.isHovered = lit
+      self?.syncCopyButton()
+    }]
   }
 }

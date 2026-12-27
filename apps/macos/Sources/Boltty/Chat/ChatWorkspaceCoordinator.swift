@@ -23,6 +23,7 @@ final class ChatWorkspaceCoordinator {
   var onTurnFinished: ((Conversation) -> Void)?
 
   var routing: NewChatRouting { engine.routing }
+  var attachmentStore: PromptAttachmentStoring = PromptAttachmentStore.shared
   var agentPreferences: (String) -> AgentPreferences = { _ in AgentPreferences() }
 
   init(

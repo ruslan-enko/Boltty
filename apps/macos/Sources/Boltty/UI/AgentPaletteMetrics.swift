@@ -388,6 +388,12 @@ enum AgentPaletteMetrics {
   static var helpTagDelay: TimeInterval { 0.45 }
   static let helpTagWarmWindow: TimeInterval = 0.5
   static let controlPressedTravel: CGFloat = 4
+  static let keyMarkOutset: CGFloat = 4
+  static let keyMarkCorner: CGFloat = 8
+  static let keyWalkReach: CGFloat = 120
+  static let keyWalkMargin: CGFloat = 24
+  static let pointerStillness: CGFloat = 2
+  static let answerLinkMarkHeight: CGFloat = 18
 
   static let panelFadeOutDuration: TimeInterval = 0.10
   static var lockedTopGap: CGFloat { 30 }
@@ -838,6 +844,7 @@ enum AgentPaletteMetrics {
   static let mentionPlaceGap: CGFloat = 12
   static let mentionGap: CGFloat = 8
   static let mentionVisibleRows: CGFloat = 8
+  static let mentionEdgeFade: CGFloat = 20
   static let mentionHeaderHeight: CGFloat = 26
   static let mentionHeaderInk: CGFloat = 8
   static let mentionSectionGap: CGFloat = 4

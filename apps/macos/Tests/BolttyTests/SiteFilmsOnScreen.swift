@@ -50,7 +50,7 @@ final class SiteFilmsOnScreen: XCTestCase {
     let reel = try record(area, seconds: 10, to: "site-panel-faces.mov")
     try await Task.sleep(for: .seconds(1.4))
     for _ in 0..<5 {
-      _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:)))
+      _ = view.textView(view.field, doCommandBy: #selector(NSResponder.insertTab(_:)))
       try await Task.sleep(for: .seconds(1.6))
     }
     reel.waitUntilExit()

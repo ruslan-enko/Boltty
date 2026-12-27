@@ -216,7 +216,9 @@ final class PaletteAskedRegionView: NSView {
     onUse?(URL(fileURLWithPath: regionPath))
   }
 
-  override func menu(for event: NSEvent) -> NSMenu? {
+  override func menu(for event: NSEvent) -> NSMenu? { regionMenu() }
+
+  private func regionMenu() -> NSMenu {
     let menu = NSMenu()
     menu.addItem(withTitle: String(localized: "Quick Look"), action: #selector(lookAtRegion), keyEquivalent: "")
       .target = self
@@ -231,5 +233,13 @@ final class PaletteAskedRegionView: NSView {
         .target = self
     }
     return menu
+  }
+}
+
+extension PaletteAskedRegionView: KeyStopping {
+  var keyStops: [KeyStop] {
+    [KeyStop(
+      picture, label: String(localized: "Quick Look"), leads: true, menu: { [weak self] in self?.regionMenu() },
+      press: { [weak self] in self?.lookAtRegion() })]
   }
 }

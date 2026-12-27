@@ -37,7 +37,7 @@ final class MascotRosterTests: XCTestCase {
     )
     XCTAssertFalse(
       looks.contains { $0.palette.id == MascotPalette.standard.id },
-      "and nobody opens on Daybreak"
+      "and nobody opens on Sunrise"
     )
   }
 

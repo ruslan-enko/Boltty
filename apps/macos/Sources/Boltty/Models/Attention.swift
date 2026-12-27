@@ -50,7 +50,7 @@ final class Attention {
         return (record.openInteraction ?? record.interactions.last)?.kind
       }
       guard let event = Self.event(from: old, to: state, ask: ask) else { continue }
-      let seen = id == selected
+      let seen = id == selected || (selected != nil && conversation.check?.source == selected)
       notices.append(Notice(
         conversationID: id,
         event: event,

@@ -95,22 +95,91 @@ final class PaletteSurfaceTests: XCTestCase {
     XCTAssertEqual(PaletteSurface.steps(for: .down, in: list), [.moveRow(1)])
     XCTAssertEqual(PaletteSurface.steps(for: .up, in: list), [.closeList])
     XCTAssertEqual(PaletteSurface.steps(for: .left, in: list), [.historyTab(-1)])
-    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: list), [.swallow])
+    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: list), [.stepPlace(1)])
+    XCTAssertEqual(PaletteSurface.steps(for: .deleteToStart, in: list), [.deleteChat])
+    var searching = list
+    searching.searchIsEmpty = false
+    XCTAssertEqual(PaletteSurface.steps(for: .deleteToStart, in: searching), [.pass])
   }
 
-  func testTabWalksTheComposerAndShiftTabTheAgents() {
-    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: PaletteKeyContext()), [.cycleComposerKey])
-    XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: PaletteKeyContext()), [.cycleAgent])
+  func testTabWalksTheAgentsAndShiftTabTheComposer() {
+    var first = PaletteKeyContext()
+    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: first), [.cycleAgent])
+    XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: first), [.stepPlace(1)])
+    first.place = .foot
+    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: first), [.cycleAgent])
+    XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: first), [.stepPlace(1)])
     let chat = PaletteKeyContext(surface: PaletteSurface(hasChat: true))
     XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: chat), [.cyclePermissionMode])
     var region = chat
     region.showsRegionChat = true
-    XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: region), [.regionChatAgent])
+    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: region), [.regionChatAgent])
+    XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: region), [.stepPlace(1)])
+    region.place = .transcript
+    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: region), [.focusText, .regionChatAgent])
   }
 
-  func testWhileARegionIsDrawnTheArrowsAndTabDoNothing() {
-    let context = PaletteKeyContext(selectsRegion: true)
+  func testWithOneAgentTabWalksTheComposerAndShiftTabWalksItBack() {
+    var context = PaletteKeyContext(hasAgentChoice: false)
+    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: context), [.stepPlace(1)])
+    XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: context), [.stepPlace(-1)])
+    context.place = .foot
+    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: context), [.stepPlace(1)])
+    XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: context), [.stepPlace(-1)])
+  }
+
+  func testShiftTabLeavesAnOpenSuggestionListAlone() {
+    let context = PaletteKeyContext(plainModifiers: false, suggestionListIsOpen: true)
+    XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: context), [.swallow])
+  }
+
+  func testTabInAChatWalksItAndTheArrowsWalkTheTranscript() {
+    let chat = PaletteKeyContext(surface: PaletteSurface(hasChat: true))
+    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: chat), [.stepPlace(1)])
+    var walking = chat
+    walking.place = .transcript
+    XCTAssertEqual(PaletteSurface.steps(for: .down, in: walking), [.walk(.down)])
+    XCTAssertEqual(PaletteSurface.steps(for: .left, in: walking), [.walk(.left)])
+    XCTAssertEqual(PaletteSurface.steps(for: .escape, in: walking), [.focusWords])
+    XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: walking), [.stepPlace(-1)])
+    walking.fieldIsWhollyEmpty = false
+    XCTAssertEqual(PaletteSurface.steps(for: .returnKey(shift: false, option: false), in: walking), [.pressPlace])
+  }
+
+  func testReturnSendsWhatIsTypedWhileTheFootIsChosen() {
+    var context = PaletteKeyContext(surface: PaletteSurface(hasChat: true), place: .foot)
+    XCTAssertEqual(PaletteSurface.steps(for: .returnKey(shift: false, option: false), in: context), [.pressPlace])
+    context.fieldIsWhollyEmpty = false
+    XCTAssertEqual(PaletteSurface.steps(for: .returnKey(shift: false, option: false), in: context), [.focusText, .submit])
+  }
+
+  func testBackspaceOnAChosenCardTakesThatCard() {
+    let context = PaletteKeyContext(place: .card)
+    XCTAssertEqual(PaletteSurface.steps(for: .deleteBackward, in: context), [.removePlace])
+  }
+
+  func testReturnPressesAFailureCardOnlyWithNothingTyped() {
+    var context = PaletteKeyContext(surface: PaletteSurface(hasChat: true), cardAnswersReturn: true)
+    XCTAssertEqual(PaletteSurface.steps(for: .returnKey(shift: false, option: false), in: context), [.pressCard])
+    context.fieldIsWhollyEmpty = false
+    XCTAssertEqual(PaletteSurface.steps(for: .returnKey(shift: false, option: false), in: context), [.submit])
+  }
+
+  func testThePageKeysScrollTheChatAndTheEndsNeedAnEmptyField() {
+    var chat = PaletteKeyContext(surface: PaletteSurface(hasChat: true))
+    XCTAssertEqual(PaletteSurface.steps(for: .pageUp, in: chat), [.scrollChat(-1)])
+    XCTAssertEqual(PaletteSurface.steps(for: .home, in: chat), [.scrollChatToEnd(last: false)])
+    chat.fieldIsWhollyEmpty = false
+    XCTAssertEqual(PaletteSurface.steps(for: .pageDown, in: chat), [.scrollChat(1)])
+    XCTAssertEqual(PaletteSurface.steps(for: .home, in: chat), [.pass])
+  }
+
+  func testWhileARegionIsDrawnOnlyTheAgentAnswersAKey() {
+    var context = PaletteKeyContext(selectsRegion: true, holdsRegionFrame: true)
     XCTAssertEqual(PaletteSurface.steps(for: .down, in: context), [.swallow])
+    XCTAssertEqual(PaletteSurface.steps(for: .backtab, in: context), [.swallow])
+    XCTAssertEqual(PaletteSurface.steps(for: .tab, in: context), [.cycleAgent])
+    context.hasAgentChoice = false
     XCTAssertEqual(PaletteSurface.steps(for: .tab, in: context), [.swallow])
   }
 

@@ -198,6 +198,8 @@ private struct SetupButtonLabel: View {
   }
 }
 
+private let setupTileShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+
 private struct SetupTile<Content: View>: View {
   var isOn = true
   var isHovered = false
@@ -216,10 +218,9 @@ private struct SetupTile<Content: View>: View {
     content
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
-          .fill(Color(nsColor: fill))
+        setupTileShape.fill(Color(nsColor: fill))
       )
-      .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+      .contentShape(setupTileShape)
   }
 }
 
@@ -286,6 +287,11 @@ private struct SetupAgentTile: View {
   private var isDefault: Bool { isOn && offersDefault && !model.routesAutomatically && model.defaultAgent == row.agent }
   private var offersDefault: Bool { model.adapterRows.filter { $0.enabled && $0.isReady }.count > 1 }
 
+  private func toggle() {
+    guard row.isReady else { return }
+    withAnimation(SettingsMotion.quick) { model.setEnabled(!row.enabled, for: row.agent) }
+  }
+
   var body: some View {
     SetupTile(isOn: isOn, isHovered: isHovered) {
       VStack(spacing: 8) {
@@ -301,10 +307,8 @@ private struct SetupAgentTile: View {
       }
     }
     .pointerStyle(.link)
-    .onTapGesture {
-      guard row.isReady else { return }
-      withAnimation(SettingsMotion.quick) { model.setEnabled(!row.enabled, for: row.agent) }
-    }
+    .onTapGesture(perform: toggle)
+    .pressedBySpace(in: setupTileShape, toggle)
     .onHover { hovering in
       withAnimation(SettingsMotion.quick) { isHovered = hovering }
       guard hovering, isOn else { return }
@@ -689,6 +693,11 @@ private struct SetupVoiceTile: View {
   private var isOn: Bool { model.setupVoices.contains(id) }
   private var isHere: Bool { model.modelState(id) == .ready }
 
+  private func toggle() {
+    guard !isHere else { return }
+    withAnimation(SettingsMotion.quick) { model.toggleSetupVoice(id) }
+  }
+
   var body: some View {
     SetupTile(isOn: isOn || isHere, isHovered: isHovered) {
       HStack(spacing: 14) {
@@ -713,10 +722,8 @@ private struct SetupVoiceTile: View {
     }
     .fixedSize(horizontal: false, vertical: true)
     .pointerStyle(.link)
-    .onTapGesture {
-      guard !isHere else { return }
-      withAnimation(SettingsMotion.quick) { model.toggleSetupVoice(id) }
-    }
+    .onTapGesture(perform: toggle)
+    .pressedBySpace(in: setupTileShape, toggle)
     .onHover { hovering in withAnimation(SettingsMotion.quick) { isHovered = hovering } }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isButton)

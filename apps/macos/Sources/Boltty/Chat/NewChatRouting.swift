@@ -58,7 +58,7 @@ final class NewChatRouting {
       candidates: candidates,
       usage: engine.usageByProvider,
       spentUntil: spentUntil,
-      sticky: engine.store.orderedConversations.first { !$0.isAskBoltty }?.providerID,
+      sticky: engine.store.orderedConversations.first { !$0.isAskBoltty && $0.check == nil }?.providerID,
       preferred: preferred(),
       now: now)
   }

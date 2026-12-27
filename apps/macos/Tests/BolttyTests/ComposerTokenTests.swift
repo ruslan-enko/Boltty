@@ -117,3 +117,30 @@ final class SuggestionPlaceTests: XCTestCase {
     XCTAssertEqual(SuggestionPlace.folders(of: "Pictures/Screenshots", fitting: 60, width: width), "")
   }
 }
+
+@MainActor
+final class ComposerSuggestionListTests: XCTestCase {
+  func testAListOpenedUnderARestingPointerKeepsItsFirstRowUntilThePointerMoves() throws {
+    let list = ComposerSuggestionList(label: "Actions")
+    var pointer = NSPoint(x: 400, y: 300)
+    list.pointer = { pointer }
+    list.show(["Copy", "Rename", "Delete"].map { ComposerSuggestion(icon: .copy, title: $0, detail: "") }, keeping: nil)
+    let under = try XCTUnwrap(row("Delete", in: list))
+
+    under.onHover?()
+    XCTAssertEqual(list.chosenTitle, "Copy")
+
+    pointer.x += 40
+    under.onHover?()
+    XCTAssertEqual(list.chosenTitle, "Delete")
+
+    list.move(by: -1)
+    under.onHover?()
+    XCTAssertEqual(list.chosenTitle, "Rename", "the keys chose last, and the pointer has not moved since")
+  }
+
+  private func row(_ title: String, in view: NSView) -> ComposerSuggestionRowView? {
+    if let row = view as? ComposerSuggestionRowView, row.accessibilityLabel()?.contains(title) == true { return row }
+    return view.subviews.lazy.compactMap { self.row(title, in: $0) }.first
+  }
+}

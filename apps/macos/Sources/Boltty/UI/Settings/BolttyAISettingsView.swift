@@ -273,6 +273,17 @@ struct SettingsAgentTitle: View {
   }
 }
 
+extension View {
+  func pressedBySpace(in shape: some Shape, _ press: @escaping () -> Void) -> some View {
+    contentShape(.focusEffect, shape)
+      .focusable(interactions: .activate)
+      .onKeyPress(.space) {
+        press()
+        return .handled
+      }
+  }
+}
+
 struct GlassSegments<Value: Hashable>: View {
   let title: String
   let options: [(value: Value, title: String)]
@@ -319,6 +330,14 @@ struct GlassSegments<Value: Hashable>: View {
     .textSelection(.disabled)
     .highPriorityGesture(press)
     .pointerStyle(.link)
+    .contentShape(.focusEffect, Capsule())
+    .focusable(interactions: .activate)
+    .onKeyPress(keys: [.leftArrow, .rightArrow]) { key in
+      let next = chosenIndex + (key.key == .leftArrow ? -1 : 1)
+      guard options.indices.contains(next) else { return .ignored }
+      selection = options[next].value
+      return .handled
+    }
     .onChange(of: selection) { place(on: chosenIndex, animated: true) }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(title)

@@ -261,6 +261,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       self?.chooseAttachments()
     }
     panelView.onRegionEvent = { [weak self] in self?.regionEvent($0) }
+    panelView.onDeleteChat = { [weak self] id in
+      guard let self, conversations?.offers(id).deletes == true else { return false }
+      perform(.delete, on: id)
+      return true
+    }
     panelView.onSurfaceSizesChange = { sizes in
       sizes.save()
     }
@@ -1101,6 +1106,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if let repeatItem = repeatItem(for: id, question: nil) {
       group.append(repeatItem)
     }
+    if !inChat, let check = ForkInMenu.check(by: offers.checkers, choose: { [weak self] in self?.check(id, with: $0) }) {
+      group.append(check)
+    }
     close()
     if conversations.conversation(id: id)?.hasUnread == false {
       group.append(Self.keyed(WorkingDirectoryMenuItem(title: Self.markUnreadTitle) { [weak self] in
@@ -1112,9 +1120,14 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }, ChatChord.copyChat))
     close()
     if offers.deletes {
-      group.append(WorkingDirectoryMenuItem(title: Self.deleteChatTitle) { [weak self] in
+      let delete = WorkingDirectoryMenuItem(title: Self.deleteChatTitle) { [weak self] in
         self?.perform(.delete, on: id)
-      })
+      }
+      if !inChat {
+        delete.keyEquivalent = "\u{8}"
+        delete.keyEquivalentModifierMask = [.command]
+      }
+      group.append(delete)
       close()
     }
     return menu
@@ -1128,6 +1141,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case .pin: perform(.pin, on: id)
     case .markUnread: perform(.markUnread, on: id)
     case .copyChat: perform(.copyChat, on: id)
+    case .copyAnswer: return id == panelView.addressedSessionID && panelView.copyLastAnswer()
     case .actions: break
     }
     return true
@@ -1141,6 +1155,13 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     let inChat = id != nil && id == panelView.addressedSessionID
     var actions: [PaletteAction] = []
+    if let (title, menu) = panelView.keyStopMenu {
+      actions += MenuActions.actions(from: menu, section: title, icon: Self.icon(of:))
+    }
+    if inChat, let (isQuestion, menu) = panelView.messageMenu {
+      actions += MenuActions.actions(
+        from: menu, section: isQuestion ? Self.thisQuestionSection : Self.thisAnswerSection, icon: Self.icon(of:))
+    }
     if let id, conversations.conversation(id: id) != nil, let menu = sessionMenu(for: id, inChat: inChat) {
       actions += MenuActions.actions(from: menu, section: Self.thisChatSection, icon: Self.icon(of:))
     }
@@ -1151,6 +1172,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   static let thisChatSection = String(localized: "actions.thisChat", defaultValue: "This Chat", comment: "Heading over a chat's own actions in the ⌘K list")
+  static let thisAnswerSection = String(localized: "actions.thisAnswer", defaultValue: "This Answer", comment: "Heading over an answer's own actions in the ⌘K list")
+  static let thisQuestionSection = String(localized: "actions.thisQuestion", defaultValue: "This Question", comment: "Heading over a question's own actions in the ⌘K list")
   static let composerSection = String(localized: "actions.composer", defaultValue: "Composer", comment: "Heading over the composer's actions in the ⌘K list")
   static let panelSection = String(localized: "actions.panel", defaultValue: "Boltty AI", comment: "Heading over the panel's own actions in the ⌘K list")
   static let actionsPlaceholder = String(localized: "Search for actions…")
@@ -1159,8 +1182,18 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     switch item.title {
     case openChatTitle: .chevronRight
     case renameChatTitle: .pencil
-    case pinChatTitle, unpinChatTitle: .bellBadge
-    case forkChatTitle, ForkInMenu.chatTitle: .gitBranch
+    case pinChatTitle, unpinChatTitle: .pin
+    case forkChatTitle, ForkInMenu.chatTitle, ForkInMenu.hereTitle, PaletteChatMessageView.forkTitle: .gitBranch
+    case ForkInMenu.checkTitle: .eye
+    case PaletteChatMessageView.copyTitle, PaletteChatMessageView.copyLinkTitle: .copy
+    case PaletteChatMessageView.editTitle: .pencil
+    case PaletteChatMessageView.tryAgainTitle: .reload
+    case PaletteChatMessageView.undoTitle: .undoCircle
+    case PaletteChatMessageView.readTitle: .speaker
+    case PaletteChatMessageView.stopReadingTitle: .stop
+    case DeckPlanRow.moveUpTitle: .chevronUp
+    case DeckPlanRow.moveDownTitle: .chevronDown
+    case DeckPlanRow.dropTitle: .xmark
     case markUnreadTitle: .circle
     case copyChatTitle: .copy
     case deleteChatTitle: .xmark
@@ -1199,12 +1232,35 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         String(localized: "Dictate"), icon: .mic, section: section, keys: ComposerChord.dictate.display
       ) { [weak self] in _ = self?.panelView.press(.dictate) })
     }
+    if panelView.canAskAboutScreen {
+      actions.append(PaletteAction(
+        Self.askScreenTitle, icon: .region, section: section, page: { [weak self] in self?.screenActions() ?? [] }))
+    }
     if panelView.addressedSessionID != nil {
       actions.append(PaletteAction(
         String(localized: "Find in Chat"), icon: .magnifier, section: section, keys: PanelChord.find.display
       ) { [weak self] in _ = self?.panelView.findFromActions() })
     }
     return actions
+  }
+
+  static let askScreenTitle = String(localized: "Ask About the Screen…")
+
+  private func screenActions() -> [PaletteAction] {
+    guard let screen = window?.screen ?? NSScreen.main, let primary = NSScreen.screens.first else { return [] }
+    let section = String(localized: "Ask Boltty")
+    let display = ScreenRegionCapture.flipped(screen.frame, primaryScreenHeight: primary.frame.height)
+    let whole = PaletteAction(String(localized: "Whole Screen"), icon: .region, section: section) { [weak self] in
+      self?.panelView.askAbout(screen.frame)
+    }
+    return [whole] + ScreenRegionCapture.askableWindows(onDisplay: display).map { window in
+      var action = PaletteAction(window.app ?? "", icon: .region, section: section, detail: window.title ?? "") {
+        [weak self] in
+        self?.panelView.askAbout(ScreenRegionCapture.flipped(window.frame, primaryScreenHeight: primary.frame.height))
+      }
+      action.image = NSRunningApplication(processIdentifier: window.pid)?.icon.flatMap(MenuActions.small)
+      return action
+    }
   }
 
   private func panelActions() -> [PaletteAction] {
@@ -1269,9 +1325,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     } else {
       conversations.fork(id, after: messageID)
     }
-    guard let forked else { return }
-    if panelView.addressedSessionID != nil { panelView.leaveAddressing(animated: false) }
-    beginAddressing(forked)
+    if let forked { open(forked) }
   }
 
 
@@ -1315,7 +1369,27 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       steer(words, in: id)
     case .expand:
       region.end(.expanded)
+    case let .check(agent):
+      check(id, with: agent)
+    case let .stopCheck(check):
+      Task { await conversations?.stopConversation(id: check) }
+    case let .fixChecked(check):
+      guard let source = conversations?.fixChecked(check) else { return NSSound.beep() }
+      if source == id { refreshAddressedPreview(id) } else { open(source) }
+    case let .openChat(chat):
+      open(chat)
     }
+  }
+
+  private func check(_ id: UUID, with agent: AgentId) {
+    guard conversations?.check(id, with: agent.rawValue) != nil else { return NSSound.beep() }
+    if panelView.addressedSessionID == id { refreshAddressedPreview(id) }
+  }
+
+  private func open(_ id: UUID) {
+    guard conversations?.conversation(id: id) != nil else { return NSSound.beep() }
+    if panelView.addressedSessionID != nil { panelView.leaveAddressing(animated: false) }
+    beginAddressing(id)
   }
 
   private func steer(_ words: String, in id: UUID) {
@@ -1884,7 +1958,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         let others = !conversations.launchableProviderIDs().isEmpty
         panelView.showError(chosen.map {
           others
-            ? String(localized: "\($0.displayName) isn't ready. Press ⇧⇥ for another agent.")
+            ? String(localized: "\($0.displayName) isn't ready. Press ⇥ for another agent.")
             : String(localized: "\($0.displayName) isn't ready. Check Agents in Settings.")
         } ?? String(localized: "No enabled agent is available. Check Agents in Settings."), look: .waiting(.solidPower))
         _ = panelView.focusField()

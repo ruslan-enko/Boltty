@@ -143,7 +143,7 @@ final class AgentHistorySectionHeaderView: NSView {
     onNewChat?(folder)
   }
 
-  private func folderMenu() -> NSMenu {
+  func folderMenu() -> NSMenu {
     let menu = NSMenu()
     func item(_ title: String, _ action: @escaping () -> Void) {
       let made = ClosureMenuItem(title: title, action: action)

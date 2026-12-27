@@ -108,6 +108,8 @@ struct BolttyAISessionPreview: Equatable, Sendable {
   var note: AgentNote? = nil
   var backgroundWork: [BackgroundTask] = []
   var canStopBackgroundWork = false
+  var checkers: [AgentId] = []
+  var check: WorkCheckReport? = nil
   var statusLabel: String { BolttyAIFollowUp.statusLabel(reported: state) }
   var isBusy: Bool { BolttyAIFollowUp.isBusy(reported: state) }
 
