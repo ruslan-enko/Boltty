@@ -267,9 +267,9 @@ final class HistorySuggestionTile: HistoryPressRow {
   }
 
   private func syncFonts() {
-    name.font = roundedAppFont(
+    name.font = appFont(
       size: isNarrow ? AgentPaletteMetrics.typeMeta : AgentPaletteMetrics.typeSecondary, weight: .medium)
-    when.font = roundedAppFont(
+    when.font = appFont(
       size: isNarrow ? AgentPaletteMetrics.typeFootnote : AgentPaletteMetrics.typeMeta)
   }
 

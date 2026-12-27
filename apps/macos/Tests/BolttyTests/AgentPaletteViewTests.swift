@@ -1772,11 +1772,11 @@ final class AgentPaletteViewTests: XCTestCase {
   }
 
   private func mediumTitle() -> NSFont {
-    roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize, weight: .medium)
+    appFont(size: AgentPaletteMetrics.resultsTitleFontSize, weight: .medium)
   }
 
   private func regularTitle() -> NSFont {
-    roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize, weight: .regular)
+    appFont(size: AgentPaletteMetrics.resultsTitleFontSize, weight: .regular)
   }
 
   func testAReadRowHasNoRingAndARegularTitle() {

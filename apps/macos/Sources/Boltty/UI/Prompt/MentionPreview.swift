@@ -49,10 +49,10 @@ final class MentionPreview: NSView {
     content.addSubview(lines)
     icon.imageScaling = .scaleProportionallyUpOrDown
     content.addSubview(icon)
-    title.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta, weight: .medium)
+    title.font = appFont(size: AgentPaletteMetrics.typeMeta, weight: .medium)
     title.textColor = PaletteInk.primary
     title.lineBreakMode = .byTruncatingMiddle
-    detail.font = roundedAppFont(size: AgentPaletteMetrics.typeFootnote, weight: .regular)
+    detail.font = appFont(size: AgentPaletteMetrics.typeFootnote, weight: .regular)
     detail.textColor = PaletteInk.secondary
     detail.lineBreakMode = .byTruncatingTail
     [title, detail, lines].forEach { $0.isSelectable = false }
@@ -133,7 +133,7 @@ final class MentionPreview: NSView {
       lines.stringValue = words
       lines.font = mono
         ? NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.typeFootnote, weight: .regular)
-        : roundedAppFont(size: AgentPaletteMetrics.typeFootnote, weight: .regular)
+        : appFont(size: AgentPaletteMetrics.typeFootnote, weight: .regular)
     } else {
       lines.stringValue = ""
     }

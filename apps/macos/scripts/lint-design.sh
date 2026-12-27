@@ -22,12 +22,13 @@ RULES=(
 'nsvisualeffect :: NSVisualEffectView :: Glass is the system'"'"'s: PaletteGlassHost, GlassCircleButton, NSGlassEffectView.'
 'cifilter-blur :: CIFilter\(name:[[:space:]]*"CIGaussianBlur" :: No Core Image blur: Accelerate'"'"'s tent filter or the system glass.'
 'nscolor-components :: NSColor\((srgbRed|red|calibratedRed|deviceRed|hue|white): :: A colour with a hue is OKLCH(l, c, h); white, black and greys are NSColor.white / .black or PaletteInk.'
-'nsfont-size :: NSFont\.systemFont\(ofSize: :: SF Pro Rounded: roundedAppFont(size:weight:) at a size from AgentPaletteMetrics.'
+'nsfont-size :: NSFont\.systemFont\(ofSize: :: SF Pro through appFont(size:weight:), at a size from AgentPaletteMetrics.'
 'swiftui-corner :: \.cornerRadius\([^:]*\) :: RoundedRectangle(cornerRadius:style: .continuous) or ConcentricRectangle().'
 'swiftui-material :: \.(ultraThin|thin|regular|thick|ultraThick)Material :: Glass is the system'"'"'s: .glassEffect, with density over it.'
 'swiftui-blur :: \.blur\(radius: :: A blur is not glass: .glassEffect.'
-'swiftui-font-custom :: \.font\(\.custom\( :: SF Pro Rounded: .font(.system(.body, design: .rounded)) by text style.'
-'swiftui-font-size :: \.font\(\.system\(size: :: A text style (.body, .callout…) with design: .rounded, so Dynamic Type applies.'
+'swiftui-font-custom :: \.font\(\.custom\( :: SF Pro: a text style of BolttyInterfaceTypography.'
+'swiftui-font-size :: \.font\(\.system\(size: :: A text style (.body, .callout…), so Dynamic Type applies; a fixed size is BolttyInterfaceTypography.fixed.'
+'rounded-face :: (design:[[:space:]]*|withDesign\(|fontDesign\()\.rounded :: The app is set in SF Pro. SF Pro Rounded is only for the name as a logo (BRAND.md).'
 'hex :: 0x[0-9A-Fa-f]{6} :: A colour is OKLCH(l, c, h); palette data lives in BolttyBrand and MascotPalette.'
 )
 

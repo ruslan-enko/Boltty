@@ -88,7 +88,7 @@ final class BolttyAISessionRowView: NSView {
       (besideLabel, M.typeMeta, .regular),
       (stateLabel, M.typeMeta, .regular),
     ] {
-      label.font = roundedAppFont(size: size, weight: weight)
+      label.font = appFont(size: size, weight: weight)
       label.lineBreakMode = .byTruncatingTail
       background.addSubview(label)
     }
@@ -245,7 +245,7 @@ final class BolttyAISessionRowView: NSView {
 
   private var titleFont: NSFont {
     let weight: NSFont.Weight = item.hasUnread || style == .now || ring != nil ? .medium : .regular
-    return roundedAppFont(size: M.resultsTitleFontSize, weight: weight)
+    return appFont(size: M.resultsTitleFontSize, weight: weight)
   }
 
   private func syncState() {
@@ -258,7 +258,7 @@ final class BolttyAISessionRowView: NSView {
     }
     stateLabel.textColor = ring == nil ? PaletteInk.tertiary : PaletteInk.primary
     stateLabel.font = ring == nil
-      ? roundedAppFont(size: M.typeMeta) : roundedAppFont(size: M.typeSecondary, weight: .medium).withMonospacedDigits
+      ? appFont(size: M.typeMeta) : appFont(size: M.typeSecondary, weight: .medium).withMonospacedDigits
   }
 
   func setBeside(_ next: Beside) {
@@ -533,7 +533,7 @@ final class BolttyAISessionRowView: NSView {
   }
 
   var titleFontForTesting: NSFont {
-    titleLabel.font ?? roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize)
+    titleLabel.font ?? appFont(size: AgentPaletteMetrics.resultsTitleFontSize)
   }
 
 }
@@ -558,7 +558,7 @@ final class SearchMarkView: NSView {
       isHidden = true
       return
     }
-    let font = label.font ?? roundedAppFont(size: AgentPaletteMetrics.typeSecondary)
+    let font = label.font ?? appFont(size: AgentPaletteMetrics.typeSecondary)
     func width(_ part: some StringProtocol) -> CGFloat { (String(part) as NSString).size(withAttributes: [.font: font]).width }
     let line = label.alignmentRect(forFrame: label.frame)
     let start = line.minX + width(words[..<found.lowerBound])

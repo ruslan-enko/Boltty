@@ -691,7 +691,7 @@ private final class PaletteHelpTag: NSView {
 
   private static func label(_ text: String, ink: NSColor, maxWidth: CGFloat) -> NSTextField {
     let label = NSTextField(wrappingLabelWithString: text)
-    label.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    label.font = appFont(size: AgentPaletteMetrics.typeMeta)
     label.textColor = ink
     label.preferredMaxLayoutWidth = maxWidth
     label.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -725,7 +725,7 @@ final class PaletteKeycapView: NSView {
     applyColours()
     let inkColour = ink ?? (isOnLight ? AgentPaletteMetrics.keyHintsFilledInk : AgentPaletteMetrics.keycapInk)
     let scale = side / AgentPaletteMetrics.keycapScaleReference
-    let font = roundedAppFont(size: (AgentPaletteMetrics.typeFootnote * scale).rounded())
+    let font = appFont(size: (AgentPaletteMetrics.typeFootnote * scale).rounded())
     let size = side
     var constraints = [
       heightAnchor.constraint(equalToConstant: size),
@@ -1073,7 +1073,7 @@ final class PaletteKeyHints: NSView {
 
   private static func item(_ hint: Hint, isOnLight: Bool) -> NSView {
     let words = NSTextField(labelWithString: hint.words)
-    words.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    words.font = appFont(size: AgentPaletteMetrics.typeMeta)
     words.textColor = isOnLight ? AgentPaletteMetrics.keyHintsFilledInk : PaletteInk.primary
     words.isSelectable = false
     let caps = hint.key.map(PaletteHelpPresenter.keys(of:))?.map {

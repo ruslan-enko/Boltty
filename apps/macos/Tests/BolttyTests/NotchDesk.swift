@@ -168,11 +168,11 @@ private final class NotchDeskView: NSView {
       (index == 1 ? NSColor.white : OKLCH(0.86, 0, 0).color).setFill()
       NSBezierPath(roundedRect: tab, xRadius: 8, yRadius: 8).fill()
       NSAttributedString(string: title, attributes: [
-        .font: roundedAppFont(size: 12), .foregroundColor: NSColor.black,
+        .font: appFont(size: 12), .foregroundColor: NSColor.black,
       ]).draw(at: CGPoint(x: tab.minX + 12, y: tab.minY + 6))
     }
     NSAttributedString(string: String(repeating: "The page the person reads while the agent works. ", count: 40), attributes: [
-      .font: roundedAppFont(size: 14), .foregroundColor: OKLCH(0.3, 0, 0).color,
+      .font: appFont(size: 14), .foregroundColor: OKLCH(0.3, 0, 0).color,
     ]).draw(in: page.insetBy(dx: 60, dy: 70))
     guard notch.width > 0 else { return }
     NSColor.black.setFill()

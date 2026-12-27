@@ -2847,7 +2847,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     latestPill.setAccessibilityIdentifier("boltty.ask.chat.latest")
     latestPill.isHidden = true
 
-    routingLabel.font = roundedAppFont(size: AgentPaletteMetrics.promptNoteFontSize, weight: .medium)
+    routingLabel.font = appFont(size: AgentPaletteMetrics.promptNoteFontSize, weight: .medium)
     routingLabel.textColor = SignalInk.words
     routingLabel.lineBreakMode = .byTruncatingTail
     routingLabel.translatesAutoresizingMaskIntoConstraints = false

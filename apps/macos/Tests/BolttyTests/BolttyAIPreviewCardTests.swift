@@ -388,6 +388,18 @@ final class PaletteAnswerTextTests: XCTestCase {
     XCTAssertEqual(font(out, at: try index(out, of: "Заголовок"))?.pointSize,
                    AgentPaletteMetrics.answerHeading2FontSize)
   }
+
+  func testEmphasisIsItalicAndKeepsTheWeight() throws {
+    let out = render("Звичайні *похилі* і ***важливі*** слова")
+    let plain = try XCTUnwrap(font(out, at: try index(out, of: "Звичайні")))
+    let leaning = try XCTUnwrap(font(out, at: try index(out, of: "похилі")))
+    let both = try XCTUnwrap(font(out, at: try index(out, of: "важливі")))
+
+    XCTAssertEqual(CTFontGetSlantAngle(plain), 0)
+    XCTAssertGreaterThan(CTFontGetSlantAngle(leaning), 0)
+    XCTAssertGreaterThan(CTFontGetSlantAngle(both), 0)
+    XCTAssertTrue(both.fontDescriptor.symbolicTraits.contains(.bold), "bold italic keeps its weight")
+  }
 }
 
 @MainActor

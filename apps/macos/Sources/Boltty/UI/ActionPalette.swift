@@ -60,7 +60,7 @@ final class ActionPalette: NSObject, NSTextFieldDelegate {
     self.host = host
     super.init()
     search.delegate = self
-    search.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    search.font = appFont(size: AgentPaletteMetrics.typeMeta)
     search.textColor = PaletteInk.primary
     search.isBordered = false
     search.drawsBackground = false

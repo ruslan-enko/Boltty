@@ -10,7 +10,7 @@ final class AskBolttyDrawingLayer: CALayer {
   static let arrowSpread: CGFloat = 0.55
   static let markerChroma = 0.19
   static let markerLightness: ClosedRange<Double> = 0.58...0.64
-  static var labelFont: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .semibold) }
+  static var labelFont: NSFont { appFont(size: AgentPaletteMetrics.typeSecondary, weight: .semibold) }
   static let drawSpeed: CGFloat = 1900
   static let drawDuration: ClosedRange<CFTimeInterval> = 0.22...0.6
   static let stagger: CFTimeInterval = 0.06

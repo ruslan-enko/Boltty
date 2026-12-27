@@ -126,7 +126,7 @@ final class SignalCardView: NSView {
     wantsLayer = true
     layer?.paint(SignalInk.ground)
     sign.imageScaling = .scaleNone
-    number.font = roundedAppFont(size: M.signalNumberFontSize, weight: .light)
+    number.font = appFont(size: M.signalNumberFontSize, weight: .light)
     sign.setAccessibilityElement(false)
     number.setAccessibilityElement(false)
     number.alignment = .right
@@ -219,7 +219,7 @@ final class SignalCardView: NSView {
     (paragraph.minimumLineHeight, paragraph.maximumLineHeight) = (height, height)
     paragraph.lineBreakMode = .byWordWrapping
     return NSMutableAttributedString(string: words, attributes: [
-      .font: roundedAppFont(size: size, weight: weight), .foregroundColor: colour, .paragraphStyle: paragraph,
+      .font: appFont(size: size, weight: weight), .foregroundColor: colour, .paragraphStyle: paragraph,
     ])
   }
 
@@ -454,7 +454,7 @@ final class SignalCardView: NSView {
     let line = top + M.signalButtonHeight / 2
     let row = plan.fit == .beside ? buttons + extras : extras
     place(row, endingAt: M.signalButtonsInset + Self.width(of: row), middle: line)
-    let size = number.intrinsicContentSize, font = roundedAppFont(size: M.signalNumberFontSize, weight: .light)
+    let size = number.intrinsicContentSize, font = appFont(size: M.signalNumberFontSize, weight: .light)
     let baseline = line + font.capHeight / 2
     number.frame = CGRect(
       x: right - ceil(size.width) - 2, y: (baseline - number.firstBaselineOffsetFromTop).rounded(), width: ceil(size.width),
@@ -497,7 +497,7 @@ final class SignalWords: NSView {
     text.lineBreakMode = .byTruncatingTail
     text.cell?.truncatesLastVisibleLine = true
     text.maximumNumberOfLines = M.failureDetailsLines
-    text.font = roundedAppFont(size: M.typeMeta)
+    text.font = appFont(size: M.typeMeta)
     text.textColor = SignalInk.words
     addSubview(text)
   }
@@ -513,7 +513,7 @@ final class SignalWords: NSView {
   }
 
   func height(width: CGFloat) -> CGFloat {
-    let line = M.labelHeight(text.font ?? roundedAppFont(size: M.typeMeta))
+    let line = M.labelHeight(text.font ?? appFont(size: M.typeMeta))
     let high = (text.stringValue as NSString).boundingRect(
       with: NSSize(width: max(1, width), height: .greatestFiniteMagnitude),
       options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: text.font as Any]).height

@@ -3,7 +3,7 @@ import AppKit
 final class RepeatChipButton: PaletteIconButton {
   private let glyph = NSImageView()
   private let words = NSTextField(labelWithString: "")
-  private static var chipFont: NSFont { roundedAppFont(size: AgentPaletteMetrics.folderChipFontSize(chat: true)) }
+  private static var chipFont: NSFont { appFont(size: AgentPaletteMetrics.folderChipFontSize(chat: true)) }
   private static let glyphSide: CGFloat = 15
   private static let glyphGap: CGFloat = 5
 

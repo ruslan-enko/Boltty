@@ -194,7 +194,7 @@ final class BolttyAIOptionRow: NSView {
     let string = NSMutableAttributedString(
       string: option.label,
       attributes: [
-        .font: roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .medium),
+        .font: appFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .medium),
         .foregroundColor: label,
         .paragraphStyle: labelParagraph,
       ]
@@ -204,7 +204,7 @@ final class BolttyAIOptionRow: NSView {
       detailParagraph.lineBreakMode = .byWordWrapping
       detailParagraph.paragraphSpacingBefore = AgentPaletteMetrics.previewOptionDetailSpacing
       let attributes: [NSAttributedString.Key: Any] = [
-        .font: roundedAppFont(size: AgentPaletteMetrics.typeMeta),
+        .font: appFont(size: AgentPaletteMetrics.typeMeta),
         .foregroundColor: SignalInk.detail,
         .paragraphStyle: detailParagraph,
       ]
@@ -407,7 +407,7 @@ final class BolttyAICommandWell: NSView {
   }
 
   private static var labelFont: NSFont {
-    roundedAppFont(size: AgentPaletteMetrics.serviceWellLabelFontSize, weight: .medium)
+    appFont(size: AgentPaletteMetrics.serviceWellLabelFontSize, weight: .medium)
   }
 
   private static var codeFont: NSFont {

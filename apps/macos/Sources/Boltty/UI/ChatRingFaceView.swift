@@ -60,9 +60,9 @@ final class RingBadge: NSView {
   private static func image(of words: String, side: CGFloat) -> NSImage {
     let size = (side * countShare * (words.count > 1 ? 0.85 : 1)).rounded()
     let text = NSAttributedString(string: words, attributes: [
-      .font: roundedAppFont(size: size, weight: .bold).withMonospacedDigits, .foregroundColor: NSColor.black,
+      .font: appFont(size: size, weight: .bold).withMonospacedDigits, .foregroundColor: NSColor.black,
     ])
-    let font = roundedAppFont(size: size, weight: .bold)
+    let font = appFont(size: size, weight: .bold)
     let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
       text.draw(with: NSRect(
         x: (rect.width - text.size().width) / 2, y: (rect.height - font.capHeight) / 2, width: rect.width, height: 0))

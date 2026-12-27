@@ -563,7 +563,7 @@ final class PromptTextView: NSTextView {
   }
 
   static var promptFont: NSFont {
-    roundedAppFont(size: AgentPaletteMetrics.promptFontSize)
+    appFont(size: AgentPaletteMetrics.promptFontSize)
   }
 
   static var lineHeight: CGFloat {
@@ -619,7 +619,7 @@ final class PromptTextView: NSTextView {
   }
 
   static var chatComposerFont: NSFont {
-    roundedAppFont(size: AgentPaletteMetrics.previewBodyFontSize)
+    appFont(size: AgentPaletteMetrics.previewBodyFontSize)
   }
 
   private var isChatComposer = false

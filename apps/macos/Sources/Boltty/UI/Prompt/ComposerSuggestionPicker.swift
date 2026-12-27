@@ -350,7 +350,7 @@ final class ComposerSuggestionList: NSView {
     rows = suggestions.enumerated().map { index, suggestion in
       if sectioned, let section = suggestion.section, section != lastSection {
         let header = NSTextField(labelWithString: section)
-        header.font = roundedAppFont(size: AgentPaletteMetrics.typeFootnote, weight: .medium)
+        header.font = appFont(size: AgentPaletteMetrics.typeFootnote, weight: .medium)
         header.textColor = PaletteInk.secondary
         header.isSelectable = false
         header.setAccessibilityRole(.staticText)
@@ -527,7 +527,7 @@ final class ComposerSuggestionRowView: NSView {
     isEnabled = suggestion.isEnabled
     super.init(frame: .zero)
     wantsLayer = true
-    let font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    let font = appFont(size: AgentPaletteMetrics.typeMeta)
     if let agent = suggestion.face, let face = ForkInMenu.face(of: agent) {
       icon.image = face
     } else if let image = suggestion.image {

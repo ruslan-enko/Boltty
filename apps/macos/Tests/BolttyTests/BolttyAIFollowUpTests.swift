@@ -123,7 +123,7 @@ final class PermissionCardTextTests: XCTestCase {
 
   @MainActor
   func testCodeInAnOptionsSentenceIsSetInMono() {
-    let plain: [NSAttributedString.Key: Any] = [.font: roundedAppFont(size: 13)]
+    let plain: [NSAttributedString.Key: Any] = [.font: appFont(size: 13)]
     let drawn = BolttyAIOptionRow.codeSpans("Читає через `security` — і все", attributes: plain)
     XCTAssertEqual(drawn.string, "Читає через security — і все")
     let at = (drawn.string as NSString).range(of: "security").location

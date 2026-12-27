@@ -28,7 +28,7 @@ final class ListeningWordsView: NSView {
   private let fadeLayer = CAGradientLayer()
 
   private var font: NSFont {
-    roundedAppFont(size: AgentPaletteMetrics.listeningWordsFontSize, weight: .medium)
+    appFont(size: AgentPaletteMetrics.listeningWordsFontSize, weight: .medium)
   }
 
   private var spaceWidth: CGFloat {

@@ -55,7 +55,7 @@ final class PaletteAskedRegionView: NSView {
     self.region = region
     super.init(frame: .zero)
     wantsLayer = true
-    place.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    place.font = appFont(size: AgentPaletteMetrics.typeMeta)
     place.textColor = PaletteInk.secondary
     place.lineBreakMode = .byTruncatingMiddle
     place.alignment = .right

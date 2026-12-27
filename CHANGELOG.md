@@ -86,6 +86,8 @@ What changed from release to release. The newest is at the top.
 - The light panel is white down to its foot. Before, a warm desktop showed through it and
   turned the chat's foot cream.
 - The panel's shadow falls under it, and there is no dark line round the light panel.
+- Boltty is set in SF Pro, the font the rest of the Mac is in, and emphasis in an answer is a
+  real italic. Words that are both bold and italic keep their weight.
 - The app icons are drawn anew: flat and in one colour, like Boltty's own. Each agent you
   have switched on has one, in its face's shape and colour, and it changes by itself when
   you give the agent another face.

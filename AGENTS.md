@@ -867,7 +867,7 @@ The loop that must keep working:
   "boltty@1a2b3c4" (`GitHubLink`), still the link.
   A single newline in an answer is a line, as in Messages: plain markdown read
   it as a space and one-item-a-line answers ran together
-  (`PaletteAnswerText.keepingLineBreaks`). Inline code wears the prose's rounded face, not
+  (`PaletteAnswerText.keepingLineBreaks`). Inline code wears the prose's face, not
   mono, on a chip of white at 10% (`answerInlineCodeFill`): mono stood out of the sentence.
   It keeps a closing mark (". , ) »")
   a point off its well and an opening one before it, a space or a letter further
@@ -2189,7 +2189,7 @@ Codex's own is still never offered (*Adapter facts*).
   A glass host's corner must be set again whenever its size changes.
 - **A word button is drawn here** (`GlassPillLabelButton` in the panel,
   `BolttyWordButtonStyle` in Settings, setup and the permissions window):
-  one form everywhere, a capsule with no edge: 32 high, 14 of inset, rounded 13 medium; in the panel 28 high, 12 of
+  one form everywhere, a capsule with no edge: 32 high, 14 of inset, 13 medium; in the panel 28 high, 12 of
   inset (`paletteWordButton*`: wider, a card's answers outweighed its
   sentence); in a row of a Settings page 24
   high, 12 of inset, 12 (`settingsWordButtonsInRows`): at 32 the rows grew and their
@@ -2232,14 +2232,16 @@ Codex's own is still never offered (*Adapter facts*).
   `typeChat`), 13, 11; the first screen's 20 is the exception (key hints
   take the typed size), and so are a chat's folder
   and model chips at 14.5 (`folderChipFontSize`), an answer's H1 at 21 and H3 at
-  16 (Codex's proportions, *The transcript*), and the notch island's countdown at 32. Whole points only, SF Pro Rounded everywhere,
-  no `.kern` but the room round inline code. **Two weights**: regular is read, medium is a name, a title,
+  16 (Codex's proportions, *The transcript*), and the notch island's countdown at 32. Whole points only, no `.kern` but the room round
+  inline code. **The app is set in SF Pro**, the Mac's own (`appFont(size:weight:)`,
+  `BolttyInterfaceTypography`), code and output in SF Mono. SF Pro Rounded was the whole
+  app's face and is now only the name's, where "Boltty" stands as a logo ([BRAND.md](BRAND.md));
+  the design linter refuses it here. **Two weights**: regular is read, medium is a name, a title,
   a number or a button; rank is told by size, room and ink, never by more weight. Semibold is
   left to the bold words and headings of an answer and to a label drawn over the screen. Setup's title is
   30 medium (`BolttyInterfaceTypography.display`; Settings and setup take their sizes from
-  that one list): at 34 heavy it was refused as far too fat, and semibold titles beside it as loud. SF Pro Rounded has no italic (asked for one,
-  it hands back the upright face), so an answer's emphasis leans the same face
-  (`.obliqueness`, `answerObliqueness`).
+  that one list): at 34 heavy it was refused as far too fat, and semibold titles beside it as loud. An answer's emphasis is SF Pro's own italic, its traits
+  added to the font's (`union`): set alone, `.italic` took the weight off bold words.
 - **Increase Contrast** (`MotionPreferences.increaseContrast`) raises the panel's own
   fills and inks (`PaletteInk.contrasted`, the composer's resting and disabled inks,
   the word buttons' fills and hairlines) and frosts the shell as Reduce Transparency does; the
@@ -2424,10 +2426,11 @@ Codex's own is still never offered (*Adapter facts*).
   Simplified Chinese and Korean (`uk de fr es pt-BR ja zh-Hans ko`), each
   with its own plural forms; a string added in English is translated into all
   of them in the same change. Russian is not offered.
-- SF Pro Rounded has no CJK glyphs, nor does SF Pro: the system font's cascade
+- SF Pro has no CJK glyphs: the system font's cascade
   draws them in Hiragino Sans (ja), PingFang SC (zh-Hans) or Apple SD Gothic
-  Neo (ko), chosen by the app's language, inside SF Pro Rounded's line height
-  (measured). Nothing in Boltty names a CJK font.
+  Neo (ko), chosen by the app's language, inside SF Pro's line height
+  (measured). Nothing in Boltty names a CJK font. IBM Plex Sans for them was tried and
+  refused: it runs wider (a line of the setup card broke) and adds 24 MB or more.
 - A label in a control of fixed width is measured in every language: the
   shortcut capsule (`ShortcutRecorderMetrics`, 128) took "Record Shortcut" only
   as one short word in Ukrainian, German, French and Japanese.

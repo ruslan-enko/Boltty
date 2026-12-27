@@ -745,11 +745,11 @@ private struct UsageWindowLine: View {
   static let meter: CGFloat = 150
   static let percent: CGFloat = {
     let full = AgentUsageWindow(kind: .weekly, usedPercent: 0)
-    let font: NSFont = roundedAppFont(size: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .medium)
+    let font: NSFont = appFont(size: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .medium)
     return ceil((UsageGlanceText.left(full) as NSString).size(withAttributes: [.font: font]).width) + 4
   }()
   static let time: CGFloat = {
-    let font: NSFont = roundedAppFont(size: NSFont.preferredFont(forTextStyle: .callout).pointSize)
+    let font: NSFont = appFont(size: NSFont.preferredFont(forTextStyle: .callout).pointSize)
     let now = Date()
     let days: TimeInterval = 29 * 86_400 + 23 * 3_600
     let hours: TimeInterval = 23 * 3_600 + 59 * 60

@@ -286,7 +286,7 @@ final class ScreenSelectionPointerHint: NSView {
     super.init(frame: frame)
     wantsLayer = true
     PaletteHelpBackdrop.install(in: self)
-    label.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta)
+    label.font = appFont(size: AgentPaletteMetrics.typeMeta)
     label.textColor = PaletteInk.primary
     label.isSelectable = false
     addSubview(label)

@@ -50,7 +50,7 @@ enum HistoryListMetrics {
 @MainActor
 func historyLabel(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, colour: NSColor = PaletteInk.primary) -> NSTextField {
   let field = NSTextField(labelWithString: text)
-  field.font = roundedAppFont(size: size, weight: weight)
+  field.font = appFont(size: size, weight: weight)
   field.textColor = colour
   field.lineBreakMode = .byTruncatingTail
   field.maximumNumberOfLines = 1
@@ -129,7 +129,7 @@ final class HistoryNowCardView: NSView {
 
   // MARK: What it says
 
-  private static var titleFont: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium) }
+  private static var titleFont: NSFont { appFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium) }
   private static var commandFont: NSFont {
     NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.typeMeta, weight: .regular)
   }
