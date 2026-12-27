@@ -303,6 +303,8 @@ final class PaletteDeckPlanView: NSView {
         }
         made.onRemove = { [weak self] in self?.drop(step) }
         made.onDrag = { [weak self] phase, y in self?.drag(step, phase: phase, y: y) }
+        made.moves = { [weak self] in [-1, 1].filter { self?.plan?.neighbour(of: step, by: $0) != nil } }
+        made.onMove = { [weak self] in self?.move(step, by: $0) }
         addSubview(made)
         rows[step] = made
         if plan != nil, window != nil { MotionPreferences.fadeIn(made, over: Motion.standard) }
@@ -363,6 +365,14 @@ final class PaletteDeckPlanView: NSView {
     return y
   }
 
+  private func move(_ step: String, by delta: Int) {
+    guard var plan, let next = plan.neighbour(of: step, by: delta),
+          let message = delta < 0 ? plan.move(step, before: next) : plan.move(step, after: next) else { return }
+    self.plan = plan
+    onSteer?(message)
+    applyContent()
+  }
+
   private func drag(_ step: String, phase: DeckPlanRow.DragPhase, y: CGFloat) {
     switch phase {
     case .began:
@@ -403,6 +413,8 @@ final class DeckPlanRow: NSView {
   var onPress: (() -> Void)?
   var onRemove: (() -> Void)?
   var onDrag: ((DragPhase, CGFloat) -> Void)?
+  var moves: (() -> [Int])?
+  var onMove: ((Int) -> Void)?
 
   private let fill = NSView()
   private let mark = NSImageView()
@@ -437,7 +449,7 @@ final class DeckPlanRow: NSView {
     remove.restingTint = PaletteInk.tertiary
     remove.hoverTint = PaletteInk.primary
     remove.cornerRadius = M.deckPlanRemoveSide / 2
-    remove.toolTip = String(localized: "Drop This Step")
+    remove.toolTip = Self.dropTitle
     remove.target = self
     remove.action = #selector(removePressed)
     caption.font = roundedAppFont(size: M.headerAgentLineFontSize)
@@ -457,6 +469,24 @@ final class DeckPlanRow: NSView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   @objc private func removePressed() { onRemove?() }
+
+  static let moveUpTitle = String(localized: "Move Up")
+  static let moveDownTitle = String(localized: "Move Down")
+  static let dropTitle = String(localized: "Drop This Step")
+
+  override func menu(for event: NSEvent) -> NSMenu? { stepMenu() }
+
+  private func stepMenu() -> NSMenu? {
+    guard !isDropped else { return nil }
+    let menu = NSMenu()
+    for delta in moves?() ?? [] {
+      menu.addItem(WorkingDirectoryMenuItem(title: delta < 0 ? Self.moveUpTitle : Self.moveDownTitle) { [weak self] in
+        self?.onMove?(delta)
+      })
+    }
+    menu.addItem(WorkingDirectoryMenuItem(title: Self.dropTitle) { [weak self] in self?.onRemove?() })
+    return menu
+  }
 
   var height: CGFloat {
     var height = M.deckPlanRowHeight
@@ -564,6 +594,15 @@ final class DeckPlanRow: NSView {
   override func accessibilityPerformPress() -> Bool {
     onPress?()
     return true
+  }
+}
+
+extension DeckPlanRow: KeyStopping {
+  var keyStops: [KeyStop] {
+    guard !isDropped else { return [] }
+    return [KeyStop(self, leads: true, area: { [weak self] in
+      NSRect(x: 0, y: 0, width: self?.remove.frame.minX ?? 0, height: M.deckPlanRowHeight)
+    }, menu: { [weak self] in self?.stepMenu() })]
   }
 }
 

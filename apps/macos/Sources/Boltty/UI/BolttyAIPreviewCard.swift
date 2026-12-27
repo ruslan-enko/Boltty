@@ -30,6 +30,7 @@ final class BolttyAIPreviewCard: NSView {
   var repeatMenu: ((String?) -> NSMenuItem?)?
   private var canFork = false
   private var forkAgents: [AgentId] = []
+  private var checkers: [AgentId] = []
   private var canUndo = false
   var speakingMessageID: String? {
     didSet {
@@ -122,6 +123,7 @@ final class BolttyAIPreviewCard: NSView {
   var chatMenu: ((UUID) -> NSMenu?)?
   private let headerMenuButton = HeaderMenuButton()
   var onRenameEnded: (() -> Void)?
+  var onApplied: (() -> Void)?
   var isCloseVisibleForTesting: Bool { !closeButton.isHidden }
   private var messageRows: [String: PaletteChatMessageView] = [:]
   private var turnWorks: [String: PaletteTurnWorkView] = [:]
@@ -181,6 +183,7 @@ final class BolttyAIPreviewCard: NSView {
     deckPlan.isHidden ? nil : deckPlan.note(words, delivered: delivered)
   }
   private let backgroundLine = PaletteBackgroundWorkView()
+  private let checkCard = PaletteWorkCheckView()
   var deckForTesting: PaletteDeckView { deck }
   private var streamedMessageID: String?
   private var shownReply: ShownReply?
@@ -266,7 +269,7 @@ final class BolttyAIPreviewCard: NSView {
       self.questionCard.needsLayout = true
     }
     content.setViews(
-      [messages, deck, questionCard, deckPlan, backgroundLine, queuedCard, statusLabel, failureCard, recoverButton],
+      [messages, deck, questionCard, deckPlan, backgroundLine, checkCard, queuedCard, statusLabel, failureCard, recoverButton],
       in: .leading
     )
     deck.isHidden = true
@@ -281,6 +284,9 @@ final class BolttyAIPreviewCard: NSView {
     deckPlan.onChoose = { [weak self] in self?.onPlanStepChosen?($0) }
     backgroundLine.isHidden = true
     backgroundLine.onStop = { [weak self] in self?.onAction?(.stopBackgroundWork($0)) }
+    checkCard.isHidden = true
+    checkCard.onAction = { [weak self] in self?.onAction?($0) }
+    checkCard.onResize = questionCard.onResize
     recoverButton.target = self
     recoverButton.action = #selector(recoverPrompt)
     recoverButton.isHidden = true
@@ -380,6 +386,7 @@ final class BolttyAIPreviewCard: NSView {
       deck.widthAnchor.constraint(equalTo: content.widthAnchor),
       deckPlan.widthAnchor.constraint(equalTo: content.widthAnchor),
       backgroundLine.widthAnchor.constraint(equalTo: content.widthAnchor),
+      checkCard.widthAnchor.constraint(equalTo: content.widthAnchor),
       statusLabel.widthAnchor.constraint(equalTo: content.widthAnchor),
       failureCard.widthAnchor.constraint(equalTo: content.widthAnchor),
     ])
@@ -1130,6 +1137,99 @@ final class BolttyAIPreviewCard: NSView {
     return true
   }
 
+  enum WalkOutcome {
+    case moved(String)
+    case held
+    case left
+  }
+
+  private let keyWalk = PaletteKeyWalk()
+  var walkStop: KeyStop? { keyWalk.stop }
+
+  private var readable: NSRect {
+    let clip = scroll.contentView.bounds, insets = scroll.contentInsets
+    return NSRect(
+      x: clip.minX, y: clip.minY + insets.top, width: clip.width, height: max(1, clip.height - insets.top - insets.bottom))
+  }
+
+  func enterWalk() -> String? {
+    layoutSubtreeIfNeeded()
+    let stops = PaletteKeyWalk.stops(in: content)
+    return PaletteKeyWalk.walk(stops, in: content).entry(in: readable).map { land(on: stops[$0]) }
+  }
+
+  func walk(_ direction: KeyWalk.Direction) -> WalkOutcome {
+    if direction == .up { showEarlier(whole: false) }
+    let stops = PaletteKeyWalk.stops(in: content)
+    let move = PaletteKeyWalk.walk(stops, in: content).step(
+      direction, from: keyWalk.index(in: stops, page: content), visible: readable, content: content.bounds,
+      reach: AgentPaletteMetrics.keyWalkReach)
+    switch move {
+    case .to(let index): return .moved(land(on: stops[index]))
+    case .scroll(let points):
+      glide(to: scroll.contentView.bounds.minY + points)
+      return .held
+    case .leave: return .left
+    case .stay: return .held
+    }
+  }
+
+  private func land(on stop: KeyStop) -> String {
+    keyWalk.light(stop, page: content)
+    let frame = PaletteKeyWalk.frame(of: stop, in: content)
+    let room = readable.insetBy(dx: 0, dy: min(AgentPaletteMetrics.keyWalkMargin, readable.height / 4))
+    if frame.minY < room.minY {
+      glide(to: scroll.contentView.bounds.minY + frame.minY - room.minY)
+    } else if frame.maxY > room.maxY {
+      glide(to: scroll.contentView.bounds.minY + min(frame.maxY - room.maxY, frame.minY - room.minY))
+    }
+    return stop.label
+  }
+
+  func leaveWalk() { keyWalk.light(nil, page: nil) }
+
+  func settleWalk() -> Bool {
+    guard let stop = keyWalk.stop else { return true }
+    layoutSubtreeIfNeeded()
+    if stop.view.isDescendant(of: content), !stop.view.isOutOfSight {
+      keyWalk.settle()
+      return true
+    }
+    let stops = PaletteKeyWalk.stops(in: content)
+    guard let index = keyWalk.index(in: stops, page: content) else { return false }
+    keyWalk.light(stops[index], page: content)
+    return true
+  }
+
+  func scrollPage(by delta: Int) {
+    if delta < 0 { showEarlier(whole: false) }
+    let step = max(AgentPaletteMetrics.keyWalkReach, readable.height - AgentPaletteMetrics.keyWalkMargin * 2)
+    glide(to: scroll.contentView.bounds.minY + CGFloat(delta) * step)
+  }
+
+  func scrollToEnd(last: Bool) {
+    if last { return glide(to: latestOrigin.y) }
+    showEarlier(whole: true)
+    glide(to: -scroll.contentInsets.top)
+  }
+
+  var keyStops: [KeyStop] { isMinimal ? [KeyStop(button: expandButton.button)] : [] }
+
+  func copyLastAnswer() -> Bool {
+    let rows = messages.arrangedSubviews.compactMap { $0 as? PaletteChatMessageView }
+    guard let row = rows.last(where: { !$0.isQuestion && !$0.isHidden && $0.offersCopy }) else { return false }
+    row.copyWords()
+    return true
+  }
+
+  func messageMenu() -> (isQuestion: Bool, menu: NSMenu)? {
+    let rows = messages.arrangedSubviews.compactMap { $0 as? PaletteChatMessageView }.filter { !$0.isHidden }
+    let held = keyWalk.stop.flatMap { stop in rows.first { stop.view.isDescendant(of: $0) } }
+    guard let row = held ?? rows.last(where: { !$0.isQuestion && $0.offersCopy }) else { return nil }
+    let menu = row.actionsMenu()
+    return menu.items.isEmpty ? nil : (row.isQuestion, menu)
+  }
+
   private func glide(to y: CGFloat) {
     let clip = scroll.contentView
     stopEasing()
@@ -1168,6 +1268,7 @@ final class BolttyAIPreviewCard: NSView {
     let background = preview.isBusy || preview.question != nil ? [] : preview.backgroundWork
     backgroundLine.isHidden = background.isEmpty
     backgroundLine.apply(background, canStop: preview.canStopBackgroundWork && onAction != nil)
+    checkCard.apply(preview.isBusy || preview.question != nil || isMinimal ? nil : preview.check)
   }
 
   var permissionWellTextForTesting: String? { permissionWell.superview == nil ? nil : permissionWell.stringForTesting }
@@ -1313,6 +1414,7 @@ final class BolttyAIPreviewCard: NSView {
     applyHeaderFace(preview)
     canFork = preview.canFork
     forkAgents = preview.forkAgents
+    checkers = preview.checkers
     canUndo = preview.canUndo
     if let timeline, timeline.preview == preview {
       applyDeck(timeline)
@@ -1329,7 +1431,7 @@ final class BolttyAIPreviewCard: NSView {
     let scrollPosition = scroll.contentView.bounds.origin
     let reading = follows ? nil : readingAnchor()
     let wasWorking = !deck.isHidden
-    let cardsBefore = (question: questionCard.isHidden, failure: failureCard.isHidden)
+    let cardsBefore = (question: questionCard.isHidden, failure: failureCard.isHidden, check: checkCard.isHidden)
     let placeBefore = scrollPlace
     let report = AgentFailureReport.make(from: preview)
     if preview.isBusy || report != retriedReport { retriedReport = nil }
@@ -1387,7 +1489,10 @@ final class BolttyAIPreviewCard: NSView {
     }
     failureCard.isHidden = cardReport == nil
     if retriedReport == nil { watchFailure(report) }
-    for (card, wasHidden) in [(questionCard as NSView, cardsBefore.question), (failureCard, cardsBefore.failure)]
+    let cards = [
+      (questionCard as NSView, cardsBefore.question), (failureCard, cardsBefore.failure), (checkCard, cardsBefore.check),
+    ]
+    for (card, wasHidden) in cards
     where wasHidden && !card.isHidden {
       if changedConversation {
         card.alphaValue = 1
@@ -1428,6 +1533,7 @@ final class BolttyAIPreviewCard: NSView {
       launch(sent, from: scrollPosition)
     }
     setAccessibilityLabel("\(preview.agent.displayName), \(preview.title), \(preview.statusLabel)")
+    onApplied?()
     if changedConversation, renaming { finishRenaming(keeping: false) }
     if !renaming, headerTitle.stringValue != preview.title {
       headerTitle.stringValue = preview.title
@@ -1477,6 +1583,10 @@ final class BolttyAIPreviewCard: NSView {
     earlierItems = min(earlierItems, max(0, whole.count - 1))
     let items = Array(whole.dropFirst(earlierItems))
     let copies = ChatTimeline.copyOffers(in: items, isBusy: preview.isBusy)
+    let lastAnswer = isMinimal ? nil : items.lazy.compactMap { item -> String? in
+      guard case let .message(message, _) = item else { return nil }
+      return message.role == .agent && copies.contains(message.id) ? message.id : ""
+    }.last
     let changes = timeline.changes(in: items, undoes: canUndo && onAction != nil)
     let changedTurns = Set(changes.values.map(\.id))
     let answered = ChatTimeline.answeredQuestions(in: items)
@@ -1509,6 +1619,9 @@ final class BolttyAIPreviewCard: NSView {
           made.onAction = { [weak self] in self?.relay($0) }
           made.forks = { [weak self] in self?.canFork == true && self?.onAction != nil }
           made.forkAgents = { [weak self] in self?.onAction == nil ? [] : self?.forkAgents ?? [] }
+          made.checkers = { [weak self] in self?.onAction == nil ? [] : self?.checkers ?? [] }
+          made.onCheck = { [weak self] in self?.onAction?(.check(with: $0)) }
+          made.onCheckMenu = { [weak self] in self?.onAction?(.showMenu($0, under: $1)) }
           made.undoes = { [weak self] in self?.canUndo == true && self?.onAction != nil }
           made.repeats = { [weak self] in self?.repeatMenu?($0) }
           if revealsArrivals, !replacing, message.id != sentID, message.id != streamedMessageID { arrived.append(made) }
@@ -1529,6 +1642,8 @@ final class BolttyAIPreviewCard: NSView {
           && changedTurns.contains(message.id)
         view.offersRegenerate = onAction != nil
           && timeline.regenerates(message, offersCopy: copies.contains(message.id))
+        view.canBeChecked = message.id == lastAnswer
+        view.offersCheck = view.canBeChecked && changes[message.id] != nil && !checkers.isEmpty && onAction != nil
         view.revealsNewContent = message.id != streamedMessageID
         wanted.append(view)
       case let .turnWork(work):
@@ -1768,10 +1883,15 @@ final class BolttyAIPreviewCard: NSView {
 
   @discardableResult
   func moveApprovalFocus(by step: Int) -> Bool {
+    if question == nil, !failureCard.isHidden { return failureCard.moveFocus(by: step) }
     guard answering?.walkButtons(by: -step) == true else { return false }
     showAnswering()
     return true
   }
+
+  var failureTakesReturn: Bool { question == nil && !failureCard.isHidden && failureCard.takesReturn }
+
+  func pressFailure() { failureCard.pressLit() }
 
   func setTypedWords(_ words: String) {
     typedWords = words

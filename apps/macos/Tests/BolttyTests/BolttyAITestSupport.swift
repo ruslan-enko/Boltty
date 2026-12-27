@@ -285,6 +285,8 @@ extension FakeBolttyAIConversations {
   func resume(_ id: UUID, at date: Date?) {}
   func branch(_ id: UUID, before questionID: String) -> UUID? { nil }
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID? { nil }
+  func check(_ id: UUID, with providerID: String) -> UUID? { nil }
+  func fixChecked(_ checkID: UUID) -> UUID? { nil }
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error> {
     .failure(AgentClientError.sessionNotFound)
   }

@@ -667,6 +667,10 @@ final class ChatListView: NSView {
 
   func showUndoDelete(_ undo: @escaping () -> Void) {
     onUndoDelete = undo
+    undoButton.button.keyEquivalent = "z"
+    undoButton.button.keyEquivalentModifierMask = [.command]
+    undoButton.button.toolTip = undoButton.title
+    undoButton.button.helpShortcut = "⌘Z"
     let limitsWereShown = !limits.isHidden
     undoButton.isHidden = !showsFoot
     syncLimits()
@@ -681,6 +685,7 @@ final class ChatListView: NSView {
 
   func hideUndoDelete(fading: Bool = false) {
     onUndoDelete = nil
+    undoButton.button.keyEquivalent = ""
     let pillWasShown = !undoButton.isHidden
     undoButton.isHidden = true
     syncLimits()
@@ -779,6 +784,26 @@ final class ChatListView: NSView {
       if let suggestion = AutomationSuggestion.all.first(where: { $0.id == id }) { onEvent?(.startSuggestion(suggestion)) }
     }
     return true
+  }
+
+  var chosenView: NSView? {
+    switch picker.selectedStop {
+    case nil: nil
+    case .chat(let id): nowCards[id] ?? rowViews[id]
+    case .folder(let id): headers[id]
+    case .automation(let id): automationViews[id]
+    case .suggestion(let id): shownTiles.first { $0.0 == id }?.1
+    }
+  }
+
+  var keyStops: [KeyStop] {
+    let row = chosenView.map(PaletteKeyWalk.stops(in:)) ?? []
+    return row + [settingsButton, limits, undoButton, newChatButton].flatMap(PaletteKeyWalk.stops(in:))
+  }
+
+  func chosenMenu() -> (title: String, menu: NSMenu)? {
+    guard case .folder(let id) = picker.selectedStop, let header = headers[id] else { return nil }
+    return (header.title, header.folderMenu())
   }
 
   func flipChosenAutomation() -> Bool {

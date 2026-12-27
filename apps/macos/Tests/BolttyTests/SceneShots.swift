@@ -67,6 +67,11 @@ struct Scene {
       stage.view.chatList.pages.onSelect?(.chats)
       stage.view.chatList.folderHeadersForTesting.first?.hoverForTesting()
     },
+    Scene(name: "list-keys", summary: "Tab in the chat list: the keys on Settings at its foot") { stage in
+      stage.press(#selector(NSResponder.moveDown(_:)))
+      try await Task.sleep(for: .seconds(0.5))
+      stage.press(#selector(NSResponder.insertTab(_:)))
+    },
     Scene(name: "list-folder-collapsed", summary: "the chat list on Chats with every folder collapsed to its heading") { stage in
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
       stage.view.chatList.pages.onSelect?(.chats)
@@ -439,6 +444,39 @@ struct Scene {
       stage.open(chat)
       _ = stage.controller.showActions(for: chat.0)
     },
+    Scene(name: "chat-keys", summary: "Tab into a finished chat: the keys stand on the answer's Copy") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      try await Task.sleep(for: .seconds(0.4))
+      stage.press(#selector(NSResponder.insertTab(_:)))
+    },
+    Scene(name: "chat-keys-work", summary: "the keys on a line of the turn's work, two lines up from Copy") { stage in
+      try await SceneTurn.open(in: stage)
+      stage.press(#selector(NSResponder.insertTab(_:)))
+      for _ in 0..<3 { stage.press(#selector(NSResponder.moveUp(_:))) }
+      try await Task.sleep(for: .seconds(0.5))
+    },
+    Scene(name: "chat-keys-foot", summary: "Tab past the chat: the keys on the model chip") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      try await Task.sleep(for: .seconds(0.4))
+      for _ in 0..<4 { stage.press(#selector(NSResponder.insertTab(_:))) }
+    },
+    Scene(name: "chat-keys-actions", summary: "⌘K while the keys stand on a link: its own actions first, then the answer's") { stage in
+      let chat = stage.chat(state: .finished, reply: "The notes are in [README.md](https://example.com/readme).", done: true)
+      stage.open(chat)
+      try await Task.sleep(for: .seconds(0.4))
+      stage.press(#selector(NSResponder.insertTab(_:)))
+      stage.press(#selector(NSResponder.moveUp(_:)))
+      _ = stage.controller.showActions(for: chat.0)
+    },
+    Scene(name: "chat-check", summary: "another agent checking the turn's work: the card at the chat's end") { stage in
+      SceneCheck.open(in: stage, state: .checking)
+    },
+    Scene(name: "chat-check-problems", summary: "a check that found problems: Open Check, Ask Claude to Fix, the eye beside Copy") { stage in
+      SceneCheck.open(in: stage, state: .problems(2))
+    },
+    Scene(name: "chat-check-clean", summary: "a check that found nothing") { stage in
+      SceneCheck.open(in: stage, state: .clean)
+    },
     Scene(name: "chat-selection", summary: "words selected in an answer, the bar over them, a question typed in its field") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
       try await Task.sleep(for: .seconds(0.5))
@@ -728,6 +766,15 @@ struct Scene {
         size: SettingsWindowController.defaultContentSize, titled: true)
       try await Task.sleep(for: .seconds(2.5))
     },
+    Scene(name: "settings-face", summary: "an agent's page in Settings further down: its face's shapes, gradients and finishes by name") { stage in
+      let model = await SceneLimits.settings(in: stage)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(
+        model: model, navigation: SettingsNavigation(defaults: stage.defaults))),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      try await Task.sleep(for: .seconds(0.6))
+      stage.scrollShown(to: 2000)
+      try await Task.sleep(for: .seconds(2))
+    },
     Scene(name: "menu-live", summary: "the menu bar's menu: chats that ask, work and are done, the next run and the island's switch") { stage in
       stage.open(SceneTray.menu(TrayMenu(chats: SceneTray.chats, repeats: true, next: Date().addingTimeInterval(22 * 60))))
       try await Task.sleep(for: .seconds(0.6))
@@ -854,8 +901,10 @@ final class SceneStage {
   func scrollShown(to offset: CGFloat) {
     guard let content = shown?.window.contentView else { return }
     let scroll = SceneViews.all(NSScrollView.self, in: content).max { $0.frame.width < $1.frame.width }
-    scroll?.contentView.scroll(to: CGPoint(x: 0, y: offset))
-    if let scroll { scroll.reflectScrolledClipView(scroll.contentView) }
+    guard let scroll, let page = scroll.documentView else { return }
+    let last = max(0, page.frame.height - scroll.contentView.bounds.height)
+    scroll.contentView.scroll(to: CGPoint(x: 0, y: min(offset, last)))
+    scroll.reflectScrolledClipView(scroll.contentView)
   }
 
   var region: CGRect {
@@ -905,6 +954,10 @@ final class SceneStage {
     return (id, messages, state)
   }
 
+  func press(_ key: Selector) {
+    _ = view.textView(view.field, doCommandBy: key)
+  }
+
   func open(
     _ chat: (UUID, [ConversationMessage], AgentReportedState),
     question: AgentQuestion? = nil, canStop: Bool = false, queued: String? = nil,
@@ -920,6 +973,20 @@ final class SceneStage {
     adjust(&preview)
     conversations.previews[id] = preview
     controller.addressConversation(id)
+  }
+}
+
+@MainActor
+enum SceneCheck {
+  static func open(in stage: SceneStage, state: WorkCheckReport.State) {
+    let chat = SceneTurn.mesh(in: stage)
+    stage.open(chat) { preview in
+      preview.checkers = state == .checking ? [] : [.codex, .grok]
+      preview.canUndo = true
+      preview.canBranch = true
+      preview.check = WorkCheckReport(
+        check: UUID(), source: preview.id, checker: .codex, author: .claude, state: state)
+    }
   }
 }
 

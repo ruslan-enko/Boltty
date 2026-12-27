@@ -88,7 +88,7 @@ struct MascotPalette: Identifiable, Equatable, Hashable, Sendable {
   }
 
   static let catalog: [MascotPalette] = [
-    MascotPalette(id: "daybreak", displayName: String(localized: "Daybreak"),
+    MascotPalette(id: "daybreak", displayName: String(localized: "Sunrise"),
                   stops: [
                     OKLCH(0.55, 0.23, 265), OKLCH(0.72, 0.16, 258), OKLCH(0.95, 0.02, 250),
                     OKLCH(0.85, 0.2, 84), OKLCH(0.75, 0.21, 56), OKLCH(0.63, 0.25, 30)
@@ -106,19 +106,19 @@ struct MascotPalette: Identifiable, Equatable, Hashable, Sendable {
                     OKLCH(0.915, 0.035, 320.1), OKLCH(0.838, 0.122, 197.7), OKLCH(0.784, 0.133, 198.5)
                   ],
                   positions: [0, 0.3, 0.5, 0.6, 0.72, 1]),
-    MascotPalette(id: "ember", displayName: String(localized: "Ember"),
+    MascotPalette(id: "ember", displayName: String(localized: "Paprika"),
                   stops: [
                     OKLCH(0.674, 0.215, 18.8), OKLCH(0.663, 0.225, 20.6), OKLCH(0.704, 0.188, 27.1),
                     OKLCH(0.78, 0.141, 49.1), OKLCH(0.83, 0.129, 66.9), OKLCH(0.821, 0.124, 60.8)
                   ],
                   positions: [0, 0.32, 0.48, 0.66, 0.84, 1]),
-    MascotPalette(id: "lagoon", displayName: String(localized: "Mist"),
+    MascotPalette(id: "lagoon", displayName: String(localized: "Blueberry"),
                   stops: [
                     OKLCH(0.872, 0.067, 246.6), OKLCH(0.784, 0.112, 254.3), OKLCH(0.695, 0.158, 258.5),
                     OKLCH(0.659, 0.175, 259.3), OKLCH(0.696, 0.158, 257.6), OKLCH(0.769, 0.119, 255.2)
                   ],
                   positions: [0, 0.2, 0.42, 0.62, 0.82, 1]),
-    MascotPalette(id: "slate", displayName: String(localized: "Lilac"),
+    MascotPalette(id: "slate", displayName: String(localized: "Grape"),
                   stops: [
                     OKLCH(0.855, 0.034, 315.2), OKLCH(0.784, 0.053, 308.3), OKLCH(0.682, 0.08, 303.3),
                     OKLCH(0.576, 0.112, 301.5), OKLCH(0.499, 0.138, 300.9), OKLCH(0.446, 0.142, 302.2)

@@ -18,6 +18,9 @@ final class BolttyAIFailureCard: NSView {
   }
   private let words = SignalWords()
   private var showsDetails = false
+  private var lit: Int?
+  private var shownAt: Date?
+  static let pressGuard: TimeInterval = 0.5
   private var report: AgentFailureReport?
   private static let copyCommand = String(localized: "Copy Command")
 
@@ -75,6 +78,8 @@ final class BolttyAIFailureCard: NSView {
       showsDetails = report.opensDetails
     }
     self.report = report
+    lit = nil
+    shownAt = Date()
     retryButton.title = report.kind == .quit ? String(localized: "Continue") : String(localized: "Retry")
     if let agent = report.handOver { handOverButton.title = String(localized: "Ask \(agent.shortDisplayName)") }
     if let at = report.resumesAt {
@@ -89,7 +94,8 @@ final class BolttyAIFailureCard: NSView {
     let mark: SignalMark = report.wait.map { .wait(from: $0.start, until: $0.end) } ?? .sign(report.kind.sign)
     words.show(report.details)
     let buttons = buttons(for: report)
-    for button in buttons { button.isPrimary = !report.resumes && button === buttons.last }
+    lit = lit.map { min($0, buttons.count - 1) } ?? (report.resumes || buttons.isEmpty ? nil : buttons.count - 1)
+    for (index, button) in buttons.enumerated() { button.isPrimary = index == lit }
     card.show(
       SignalCardView.Content(
         tone: report.tone, mark: mark, title: report.words.title, detail: report.words.hint, code: report.words.code),
@@ -98,6 +104,23 @@ final class BolttyAIFailureCard: NSView {
       body: showsDetails && !report.details.isEmpty
         ? SignalCardView.Body(view: words, height: { [words] in words.height(width: $0) }) : nil)
     card.setAccessibilityLabel(report.words.spoken)
+  }
+
+  func moveFocus(by step: Int) -> Bool {
+    guard !card.buttons.isEmpty else { return false }
+    let next = (lit ?? card.buttons.count) + step
+    lit = min(max(next, 0), card.buttons.count - 1)
+    for (index, button) in card.buttons.enumerated() { button.isPrimary = index == lit }
+    return true
+  }
+
+  var takesReturn: Bool { lit != nil }
+
+  func pressLit(now: Date = Date()) {
+    guard let lit, card.buttons.indices.contains(lit), card.buttons[lit].isEnabled,
+          now.timeIntervalSince(shownAt ?? .distantPast) >= Self.pressGuard else { return NSSound.beep() }
+    let button = card.buttons[lit]
+    button.sendAction(button.action, to: button.target)
   }
 
   /// The one to press is last, and bright.

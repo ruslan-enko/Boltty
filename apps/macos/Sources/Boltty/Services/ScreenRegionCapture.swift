@@ -125,6 +125,10 @@ enum ScreenRegionCapture {
     }
   }
 
+  static func askableWindows(onDisplay display: CGRect) -> [FrozenScreen.Window] {
+    FrozenScreen.Window.askable(windowList(), on: display)
+  }
+
   private static func windowList() -> [FrozenScreen.Window] {
     let pid = ProcessInfo.processInfo.processIdentifier
     guard
@@ -238,6 +242,18 @@ struct FrozenScreen: @unchecked Sendable {
     var title: String?
     var pid: pid_t = 0
     var layer = 0
+
+    static let smallestAskable = CGSize(width: 160, height: 100)
+
+    static func askable(_ windows: [Window], on display: CGRect) -> [Window] {
+      windows.compactMap { window in
+        var window = window
+        window.frame = window.frame.intersection(display)
+        guard window.layer == 0, window.app?.isEmpty == false, !window.frame.isNull,
+              window.frame.width >= smallestAskable.width, window.frame.height >= smallestAskable.height else { return nil }
+        return window
+      }
+    }
   }
 
   static let menuBarLayer = 24

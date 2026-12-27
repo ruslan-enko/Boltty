@@ -341,7 +341,9 @@ final class PaletteFileRowView: NSView {
   @objc private func didPressPreview() { onPreview?(url) }
   @objc private func didPressReveal() { onReveal?(url) }
 
-  override func menu(for event: NSEvent) -> NSMenu? {
+  override func menu(for event: NSEvent) -> NSMenu? { fileMenu() }
+
+  private func fileMenu() -> NSMenu {
     let menu = FileActions.menu(for: url) { [weak self] in
       guard let self else { return }
       self.onPreview?(self.url)
@@ -353,6 +355,25 @@ final class PaletteFileRowView: NSView {
     return menu
   }
   @objc private func didPressUse() { onUse?(url) }
+}
+
+extension PaletteFileRowView: KeyStopping {
+  var looksInside: Bool { false }
+
+  var keyStops: [KeyStop] {
+    guard !isMissing else { return [] }
+    let light = { [weak self] (lit: Bool) in
+      guard let self else { return }
+      self.setHovered(lit)
+    }
+    let menu = { [weak self] in self?.fileMenu() }
+    let row = KeyStop(self, leads: true, menu: menu, light: light)
+    return [row] + [previewButton, revealButton, useButton].filter { !$0.isHidden }.map { button in
+      var stop = KeyStop(button: button, light: light)
+      stop.menu = menu
+      return stop
+    }
+  }
 }
 
 @MainActor

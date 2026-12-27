@@ -23,6 +23,10 @@ enum ChatAction {
   case stopTurn
   case skipStep
   case steer(String)
+  case check(with: AgentId)
+  case fixChecked(UUID)
+  case openChat(UUID)
+  case stopCheck(UUID)
   case expand
 }
 
@@ -129,6 +133,8 @@ final class PaletteChatMessageView: NSView {
   private let regenerateButton = PaletteIconButton()
   private let editButton = PaletteIconButton()
   private let restoreButton = PaletteIconButton()
+  private let checkButton = PaletteIconButton()
+  private var checkAfter: [NSLayoutConstraint] = []
   private var regenerateAfterSpeak: NSLayoutConstraint?
   private var regenerateAfterCopy: NSLayoutConstraint?
   var offersEdit = false {
@@ -140,6 +146,13 @@ final class PaletteChatMessageView: NSView {
   var offersRegenerate = false {
     didSet { if offersRegenerate != oldValue { syncAnswerActions() } }
   }
+  var offersCheck = false {
+    didSet { if offersCheck != oldValue { syncAnswerActions() } }
+  }
+  var canBeChecked = false
+  var checkers: (() -> [AgentId])?
+  var onCheck: ((AgentId) -> Void)?
+  var onCheckMenu: ((NSMenu, NSView) -> Void)?
   var forks: (() -> Bool)?
   var forkAgents: (() -> [AgentId])?
   var undoes: (() -> Bool)?
@@ -165,6 +178,9 @@ final class PaletteChatMessageView: NSView {
   private func forkMenuItems() -> [NSMenuItem] {
     guard message.role == .agent else { return [] }
     var items: [NSMenuItem] = []
+    if canBeChecked, let check = ForkInMenu.check(by: checkers?() ?? [], choose: { [weak self] in self?.onCheck?($0) }) {
+      items.append(check)
+    }
     if forks?() == true {
       items.append(WorkingDirectoryMenuItem(title: Self.forkTitle) { [weak self] in
         guard let self else { return }
@@ -326,11 +342,18 @@ final class PaletteChatMessageView: NSView {
     speakButton.target = self
     speakButton.action = #selector(speak(_:))
     speakButton.setAccessibilityIdentifier("boltty.ask.chat.message.speak")
-    Self.styleAction(regenerateButton, icon: .reload, label: String(localized: "Try Again"))
+    Self.styleAction(regenerateButton, icon: .reload, label: Self.tryAgainTitle)
     regenerateButton.target = self
     regenerateButton.action = #selector(regenerate(_:))
     regenerateButton.isHidden = true
     bubble.addSubview(regenerateButton)
+    Self.styleAction(checkButton, icon: .eye, label: String(localized: "Check with Another Agent"))
+    checkButton.target = self
+    checkButton.action = #selector(chooseChecker(_:))
+    checkButton.isHidden = true
+    checkButton.opensMenuOnPress = true
+    checkButton.setAccessibilityIdentifier("boltty.ask.chat.message.check")
+    bubble.addSubview(checkButton)
     applySpeakGlyph()
     bubble.addSubview(speakButton)
     NSLayoutConstraint.activate([
@@ -345,7 +368,13 @@ final class PaletteChatMessageView: NSView {
       regenerateButton.widthAnchor.constraint(equalTo: copyButton.widthAnchor),
       regenerateButton.heightAnchor.constraint(equalTo: copyButton.heightAnchor),
       regenerateButton.centerYAnchor.constraint(equalTo: copyButton.centerYAnchor),
+      checkButton.widthAnchor.constraint(equalTo: copyButton.widthAnchor),
+      checkButton.heightAnchor.constraint(equalTo: copyButton.heightAnchor),
+      checkButton.centerYAnchor.constraint(equalTo: copyButton.centerYAnchor),
     ])
+    checkAfter = [regenerateButton, speakButton, copyButton].map {
+      checkButton.leadingAnchor.constraint(equalTo: $0.trailingAnchor)
+    }
     regenerateAfterSpeak = regenerateButton.leadingAnchor.constraint(equalTo: speakButton.trailingAnchor)
     regenerateAfterCopy = regenerateButton.leadingAnchor.constraint(equalTo: copyButton.trailingAnchor)
     pinCopyButton()
@@ -367,7 +396,7 @@ final class PaletteChatMessageView: NSView {
     questionMeta.orientation = .horizontal
     questionMeta.alignment = .centerY
     questionMeta.spacing = AgentPaletteMetrics.previewQuestionMetaSpacing
-    Self.styleAction(editButton, icon: .pencil, label: String(localized: "Edit Question"))
+    Self.styleAction(editButton, icon: .pencil, label: Self.editTitle)
     editButton.target = self
     editButton.action = #selector(edit(_:))
     editButton.isHidden = true
@@ -516,6 +545,10 @@ final class PaletteChatMessageView: NSView {
     regenerateButton.isHidden = !(offered && offersRegenerate)
     regenerateAfterSpeak?.isActive = !speakButton.isHidden
     regenerateAfterCopy?.isActive = speakButton.isHidden
+    checkButton.isHidden = !(offered && offersCheck)
+    let last = [regenerateButton, speakButton, copyButton].firstIndex { !$0.isHidden }
+    checkAfter.forEach { $0.isActive = false }
+    if let last, checkAfter.indices.contains(last) { checkAfter[last].isActive = true }
   }
 
   private var speaksThisAnswer: Bool {
@@ -529,7 +562,7 @@ final class PaletteChatMessageView: NSView {
   private var spokenAnswer: (words: String, speaks: Bool)?
 
   private func applySpeakGlyph() {
-    let label = isSpeaking ? String(localized: "Stop Reading") : String(localized: "Read Aloud")
+    let label = isSpeaking ? Self.stopReadingTitle : Self.readTitle
     speakButton.restingTint = isSpeaking ? PaletteInk.solid : ComposerControlGroup.restingInk
     speakButton.image = (isSpeaking ? BolttyIcon.stop : .speaker).image(
       size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.previewFileGlyphPointSize), description: label)
@@ -543,6 +576,12 @@ final class PaletteChatMessageView: NSView {
   }
 
   @objc private func regenerate(_ sender: NSButton) { onAction?(.regenerate(message)) }
+
+  @objc private func chooseChecker(_ sender: NSButton) {
+    let agents = checkers?() ?? []
+    guard !agents.isEmpty else { return NSSound.beep() }
+    onCheckMenu?(ForkInMenu.checkers(agents) { [weak self] in self?.onCheck?($0) }, sender)
+  }
 
   @objc private func edit(_ sender: NSButton) { onAction?(.edit(message)) }
 
@@ -576,8 +615,60 @@ final class PaletteChatMessageView: NSView {
     button.setAccessibilityLabel(label)
   }
 
-  @objc private func copyText(_ sender: NSButton) {
-    copying.copy(message.copyableText)
+  @objc private func copyText(_ sender: NSButton) { copyWords() }
+
+  func copyWords() { copying.copy(message.copyableText) }
+
+  func actionsMenu() -> NSMenu {
+    let menu = NSMenu()
+    func add(_ title: String, _ action: @escaping (PaletteChatMessageView) -> Void) {
+      menu.addItem(WorkingDirectoryMenuItem(title: title) { [weak self] in self.map(action) })
+    }
+    if !message.copyableText.isEmpty {
+      add(Self.copyTitle) { $0.copyWords() }
+      if message.role == .agent {
+        menu.items.last?.keyEquivalent = ChatChord.copyAnswer.key
+        menu.items.last?.keyEquivalentModifierMask = ChatChord.copyAnswer.modifiers
+      }
+    }
+    if message.role == .user {
+      if offersEdit { add(Self.editTitle) { $0.onAction?(.edit($0.message)) } }
+      (undoMenuItems() + repeatMenuItems()).forEach(menu.addItem)
+      return menu
+    }
+    if !speakButton.isHidden {
+      add(isSpeaking ? Self.stopReadingTitle : Self.readTitle) { $0.onAction?(.speak($0.message)) }
+    }
+    if !regenerateButton.isHidden { add(Self.tryAgainTitle) { $0.onAction?(.regenerate($0.message)) } }
+    forkMenuItems().forEach(menu.addItem)
+    return menu
+  }
+
+  static let copyTitle = String(localized: "Copy")
+  static let copyLinkTitle = String(localized: "Copy Link")
+  static let readTitle = String(localized: "Read Aloud")
+  static let stopReadingTitle = String(localized: "Stop Reading")
+  static let editTitle = String(localized: "Edit Question")
+  static let tryAgainTitle = String(localized: "Try Again")
+
+  private var questionStops: [KeyStop] {
+    guard Self.questionMetaHeight(for: message) != 0 else { return [] }
+    let offered = [offersRestore ? restoreButton : nil, offersEdit ? editButton : nil, copyButton].compactMap { $0 }
+    return offered.enumerated().map { index, button in
+      var stop = KeyStop(button: button) { [weak self] lit in
+        self?.setCopyRevealed(lit)
+        self?.layoutSubtreeIfNeeded()
+      }
+      stop.leads = button === copyButton
+      stop.place = { [weak self] page in
+        guard let self else { return .zero }
+        let side = AgentPaletteMetrics.previewCopyButtonSize
+        let row = self.questionMeta.frame
+        return page.convert(NSRect(
+          x: row.maxX - CGFloat(offered.count - index) * side, y: row.minY, width: side, height: row.height), from: self)
+      }
+      return stop
+    }
   }
 
   func apply(
@@ -1106,4 +1197,8 @@ final class PaletteChatMessageView: NSView {
     if let summary { total += summary + (count > 0 ? AgentPaletteMetrics.previewChangesTopMargin : 0) }
     return total
   }
+}
+
+extension PaletteChatMessageView: KeyStopping {
+  var keyStops: [KeyStop] { message.role == .user ? questionStops : [] }
 }

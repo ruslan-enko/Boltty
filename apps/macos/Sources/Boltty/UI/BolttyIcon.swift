@@ -17,6 +17,7 @@ enum BolttyIcon: String, CaseIterable {
   case folder
   case gitBranch = "git-branch"
   case lock
+  case pin
   case power
   case magnifier
   case reload

@@ -97,6 +97,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`; what the shell is, the chat beside a region (`RegionChat`, one value held by `RegionSession`, which the view only draws), what the field is for (`ComposerUse`) and what every key does in `UI/PaletteSurface.swift` (`PaletteSurface.steps(for:in:)`: the view turns a selector into a `PaletteKey` and carries out the `PaletteKeyStep`s, a rule of keys is added there); every chord in `Models/PanelChord.swift`; the composer's foot (Send and Stop, which chips stand, the placeholder and the key hints) is one value, `Models/ComposerFoot.swift`, applied in the view's one `syncFoot`; a dictation take's words in the field: `Models/DictationTake.swift` |
 | Chat list: which rows, which page, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); `UI/ChatListView.swift` holds the picker and draws it, its pages, rows and foot, reads what it lacks through `ChatListReads` and says what was done as one `ChatListEvent`; what a chat's turn has come to (its plan's share, time, files) `Models/ChatProgress.swift` (`ChatProgress`, `ChatRing`); the ring `UI/RingView.swift`, its five colours `Models/RingInk.swift` (the island's too), round a face with its badge `UI/ChatRingFaceView.swift` (`RingBadge`); a number at a row's end and what it counts `UI/RowFigureView.swift`, words that say a time `Models/LiveWords.swift` (`LiveWords`, `RowFigure`); a row of the Automations page: what it says `Models/AutomationListRow.swift`, drawn `UI/HistoryAutomationRows.swift`; the tabs `Models/HistoryPage.swift`, `UI/HistoryPageStripView.swift`; the limits at the foot `UI/HistoryLimitsCapsule.swift` |
 | A card that says something happened | `UI/SignalCard.swift` (`SignalCardView`, its strip of ticks `SignalStrip`), its colours `Models/SignalInk.swift`; who wears it: `UI/BolttyAIFailureCard.swift`, and in `UI/BolttyAIPreviewCard.swift` the card that asks, the queued message and background work; the notice `UI/PaletteNoticeView.swift` |
+| Where the keys stand | the round of places Tab makes: `UI/PaletteKeyPlaces.swift`; the lines the arrows walk: `Models/KeyWalk.swift`; what can be stood on (`KeyStop`, `KeyStopping`) and its mark: `UI/PaletteKeyWalk.swift` |
 | Answering a card from the keys: the lit answer, chosen options, what Return does | `Models/CardAnswering.swift` (its `Step`; the card and the composer both ask it) |
 | Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what the open chat asks for, one `ChatAction` (a message's `ChatMessageAction` among them) up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; a turn's work: its words in `Models/ChatDeck.swift`, its lines `UI/PaletteWorkLine.swift`, `UI/PaletteActivityRowView.swift`, a step opened `UI/PaletteStepCard.swift`, an edit's lines `UI/PaletteDiffView.swift`; the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
@@ -116,6 +117,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `Chat/NewChatRouting.swift` (the order, who is spent, who takes the next; the panel, Settings, Ask Boltty and automations all ask it), `ChatOutbox` (`AgentHandOver.decide`) |
 | Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort and mode as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyMarks.swift` (the pointer, drawings and step hints on the screen), `UI/AskBolttyDrawingLayer.swift`; the region, from the drag to its one ending (`end(_:)`), with its chat, its frozen screen (`Services/ScreenGrab.swift`), the draft it put aside and the question on its way, is `Chat/AskBoltty/RegionSession.swift`, which hands questions over through one seam, `RegionAsking` |
+| One agent checking another's work | the request, the verdict and what the chat is told: `Models/WorkCheck.swift`; starting one, sending its findings back: `Chat/ChatWorkspaceCoordinator+Checks.swift`; its card: `UI/PaletteWorkCheckView.swift` |
 | Automations | `Chat/Automations/` (`Automation`, `AutomationSchedule`, `AutomationStore`, `AutomationScheduler`, `AutomationWords`, the coordinator's `startAutomationRun`), `UI/RepeatMenu.swift`, `UI/Settings/AutomationsSettings.swift` |
 | Dictation, speech, sounds | `Services/` (`BilingualDictationEngine`, `SpeechOutput`, `InterfaceSounds`), sounds rendered by `scripts/render-sounds.py` |
 | Local voice models | `Services/LocalVoice/` (`LocalModelStore`, `LocalVoiceModel`, `LocalVoiceCatalog` written by `scripts/pin-local-model.py`); Supertonic in `Supertonic/` (`SupertonicText`, `SupertonicSynthesizer`, `SupertonicSpeaker`) |
@@ -187,6 +189,21 @@ the question again there (`ConversationEngine.branch`, `ChatTimeline.edits` /
 `regenerates`). The first question branches into a fresh chat of the same agent, folder,
 model and mode. Not while a turn runs or a card waits.
 
+**One agent checks another's work** (`check(_:with:)`): Check With on the last answer's right
+click and in ⌘K, and an eye beside its Copy where the turn changed files, each of the other
+ready agents, the one with the most of its plan left first. It is a chat of its own,
+**read-only** and in the same folder, named "Check: …", given the conversation
+(`CarriedHistory.reference`), the turn's diffs (24 000 characters, the rest named) and what to
+look for; the person sees "Check this work." over that one card. It ends its answer with
+`<verdict problems="N"/>`, which is taken off wherever the chat is shown (`WorkCheckVerdict`);
+with none, the card claims nothing ("Codex has checked this"). **The chat that was checked says
+how it goes** in one card at its end (`WorkCheckReport`): checking, no problems, or how many,
+with Open Check and **Ask Claude to Fix**, which sends the findings back as its next message and
+tells it to verify each first. The card goes with the next question, since what was checked has
+changed (`WorkCheck.questions`). A check raises no banner while its chat is open, does not count
+as the agent that answered last, and is not handed over: its agent was chosen. One at a time in
+a chat. Checking by itself after every turn is not there: it spends a second plan unasked.
+
 **Undo Changes from Here…** (a question's right click, where the agent declares
 `.fileUndo`: Claude Code, OpenCode) puts the agent's changes to files back as they
 were before that question, after an alert that says what changes back
@@ -197,7 +214,7 @@ named to the CLI by its place among the chat's questions, since a live chat's
 ids are not the record's. Not while a turn runs. Codex's `thread/revert` changes
 no file, so Codex declares none.
 
-**Who takes a new chat.** Nobody chosen with ⇧Tab, a new chat goes to the ready,
+**Who takes a new chat.** Nobody chosen with Tab, a new chat goes to the ready,
 enabled agent with the most of its plan left (`AgentRouting.ranked`,
 `boltty.agentRouting` = `automatic`, the default; `fixed` is always
 `boltty.agentPreset`). Plans are in different units, so only the percentage used
@@ -207,7 +224,7 @@ that answered last keeps the chats, then the person's own agent, so the choice
 does not jump about; an agent that reports no percentage comes after those that
 do, a spent one last (soonest back first). A request with pictures goes only
 among agents that take them. The first screen wears the face of who would get
-it, and ⇧Tab still fixes one agent for one chat.
+it, and Tab still fixes one agent for one chat.
 **A first turn that fails before the agent says or does anything is handed
 over** (`ChatOutbox.handOverIfDue`; whether and to whom `AgentHandOver.decide`, shared with Ask Boltty): the same words and files go
 to the next agent in that order, each once, in the same chat — its dead session
@@ -215,7 +232,7 @@ is released, its transcript cleared, its name and sent files kept
 (`ConversationEngine.handOver`, `ConversationStore.moveToProvider`). One line
 under the panel says who and why ("Claude Code's limit is used up. Codex
 answers", `AgentHandOver`, the preview's `handOverNote`). Only on the automatic
-route: an agent chosen with ⇧Tab, or by `fixed`, fails as it did. A Stop is not
+route: an agent chosen with Tab, or by `fixed`, fails as it did. A Stop is not
 a failure, and a second message fixes the agent for good. An agent that hit its
 limit here counts as spent until the reset, else 15 minutes (`markSpent`), for
 the panel and Ask Boltty alike. A limit met in the middle of a chat is not
@@ -233,8 +250,8 @@ no adapter; never offer a toggle for them.
 | Stack | Swift, AppKit; SwiftUI only in `UI/Settings/`. No web view, no embedded terminal |
 | Platform | macOS 26.0+, hardened runtime in Release. Universal DMG on GitHub releases, MIT. Not the App Store (private API, no sandbox) |
 | Return in the panel | Starts a conversation **in the background**: no window raised, no `NSApp.activate`. An empty Return starts nothing and plays the system alert |
-| Agent choice | ⇧Tab on the first screen walks ready, enabled agents (`AgentHistory.tabOrder`); `nil` is automatic routing: the agent with the most of its plan left (*Who takes a new chat*), or always one agent when Settings › Agents says so. Fixed once the conversation has a session. An agent the person chose that stops being ready is refused out loud, never swapped |
-| Tab on the first screen | Walks folder → branch (in a repository) → microphone → text; Space presses the focused icon, which stands on a flat fill (`keyboardTargetFill`): a brighter ink alone was not seen |
+| Agent choice | Tab on the first screen walks ready, enabled agents (`AgentHistory.tabOrder`); `nil` is automatic routing: the agent with the most of its plan left (*Who takes a new chat*), or always one agent when Settings › Agents says so. Fixed once the conversation has a session. An agent the person chose that stops being ready is refused out loud, never swapped |
+| Tab and ⇧Tab | Where an agent can be chosen (the first screen, the chat beside a region) Tab is the next agent and ⇧Tab goes round the controls: cards → folder → branch (in a repository) → microphone → text. The other way round was there and was changed. With one agent, in an open chat and in the list Tab goes round (*Everything from the keyboard*). Space presses the focused icon, which stands on a flat fill (`keyboardTargetFill`): a brighter ink alone was not seen |
 | Working folder | New chats start in `$HOME`, or, opened over Finder, in its front window's folder (`FinderSelectionService.frontFolder`, with Settings › General's Finder switch). Boltty is a Siri replacement first, not a tool for one repository. Chosen with the folder chip; once the session exists, changed only where the agent declares `.folderMoving` (all but Grok), applied before the next send |
 | Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › Privacy › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting, pinned or open in the panel stays. Only chats touched in the last 3 days,
 or working, waiting or chosen, are read at launch (`ConversationStore.warmAge`); the
@@ -472,15 +489,38 @@ The loop that must keep working:
   nothing. ⇧⌘A and a press on + go straight to the file picker. A list of what could be
   added (Add to Message: files, an area, `@`, Finder's selection) opened from + was there and
   was removed: one more step before the picker the press was for.
+- **Everything from the keyboard** (`PaletteKeyPlaces`): nothing in the panel needs the
+  mouse. Tab goes from the words to each card over them, the notice's button, the open
+  chat, each control of the foot, and back; in a chat ⇧Tab goes the other way once the keys have
+  left the words (in them it is the mode's). On the first screen and in the chat beside a region
+  Tab is the agent's and ⇧Tab goes round (`PaletteSurface.tabIsTheAgents`). The field keeps the focus all
+  along, its caret put away, so a letter typed anywhere goes on with the words, and Escape
+  goes back to them. Space presses what is lit; so does Return, but for a card or the foot
+  over typed words, which it sends.
+  In the chat Tab stops once, at the last line in sight, and the arrows walk it
+  (`KeyWalk`): what stands side by side is one line, ↑ ↓ go line by line to its lead (a
+  question's Copy, a card's first answer), ← → along it, and an answer taller than the view
+  is scrolled through 120 at a time (`keyWalkReach`), so nothing said is jumped over; ↓ past
+  the end leaves. In the list it goes to the chosen row's own buttons, then the foot's.
+  **A control says for itself how it is stood on** (`KeyStopping.keyStops`: its place, its
+  words for VoiceOver, what a press does, its menu for ⌘K); an `NSButton` needs nothing. A new
+  control with no button of its own is made `KeyStopping` in the same change. The mark is a
+  flat fill a little larger than the control (`PaletteKeyMark`), on an icon button its own.
+  Page Up and Page Down scroll the open chat, Home, End, ⌘↑ and ⌘↓ take its ends while the
+  field is empty.
 - **⌘K lists what can be done here** (`ActionPalette`, `PaletteAction`, `MenuActions`),
   as Raycast's ⌘K does: the `@` list's glass and rows, with a search line at its foot,
-  in sections: This Chat (the chat's menu, or the chosen row's in the list), Composer
-  (Choose Files…, Change Model…, Choose Folder…, Branch…, Dictate, Find in Chat), and
+  in sections: first what the keys stand on (its right click), then This Answer or This
+  Question (the one stood on, else the last answer), This Chat (the chat's menu, or the chosen row's in the list), Composer
+  (Choose Files…, Change Model…, Choose Folder…, Branch…, Dictate, Ask About the Screen…,
+  Find in Chat), and
   Boltty AI (New Chat, Settings…), each with its keys. A row that opens more (Change
   Model…, Repeat, Fork Chat In) opens a page of its own with its own search; Escape or
   Backspace on an empty search goes back a page. The rows are made from the same
   `NSMenu`s the right click and the chips open, so the two never disagree. A chat's own
-  keys: ⌥⌘R Rename, ⇧⌘P Pin, ⌥⌘U Mark as Unread, ⌥⇧⌘C Copy Chat (`ChatChord`).
+  keys: ⌥⌘R Rename, ⇧⌘P Pin, ⌥⌘U Mark as Unread, ⌥⇧⌘C Copy Chat, ⇧⌘C Copy the last answer (`ChatChord`).
+  A list that opens under a resting pointer (this one, `@`, `/`) is not pointed at until the
+  pointer moves (`stillPointer`): it took the choice from the first row.
 - **A chat's composer foot is two groups.** Left, what shapes the request:
   + (attach), the folder, the model.
   Right, what is read and pressed: the usage ring, the microphone, Send. Send
@@ -521,7 +561,7 @@ The loop that must keep working:
 - **Key hints after the typed text** read like Siri's "ds — Ask Siri": an em
   dash, then the first hint in secondary ink at the typed size, with no capsule
   and no key ("— Ask Claude", "— Queue"). Only ever that one: a second hint
-  read as a second answer, so neither ⇧Tab's next agent nor ⌘Return or ⌘. is
+  read as a second answer, so neither Tab's next agent nor ⌘Return or ⌘. is
   suggested (the Send slot turning into Stop says the last). None while an `@` or
   `/` list is open: Return chooses from it. They appear after a 1 s rest, drop from the end when short of room, and
   stand on the typesetter's baseline.
@@ -812,7 +852,7 @@ The loop that must keep working:
   (`PaletteChatMessageView.fit`), not only in its layout. The fade is
   the layout manager's temporary colour (`WordArrival`): the text is set once
   per change, not once a frame. The listening words still wear the agent's light
-  (`MascotPalette.arrivalLight`): a face of one hue (Ember, Mist, Lilac) has it fanned
+  (`MascotPalette.arrivalLight`): a face of one hue (Paprika, Blueberry, Grape) has it fanned
   80° round that hue, since lifted as it was it read as no light at all.
   A bare link to a GitHub pull request, issue or commit reads as "boltty#5" or
   "boltty@1a2b3c4" (`GitHubLink`), still the link.
@@ -976,6 +1016,9 @@ The loop that must keep working:
   with plan left (`nextAgent`), beside Retry but for a used-up plan: the chat switches to
   that agent as Continue In does, its unanswered request sent at once. The card's ⋯ lists every other
   agent there is (`otherAgents`), so the person picks where the chat goes on, and Copy Details.
+  On an empty composer ← and → walk its buttons and Return presses the lit one
+  (`failureTakesReturn`), but not for the first half second (`pressGuard`): a Return meant for the
+  words that failed was a Retry nobody chose. A card that waits for its time has none lit.
   A used-up plan with a known reset offers **Continue at 14:30** (`AgentFailureReport.resumesAt`):
   pressed, the chat goes on by itself then (`Conversation.resumesAt`, stored, so a relaunch keeps
   it; `ChatWorkspaceCoordinator.watchResumes`, a timer that checks the clock each minute, so a
@@ -1184,7 +1227,7 @@ The loop that must keep working:
   (`BolttyAISessionItem.askedRegionPath`), so one is told at a glance. A list of
   their own behind a foot capsule, and a tab of their own, were tried and removed.
 - **Nothing offers a choice with nothing to choose among.** With one agent there is
-  no ⇧Tab in Settings › Shortcuts and none
+  no Tab for the agent in Settings › Shortcuts and none
   suggested when it is not ready, no New Chats strip in Settings › Agents, and the first
   run's list and its walk do the same.
 - **A working chat's face is alive in its row** (`ChatRingFaceView.liveFace`), thinking as
@@ -1224,8 +1267,9 @@ The loop that must keep working:
   light Mac. ↑/↓ scroll the least they must, a day's
   first row brings its heading, and a chosen row never stands under the strip
   or the foot's discs. ⌘↑/⌘↓ (Home/End) take the ends, Page Up/Down a page;
-  Tab and ⇧Tab do nothing here (Tab used to type into the field and turn the
-  list into a search). A new page starts at its top.
+  Tab goes to the row's buttons and the foot's (*Everything from the keyboard*); ⌘⌫
+  deletes the chosen chat while nothing is searched for, and ⌘Z presses Undo Delete while
+  it stands. A new page starts at its top.
 - The foot holds two glass discs, apart on purpose (a shared capsule would
   say they act on one thing): **New Chat** (+, ⌘N) lower right opens the first
   screen on automatic routing, disabled while no agent can take a prompt — and **Settings** (hex nut) lower
@@ -1278,7 +1322,7 @@ following it until it reaches the shell or presses. Three regions drawn
 stood over the page each time the panel opened.
 
 Once a region is drawn **it is asked of the panel's own agent**, the one the first
-screen wears (chosen with ⇧Tab, else the one a new chat would go to). ⇧Tab in the chat
+screen wears (chosen with Tab, else the one a new chat would go to). Tab in the chat
 beside the region walks the same agents (`onRegionChatAgent` → `switchRegionChat`): the
 next one gets a chat of its own for the region, warmed as the first was, and the chat
 beside it changes to that one (not while a turn runs). The region's outline wears the face
@@ -1290,6 +1334,10 @@ were two products. With no agent that can see the screen, the region is let go a
 first screen says so (`regionReady`). The region is cut off the main thread (the region
 at display pixels, the whole screen at 1568 with the region outlined, the app and window
 under it, Vision's text) and goes with the words to `AskBolttySession.ask`.
+
+**From the keyboard the region is a window**: ⌘K › Ask About the Screen… lists the whole
+screen and the windows on it, front first (`FrozenScreen.Window.askable`), and the one chosen is
+the region as if it had been drawn (`AgentPaletteView.askAbout`), so all that follows is the same.
 
 **It is one movement.** The shell stands at the corner of the region where the
 drag ended, on that side if the prompt fits there (`shellAnchor`), and is the
@@ -1356,7 +1404,7 @@ the next message (`ConversationEngine.moveToFolder`, carried by
 view, `WorkingDirectoryChipView(part: .branch)`, with Boltty's `git-branch` icon,
 in a slot after the folder's; read from the repo's files without running `git`, so
 `GitRepository.localBranches` is `refs/heads` and `packed-refs`). It has no key
-of its own but is a Tab stop after the folder. Its menu is two rows
+of its own but is a ⇧Tab stop after the folder. Its menu is two rows
 (`BranchMenu`): **Switch Branch ›**, whose badge says who is asked ("Asks Claude
 Code": the chat's agent, on the first screen the one a new chat would go to) over
 the other local branches, and **Copy Branch Name**. Boltty never switches a branch
@@ -1520,7 +1568,7 @@ is recognised.
   Boltty chat is not asked in again (`choosePlace`). Back at work after saying
   something it returns to the step, and what it says when done has its own two
   sentences.
-- Who answers: the panel's agent (⇧Tab's, else the one a new chat would go to),
+- Who answers: the panel's agent (Tab's, else the one a new chat would go to),
   in its default model; with none, whoever a new chat would go to among agents
   that take pictures. **A used-up
   plan does not refuse a question**: unlike the panel, Ask Boltty passes over an
@@ -1675,7 +1723,7 @@ Codex's own is still never offered (*Adapter facts*).
   English), played once by `FirstRunShowController` over the whole screen, filling it.
   It is drawn 1.54:1, a MacBook's shape, with nothing that matters in the 84 of 1248
   at the top and foot, so a 16:9 screen loses only those. Skip Intro or Escape ends it; under Reduce Motion
-  it is left out; the Sounds switch mutes it. It fades into the Daybreak sky
+  it is left out; the Sounds switch mutes it. It fades into the Sunrise sky
   (`AgentBackdropView`), which stands under the setup card. The film is made in
   `.scratch/launch-film`, not in the app: a show drawn live by Boltty's own views
   (1 900 lines) was there and was removed. Then the setup card (agents, faces, keys, voice,
@@ -1766,7 +1814,7 @@ Codex's own is still never offered (*Adapter facts*).
   sideways row (`ChoiceStrip`) of the backdrop's tiles over the stage's wallpaper, each
   with the icon's light and dark look, 40 and 4 apart: **Boltty**, then the agents switched
   on and on this Mac (`AppIconChoice.offered`), named by their face's shape (Halushka,
-  Malva…; "shape · gradient" where two share one), the agent's name on the help tag.
+  Romashka…; "shape · gradient" where two share one), the agent's name on the help tag.
   - **An agent's icon is Boltty's own, with another body**: flat, one colour and no
     gradient, cropped by the same edge, with the same ^ ^ and smile. It follows the agent
     by itself: its shape and gradient (`AppIconArt`, a colour for each gradient), and an
@@ -1816,7 +1864,7 @@ Codex's own is still never offered (*Adapter facts*).
   saying who takes the next chat. A picture of the first screen and of each
   agent's plan under the strip was tried and removed: the strip says it. A
   "Preferred" tag with a Make Preferred button on each agent's page was there
-  before: to change it one had to open an agent. ⇧⇥ under the line is keycaps, as
+  before: to change it one had to open an agent. ⇥ under the line is a keycap, as
   keys are drawn everywhere. Then the list, one row per agent: face, short name (the
   strip's; the full one stays on its page),
   one line of what a new chat would use (or why it can't), its switch.
@@ -1978,17 +2026,17 @@ Codex's own is still never offered (*Adapter facts*).
 ## The mascot
 
 - A ray-marched plush solid (`MascotShaders.metal`): six outlines (`MascotShape`,
-  stored as `bloom`, `capsule`, `daisy`, `hex`, `orb`, `triangle`, named in Ukrainian in
-  every language: Malva, Kovbaska, Halushka, Haika, Pampuh, Vushko), stuffed by a
+  stored as `bloom`, `capsule`, `daisy`, `hex`, `orb`, `triangle`, by the same names in
+  every language: Romashka, Kovbaska, Halushka, Boltyk, Pampuh, Onigiri), stuffed by a
   harmonic-distance field computed once per outline; eyes and smile are black
   plugs set into the cloth; matte soft-touch lighting in Oklab under a written
-  studio of four softboxes; finishes velvet and fur.
-- Six gradients (`MascotPalette`), written in OKLCH and mixed in Oklab; `lagoon` and
-  `slate` are the stored ids of Mist and Lilac. Retired ids still load.
+  studio of four softboxes; finishes Smooth and Fluffy (stored as `velvet`, `fur`).
+- Six gradients (`MascotPalette`), written in OKLCH and mixed in Oklab: Sunrise, Citrus, Candy,
+  Paprika, Blueberry, Grape, stored as `daybreak`, `citrus`, `candy`, `ember`, `lagoon`, `slate`. Retired ids still load.
 - **Every agent wears its own face**, chosen on its page in Settings › Agents; no two alike
   (`MascotRoster`). Stored as names in `boltty.mascotByProvider`. Where no agent
   speaks, the preferred agent's face is used; Boltty has no face of its own,
-  but in the first-run film (the hexagon in Daybreak).
+  but in the first-run film (the hexagon in Sunrise).
 - One `MTKView` per face, one shared pipeline, drawn on demand from the shared
   60 Hz `MascotClock` timer (a display link measured worse). A face at rest (no
   action, no wake, pointer still) draws every other tick: at 60 the panel's face
@@ -2041,10 +2089,10 @@ Codex's own is still never offered (*Adapter facts*).
   glows, the stars, written in OKLCH, tinted toward the face's light at their
   own lightness) is tinted in Oklab and added in linear light, as light adds,
   then goes under the ceiling and darkens at the top by lightness alone. A sky between two hues opposite each other has a colour standing
-  between them (Daybreak's violet, with rose cloud light): blue straight into
+  between them (Sunrise's violet, with rose cloud light): blue straight into
   orange mixed through grey. Space is a night of that sky: the
   ramp from a soft light in the middle (the middle tone, warmed a little by
-  the glow: dark orange read as mud on Daybreak) to zenith at the edges, its shape loosened by drifting noise, at a lightness of
+  the glow: dark orange read as mud on Sunrise) to zenith at the edges, its shape loosened by drifting noise, at a lightness of
   about 0.1 and a fifth of its chroma, so the colour is seen to change, quietly
   (a near-black field with one blurred glow in a corner read as a stain; the
   same field coloured from that corner, as too loud), and stars in four depths: gathered in loose drifts, mostly faint, white,

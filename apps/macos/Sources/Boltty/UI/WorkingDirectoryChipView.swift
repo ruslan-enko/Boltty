@@ -135,6 +135,7 @@ final class WorkingDirectoryChipView: PaletteIconButton {
       nameLabel.stringValue = name
       nameLabel.isHidden = false
       restingBackground = AgentPaletteMetrics.folderChipFill
+      keyboardTargetFill = PaletteInk.selectedFill
       hoverBackground = AgentPaletteMetrics.folderChipFill
       disabledTint = ComposerControlGroup.restingInk
     } else {

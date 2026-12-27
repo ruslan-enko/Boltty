@@ -27,6 +27,31 @@ enum ForkInMenu {
     return item
   }
 
+  static let checkTitle = String(localized: "Check With")
+
+  static func check(by agents: [AgentId], choose: @escaping (AgentId) -> Void) -> NSMenuItem? {
+    guard let first = agents.first else { return nil }
+    guard agents.count > 1 else {
+      let item = WorkingDirectoryMenuItem(title: String(localized: "Check with \(first.shortDisplayName)")) { choose(first) }
+      item.image = face(of: first)
+      return item
+    }
+    let item = NSMenuItem(title: checkTitle, action: nil, keyEquivalent: "")
+    item.submenu = checkers(agents, choose: choose)
+    return item
+  }
+
+  static func checkers(_ agents: [AgentId], choose: @escaping (AgentId) -> Void) -> NSMenu {
+    let menu = NSMenu(title: checkTitle)
+    menu.autoenablesItems = false
+    for agent in agents {
+      let row = WorkingDirectoryMenuItem(title: agent.shortDisplayName) { choose(agent) }
+      row.image = face(of: agent)
+      menu.addItem(row)
+    }
+    return menu
+  }
+
   static func face(of agent: AgentId) -> NSImage? {
     guard let face = MascotSnapshotCache.image(MascotLook.face(for: agent), size: faceSide, scale: 2)
     else { return nil }

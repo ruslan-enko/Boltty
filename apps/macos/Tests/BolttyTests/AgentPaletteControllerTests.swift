@@ -221,7 +221,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertTrue(controller.window === panel)
   }
 
-  func testShiftTabChoosesTheAgentANewPromptStartsOn() throws {
+  func testTabChoosesTheAgentANewPromptStartsOn() throws {
     let (_, controller, conversations) = makeController()
     conversations.launchable = [AgentId.claude.rawValue, AgentId.codex.rawValue]
     conversations.plannedProvider = AgentId.claude.rawValue
@@ -231,7 +231,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(view.agentForNewPrompt, .claude)
     XCTAssertEqual(view.mascotPaletteIDForTesting, MascotPalette.face(for: .claude).id)
 
-    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:))))
+    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertTab(_:))))
     XCTAssertEqual(view.agentForNewPrompt, .codex)
     XCTAssertEqual(view.mascotPaletteIDForTesting, MascotPalette.face(for: .codex).id)
 
@@ -240,18 +240,18 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(conversations.startedIdentities.last?.providerID, AgentId.codex.rawValue)
   }
 
-  func testShiftTabWalksTheAgentsAndReopeningStartsOnThePreferredOne() throws {
+  func testTabWalksTheAgentsAndReopeningStartsOnThePreferredOne() throws {
     let (_, controller, conversations) = makeController()
     conversations.launchable = [AgentId.claude.rawValue, AgentId.codex.rawValue, AgentId.grok.rawValue]
     conversations.plannedProvider = AgentId.codex.rawValue
     controller.show()
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
-    let backtab = #selector(NSResponder.insertBacktab(_:))
-    XCTAssertTrue(view.textView(view.field, doCommandBy: backtab))
+    let tab = #selector(NSResponder.insertTab(_:))
+    XCTAssertTrue(view.textView(view.field, doCommandBy: tab))
     XCTAssertEqual(view.agentForNewPrompt, .grok)
-    XCTAssertTrue(view.textView(view.field, doCommandBy: backtab))
+    XCTAssertTrue(view.textView(view.field, doCommandBy: tab))
     XCTAssertEqual(view.agentForNewPrompt, .claude)
-    XCTAssertTrue(view.textView(view.field, doCommandBy: backtab))
+    XCTAssertTrue(view.textView(view.field, doCommandBy: tab))
     XCTAssertEqual(view.agentForNewPrompt, .codex)
 
     controller.hide()
@@ -264,8 +264,8 @@ final class AgentPaletteControllerTests: XCTestCase {
     controller.hide()
     controller.show()
     view.field.insertPlainText("hi")
-    XCTAssertTrue(view.textView(view.field, doCommandBy: backtab))
-    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertTab(_:))))
+    XCTAssertTrue(view.textView(view.field, doCommandBy: tab))
+    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:))))
     XCTAssertEqual(view.agentForNewPrompt, .codex)
     XCTAssertEqual(view.field.string, "hi")
   }

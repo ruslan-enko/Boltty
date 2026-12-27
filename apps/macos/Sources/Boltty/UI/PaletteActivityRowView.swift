@@ -370,6 +370,15 @@ final class PaletteStepPictureView: NSView {
   }
 }
 
+extension PaletteStepPictureView: KeyStopping {
+  var keyStops: [KeyStop] {
+    [KeyStop(self, menu: { [weak self] in
+      guard let self, let url = self.url else { return nil }
+      return FileActions.menu(for: url) { _ = self.accessibilityPerformPress() }
+    })]
+  }
+}
+
 final class PaletteActivityGroupView: NSView {
   typealias M = AgentPaletteMetrics
 

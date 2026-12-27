@@ -130,6 +130,12 @@ struct DeckPlan: Equatable {
     return Self.orderMessage(step, after: previous)
   }
 
+  func neighbour(of step: String, by delta: Int) -> String? {
+    let steps = shown.filter { !dropped.contains($0) }
+    guard let place = steps.firstIndex(of: step), steps.indices.contains(place + delta) else { return nil }
+    return steps[place + delta]
+  }
+
   mutating func note(_ words: String, on step: String, delivered: Bool) -> String? {
     let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, order.contains(step) else { return nil }

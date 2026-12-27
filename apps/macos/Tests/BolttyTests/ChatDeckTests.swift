@@ -39,6 +39,14 @@ final class ChatDeckTests: XCTestCase {
     XCTAssertEqual(plan.order.last, "Run the tests again")
   }
 
+  func testAStepMovedByTheKeysSkipsWhatWasDropped() {
+    var plan = DeckPlan(steps: steps)
+    XCTAssertEqual(plan.neighbour(of: "Edit the row view", by: 1), "Run the tests again")
+    XCTAssertNil(plan.neighbour(of: "Edit the row view", by: -1))
+    _ = plan.drop("Run the tests again")
+    XCTAssertEqual(plan.neighbour(of: "Edit the row view", by: 1), "Update the snapshot tests")
+  }
+
   func testANoteSaysWhichStepItIsForAndWhetherItWent() {
     var plan = DeckPlan(steps: steps)
     XCTAssertEqual(

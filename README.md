@@ -30,7 +30,7 @@ already on your Mac. It has no model or account of its own.
 ## What it does
 
 - **Ask from anywhere.** Close the panel right away and the agent keeps working.
-  ↓ shows your chats, ⇧Tab picks another agent. Over Finder it starts in the open
+  ↓ shows your chats, Tab picks another agent. Over Finder it starts in the open
   folder with the selected files.
 - **Ask about your screen.** Open the panel, drag across something and ask out
   loud. The answer comes in a small chat beside it, and the agent can point, draw
@@ -43,6 +43,9 @@ already on your Mac. It has no model or account of its own.
   is done or needs you: allow a command or answer a short question right there. It
   steps aside when you go to the menu bar, and one switch turns it off. Boltty shows
   how much of each plan is left, too.
+- **Have one agent check another.** When Claude Code has changed files, Codex can look
+  the work over without touching it, and one press sends what it found back to be
+  fixed.
 - **You have the last word.** Boltty asks before a command or an edit, unless you
   choose a mode that doesn't.
 
@@ -70,9 +73,11 @@ an agent for you, and tells you when a new version of itself is out.
 |---|---|
 | Open or hide the panel | `⌥Space` |
 | Ask about the screen | open the panel, drag an area, speak |
-| Switch the agent | `⇧Tab` |
+| Switch the agent | `Tab` |
 | Recent chats / what you asked | `↓` / `↑` |
 | Stop the agent | `⌘.` |
+| Everything you can do here | `⌘K` |
+| Walk the panel without the mouse | `⇧Tab` (`Tab` in a chat), arrows, `Return` |
 | Add to what it's doing / queue | `⌘Return` / `Return` |
 
 `⌘Q` puts Boltty away and keeps the agents running; **Quit Boltty** in the menu

@@ -314,11 +314,10 @@ struct AgentsSettingsPage: View {
             SettingsNote(NewChatsPicker.note(model))
             HStack(spacing: 6) {
               SettingsNote(String(localized: "Pick an agent for one chat on the first screen"))
-              Keycap(key: "⇧", side: 18)
               Keycap(key: "⇥", side: 18)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(String(localized: "Shift-Tab on the first screen picks an agent for one chat."))
+            .accessibilityLabel(String(localized: "Tab on the first screen picks an agent for one chat."))
           }
         }
       }

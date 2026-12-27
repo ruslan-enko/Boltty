@@ -4,6 +4,7 @@ import Foundation
 struct ChatOffers: Equatable {
   var forks = false
   var forkAgents: [AgentId] = []
+  var checkers: [AgentId] = []
   var branches = false
   var steers = false
   var isPinned = false
@@ -63,6 +64,8 @@ protocol BolttyAIConversations: AnyObject {
   func resume(_ id: UUID, at date: Date?)
   func branch(_ id: UUID, before questionID: String) -> UUID?
   func sideChat(_ id: UUID, after messageID: String, quoting quote: String) -> UUID?
+  func check(_ id: UUID, with providerID: String) -> UUID?
+  func fixChecked(_ checkID: UUID) -> UUID?
 
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error>
   func undoChanges(_ id: UUID, from questionID: String) async -> String?
@@ -150,7 +153,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   func offers(_ id: UUID) -> ChatOffers {
     guard store.conversation(id: id) != nil else { return ChatOffers() }
     return ChatOffers(
-      forks: canFork(id), forkAgents: forkAgents(for: id), branches: engine.canBranch(id),
+      forks: canFork(id), forkAgents: forkAgents(for: id), checkers: checkers(for: id), branches: engine.canBranch(id),
       steers: canSteer(id), isPinned: isPinned(id), pins: canPin(id), deletes: true,
       compacts: canCompact(id), movesFolder: canChangeWorkingDirectory(of: id))
   }
@@ -214,7 +217,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     let transcript = store.transcript(id: id)
     let agent = AgentId(rawValue: conversation.providerID)?.displayName ?? conversation.providerID
     return ChatMarkdown.text(
-      title: ChatTitle.forRow(conversation, transcript: transcript), agent: agent, messages: transcript.messages)
+      title: ChatTitle.forRow(conversation, transcript: transcript), agent: agent, messages: WorkCheckVerdict.without(transcript.messages))
   }
 
   func sessionTranscripts() -> [UUID: ConversationTranscript] {
@@ -473,6 +476,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     }
     messages = LiftedRequests.lift(messages, files: conversation.sentFiles, in: id)
     if conversation.isAskBoltty { messages = Self.withAnswers(messages) }
+    if conversation.check != nil { messages = WorkCheckVerdict.without(messages) }
     if let open = transcript.openInteraction, case let .plan(plan) = open.kind,
        let bubble = Self.planBubble(plan, id: open.id, unless: messages) {
       messages.append(bubble)
@@ -519,7 +523,9 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       folder: conversation.workingDirectory,
       note: engine.notes[id],
       backgroundWork: engine.backgroundWork[id] ?? [],
-      canStopBackgroundWork: engine.canStopBackgroundWork(id)
+      canStopBackgroundWork: engine.canStopBackgroundWork(id),
+      checkers: checkers(for: id),
+      check: checkReport(of: id)
     )
   }
 

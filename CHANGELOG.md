@@ -4,6 +4,21 @@ What changed from release to release. The newest is at the top.
 
 ## Unreleased
 
+- Tab picks the next agent on the first screen and in the chat beside an area; ⇧Tab did before.
+- Everything in the panel can be reached without the mouse. In a chat and in the list Tab goes
+  round it, on the first screen ⇧Tab does. The arrows walk
+  the chat's buttons, links, files and steps, Return or Space presses, Escape goes back to your
+  words. Page Up and Page Down scroll the chat.
+- ⌘K begins with what is chosen: a link, a file, a step of the plan, the answer. Ask About the
+  Screen… is there too, with a list of your windows.
+- One agent can check another's work. The eye under an answer that changed files, or Check With in
+  its menu, gives the turn to another agent, which reads and changes nothing. Its verdict
+  stands at the end of your chat, and one press sends the problems back to be fixed.
+- ⌘⌫ deletes the chosen chat in the list and ⌘Z brings it back. ⇧⌘C copies the last answer.
+- Return presses the bright button on a failure's card.
+- A list that opens under a resting pointer no longer takes the choice from the first row.
+- In Settings and setup, segments take the arrow keys and tiles take Space.
+
 - What a chat tells you is a card with one colour, dark on the dark theme and white on the light one: a permission, a
   question, a plan, a failure, a used-up limit, a queued message, work in the background. Most
   are one line with their buttons beside the words.
@@ -57,7 +72,8 @@ What changed from release to release. The newest is at the top.
   you give the agent another face.
 - A chosen icon is worn everywhere: the Dock, Finder, Spotlight and, after you next log
   in, notifications. It follows the Mac's icon style, clear and tinted too.
-- The faces' shapes have new names: Halushka, Malva, Kovbaska, Pampuh, Vushko and Haika.
+- The faces have new names. Shapes: Romashka, Kovbaska, Halushka, Boltyk, Pampuh and Onigiri.
+  Gradients: Sunrise, Citrus, Candy, Paprika, Blueberry and Grape. Finishes: Smooth and Fluffy.
 - On Auto, the panel follows the Mac as it turns dark or light: no bright line along its
   top and foot, and no light boxes under white words in permission and failure cards.
 

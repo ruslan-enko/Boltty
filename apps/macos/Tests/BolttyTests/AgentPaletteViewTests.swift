@@ -416,7 +416,7 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(submitted?.typedText, "Fix only the first issue.")
   }
 
-  func testTabIsInertAndShiftTabWalksPermissionModesOnTheCard() {
+  func testTabWalksAChatAndShiftTabWalksPermissionModesFromTheWords() {
     let view = makeScreenSizedView(targets: [.claude, .codex])
     var permissionSteps = 0
     view.onCyclePermissionMode = { permissionSteps += 1 }
@@ -430,8 +430,11 @@ final class AgentPaletteViewTests: XCTestCase {
       )
     )
 
-    XCTAssertFalse(view.textView(view.field, doCommandBy: #selector(NSResponder.insertTab(_:))))
     XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:))))
+    XCTAssertEqual(permissionSteps, 1)
+    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertTab(_:))))
+    XCTAssertEqual(view.field.string, "", "Tab never types into the reply")
+    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.cancelOperation(_:))))
     XCTAssertEqual(permissionSteps, 1)
     XCTAssertEqual(view.agentForNewPrompt, .claude, "the agent did not move")
     XCTAssertTrue(view.isAddressingForTesting)
@@ -567,7 +570,7 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertNotNil(view.field.trailingHintFrame, "a short prompt leaves it room")
 
     XCTAssertTrue(
-      view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:)))
+      view.textView(view.field, doCommandBy: #selector(NSResponder.insertTab(_:)))
     )
     XCTAssertEqual(view.trailingHintForTesting, ["Ask Claude ↵"])
 
@@ -1141,11 +1144,11 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertFalse(view.isResultsExpandedForTesting)
   }
 
-  func testTabWalksTheFolderThenTheMicrophoneThenTheText() {
+  func testShiftTabWalksTheFolderThenTheMicrophoneThenTheText() {
     let view = makeView(targets: [.claude, .codex])
     view.setWorkingDirectory(.forNewPrompt(path: "/tmp/repo"))
     view.field.insertPlainText("hi")
-    let tab = #selector(NSResponder.insertTab(_:))
+    let backtab = #selector(NSResponder.insertBacktab(_:))
     let folder = view.workingDirectoryChipForTesting
     let mic = view.micButtonForTesting
 
@@ -1153,22 +1156,22 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertFalse(mic.isKeyboardTarget)
     XCTAssertFalse(view.field.suppressesCaret)
 
-    XCTAssertTrue(view.textView(view.field, doCommandBy: tab))
-    XCTAssertEqual(view.agentForNewPrompt, .claude, "Tab does not change the agent")
+    XCTAssertTrue(view.textView(view.field, doCommandBy: backtab))
+    XCTAssertEqual(view.agentForNewPrompt, .claude, "Shift-Tab does not change the agent")
     XCTAssertTrue(folder.isKeyboardTarget)
     XCTAssertEqual(folder.contentTintColor, ComposerControlGroup.hoverInk)
     XCTAssertFalse(mic.isKeyboardTarget)
     XCTAssertTrue(view.field.suppressesCaret)
     XCTAssertEqual(view.field.string, "hi")
 
-    XCTAssertTrue(view.textView(view.field, doCommandBy: tab))
+    XCTAssertTrue(view.textView(view.field, doCommandBy: backtab))
     XCTAssertTrue(mic.isKeyboardTarget)
     XCTAssertFalse(folder.isKeyboardTarget)
     XCTAssertEqual(mic.contentTintColor, ComposerControlGroup.hoverInk)
     XCTAssertEqual(folder.contentTintColor, ComposerControlGroup.footInk)
     XCTAssertEqual(view.field.string, "hi")
 
-    XCTAssertTrue(view.textView(view.field, doCommandBy: tab))
+    XCTAssertTrue(view.textView(view.field, doCommandBy: backtab))
     XCTAssertFalse(folder.isKeyboardTarget)
     XCTAssertFalse(mic.isKeyboardTarget)
     XCTAssertFalse(view.field.suppressesCaret)
@@ -1176,14 +1179,14 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(view.field.string, "hi")
   }
 
-  func testShiftTabChangesTheAgentAndLeavesTheIconWhereItIs() {
+  func testTabChangesTheAgentAndLeavesTheIconWhereItIs() {
     let view = makeView(targets: [.claude, .codex, .grok])
     view.setWorkingDirectory(.forNewPrompt(path: "/tmp/repo"))
     view.field.insertPlainText("hi")
-    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertTab(_:))))
+    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:))))
     XCTAssertTrue(view.workingDirectoryChipForTesting.isKeyboardTarget)
 
-    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:))))
+    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertTab(_:))))
     XCTAssertEqual(view.agentForNewPrompt, .codex)
     XCTAssertTrue(view.workingDirectoryChipForTesting.isKeyboardTarget)
     XCTAssertTrue(view.field.suppressesCaret)
@@ -1234,21 +1237,20 @@ final class AgentPaletteViewTests: XCTestCase {
     XCTAssertEqual(submitted?.typedText, "review this")
   }
 
-  func testOneAgentConsumesTabAndShiftTab() {
+  func testWithOneAgentTabAndShiftTabWalkTheControlsBothWays() {
     let view = makeView(targets: [.claude])
     view.field.insertPlainText("hi")
 
-    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:))))
-    XCTAssertEqual(view.agentForNewPrompt, .claude)
-    XCTAssertEqual(view.field.string, "hi")
-
     XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertTab(_:))))
     XCTAssertTrue(view.micButtonForTesting.isKeyboardTarget)
+    XCTAssertTrue(view.textView(view.field, doCommandBy: #selector(NSResponder.insertBacktab(_:))))
+    XCTAssertFalse(view.micButtonForTesting.isKeyboardTarget)
+    XCTAssertFalse(view.field.suppressesCaret)
     XCTAssertEqual(view.agentForNewPrompt, .claude)
     XCTAssertEqual(view.field.string, "hi")
   }
 
-  func testTabIsInertWhileSearching() {
+  func testTabInTheListChangesNoAgentAndTypesNothing() {
     let view = makeView(targets: [.claude, .codex])
     view.setSessions([.row("claude", .claude)], activeSessionID: nil)
     view.openSwitcher()

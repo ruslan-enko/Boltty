@@ -468,3 +468,7 @@ final class HistorySwitch: NSView {
     NSCursor.pointingHand.set()
   }
 }
+
+extension HistorySwitch: KeyStopping {
+  var keyStops: [KeyStop] { [KeyStop(self)] }
+}

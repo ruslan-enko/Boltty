@@ -318,6 +318,7 @@ final class ComposerSuggestionList: NSView {
     ])
     content.clipsToBounds = true
     rowsClip.clipsToBounds = true
+    rowsClip.wantsLayer = true
     content.addSubview(rowsClip)
     content.onLayout = { [weak self] in self?.placeRows() }
     setAccessibilityRole(.list)
@@ -361,7 +362,7 @@ final class ComposerSuggestionList: NSView {
       }
       lastSection = suggestion.section
       let row = ComposerSuggestionRowView(suggestion)
-      row.onHover = { [weak self] in self?.choose(index, reveal: false) }
+      row.onHover = { [weak self] in self?.pointerCame(to: index) }
       row.onClick = { [weak self] in
         guard let self, self.enabled[index] else { return NSSound.beep() }
         self.onPick?(index)
@@ -373,6 +374,7 @@ final class ComposerSuggestionList: NSView {
     }
     contentHeight = y
     offset = 0
+    stillPointer = pointer()
     choose(title.flatMap(titles.firstIndex(of:)) ?? firstEnabled(from: 0, step: 1), reveal: true)
     content.needsLayout = true
   }
@@ -387,8 +389,19 @@ final class ComposerSuggestionList: NSView {
     return start
   }
 
+  var pointer: () -> NSPoint = { NSEvent.mouseLocation }
+  private var stillPointer: NSPoint?
+
+  private func pointerCame(to index: Int) {
+    let now = pointer()
+    if let still = stillPointer, hypot(now.x - still.x, now.y - still.y) < AgentPaletteMetrics.pointerStillness { return }
+    stillPointer = nil
+    choose(index, reveal: false)
+  }
+
   func move(by step: Int) {
     guard !rows.isEmpty else { return }
+    stillPointer = pointer()
     choose(firstEnabled(from: (chosenIndex + step + rows.count) % rows.count, step: step), reveal: true)
   }
 
@@ -400,15 +413,17 @@ final class ComposerSuggestionList: NSView {
           let item = layoutItems.first(where: { $0.view === rows[index] }) else { return }
     let visible = content.bounds.height - footerHeight
     guard visible > 0 else { return }
+    let fade = AgentPaletteMetrics.mentionEdgeFade
     var top = item.y
     if let header = layoutItems.firstIndex(where: { $0.view === rows[index] }), header > 0,
        layoutItems[header - 1].view is NSTextField {
       top = layoutItems[header - 1].y
     }
+    let room = visible - AgentPaletteMetrics.mentionInset * 2
     if top < offset + AgentPaletteMetrics.mentionInset {
-      offset = max(0, top)
-    } else if item.y + item.height > offset + visible - AgentPaletteMetrics.mentionInset * 2 {
-      offset = item.y + item.height - visible + AgentPaletteMetrics.mentionInset * 2
+      offset = max(0, top - fade)
+    } else if item.y + item.height > offset + room - fade {
+      offset = min(max(0, contentHeight - room), item.y + item.height - room + fade)
     }
     placeRows()
   }
@@ -428,6 +443,29 @@ final class ComposerSuggestionList: NSView {
     return frame.intersects(bounds) ? frame : nil
   }
 
+  private let edges = CAGradientLayer()
+
+  private func fadeEdges() {
+    let height = rowsClip.bounds.height, inset = AgentPaletteMetrics.mentionInset, fade = AgentPaletteMetrics.mentionEdgeFade
+    let isCut = (top: offset > 0.5, foot: contentHeight - offset > height - inset * 2 + 0.5)
+    guard height > fade * 2, isCut.top || isCut.foot else {
+      rowsClip.layer?.mask = nil
+      return
+    }
+    var stops: [(y: CGFloat, alpha: CGFloat)] = isCut.top ? ScrollEdgeFade.ramp(from: 0, to: fade, alpha: 0, 1) : [(0, 1)]
+    stops += isCut.foot ? ScrollEdgeFade.ramp(from: height - fade, to: height, alpha: 1, 0) : [(height, 1)]
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    let flipped = rowsClip.layer?.contentsAreFlipped() ?? true
+    edges.startPoint = CGPoint(x: 0.5, y: flipped ? 0 : 1)
+    edges.endPoint = CGPoint(x: 0.5, y: flipped ? 1 : 0)
+    edges.frame = rowsClip.bounds
+    edges.colors = stops.map { NSColor.black.withAlphaComponent($0.alpha).cgColor }
+    edges.locations = stops.map { NSNumber(value: Double(min(1, max(0, $0.y / height)))) }
+    rowsClip.layer?.mask = edges
+    CATransaction.commit()
+  }
+
   private func placeRows() {
     let inset = AgentPaletteMetrics.mentionInset
     let rowsBottom = content.bounds.height - footerHeight
@@ -437,8 +475,8 @@ final class ComposerSuggestionList: NSView {
         x: inset + AgentPaletteMetrics.mentionRowPadding, y: rowsBottom,
         width: content.bounds.width - (inset + AgentPaletteMetrics.mentionRowPadding) * 2, height: footerHeight)
     }
+    fadeEdges()
     for item in layoutItems {
-
       if item.view is NSTextField {
         item.view.frame = NSRect(
           x: inset + AgentPaletteMetrics.mentionRowPadding, y: inset + item.y - offset + AgentPaletteMetrics.mentionHeaderInk,
@@ -461,7 +499,7 @@ private final class FlippedRowsView: NSView {
   }
 }
 
-private final class ComposerSuggestionRowView: NSView {
+final class ComposerSuggestionRowView: NSView {
   var onHover: (() -> Void)?
   var onClick: (() -> Void)?
   var isChosen = false {

@@ -833,6 +833,38 @@ final class BolttyAIFailureCardTests: XCTestCase {
     )
   }
 
+  func testAChatOpenedWithItsWorkCheckedShowsTheCheckAtOnce() throws {
+    let card = BolttyAIPreviewCard()
+    let window = KeyablePanel(
+      contentRect: NSRect(x: 0, y: 0, width: 584, height: 680),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = card
+    window.makeKeyAndOrderFront(nil)
+    addTeardownBlock { MainActor.assumeIsolated { window.close() } }
+    var preview = BolttyAISessionPreview(
+      id: UUID(), title: "Chat", agent: .claude, state: .finished, body: "", messages: SceneTurn.messages)
+    preview.check = WorkCheckReport(
+      check: UUID(), source: preview.id, checker: .codex, author: .claude, state: .problems(2))
+    card.apply(preview)
+
+    let check = try XCTUnwrap(SceneViews.first(PaletteWorkCheckView.self, in: card))
+    XCTAssertFalse(check.isHiddenOrHasHiddenAncestor)
+    XCTAssertEqual(check.alphaValue, 1)
+    XCTAssertTrue(check.layer?.animationKeys()?.contains("opacity") != true, "nothing is left to run")
+  }
+
+  func testReturnMeantForTheFailedWordsDoesNotRetryAtOnce() {
+    let card = card(failedPreview(retryPrompt: "Try this"))
+    var retried = 0
+    card.onAction = { if case .retry = $0 { retried += 1 } }
+    XCTAssertTrue(card.failureTakesReturn)
+    card.failureCardForTesting.pressLit()
+    XCTAssertEqual(retried, 0, "it has only just come")
+    card.failureCardForTesting.pressLit(now: Date().addingTimeInterval(1))
+    XCTAssertEqual(retried, 1)
+  }
+
   func testTheCLIsOwnWordsStandUnderTheSentence() {
     let failure = card(failedPreview()).failureCardForTesting
 

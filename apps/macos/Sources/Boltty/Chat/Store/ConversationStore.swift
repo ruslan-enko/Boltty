@@ -214,6 +214,11 @@ final class ConversationStore: ObservableObject {
     saveIndexNow()
   }
 
+  func setCheck(_ check: WorkCheck, for id: UUID) {
+    updateWithoutTouching(id) { $0.check = check }
+    saveIndexNow()
+  }
+
   func forgetSentRequests() {
     guard !sentRequests.isEmpty else { return }
     sentRequests = []

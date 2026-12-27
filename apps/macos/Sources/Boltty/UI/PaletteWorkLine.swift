@@ -115,6 +115,20 @@ final class PaletteWorkLine: NSView {
   }
 }
 
+extension PaletteWorkLine: KeyStopping {
+  var looksInside: Bool { false }
+
+  var keyStops: [KeyStop] {
+    guard button.isEnabled else { return [] }
+    return [KeyStop(self, label: button.accessibilityLabel(), area: { [weak self] in
+      guard let self else { return .zero }
+      let start = self.glyph.isHidden && self.spinner.isHidden ? self.words.frame.minX + M.labelBleed : self.glyph.frame.minX
+      let end = self.chevron.isHidden ? max(self.words.frame.maxX, self.fact.frame.maxX) : self.chevron.frame.maxX
+      return NSRect(x: start, y: M.keyMarkOutset / 2, width: end - start, height: self.bounds.height - M.keyMarkOutset)
+    }, press: { [weak self] in self?.pressed() })]
+  }
+}
+
 final class PaletteChevronView: NSView {
   var isOpen = false {
     didSet { if isOpen != oldValue { turn() } }

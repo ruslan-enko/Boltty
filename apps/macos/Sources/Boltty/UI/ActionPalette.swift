@@ -85,6 +85,7 @@ final class ActionPalette: NSObject, NSTextFieldDelegate {
       }
     }
     host.window?.makeFirstResponder(search)
+    wearCaret()
   }
 
   func close() {
@@ -99,7 +100,12 @@ final class ActionPalette: NSObject, NSTextFieldDelegate {
     guard let page = pages.last else { return }
     search.stringValue = ""
     search.placeholderString = page.title
+    wearCaret()
     filter()
+  }
+
+  private func wearCaret() {
+    (search.currentEditor() as? NSTextView)?.insertionPointColor = AgentPaletteView.promptTypingTextColor
   }
 
   private func filter() {
@@ -221,6 +227,12 @@ enum MenuActions {
     return found
   }
 
+  static func small(_ icon: NSImage) -> NSImage? {
+    let copy = icon.copy() as? NSImage
+    copy?.size = NSSize(width: AgentPaletteMetrics.mentionIconSide, height: AgentPaletteMetrics.mentionIconSide)
+    return copy
+  }
+
   static func keys(of item: NSMenuItem) -> String? {
     guard !item.keyEquivalent.isEmpty else { return nil }
     let mask = item.keyEquivalentModifierMask
@@ -229,6 +241,6 @@ enum MenuActions {
     if mask.contains(.option) { keys += "⌥" }
     if mask.contains(.shift) { keys += "⇧" }
     if mask.contains(.command) { keys += "⌘" }
-    return keys + item.keyEquivalent.uppercased()
+    return keys + (item.keyEquivalent == "\u{8}" ? "⌫" : item.keyEquivalent.uppercased())
   }
 }

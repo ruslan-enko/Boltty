@@ -69,7 +69,7 @@ enum KeyCapPart: Equatable {
 enum BuiltInKeyCatalog {
   static func sections(launchChord: String?, agents: Int = AgentHistory.tabOrder.count) -> [BuiltInKeySection] {
     let choices = agents > 1
-    return everySection(launchChord: launchChord).map { section in
+    return everySection(launchChord: launchChord, choices: choices).map { section in
       BuiltInKeySection(
         title: section.title,
         place: section.place,
@@ -77,7 +77,7 @@ enum BuiltInKeyCatalog {
     }
   }
 
-  private static func everySection(launchChord: String?) -> [BuiltInKeySection] {
+  private static func everySection(launchChord: String?, choices: Bool) -> [BuiltInKeySection] {
     [
       BuiltInKeySection(title: String(localized: "Boltty AI"), keys: [
         BuiltInKey(
@@ -89,11 +89,12 @@ enum BuiltInKeyCatalog {
         ),
         BuiltInKey(id: "start", title: String(localized: "Start a chat"), keys: "↩", detail: nil),
         BuiltInKey(id: "newline", title: String(localized: "New line"), keys: String(localized: "⇧↩ or ⌥↩"), detail: nil, choices: ["⇧↩", "⌥↩"]),
-        BuiltInKey(id: "agent", title: String(localized: "Choose the agent"), keys: "⇧⇥", detail: nil),
+        BuiltInKey(id: "agent", title: String(localized: "Choose the agent"), keys: "⇥", detail: nil),
         BuiltInKey(
-          id: "controls", title: String(localized: "Folder, then microphone"), keys: "⇥",
+          id: "controls", title: String(localized: "Move between the controls"), keys: choices ? "⇧⇥" : "⇥",
           detail: String(localized: "Space presses the one chosen; a letter goes back to the words")
         ),
+        BuiltInKey(id: "actions", title: String(localized: "Everything you can do here"), keys: ChatChord.actions.display, detail: nil),
         BuiltInKey(id: "list", title: String(localized: "Open the chat list"), keys: "↓", detail: nil),
         BuiltInKey(
           id: "earlier", title: String(localized: "Earlier requests"), keys: "↑ ↓",
@@ -139,6 +140,14 @@ enum BuiltInKeyCatalog {
           id: "listSwitch", title: String(localized: "Pause or resume the automation"), keys: "Space",
           detail: String(localized: "While the search field is empty")
         ),
+        BuiltInKey(
+          id: "listControls", title: String(localized: "The row's buttons, then the list's"), keys: "⇥",
+          detail: String(localized: "Space presses the one chosen; a letter goes back to the words")
+        ),
+        BuiltInKey(
+          id: "listDelete", title: String(localized: "Delete the chat"), keys: "⌘⌫",
+          detail: String(localized: "⌘Z brings it back while Undo Delete is shown")
+        ),
         BuiltInKey(id: "listNew", title: String(localized: "New chat"), keys: PanelChord.newChat.display, detail: nil),
         BuiltInKey(id: "listBack", title: String(localized: "Back"), keys: "Esc", detail: nil),
       ]),
@@ -156,6 +165,15 @@ enum BuiltInKeyCatalog {
           id: "showWork", title: String(localized: "Show what the agent is doing"), keys: PanelChord.showWork.display,
           detail: String(localized: "Opens the working line to its steps, and closes it again")
         ),
+        BuiltInKey(
+          id: "chatWalk", title: String(localized: "Move to what the chat holds"), keys: "⇥",
+          detail: String(localized: "↑ ↓ ← → move between buttons, links and files, ↩ or Space presses, Esc goes back to your words")
+        ),
+        BuiltInKey(
+          id: "chatScroll", title: String(localized: "Scroll the chat"), keys: "⇞ ⇟",
+          detail: String(localized: "Home and End for its ends, with the field empty")
+        ),
+        BuiltInKey(id: "copyAnswer", title: String(localized: "Copy the last answer"), keys: ChatChord.copyAnswer.display, detail: nil),
         BuiltInKey(
           id: "chatEarlier", title: String(localized: "Earlier requests in this chat"), keys: "↑ ↓",
           detail: String(localized: "↑ with the field empty")
@@ -213,6 +231,10 @@ enum BuiltInKeyCatalog {
           id: "ask", title: String(localized: "Ask about the screen"), keys: String(localized: "Drag"),
           detail: launchChord.map { String(localized: "Open Boltty AI with \($0), drag across an area, and speak") }
             ?? String(localized: "Open Boltty AI, drag across an area, and speak")
+        ),
+        BuiltInKey(
+          id: "askKeys", title: String(localized: "Ask about a window without the mouse"), keys: ChatChord.actions.display,
+          detail: String(localized: "Choose Ask About the Screen…, then the window")
         ),
         BuiltInKey(
           id: "askSend", title: String(localized: "Send the question"), keys: "↩",

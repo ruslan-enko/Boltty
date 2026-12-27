@@ -548,3 +548,11 @@ final class CardAnswerButtons: NSObject {
     }
   }
 }
+
+extension BolttyAIOptionRow: KeyStopping {
+  var keyStops: [KeyStop] { onClick == nil ? [] : [KeyStop(self)] }
+}
+
+extension BolttyAIWellLink: KeyStopping {
+  var keyStops: [KeyStop] { onClick == nil ? [] : [KeyStop(self, label: stringValue)] }
+}
