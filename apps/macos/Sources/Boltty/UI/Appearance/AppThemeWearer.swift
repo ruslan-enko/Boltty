@@ -5,12 +5,13 @@ final class AppThemeWearer {
   static let shared = AppThemeWearer()
 
   private var observations: [NSKeyValueObservation] = []
+  fileprivate let painted = NSHashTable<CALayer>(options: [.weakMemory, .objectPointerPersonality])
 
   func start(defaults: UserDefaults = .standard) {
     wear(AppTheme.chosen(defaults: defaults))
     observations = [
       NSApp.observe(\.effectiveAppearance) { _, _ in
-        MainActor.assumeIsolated { AppThemeWearer.shared.repaintWindows() }
+        MainActor.assumeIsolated { AppThemeWearer.shared.repaint() }
       },
     ]
   }
@@ -25,11 +26,9 @@ final class AppThemeWearer {
     NSApp.appearance = theme.appearance
   }
 
-  /// Heard before the change reaches the views, so the theme is handed down, not read off them.
-  private func repaintWindows() {
-    for window in NSApp.windows {
-      window.contentView?.layer?.repaint(in: window.appearance ?? NSApp.effectiveAppearance)
-    }
+  /// Every painted layer, not a walk of the windows: a card waits outside them until it is needed.
+  private func repaint() {
+    painted.allObjects.forEach { $0.repaint() }
   }
 }
 
@@ -43,27 +42,22 @@ extension CALayer {
 
   /// A layer holds a resolved colour, so the themed one is kept beside it for the next change of theme.
   func paint(_ color: NSColor?, _ place: Paint = .backgroundColor) {
+    AppThemeWearer.shared.painted.add(self)
     setValue(color, forKey: place.kept)
     themedAppearance.performAsCurrentDrawingAppearance {
       setValue(color?.cgColor, forKey: place.rawValue)
     }
   }
 
-  func repaint(in appearance: NSAppearance? = nil) {
+  func repaint() {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    repaintTree(in: appearance ?? themedAppearance)
-    CATransaction.commit()
-  }
-
-  private func repaintTree(in inherited: NSAppearance) {
-    let appearance = (delegate as? NSView)?.appearance ?? inherited
-    appearance.performAsCurrentDrawingAppearance {
+    themedAppearance.performAsCurrentDrawingAppearance {
       for place in Paint.allCases {
         if let color = value(forKey: place.kept) as? NSColor { setValue(color.cgColor, forKey: place.rawValue) }
       }
     }
-    sublayers?.forEach { $0.repaintTree(in: appearance) }
+    CATransaction.commit()
   }
 
   private var themedAppearance: NSAppearance {

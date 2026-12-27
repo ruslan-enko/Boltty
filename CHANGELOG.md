@@ -4,8 +4,8 @@ What changed from release to release. The newest is at the top.
 
 ## Unreleased
 
-- On Auto, a panel that was hidden as the Mac turned dark no longer comes back with a
-  bright line along its top and foot.
+- On Auto, the panel follows the Mac as it turns dark or light: no bright line along its
+  top and foot, and no light boxes under white words in permission and failure cards.
 
 ## 0.28.0
 

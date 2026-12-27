@@ -81,6 +81,20 @@ final class AppThemeTests: XCTestCase {
     }
   }
 
+  func testAViewOutOfTheWindowWhileTheThemeChangesComesBackInTheNewOne() {
+    let defaults = isolatedDefaults()
+    AppThemeWearer.shared.choose(.light, defaults: defaults)
+    AppThemeWearer.shared.start(defaults: defaults)
+    let card = NSView(), well = NSView()
+    card.wantsLayer = true
+    well.wantsLayer = true
+    card.addSubview(well)
+    well.layer?.paint(ink)
+    XCTAssertEqual(white(well.layer?.backgroundColor), 0)
+    AppThemeWearer.shared.choose(.dark, defaults: defaults)
+    XCTAssertEqual(white(well.layer?.backgroundColor), 1)
+  }
+
   private func stale(in layer: CALayer) -> [String] {
     var found: [String] = []
     for place in CALayer.Paint.allCases {
