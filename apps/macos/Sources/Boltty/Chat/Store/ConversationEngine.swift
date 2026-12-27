@@ -179,11 +179,7 @@ final class ConversationEngine: ObservableObject {
     hasStarted = true
     Task { [weak self] in
       guard let self else { return }
-      await registry.probeAll()
-      hasProbed = true
-      await restartOutdatedProcesses()
-      await loadModels()
-      listenToInstalledAgents()
+      await refreshAvailability()
     }
   }
 
@@ -192,8 +188,9 @@ final class ConversationEngine: ObservableObject {
       guard let client = registry.client(for: installation.provider) else { continue }
       let providerID = client.providerID
       guard listening.insert(providerID).inserted else { continue }
+      let events = client.events()
       eventTasks.append(Task { [weak self] in
-        for await envelope in client.events() {
+        for await envelope in events {
           guard let self else { return }
           await handle(envelope.stamped(with: providerID))
         }
@@ -304,7 +301,7 @@ final class ConversationEngine: ObservableObject {
 
   func refreshUsage(force: Bool = false) async {
     let now = Date()
-    let due = Set(registry.ready.map(\.provider.rawValue).filter { providerID in
+    let due = Set(registry.ready.map(\.provider.rawValue).filter(routing.isEnabled).filter { providerID in
       force || usageStale.contains(providerID)
         || usageTriedAt[providerID].map { now.timeIntervalSince($0) >= Self.usageRefreshInterval } ?? true
     })
@@ -339,7 +336,8 @@ final class ConversationEngine: ObservableObject {
   }
 
   func awaitsUsage(providerID: String) -> Bool {
-    guard !usageAnswered.contains(providerID), usageByProvider[providerID] == nil,
+    guard routing.isEnabled(providerID),
+          !usageAnswered.contains(providerID), usageByProvider[providerID] == nil,
           let installation = registry.installations.first(where: { $0.provider.rawValue == providerID })
     else { return false }
     return installation.isReady && installation.capabilities.contains(.usageLimits)
@@ -387,10 +385,11 @@ final class ConversationEngine: ObservableObject {
 
   func refreshAvailability() async {
     await registry.probeAll()
+    // Before a turn can start: an adapter drops what its CLI says while nobody listens.
+    listenToInstalledAgents()
     hasProbed = true
     await restartOutdatedProcesses()
     await loadModels()
-    listenToInstalledAgents()
   }
 
   func shutdown() async {

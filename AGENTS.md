@@ -56,7 +56,8 @@ that process go with it. Codex's app-server goes 10 minutes after its last threa
 unsubscribed (a thread with a background terminal running stays), the ACP processes (Grok, Antigravity) 10 minutes after the last turn
 (`idleExitDelay`); a reload puts the session's mode back. Plan limits are read at most
 every 5 minutes per agent, and that agent's again after its turn ends (`usageRefreshInterval`,
-`usageStale`): read all at once, every turn of one ran Antigravity's 4 s `/usage`.
+`usageStale`): read all at once, every turn of one ran Antigravity's 4 s `/usage`. An agent
+switched off is not asked, and is as it is switched on.
 
 **What each agent can do is declared, not assumed.** `AgentCapabilities` is
 what the UI reads. A model menu, a permission card, an attach button and a stop
@@ -989,6 +990,10 @@ The loop that must keep working:
   A signed-out agent offers **Copy Command** (its `signInCommand`, "Copied" for 1.2 s) in
   Retry's place, since signing in is the person's, in a terminal.
   Retry takes the card away as it is pressed; it comes back if no turn starts within 3 s.
+  **Words that never reached the agent go back into the composer** (`takeUnsentDraft`,
+  `takeBackUnsentWords`), as the cards they were, before anything typed since, and once no other
+  agent takes them; never in Ask Boltty. Retry stays, and takes them out of the composer only
+  while it holds nothing else.
 - **An error's mark says how bad it is** (`PaletteNoticeView.Look`, `AgentFailureReport.Kind`),
   in Boltty's own two colours on glass (`BolttyBrand.failure`, a coral red, the diff's
   removed ink; `waiting`, a warm orange between it and the honey accent): something broke

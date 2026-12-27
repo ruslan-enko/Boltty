@@ -327,6 +327,30 @@ final class AgentUsageEngineTests: XCTestCase {
     XCTAssertFalse(engine.awaitsUsage(providerID: "codex"))
   }
 
+  func testAnAgentSwitchedOffIsNotAskedForItsLimits() async throws {
+    let root = URL(fileURLWithPath: NSTemporaryDirectory())
+      .appendingPathComponent("boltty-usage-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ConversationStore(persistence: ConversationPersistence(root: root))
+    let client = FakeAgentClient()
+    client.provider = .antigravity
+    client.capabilities.insert(.usageLimits)
+    client.usage = AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 45, resetsAt: nil)])
+    let engine = ConversationEngine(store: store, client: client)
+    await engine.refreshAvailability()
+    var isOn = false
+    engine.routing.isEnabled = { _ in isOn }
+
+    await engine.refreshUsage(force: true)
+    XCTAssertNil(engine.usageByProvider["agy"])
+    XCTAssertFalse(engine.awaitsUsage(providerID: "agy"))
+
+    isOn = true
+    XCTAssertTrue(engine.awaitsUsage(providerID: "agy"))
+    await engine.refreshUsage()
+    XCTAssertEqual(engine.usageByProvider["agy"]?.pressing?.usedPercent, 45, "read as soon as it is on")
+  }
+
   func testLimitsThatWereNotReadAgainStayAndSaySo() async throws {
     let root = URL(fileURLWithPath: NSTemporaryDirectory())
       .appendingPathComponent("boltty-usage-\(UUID().uuidString)")

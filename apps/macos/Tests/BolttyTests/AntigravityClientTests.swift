@@ -14,6 +14,39 @@ final class AntigravityClientTests: XCTestCase {
     try? FileManager.default.removeItem(at: root)
   }
 
+  func testSignedOutItIsAskedNothingThatWouldOpenABrowser() async throws {
+    let agy = try fakeCLI()
+    let signedOut = await AntigravityClient.limits(agy.path)
+    let noSkills = await AntigravityClient.SkillLists().commands(agy.path, folder: root.path)
+    XCTAssertNil(signedOut)
+    XCTAssertEqual(noSkills, [])
+    XCTAssertEqual(try asked(), ["login --status", "login --status"])
+
+    try Data().write(to: root.appendingPathComponent("signed-in"))
+    let usage = await AntigravityClient.limits(agy.path)
+    XCTAssertEqual(usage?.pressing?.usedPercent, 75)
+    XCTAssertEqual(try asked().last, "-p=/usage --output-format json")
+  }
+
+  private func fakeCLI() throws -> URL {
+    let url = root.appendingPathComponent("agy")
+    let answer = #"{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.25}]}]}}}"#
+    let script = """
+      #!/bin/sh
+      echo "$*" >> '\(root.path)/asked'
+      [ "$1" = login ] && { [ -f '\(root.path)/signed-in' ]; exit; }
+      echo '\(answer)'
+      """
+    try Data(script.utf8).write(to: url)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    return url
+  }
+
+  private func asked() throws -> [String] {
+    try String(contentsOf: root.appendingPathComponent("asked"), encoding: .utf8)
+      .split(separator: "\n").map(String.init)
+  }
+
   func testTheTranscriptIsReadOffTheSteps() throws {
     let call = Proto.bytes(7, Proto.join(
       Proto.string(1, "call_1"),

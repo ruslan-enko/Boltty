@@ -1292,7 +1292,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       break
     case let .retry(prompt):
       guard isShowing, !isSubmitting else { return }
-      sendFollowUp(prompt, to: id)
+      saveCurrentDraft()
+      sendFollowUp(prompt, to: id, isRetry: true)
     case let .resume(at):
       conversations?.resume(id, at: at)
       refreshAddressedPreview(id)
@@ -1992,6 +1993,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if panelView.addressedSessionID == nil { newPromptDraft = panelView.currentDraft }
     conversations?.setAddressedConversation(sessionID)
     panelView.setChatDraft(conversations?.conversation(id: sessionID)?.panelDraft ?? PromptDraft())
+    takeBackUnsentWords(in: sessionID)
     stopObservingPreview()
     observingPreviewID = sessionID
     panelView.enterAddressing(preview)
@@ -2022,6 +2024,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     stopObservingPreview()
     observingPreviewID = sessionID
     panelView.updateAddressing(preview)
+    takeBackUnsentWords(in: sessionID)
     panelView.resumeChatAnimations()
     syncWorkingDirectoryToPanel()
     conversations?.refreshContext(for: sessionID)
@@ -2038,14 +2041,22 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
           return
         }
         self.panelView.updateAddressing(updated)
+        if self.panelView.addressedSessionID == sessionID { self.takeBackUnsentWords(in: sessionID) }
         self.syncWorkingDirectoryToPanel()
       }
     }
   }
 
+  private func takeBackUnsentWords(in id: UUID) {
+    guard !panelView.isDictatingInChat, var draft = conversations?.takeUnsentDraft(for: id) else { return }
+    draft.append(panelView.keptDraft)
+    conversations?.saveDraft(draft, for: id)
+    panelView.setChatDraft(draft)
+  }
+
   private func sendFollowUp(
     _ prompt: String, files: [(attachment: UUID, file: SentFile)] = [], draft: PromptDraft? = nil,
-    to sessionID: UUID, steering: Bool = false
+    to sessionID: UUID, steering: Bool = false, isRetry: Bool = false
   ) {
     let preview = conversations?.preview(for: sessionID)
     if let preview, let question = preview.question, !question.isLate {
@@ -2089,8 +2100,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     repeatIfChosen(prompt, in: sessionID)
     promptSent(to: sessionID)
-    conversations?.saveDraft(PromptDraft(), for: sessionID)
-    panelView.setChatDraft(PromptDraft())
+    if !isRetry { conversations?.saveDraft(PromptDraft(), for: sessionID) }
+    panelView.setChatDraft(conversations?.conversation(id: sessionID)?.panelDraft ?? PromptDraft())
     beginAddressing(sessionID)
   }
 

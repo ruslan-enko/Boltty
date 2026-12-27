@@ -98,6 +98,48 @@ final class ChatOutboxTests: XCTestCase {
     XCTAssertTrue(codex.createdSessions.isEmpty)
   }
 
+  func testWordsThatNeverArrivedComeBackOnceAndGoWithTheirRetry() async throws {
+    claude.createSessionError = .transport("offline")
+    let id = try XCTUnwrap(chat.startConversation(
+      prompt: "tidy my downloads", id: UUID(), workingDirectory: "/tmp/work",
+      providerID: AgentId.claude.rawValue, pictures: []))
+    XCTAssertNil(chat.takeUnsentDraft(for: id), "still on its way")
+    await settle { !chat.outbox.isSending(id) }
+
+    let words = try XCTUnwrap(chat.takeUnsentDraft(for: id))
+    XCTAssertEqual(words.typedText, "tidy my downloads")
+    XCTAssertNil(chat.takeUnsentDraft(for: id), "taken once")
+    XCTAssertEqual(chat.preview(for: id)?.retryPrompt, "tidy my downloads")
+
+    claude.createSessionError = nil
+    chat.saveDraft(words, for: id)
+    XCTAssertTrue(chat.sendFollowUp("tidy my downloads", to: id))
+    XCTAssertEqual(store.conversation(id: id)?.panelDraft, PromptDraft())
+  }
+
+  func testARetryLeavesOtherWordsInTheComposer() async throws {
+    claude.createSessionError = .transport("offline")
+    let id = try XCTUnwrap(chat.startConversation(
+      prompt: "tidy my downloads", id: UUID(), workingDirectory: "/tmp/work",
+      providerID: AgentId.claude.rawValue, pictures: []))
+    await settle { !chat.outbox.isSending(id) }
+
+    chat.saveDraft(PromptDraft("tidy my downloads, but keep the films"), for: id)
+    XCTAssertTrue(chat.sendFollowUp("tidy my downloads", to: id))
+
+    XCTAssertEqual(
+      store.conversation(id: id)?.panelDraft?.typedText, "tidy my downloads, but keep the films")
+  }
+
+  func testWordsHandedToTheNextAgentDoNotComeBack() async throws {
+    claude.createSessionError = .transport("offline")
+    let id = try start("tidy my downloads")
+
+    await settle { !codex.sentMessages.isEmpty && !chat.outbox.isSending(id) }
+
+    XCTAssertNil(chat.takeUnsentDraft(for: id))
+  }
+
   func testAStopIsNotAFailure() async throws {
     claude.sendHangs = true
     let id = try start("tidy my downloads")

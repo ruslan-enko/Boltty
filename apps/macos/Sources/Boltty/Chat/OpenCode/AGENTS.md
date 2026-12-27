@@ -23,6 +23,9 @@ OpenCode 2.0 renamed much of its API; one build of Boltty speaks both 2.0 and
 - No event marks a reply complete; the store stamps the last reply finished when
   the turn goes idle.
 - 2.0 content parts have no `id`; every field in `OpenCodeDTO` is optional.
+- The first prompt in a folder waits until OpenCode has started that folder, its plugins'
+  `setup()` included (2.6.7): one waiting on a server that was off held `POST …/prompt` 75 s,
+  past Boltty's 30 s, and the message was never recorded (404).
 - Prompt body on 2.0 is flat `{id, text, files}`; `delivery: "steer"` (2.0.27)
   joins the running execution — that is ⌘Return.
 - Permission answers are `decision` on 2.0 (`reply` on 1.18). Send 2.0's and, on

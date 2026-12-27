@@ -1135,6 +1135,40 @@ final class ConversationEngineTests: XCTestCase {
     }
   }
 
+  func testATurnStartedBeforeTheModelsAreReadIsFollowed() async throws {
+    client.modelsHang = true
+    addTeardownBlock { [client] in client?.releaseModels() }
+    let id = newConversation()
+    engine.start()
+    try await waitFor("agents to be found") { self.engine.hasProbed }
+
+    await engine.send(text: "Hello", in: id)
+    let remote = try XCTUnwrap(store.conversation(id: id)?.remoteSessionID)
+    client.streamReply(sessionID: remote, messageID: "msg_reply", chunks: ["po", "ng"])
+
+    try await waitFor("the reply, with the models still being read") {
+      self.store.transcript(id: id).messages.last?.plainText == "pong"
+        && self.store.conversation(id: id)?.lastKnownState == .idle
+    }
+    XCTAssertTrue(client.modelsHang)
+  }
+
+  func testAnAgentFoundByAScanIsListenedToBeforeItsModelsAreRead() async throws {
+    let late = FakeAgentClient()
+    late.provider = .claude
+    late.availability = .notInstalled
+    let engine = ConversationEngine(store: store, registry: AgentRegistry(clients: [late]))
+    engine.start()
+    try await waitFor("the first probe") { engine.hasProbed }
+
+    late.availability = .available(version: "test")
+    late.modelsHang = true
+    let scan = Task { await engine.refreshAvailability() }
+    try await waitFor("the stream, with the models still being read") { late.isStreaming }
+    late.releaseModels()
+    await scan.value
+  }
+
   func testAReplyIsFinishedWhenItsTurnEndsEvenIfNobodySaysSo() async throws {
     let (engine, id, remote) = try await attachedConversation(client)
     withExtendedLifetime(engine) {}

@@ -56,6 +56,12 @@ could not ask, so Boltty decided every call.
   words runs the skill; the record keeps `/name args` as the person's text.
 - Plan limits: `agy -p=/usage --output-format json` (~4 s, no model call);
   groups of weekly buckets, each labelled (`AgentUsageWindow.title`).
+- **`agy -p` opens the browser to sign in**, `/usage` and `/skills` too (1.6.4): at once when
+  signed out, and 15 s in when its token has run out and the network is down, though the person is
+  signed in. So each is asked only after `agy login --status` (0.3 s, exit 0 signed in, 1 not,
+  never a browser) and is ended at 12 s (`AntigravityClient.answer`, `askDeadline`). `agy models`
+  signed out exits 1, and `agy acp` answers `session/new` with -32000 "Authentication required";
+  neither opens a browser. A chat's name goes by `-p` as well, but only once `agy models` has answered.
 - The record is the same SQLite `conversations/<id>.db`, in WAL: open `mode=ro`
   while `agy` runs, `immutable=1` after it exits.
 - Steps are protobuf without a schema (`ProtoFields`): `step_type` 14 is the

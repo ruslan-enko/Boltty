@@ -120,6 +120,7 @@ protocol BolttyAIConversations: AnyObject {
   var hasInstalledAgent: Bool { get }
 
   func saveDraft(_ draft: PromptDraft, for id: UUID)
+  func takeUnsentDraft(for id: UUID) -> PromptDraft?
   func stopConversation(id: UUID) async
 
   func usage(providerID: String) -> AgentUsage?

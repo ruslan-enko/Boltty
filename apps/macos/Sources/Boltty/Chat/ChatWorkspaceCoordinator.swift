@@ -196,6 +196,14 @@ final class ChatWorkspaceCoordinator {
     return request.map { Self.draft(asking: $0, files: files) } ?? PromptDraft()
   }
 
+  private static func draft(of prompt: String, files: [SentFile]) -> PromptDraft {
+    draft(
+      asking: ConversationMessage(
+        id: "unsent", role: .user, createdAt: Date(),
+        parts: [.text(TextPart(id: "unsent-text", kind: .text, text: prompt))]),
+      files: files)
+  }
+
   static func draft(asking request: ConversationMessage, files: [SentFile]) -> PromptDraft {
     let lifted = SentFile.lift(request, files: files)
     var draft = PromptDraft()
@@ -287,7 +295,27 @@ final class ChatWorkspaceCoordinator {
   func sendFollowUp(
     _ prompt: String, pictures: [ConversationAttachment] = [], to conversationID: UUID
   ) -> Bool {
-    outbox.sendFollowUp(prompt, pictures: pictures, to: conversationID)
+    let isRetry = outbox.failedPrompt(conversationID) == prompt
+    guard outbox.sendFollowUp(prompt, pictures: pictures, to: conversationID) else { return false }
+    if isRetry { letDraftGo(ifItHoldsOnly: prompt, in: conversationID) }
+    return true
+  }
+
+  func takeUnsentDraft(for id: UUID) -> PromptDraft? {
+    guard let conversation = store.conversation(id: id), !conversation.isAskBoltty, !conversation.draft.isEmpty,
+          engine.notices[id] != nil, outbox.failedPrompt(id) != nil,
+          !outbox.isSending(id), !outbox.isRoutedAutomatically(id)
+    else { return nil }
+    store.setDraft("", for: id)
+    return Self.draft(of: conversation.draft, files: conversation.sentFiles)
+  }
+
+  private func letDraftGo(ifItHoldsOnly prompt: String, in id: UUID) {
+    guard let conversation = store.conversation(id: id), let draft = conversation.panelDraft else { return }
+    let sent = Self.draft(of: prompt, files: conversation.sentFiles)
+    let words = { (draft: PromptDraft) in draft.typedText.trimmingCharacters(in: .whitespacesAndNewlines) }
+    guard words(draft) == words(sent), draft.attachments.count == sent.attachments.count else { return }
+    store.setPanelDraft(PromptDraft(), for: id)
   }
 
   @discardableResult

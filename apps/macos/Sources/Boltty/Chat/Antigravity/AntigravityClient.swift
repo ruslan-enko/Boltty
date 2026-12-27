@@ -68,16 +68,23 @@ enum AntigravityClient {
   }
 
   static func limits(_ executable: String) async -> AgentUsage? {
-    guard let answer = await OneShotCommand.run(
-      executable, ["-p=/usage", "--output-format", "json"], deadline: Self.usageDeadline
-    ), answer.exitCode == 0
-    else { return nil }
-    let result = answer.output.split(whereSeparator: \.isNewline).lazy
-      .compactMap { JSONObject(line: String($0)) }.first
-    return result.flatMap(AgentUsage.antigravity)
+    await answer(to: "/usage", from: executable).flatMap(AgentUsage.antigravity)
   }
 
-  static let usageDeadline: TimeInterval = 20
+  // `agy -p` opens a browser to sign in: at once when signed out, 15 s in when it cannot renew its token.
+  static let askDeadline: TimeInterval = 12
+
+  static func answer(to command: String, from executable: String, directory: URL? = nil) async -> JSONObject? {
+    let signedIn = await OneShotCommand.run(
+      executable, ["login", "--status"], deadline: OneShotCommand.versionDeadline)
+    guard signedIn?.exitCode == 0,
+          let answer = await OneShotCommand.run(
+            executable, ["-p=\(command)", "--output-format", "json"], deadline: askDeadline, directory: directory),
+          answer.exitCode == 0
+    else { return nil }
+    return answer.output.split(whereSeparator: \.isNewline).lazy
+      .compactMap { JSONObject(line: String($0)) }.first
+  }
 
   static let skillListLifetime: TimeInterval = 300
 
@@ -90,13 +97,10 @@ enum AntigravityClient {
          Date().timeIntervalSince(cached.read) < AntigravityClient.skillListLifetime {
         return cached.skills
       }
-      guard let answer = await OneShotCommand.run(
-        executable, ["-p=/skills", "--output-format", "json"], deadline: AntigravityClient.usageDeadline,
-        directory: URL(fileURLWithPath: folder, isDirectory: true)
-      ), answer.exitCode == 0
+      guard let answer = await AntigravityClient.answer(
+        to: "/skills", from: executable, directory: URL(fileURLWithPath: folder, isDirectory: true))
       else { return [] }
-      let found = answer.output.split(whereSeparator: \.isNewline).lazy
-        .compactMap { JSONObject(line: String($0)) }.first.map(AntigravityClient.skills(in:)) ?? []
+      let found = AntigravityClient.skills(in: answer)
       lock.withLock { byFolder[folder] = (Date(), found) }
       return found
     }
