@@ -2,7 +2,7 @@
 
 What changed from release to release. The newest is at the top.
 
-## Unreleased
+## 0.29.0
 
 - Tab picks the next agent on the first screen and in the chat beside an area; ⇧Tab did before.
 - Everything in the panel can be reached without the mouse. In a chat and in the list Tab goes
@@ -18,7 +18,6 @@ What changed from release to release. The newest is at the top.
 - Return presses the bright button on a failure's card.
 - A list that opens under a resting pointer no longer takes the choice from the first row.
 - In Settings and setup, segments take the arrow keys and tiles take Space.
-
 - An agent's face shows how its chat is going: it thinks at work, worries when it needs you, is
   glad when it is done, sad when it failed and asleep while a limit runs out. In the list, by the
   notch and in Settings alike.
