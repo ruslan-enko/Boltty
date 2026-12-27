@@ -341,6 +341,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       listIsOverWords: mentionPicker.isOpen || commandPicker.isOpen,
       asksInRegion: asksInRegion,
       findWords: finding?.find.words,
+      foundChats: mode == .search ? chatList.picker.rows.count : nil,
       newChatAgent: agentForNewPrompt))
   }
 
@@ -2009,6 +2010,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private func refreshResults(keepingSelection: Bool) {
     chatList.picker.search(mode == .search ? field.searchQuery : nil, keepingSelection: keepingSelection)
     presentResults()
+    syncFoot()
   }
 
   private var listShown: ChatListView.Shown {
@@ -2091,7 +2093,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     case .newChat(let folder):
       guard startNewChatFromKeyboard() else { return }
       if folder != nil { onListEvent?(event) }
-    case .open, .menu, .answer, .toggleAutomation, .startSuggestion: onListEvent?(event)
+    case .open, .menu, .answer, .retry, .toggleAutomation, .startSuggestion: onListEvent?(event)
     }
   }
 

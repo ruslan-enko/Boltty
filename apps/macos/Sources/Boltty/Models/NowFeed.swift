@@ -1,11 +1,6 @@
 import Foundation
 
-/// The Now page: chats waiting for the person, chats working, chats finished and not read yet.
 enum NowFeed {
-  static let waitingID = "now.waiting"
-  static let workingID = "now.working"
-  static let doneID = "now.done"
-
   static func waits(_ item: BolttyAISessionItem) -> Bool { item.state == .blocked }
 
   static func works(_ item: BolttyAISessionItem) -> Bool { item.state == .running }
@@ -14,25 +9,23 @@ enum NowFeed {
     item.hasUnread && !waits(item) && !works(item)
   }
 
-  static func sections(_ items: [BolttyAISessionItem]) -> [AgentHistory.Section] {
-    let newestFirst = items.sorted { $0.updatedAt > $1.updatedAt }
-    return [
-      AgentHistory.Section(
-        id: waitingID,
-        title: String(localized: "history.now.waiting", defaultValue: "Waiting for you",
-                      comment: "Heading on the Now page over chats that wait for the person's answer"),
-        items: newestFirst.filter(waits)),
-      AgentHistory.Section(
-        id: workingID,
-        title: String(localized: "history.now.working", defaultValue: "Working",
-                      comment: "Heading on the Now page over chats whose agent is working"),
-        items: newestFirst.filter(works)),
-      AgentHistory.Section(
-        id: doneID,
-        title: String(localized: "history.now.done", defaultValue: "Finished, unread",
-                      comment: "Heading on the Now page over finished chats the person has not opened"),
-        items: newestFirst.filter(isDoneUnread)),
-    ].filter { !$0.items.isEmpty }
+  enum Urgency: Int, Comparable {
+    case waits, failed, works, done
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+  }
+
+  static func urgency(_ item: BolttyAISessionItem) -> Urgency? {
+    if waits(item) { return .waits }
+    if works(item) { return .works }
+    guard item.hasUnread else { return nil }
+    return item.state == .failed ? .failed : .done
+  }
+
+  static func rows(_ items: [BolttyAISessionItem]) -> [BolttyAISessionItem] {
+    items.compactMap { item in urgency(item).map { (item, $0) } }
+      .sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.updatedAt > $1.0.updatedAt }
+      .map(\.0)
   }
 
   /// What the Now page's badge counts: what waits and what finished unread, not what works.

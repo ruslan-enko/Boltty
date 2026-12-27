@@ -7,6 +7,7 @@ enum ChatListEvent {
   case open(UUID)
   case menu(UUID, NSEvent, NSView)
   case answer(AgentQuestion, CardAnswer)
+  case retry(UUID)
   case toggleAutomation(UUID, isOn: Bool)
   case startSuggestion(AutomationSuggestion)
   case newChat(folder: String?)
@@ -17,6 +18,8 @@ struct ChatListReads {
   var question: (UUID) -> AgentQuestion? = { _ in nil }
   var automations: () -> [AutomationListRow] = { [] }
   var usage: (AgentId) -> AgentUsage? = { _ in nil }
+  var context: (UUID) -> AgentContextUsage? = { _ in nil }
+  var canRetry: (UUID) -> Bool = { _ in false }
 }
 
 final class ChatListView: NSView {
@@ -84,6 +87,7 @@ final class ChatListView: NSView {
   private var nowCards: [UUID: HistoryNowCardView] = [:]
   private var automationViews: [UUID: HistoryAutomationRowView] = [:]
   private var firstWaitingID: UUID?
+  private var clock: Timer?
 
   private var pointerLocation: NSPoint { NSEvent.mouseLocation }
   private var showsFoot: Bool { !newChatButton.isHidden }
@@ -233,13 +237,13 @@ final class ChatListView: NSView {
     if contentChanged {
       syncRows()
     } else {
-      for row in rowViews.values { row.setShowsFace(showsPages) }
       drawChoice(animated: false)
       revealChoice()
     }
   }
 
   func close() {
+    stopClock()
     picker.close()
     shownRows = []
     shownSections = []
@@ -249,7 +253,10 @@ final class ChatListView: NSView {
   private func setPagesVisible(_ visible: Bool) {
     pages.setVisible(visible)
     setOverlap(visible ? AgentPaletteMetrics.historyTabOverlap : 0)
-    if visible { pages.apply(page: picker.page, badge: picker.nowBadge, animated: true) }
+    scrollTop.constant = visible ? -overlap : -HistoryListMetrics.stripAreaHeight
+    if visible {
+      pages.apply(page: picker.page, badge: picker.nowBadge, urgency: picker.nowUrgency, animated: true)
+    }
   }
 
   func reselect(_ id: UUID) {
@@ -287,6 +294,35 @@ final class ChatListView: NSView {
       row.setHighlighted(row.item.id == picker.selectedID, animated: animated)
     }
     for (id, header) in headers { header.isChosen = picker.selectedFolder == id }
+    for (id, card) in nowCards { card.isChosen = picker.selectedID == id }
+  }
+
+  private func syncClock() {
+    let ticks = window != nil && (shownRows + shownSections.compactMap(\.lead)).contains(where: NowFeed.works)
+    guard ticks else { return stopClock() }
+    guard clock == nil else { return }
+    let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.tick() }
+    }
+    timer.tolerance = 0.1
+    RunLoop.main.add(timer, forMode: .common)
+    clock = timer
+  }
+
+  private func stopClock() {
+    clock?.invalidate()
+    clock = nil
+  }
+
+  private func tick() {
+    guard window?.isVisible == true, !isHiddenOrHasHiddenAncestor else { return }
+    for row in rowViews.values where row.window != nil { row.tick() }
+    for header in headers.values where header.window != nil { header.tick() }
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    syncClock()
   }
 
   private func syncNewChat() {
@@ -330,6 +366,7 @@ final class ChatListView: NSView {
   }
 
   private func syncRows() {
+    defer { syncClock() }
     if shownPage == .automations { return syncAutomationLines() }
 
     let (query, agent) = shown.search
@@ -372,9 +409,9 @@ final class ChatListView: NSView {
       if shownPage == .now, NowFeed.waits(item) {
         let question = reads.question(item.id)
         made.append(.nowCard(item, question: question,
-                             height: HistoryNowCardView.height(for: question, width: width)))
+                             height: HistoryNowCardView.height(for: question, chat: item.title, width: width)))
       } else {
-        made.append(.row(item))
+        made.append(.row(item, shownPage == .now ? .now : .list))
       }
     }
     if shownSections.isEmpty {
@@ -475,25 +512,27 @@ final class ChatListView: NSView {
       header.hoverIsQuiet = picker.hoverIsQuiet
       headers[section.id] = header
       return header
-    case .row(let item):
+    case .row(let item, let style):
       let row: BolttyAISessionRowView
-      if let existing = rowViews[item.id] {
+      if let existing = rowViews[item.id], existing.style == style {
         if existing.item != item { existing.apply(item: item) }
         row = existing
       } else {
-        row = BolttyAISessionRowView(item: item)
+        rowViews[item.id]?.removeFromSuperview()
+        row = BolttyAISessionRowView(item: item, style: style)
         rowViews[item.id] = row
       }
       bind(row)
-      row.setShowsFace(showsPages)
-      row.setStep(shownPage == .now && item.state == .running ? item.subtitle : nil)
+      row.setBeside(beside(item, style: style))
       row.setHighlighted(item.id == picker.selectedID, animated: false)
       return row
     case .nowCard(let item, let question, _):
       if let card = nowCards[item.id], card.item == item, card.question == question { return card }
       nowCards[item.id]?.removeFromSuperview()
       let card = HistoryNowCardView(item: item, question: question, takesCommandReturn: item.id == firstWaitingID)
+      card.isChosen = item.id == picker.selectedID
       card.onOpen = { [weak self] in self?.open(item.id) }
+      card.onHover = { [weak self] in self?.hoverMoved(to: item.id) }
       card.onAnswer = { [weak self] answer in
         guard let self, let question else { return }
         self.onEvent?(.answer(question, answer))
@@ -525,6 +564,33 @@ final class ChatListView: NSView {
     case .message(let text):
       return HistoryPageMessageView(text)
     }
+  }
+
+  private func beside(_ item: BolttyAISessionItem, style: BolttyAISessionRowView.Style) -> BolttyAISessionRowView.Beside {
+    var beside = BolttyAISessionRowView.Beside()
+    if style == .now {
+      beside.step = item.state == .failed ? item.progress.reason ?? item.subtitle : item.subtitle
+      beside.retries = item.state == .failed && reads.canRetry(item.id)
+      if !beside.retries {
+        beside.facts = HistoryNowFact.of(
+          item, limit: reads.usage(item.agent)?.pressing?.usedPercent, context: reads.context(item.id)?.percent)
+      }
+      return beside
+    }
+    if let query = picker.query?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty {
+      beside.query = query
+      beside.snippet = picker.snippet(for: item)
+      beside.folder = item.workingDirectory.map { ChatFolder.label(for: $0) }
+      if beside.snippet != nil { return beside }
+    }
+    switch NowFeed.urgency(item) {
+    case .waits: beside.step = reads.question(item.id)?.prompt ?? item.subtitle
+    case .works: beside.step = item.subtitle
+    case .failed: beside.step = item.progress.reason ?? item.subtitle
+    case .done: beside.step = item.progress.seconds.map(ChatRing.clock)
+    case nil: break
+    }
+    return beside
   }
 
   private func syncHover() {
@@ -594,7 +660,6 @@ final class ChatListView: NSView {
   private func setOverlap(_ new: CGFloat) {
     guard new != overlap else { return }
     overlap = new
-    scrollTop.constant = -overlap
     var insets = stack.edgeInsets
     insets.top = AgentPaletteMetrics.resultsVerticalInset + overlap
     stack.edgeInsets = insets
@@ -643,6 +708,7 @@ final class ChatListView: NSView {
     row.onHover = { [weak self] in
       self?.hoverMoved(to: id)
     }
+    row.onRetry = { [weak self] in self?.onEvent?(.retry(id)) }
     row.onContextMenu = { [weak self, weak row] event in
       guard let self, let row else { return }
       self.onEvent?(.menu(id, event, row))
@@ -748,7 +814,7 @@ final class ChatListView: NSView {
 
 private enum ChatListLine {
   case heading(AgentHistory.Section, followsRows: Bool)
-  case row(BolttyAISessionItem)
+  case row(BolttyAISessionItem, BolttyAISessionRowView.Style)
   case nowCard(BolttyAISessionItem, question: AgentQuestion?, height: CGFloat)
   case automation(AutomationListRow)
   case suggestion(AutomationSuggestion)
@@ -761,8 +827,9 @@ private enum ChatListLine {
         id: section.id,
         height: AgentPaletteMetrics.historyHeaderHeight(for: section, followsRows: followsRows)
       )
-    case .row(let item):
-      ResultsListView.Line(id: item.id, height: AgentPaletteMetrics.resultsRowHeight)
+    case .row(let item, let style):
+      ResultsListView.Line(
+        id: style == .list ? AnyHashable(item.id) : "now.\(item.id.uuidString)", height: BolttyAISessionRowView.height(style))
     case .nowCard(let item, _, let height):
       ResultsListView.Line(id: "card.\(item.id.uuidString)", height: height)
     case .automation(let row):

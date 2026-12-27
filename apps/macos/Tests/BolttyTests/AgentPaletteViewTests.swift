@@ -1536,16 +1536,14 @@ final class AgentPaletteViewTests: XCTestCase {
     try XCTSkipIf(MotionPreferences.reduceMotion, "faces stand still under Reduce Motion")
     let id = UUID()
     let row = BolttyAISessionRowView(item: sessionRow("first", id: id, state: nil))
-    row.setShowsFace(true)
     XCTAssertNil(row.liveFace, "a chat at rest wears its picture")
 
     row.apply(item: sessionRow("first", id: id, state: .running))
     XCTAssertEqual(row.liveFace?.emotion, .thinking)
 
-    row.setShowsFace(false)
-    XCTAssertNil(row.liveFace)
-    row.setShowsFace(true)
-    XCTAssertNotNil(row.liveFace, "a row built while its chat works is alive from the start")
+    XCTAssertNotNil(
+      BolttyAISessionRowView(item: sessionRow("second", id: UUID(), state: .running)).liveFace,
+      "a row built while its chat works is alive from the start")
 
     row.apply(item: sessionRow("first", id: id, state: .finished))
     XCTAssertNil(row.liveFace)
@@ -1738,9 +1736,9 @@ final class AgentPaletteViewTests: XCTestCase {
     roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize, weight: .regular)
   }
 
-  func testAReadRowHasNoDotAndARegularTitle() {
+  func testAReadRowHasNoRingAndARegularTitle() {
     let row = laidOutRow(unread: false)
-    XCTAssertFalse(row.showsUnreadDotForTesting)
+    XCTAssertNil(row.ring)
     XCTAssertTrue(row.titleFontForTesting.isEqual(regularTitle()))
   }
 
@@ -1749,15 +1747,15 @@ final class AgentPaletteViewTests: XCTestCase {
     let row = BolttyAISessionRowView(item: unreadRowItem("fix login", id: id, unread: false))
     row.frame = NSRect(x: 0, y: 0, width: 400, height: AgentPaletteMetrics.resultsRowHeight)
     row.layout()
-    XCTAssertFalse(row.showsUnreadDotForTesting)
+    XCTAssertNil(row.ring)
 
     row.apply(item: unreadRowItem("fix login", id: id, unread: true))
     row.layout()
-    XCTAssertTrue(row.showsUnreadDotForTesting)
+    XCTAssertEqual(row.ring?.tone, .done)
     XCTAssertTrue(row.titleFontForTesting.isEqual(semiboldTitle()))
 
     row.apply(item: unreadRowItem("fix login", id: id, unread: false))
-    XCTAssertFalse(row.showsUnreadDotForTesting)
+    XCTAssertNil(row.ring)
     XCTAssertTrue(row.titleFontForTesting.isEqual(regularTitle()))
   }
 

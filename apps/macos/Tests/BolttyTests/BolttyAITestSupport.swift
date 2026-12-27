@@ -168,6 +168,9 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   var usages: [String: AgentUsage] = [:]
   func usage(providerID: String) -> AgentUsage? { usages[providerID] }
 
+  var contexts: [UUID: AgentContextUsage] = [:]
+  func contextUsage(for id: UUID) -> AgentContextUsage? { contexts[id] }
+
   func plannedProviderID() -> String? { plannedProvider }
 
   func newChatOrder() -> [String] {
@@ -290,7 +293,6 @@ extension FakeBolttyAIConversations {
     .failure(AgentClientError.sessionNotFound)
   }
   func undoChanges(_ id: UUID, from questionID: String) async -> String? { nil }
-  func contextUsage(for id: UUID) -> AgentContextUsage? { nil }
   func refreshContext(for id: UUID) {}
   func compact(_ id: UUID) {}
   func refreshUsage() {}

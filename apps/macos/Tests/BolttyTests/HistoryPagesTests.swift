@@ -14,19 +14,26 @@ final class HistoryPagesTests: XCTestCase {
 
   // MARK: Now
 
-  func testNowGroupsWaitingThenWorkingThenDoneUnread() {
+  func testNowPutsWhatWaitsFirstThenFailedThenWorkingThenDone() {
     let waits = item("waits", state: .blocked)
+    let failed = item("failed", state: .failed, unread: true)
     let works = item("works", state: .running)
     let done = item("done", state: .finished, unread: true)
     let read = item("read", state: .finished)
-    let sections = NowFeed.sections([read, done, works, waits])
-    XCTAssertEqual(sections.map(\.id), [NowFeed.waitingID, NowFeed.workingID, NowFeed.doneID])
-    XCTAssertEqual(sections.map { $0.items.map(\.title) }, [["waits"], ["works"], ["done"]])
+    let failedAndRead = item("failed, read", state: .failed)
+    XCTAssertEqual(
+      NowFeed.rows([failedAndRead, read, done, works, failed, waits]).map(\.title),
+      ["waits", "failed", "works", "done"])
   }
 
-  func testNowLeavesOutEmptyGroups() {
-    XCTAssertEqual(NowFeed.sections([item("works", state: .running)]).map(\.id), [NowFeed.workingID])
-    XCTAssertTrue(NowFeed.sections([item("read")]).isEmpty)
+  func testAFoldedFolderSaysItsMostUrgentChat() {
+    let items = [
+      item("works", state: .running, folder: "/a"), item("waits", state: .blocked, folder: "/a"),
+      item("quiet", folder: "/b"),
+    ]
+    let shut = AgentHistory.sections(items, collapsed: [AgentHistory.folderID("/a"), AgentHistory.folderID("/b")])
+    XCTAssertEqual(shut.map(\.lead?.title), ["waits", nil])
+    XCTAssertEqual(AgentHistory.sections(items).map(\.lead?.title), [nil, nil])
   }
 
   func testNowBadgeCountsWaitingAndUnreadNotWorking() {
@@ -36,7 +43,7 @@ final class HistoryPagesTests: XCTestCase {
 
   func testAWaitingChatThatIsAlsoUnreadIsCountedOnce() {
     XCTAssertEqual(NowFeed.badge([item("a", state: .blocked, unread: true)]), 1)
-    XCTAssertEqual(NowFeed.sections([item("a", state: .blocked, unread: true)]).map(\.id), [NowFeed.waitingID])
+    XCTAssertEqual(NowFeed.rows([item("a", state: .blocked, unread: true)]).count, 1)
   }
 
   // MARK: Pages
@@ -72,6 +79,27 @@ final class HistoryPagesTests: XCTestCase {
     picker.search("beta", keepingSelection: false)
     XCTAssertEqual(picker.page, .chats)
     XCTAssertEqual(picker.rows.map(\.title), ["beta"])
+  }
+
+  func testASearchPutsChatsNamedSoFirstAndQuotesTheRest() {
+    var picker = ChatPicker()
+    let said = item("Notch corner"), named = item("Why is the build slow?")
+    let words = ConversationTranscript(messages: [ConversationMessage(
+      id: "m", role: .agent, createdAt: Date(),
+      parts: [.text(TextPart(id: "t", kind: .text, text: "Fixed.\n**The next build** keeps the old mask."))])])
+    picker.update([said, named], transcripts: [said.id: words])
+    picker.open()
+    picker.search("build", keepingSelection: false)
+    XCTAssertEqual(picker.rows.map(\.title), ["Why is the build slow?", "Notch corner"])
+    XCTAssertEqual(picker.snippet(for: said), "The next build keeps the old mask.")
+    XCTAssertNil(picker.snippet(for: named))
+  }
+
+  func testASnippetFarInItsLineOpensNearTheWord() {
+    XCTAssertEqual(
+      BolttyAISessionList.snippet(of: "build", in: "The first thing I looked at was whether the build runs twice"),
+      "…at was whether the build runs twice")
+    XCTAssertNil(BolttyAISessionList.snippet(of: "build", in: "nothing here"))
   }
 
   func testArrowsWalkThePages() {

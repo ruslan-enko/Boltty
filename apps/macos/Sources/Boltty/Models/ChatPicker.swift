@@ -36,6 +36,20 @@ struct ChatPicker {
   var selected: BolttyAISessionItem? { selectedIndex.map { rows[$0] } }
   var isBrowsing: Bool { query == nil }
   var nowBadge: Int { NowFeed.badge(listedItems) }
+  var nowUrgency: NowFeed.Urgency? {
+    listedItems.lazy.filter { !NowFeed.works($0) }.compactMap(NowFeed.urgency).min()
+  }
+
+  func snippet(for item: BolttyAISessionItem) -> String? {
+    guard let query, !item.title.localizedCaseInsensitiveContains(query.trimmingCharacters(in: .whitespacesAndNewlines))
+    else { return nil }
+    guard let transcript = transcripts[item.id] ?? searchTranscript?(item.id) else {
+      return BolttyAISessionList.snippet(of: query, in: item.subtitle)
+    }
+    let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    return transcript.messages.last { $0.containsText(words) }
+      .flatMap { BolttyAISessionList.snippet(of: words, in: $0.plainText) }
+  }
   var hoverIsQuiet: Bool { keyboardAnchor != nil }
   var isAtTop: Bool { selectedStop.map { stops.firstIndex(of: $0) ?? 0 } ?? -1 <= 0 }
 
@@ -201,15 +215,15 @@ struct ChatPicker {
       newSections = []
       let kept = transcripts
       let search = searchTranscript
-      newRows = BolttyAISessionList.filter(listedItems, transcript: { kept[$0] ?? search?($0) }, query: query)
+      newRows = BolttyAISessionList.namedFirst(
+        BolttyAISessionList.filter(listedItems, transcript: { kept[$0] ?? search?($0) }, query: query), query: query)
     } else {
       switch page {
-      case .now: newSections = NowFeed.sections(listedItems)
       case .chats: newSections = AgentHistory.sections(
         listedItems, collapsed: collapsedFolders, folders: folderOrder, chats: chatOrder)
-      case .automations: newSections = []
+      case .now, .automations: newSections = []
       }
-      newRows = newSections.flatMap(\.items)
+      newRows = page == .now ? NowFeed.rows(listedItems) : newSections.flatMap(\.items)
     }
     rows = newRows
     sections = newSections

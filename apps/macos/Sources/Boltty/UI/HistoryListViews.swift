@@ -1,6 +1,5 @@
 import AppKit
 
-/// Sizes of the Now · Chats · Automations list (HISTORY-SPEC.md, sections 10–13).
 enum HistoryListMetrics {
   static let stripTopInset: CGFloat = 14
   static let stripHeight: CGFloat = 40
@@ -22,18 +21,22 @@ enum HistoryListMetrics {
 
   static let cardCorner: CGFloat = 22
   static let cardPaddingX: CGFloat = 16
-  static let cardPaddingTop: CGFloat = 14
-  static let cardPaddingBottom: CGFloat = 12
+  static let cardPaddingTop: CGFloat = 16
+  static let cardPaddingBottom: CGFloat = 14
   static let cardGap: CGFloat = 10
   static let cardSpacing: CGFloat = 8
-  static let cardFace: CGFloat = 24
-  static let cardHeader: CGFloat = 24
+  static let cardTitleLine: CGFloat = 19
+  static let cardChatLine: CGFloat = 16
+  static let ringColumnInset: CGFloat = 10
+  static let ringTextLeading: CGFloat = 90
+  static let nowRowHeight: CGFloat = 78
+  static let nowWidestTitle: CGFloat = 230
+  static let factGap: CGFloat = 9
   static let wellPaddingX: CGFloat = 12
   static let wellPaddingY: CGFloat = 8
   static let wellCorner: CGFloat = 12
   static let wellLineHeight: CGFloat = 19
   static let wellMaxLines = 3
-  static let questionLineHeight: CGFloat = 21
   static let questionMaxLines = 2
   static let buttonHeight: CGFloat = 30
   static let buttonGap: CGFloat = 8
@@ -41,7 +44,12 @@ enum HistoryListMetrics {
 
   static let wellFill = NSColor.themed(
     light: NSColor.white.withAlphaComponent(0.72), dark: NSColor.black.withAlphaComponent(0.34))
-  static var cardFill: NSColor { PaletteInk.surface }
+  static let askFill = ask(dark: 0.3, light: 0.16)
+  static let askHoverFill = ask(dark: 0.42, light: 0.24)
+
+  private static func ask(dark: CGFloat, light: CGFloat) -> NSColor {
+    .themed(light: BolttyBrand.waitingLight.withAlphaComponent(light), dark: ColorScale.orange.color(400).withAlphaComponent(dark))
+  }
   static var warningInk: NSColor { .systemOrange }
 }
 
@@ -71,73 +79,80 @@ private final class FlippedWell: NSView {
 
 /// A chat that waits for the person, answerable from the list where that is safe: a permission
 /// whose command fits in three lines, or a question whose few options say everything. Anything
-/// else opens the chat (HISTORY-SPEC.md, sections 7, 11 and 12).
+/// else opens the chat.
 @MainActor
 final class HistoryNowCardView: NSView {
+  private typealias H = HistoryListMetrics
+
   var onAnswer: ((CardAnswer) -> Void)?
   var onOpen: (() -> Void)?
+  var onHover: (() -> Void)?
+  var isChosen = false {
+    didSet { if isChosen != oldValue { cardLayer.paint(isChosen ? PaletteInk.surfaceLit : PaletteInk.surface) } }
+  }
 
   let item: BolttyAISessionItem
   let question: AgentQuestion?
-  private let face = NSImageView()
+  private let face: ChatRingFaceView
   private let title: NSTextField
-  private let state: NSTextField
-  private let stateDot = NSView()
+  private let chat: NSTextField
   private let well = FlippedWell()
-  private let wellIcon = NSImageView()
-  private let body = NSTextField(wrappingLabelWithString: "")
+  private let command = NSTextField(wrappingLabelWithString: "")
+  private let cardLayer = CALayer()
   private var buttons: [GlassPillLabelButton] = []
   private var actions: [() -> Void] = []
+  private var trackingArea: NSTrackingArea?
 
   override var isFlipped: Bool { true }
 
   init(item: BolttyAISessionItem, question: AgentQuestion?, takesCommandReturn: Bool) {
     self.item = item
     self.question = question
-    title = label(item.title, size: AgentPaletteMetrics.typeSecondary, weight: .semibold)
-    state = label(Self.stateWords(for: question), size: AgentPaletteMetrics.typeMeta,
-                  colour: question?.kind == .permission ? HistoryListMetrics.warningInk : PaletteInk.secondary)
+    face = ChatRingFaceView(build: .card, identity: item.id)
+    title = NSTextField(wrappingLabelWithString: Self.titleText(for: question, chat: item.title))
+    chat = label(question == nil ? Self.stateWords(for: nil) : item.title,
+                 size: AgentPaletteMetrics.typeMeta, colour: PaletteInk.secondary)
     super.init(frame: .zero)
     wantsLayer = true
-    face.image = faceImage(for: item.agent, side: HistoryListMetrics.cardFace)
+    cardLayer.paint(PaletteInk.surface)
+    layer?.addSublayer(cardLayer)
+    face.show(ChatRing.of(item), agent: item.agent, animated: false)
     addSubview(face)
+    title.font = Self.titleFont
+    title.textColor = PaletteInk.primary
+    title.maximumNumberOfLines = H.questionMaxLines
+    title.lineBreakMode = .byWordWrapping
+    title.cell?.truncatesLastVisibleLine = true
+    title.isSelectable = false
     addSubview(title)
-    stateDot.wantsLayer = true
-    stateDot.layer?.paint(state.textColor)
-    addSubview(stateDot)
-    state.setContentCompressionResistancePriority(.required, for: .horizontal)
-    addSubview(state)
-    if let question {
-      let isCommand = question.kind == .permission
-      body.stringValue = Self.bodyText(for: question)
-      body.font = isCommand
-        ? NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.typeMeta, weight: .regular)
-        : roundedAppFont(size: AgentPaletteMetrics.typeSecondary)
-      body.textColor = PaletteInk.primary
-      body.maximumNumberOfLines = isCommand ? HistoryListMetrics.wellMaxLines : HistoryListMetrics.questionMaxLines
-      body.lineBreakMode = .byWordWrapping
-      if isCommand {
-        well.wantsLayer = true
-        well.layer?.paint(HistoryListMetrics.wellFill)
-        addSubview(well)
-        wellIcon.image = BolttyIcon.terminal.image(size: AgentPaletteMetrics.iconSide(AgentPaletteMetrics.typeMeta))
-        wellIcon.contentTintColor = PaletteInk.tertiary
-        well.addSubview(wellIcon)
-        well.addSubview(body)
-      } else {
-        addSubview(body)
-      }
+    addSubview(chat)
+    if let words = Self.commandText(for: question) {
+      command.stringValue = words
+      command.font = Self.commandFont
+      command.textColor = PaletteInk.primary
+      command.maximumNumberOfLines = H.wellMaxLines
+      command.lineBreakMode = .byWordWrapping
+      command.isSelectable = false
+      well.wantsLayer = true
+      well.layer?.paint(H.wellFill)
+      well.addSubview(command)
+      addSubview(well)
     }
     makeButtons(takesCommandReturn: takesCommandReturn)
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
-    setAccessibilityLabel("\(item.title), \(state.stringValue)")
+    setAccessibilityLabel("\(item.title), \(Self.stateWords(for: question))")
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   // MARK: What it says
+
+  private static var titleFont: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .semibold) }
+  private static var commandFont: NSFont {
+    NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.typeMeta, weight: .regular)
+  }
 
   static func stateWords(for question: AgentQuestion?) -> String {
     switch question?.kind {
@@ -153,23 +168,28 @@ final class HistoryNowCardView: NSView {
     }
   }
 
-  static func bodyText(for question: AgentQuestion) -> String {
-    question.kind == .permission ? (question.detail ?? question.prompt) : question.prompt
+  static func titleText(for question: AgentQuestion?, chat: String) -> String {
+    switch question?.kind {
+    case .plan?: stateWords(for: question)
+    case .permission?, .question?: question?.prompt ?? chat
+    case nil: chat
+    }
+  }
+
+  static func commandText(for question: AgentQuestion?) -> String? {
+    guard let question, question.kind == .permission, let detail = question.detail, !detail.isEmpty else { return nil }
+    return detail
   }
 
   /// Nobody allows what they cannot read whole: past three lines the command stays in the chat.
   static func commandFits(_ question: AgentQuestion, width: CGFloat) -> Bool {
-    lines(of: bodyText(for: question), font: NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.typeMeta, weight: .regular),
-          width: wellTextWidth(width)) <= HistoryListMetrics.wellMaxLines
+    commandText(for: question).map {
+      lines(of: $0, font: commandFont, width: textWidth(width) - 2 * H.wellPaddingX) <= H.wellMaxLines
+    } ?? true
   }
 
-  private static func wellTextWidth(_ width: CGFloat) -> CGFloat {
-    width - 2 * AgentPaletteMetrics.resultsRowHorizontalInset - 2 * HistoryListMetrics.cardPaddingX
-      - 2 * HistoryListMetrics.wellPaddingX - AgentPaletteMetrics.iconSide(AgentPaletteMetrics.typeMeta) - 10
-  }
-
-  private static func questionTextWidth(_ width: CGFloat) -> CGFloat {
-    width - 2 * AgentPaletteMetrics.resultsRowHorizontalInset - 2 * HistoryListMetrics.cardPaddingX
+  private static func textWidth(_ width: CGFloat) -> CGFloat {
+    width - 2 * AgentPaletteMetrics.resultsRowHorizontalInset - H.ringTextLeading - H.cardPaddingX
   }
 
   private static func lines(of text: String, font: NSFont, width: CGFloat) -> Int {
@@ -180,45 +200,46 @@ final class HistoryNowCardView: NSView {
     return max(1, Int((height / NSLayoutManager().defaultLineHeight(for: font)).rounded()))
   }
 
+  private struct Heights {
+    var title: CGFloat
+    var well: CGFloat
+    var card: CGFloat
+  }
+
+  private static func heights(for question: AgentQuestion?, chat: String, width: CGFloat) -> Heights {
+    let room = textWidth(width)
+    let titleLines = min(H.questionMaxLines, lines(of: titleText(for: question, chat: chat), font: titleFont, width: room - 4))
+    let title = CGFloat(titleLines) * H.cardTitleLine
+    let well = commandText(for: question).map { words in
+      CGFloat(min(H.wellMaxLines, lines(of: words, font: commandFont, width: room - 2 * H.wellPaddingX)))
+        * H.wellLineHeight + 2 * H.wellPaddingY
+    } ?? 0
+    let text = title + H.cardChatLine + (well > 0 ? H.cardGap + well : 0) + H.cardGap + H.buttonHeight
+    let inside = max(ChatRingFaceView.Build.card.size.height, text)
+    return Heights(title: title, well: well, card: H.cardPaddingTop + inside + H.cardPaddingBottom)
+  }
+
   /// The card's height at this width, so the list can place it before it is made.
-  static func height(for question: AgentQuestion?, width: CGFloat) -> CGFloat {
-    var height = HistoryListMetrics.cardPaddingTop + HistoryListMetrics.cardHeader
-    if let question {
-      height += HistoryListMetrics.cardGap
-      if question.kind == .permission {
-        let shown = min(HistoryListMetrics.wellMaxLines, lines(
-          of: bodyText(for: question),
-          font: NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.typeMeta, weight: .regular),
-          width: wellTextWidth(width)))
-        height += CGFloat(shown) * HistoryListMetrics.wellLineHeight + 2 * HistoryListMetrics.wellPaddingY
-      } else {
-        let shown = min(HistoryListMetrics.questionMaxLines, lines(
-          of: question.prompt, font: roundedAppFont(size: AgentPaletteMetrics.typeSecondary),
-          width: questionTextWidth(width)))
-        height += CGFloat(shown) * HistoryListMetrics.questionLineHeight
-      }
-    }
-    height += HistoryListMetrics.cardGap + HistoryListMetrics.buttonHeight + HistoryListMetrics.cardPaddingBottom
-    return height + HistoryListMetrics.cardSpacing
+  static func height(for question: AgentQuestion?, chat: String, width: CGFloat) -> CGFloat {
+    heights(for: question, chat: chat, width: width).card + H.cardSpacing
   }
 
   // MARK: Buttons
 
   private func makeButtons(takesCommandReturn: Bool) {
-    let openTitle = String(localized: "history.now.open", defaultValue: "Open Chat", comment: "Opens the chat a Now card is about")
     let answerInChat = String(localized: "history.now.answerInChat", defaultValue: "Answer in Chat…",
                               comment: "Opens the chat to answer a question that can't be answered from the list")
     guard let question else {
-      addButton(openTitle, primary: true) { [weak self] in self?.onOpen?() }
+      addButton(String(localized: "history.now.open", defaultValue: "Open Chat", comment: "Opens the chat a Now card is about"),
+                asks: true) { [weak self] in self?.onOpen?() }
       return
     }
     switch question.kind {
     case .permission:
-      addButton(openTitle, quiet: true) { [weak self] in self?.onOpen?() }
       addButton(String(localized: "history.now.deny", defaultValue: "Deny", comment: "Refuses an agent's request from the Now page")) { [weak self] in
         self?.onAnswer?(.permission(.reject))
       }
-      let allow = addButton(String(localized: "history.now.allow", defaultValue: "Allow", comment: "Allows an agent's request once, from the Now page"), primary: true) { [weak self] in
+      let allow = addButton(String(localized: "history.now.allow", defaultValue: "Allow", comment: "Allows an agent's request once, from the Now page"), asks: true) { [weak self] in
         self?.onAnswer?(.permission(.once))
       }
       if takesCommandReturn {
@@ -235,24 +256,24 @@ final class HistoryNowCardView: NSView {
           self.onAnswer?(answer)
         }
       }
-      addButton(answerInChat, quiet: true) { [weak self] in self?.onOpen?() }
     case .question:
-      addButton(answerInChat, primary: true) { [weak self] in self?.onOpen?() }
+      addButton(answerInChat, asks: true) { [weak self] in self?.onOpen?() }
     case .plan:
       addButton(String(localized: "history.now.reviewPlan", defaultValue: "Review Plan", comment: "Opens the chat to review an agent's plan"),
-                primary: true) { [weak self] in self?.onOpen?() }
+                asks: true) { [weak self] in self?.onOpen?() }
     }
   }
 
   @discardableResult
-  private func addButton(_ title: String, primary: Bool = false, quiet: Bool = false, action: @escaping () -> Void) -> GlassPillLabelButton {
+  private func addButton(_ title: String, asks: Bool = false, action: @escaping () -> Void) -> GlassPillLabelButton {
     let button = GlassPillLabelButton(frame: .zero)
     button.title = title
-    button.isPrimary = primary
-    button.height = HistoryListMetrics.buttonHeight
-    if quiet {
-      button.restingBackground = .clear
-      button.restingTint = PaletteInk.secondary
+    button.height = H.buttonHeight
+    if asks {
+      button.restingBackground = H.askFill
+      button.hoverBackground = H.askHoverFill
+      button.restingTint = RingInk.waiting.words
+      button.hoverTint = RingInk.waiting.words
     }
     button.tag = actions.count
     button.target = self
@@ -274,71 +295,26 @@ final class HistoryNowCardView: NSView {
     super.layout()
     let inset = AgentPaletteMetrics.resultsRowHorizontalInset
     let card = NSRect(x: inset, y: 0, width: max(0, bounds.width - inset * 2),
-                      height: max(0, bounds.height - HistoryListMetrics.cardSpacing))
-    if cardLayer.superlayer == nil { layer?.insertSublayer(cardLayer, at: 0) }
+                      height: max(0, bounds.height - H.cardSpacing))
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
     cardLayer.frame = card
-    cardLayer.paint(HistoryListMetrics.cardFill)
-    cardLayer.applyPaletteCorner(radius: HistoryListMetrics.cardCorner)
+    cardLayer.applyPaletteCorner(radius: H.cardCorner)
+    CATransaction.commit()
 
-    let left = card.minX + HistoryListMetrics.cardPaddingX
-    let right = card.maxX - HistoryListMetrics.cardPaddingX
-    var y = card.minY + HistoryListMetrics.cardPaddingTop
-    let faceSide = HistoryListMetrics.cardFace
-    face.frame = NSRect(x: left, y: y, width: faceSide, height: faceSide)
-    let stateWidth = ceil(state.intrinsicContentSize.width) + 6
-    let stateHeight = ceil(state.intrinsicContentSize.height)
-    state.frame = NSRect(x: right - stateWidth, y: y + (faceSide - stateHeight) / 2, width: stateWidth, height: stateHeight)
-    let dot: CGFloat = 6
-    stateDot.frame = NSRect(x: state.frame.minX - 6 - dot, y: y + (faceSide - dot) / 2, width: dot, height: dot)
-    stateDot.layer?.cornerRadius = dot / 2
-    let titleHeight = ceil(title.intrinsicContentSize.height)
-    title.frame = NSRect(x: face.frame.maxX + 10, y: y + (faceSide - titleHeight) / 2,
-                         width: max(0, stateDot.frame.minX - 10 - face.frame.maxX - 10), height: titleHeight)
-    y += HistoryListMetrics.cardHeader
-
-    if let question {
-      y += HistoryListMetrics.cardGap
-      if question.kind == .permission {
-        let lines = CGFloat(min(HistoryListMetrics.wellMaxLines, Self.lines(
-          of: body.stringValue, font: body.font ?? roundedAppFont(size: AgentPaletteMetrics.typeMeta),
-          width: Self.wellTextWidth(bounds.width))))
-        let height = lines * HistoryListMetrics.wellLineHeight + 2 * HistoryListMetrics.wellPaddingY
-        well.frame = NSRect(x: left, y: y, width: right - left, height: height)
-        well.layer?.applyPaletteCorner(radius: HistoryListMetrics.wellCorner)
-        let iconSide = wellIcon.image?.size.width ?? 0
-        wellIcon.frame = NSRect(x: HistoryListMetrics.wellPaddingX,
-                                y: HistoryListMetrics.wellPaddingY + ((HistoryListMetrics.wellLineHeight - iconSide) / 2).rounded(),
-                                width: iconSide, height: iconSide)
-        body.frame = NSRect(x: wellIcon.frame.maxX + 10, y: HistoryListMetrics.wellPaddingY,
-                            width: well.bounds.width - wellIcon.frame.maxX - 10 - HistoryListMetrics.wellPaddingX,
-                            height: lines * HistoryListMetrics.wellLineHeight)
-        y += height
-      } else {
-        let lines = CGFloat(min(HistoryListMetrics.questionMaxLines, Self.lines(
-          of: body.stringValue, font: body.font ?? roundedAppFont(size: AgentPaletteMetrics.typeSecondary),
-          width: right - left)))
-        body.frame = NSRect(x: left, y: y, width: right - left, height: lines * HistoryListMetrics.questionLineHeight)
-        y += lines * HistoryListMetrics.questionLineHeight
-      }
-    }
-
-    y += HistoryListMetrics.cardGap
-    if question?.answersAtAGlance == true {
-      var x = left
-      for button in buttons {
-        let width = button.intrinsicContentSize.width
-        button.frame = NSRect(x: x, y: y, width: width, height: HistoryListMetrics.buttonHeight)
-        x += width + HistoryListMetrics.buttonGap
-      }
-    } else {
-      var x = right
-      for button in buttons.reversed() {
-        let width = button.intrinsicContentSize.width
-        let quietOpen = button === buttons.first && buttons.count > 1
-        let frameX = quietOpen ? left : x - width
-        button.frame = NSRect(x: frameX, y: y, width: width, height: HistoryListMetrics.buttonHeight)
-        if !quietOpen { x -= width + HistoryListMetrics.buttonGap }
-      }
+    let heights = Self.heights(for: question, chat: item.title, width: bounds.width)
+    face.frame = NSRect(origin: CGPoint(x: card.minX + H.ringColumnInset, y: card.minY + H.cardPaddingTop), size: face.build.size)
+    let left = card.minX + H.ringTextLeading, right = card.maxX - H.cardPaddingX
+    var y = card.minY + H.cardPaddingTop
+    title.frame = title.frame(forAlignmentRect: NSRect(x: left, y: y, width: right - left, height: heights.title))
+    y += heights.title
+    chat.frame = chat.frame(forAlignmentRect: NSRect(x: left, y: y, width: right - left, height: H.cardChatLine))
+    y += H.cardChatLine
+    if heights.well > 0 {
+      y += H.cardGap
+      well.frame = NSRect(x: left, y: y, width: right - left, height: heights.well)
+      well.layer?.applyPaletteCorner(radius: H.wellCorner)
+      command.frame = well.bounds.insetBy(dx: H.wellPaddingX, dy: H.wellPaddingY)
     }
     if let question, question.kind == .permission, !Self.commandFits(question, width: bounds.width) {
       // Too long to read here: Allow gives way to opening the chat.
@@ -349,12 +325,33 @@ final class HistoryNowCardView: NSView {
         actions[button.tag] = { [weak self] in self?.onOpen?() }
       }
     }
+    var x = right
+    for button in buttons.reversed() {
+      let width = button.intrinsicContentSize.width
+      button.frame = NSRect(x: x - width, y: card.maxY - H.cardPaddingBottom - H.buttonHeight, width: width, height: H.buttonHeight)
+      x -= width + H.buttonGap
+    }
   }
 
-  private let cardLayer = CALayer()
 
-  override func mouseDown(with event: NSEvent) {
-    if event.clickCount == 2 { onOpen?() }
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let trackingArea { removeTrackingArea(trackingArea) }
+    let area = NSTrackingArea(
+      rect: .zero, options: [.activeInKeyWindow, .mouseEnteredAndExited, .mouseMoved, .inVisibleRect], owner: self)
+    addTrackingArea(area)
+    trackingArea = area
+  }
+
+  override func mouseEntered(with event: NSEvent) { onHover?() }
+  override func mouseMoved(with event: NSEvent) { onHover?() }
+
+  override func resetCursorRects() { addCursorRect(cardLayer.frame, cursor: .pointingHand) }
+
+  override func mouseDown(with event: NSEvent) {}
+
+  override func mouseUp(with event: NSEvent) {
+    if cardLayer.frame.contains(convert(event.locationInWindow, from: nil)) { onOpen?() }
   }
 }
 

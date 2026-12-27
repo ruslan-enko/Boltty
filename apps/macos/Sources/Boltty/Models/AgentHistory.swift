@@ -17,6 +17,7 @@ enum AgentHistory {
     var folder: String?
     var count = 0
     var collapsed = false
+    var lead: BolttyAISessionItem?
 
     var isFolder: Bool { folder != nil }
   }
@@ -62,7 +63,8 @@ enum AgentHistory {
       let shut = collapsed.contains(id)
       sections.append(Section(
         id: id, title: label(path),
-        items: shut ? [] : all, folder: path, count: all.count, collapsed: shut))
+        items: shut ? [] : all, folder: path, count: all.count, collapsed: shut,
+        lead: shut ? NowFeed.rows(all).first : nil))
     }
     return sections
   }

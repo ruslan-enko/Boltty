@@ -95,6 +95,29 @@ struct Scene {
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
       stage.view.chatList.pages.onSelect?(.chats)
     },
+    Scene(name: "list-rings", summary: "the chat list on Chats: chats that work, wait, failed and finished among quiet ones, a folder folded over a working chat") { stage in
+      SceneRings.set(in: stage)
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.chatList.pages.onSelect?(.chats)
+      stage.view.chatList.toggleFolder(AgentHistory.folderID(NSHomeDirectory() + "/enko.work"))
+    },
+    Scene(name: "list-rings-now", summary: "those chats on Now: a permission, a failure, two at work, one done") { stage in
+      SceneRings.set(in: stage)
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.chatList.pages.onSelect?(.now)
+    },
+    Scene(name: "list-rings-folded", summary: "those chats with every folder folded: each says its most urgent chat") { stage in
+      SceneRings.set(in: stage)
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.chatList.pages.onSelect?(.chats)
+      stage.view.chatList.setAllFolders(collapsed: true)
+    },
+    Scene(name: "list-rings-search", summary: "those chats searched for a word some hold in their name, some in what was said") { stage in
+      SceneRings.set(in: stage)
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.field.setDraft(PromptDraft("build"))
+      stage.view.textDidChange(Notification(name: NSText.didChangeNotification, object: stage.view.field))
+    },
     Scene(name: "list-automations", summary: "the chat list on Automations: three scheduled, one paused, and suggestions") { stage in
       let ids = stage.conversations.rows.map(\.id)
       stage.conversations.automations = [
@@ -919,6 +942,76 @@ enum SceneScreen {
     let source = try XCTUnwrap(CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil))
     let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
     return FrozenScreen(image: image, displayFrame: CGRect(origin: .zero, size: screen.frame.size), windows: [])
+  }
+}
+
+@MainActor
+enum SceneRings {
+  static let home = NSHomeDirectory()
+  static let boltty = home + "/Projects/boltty"
+
+  static func set(in stage: SceneStage) {
+    let asks = row("Clean up Downloads", .codex, home, .blocked, step: "Waiting for you")
+    var failed = row("Summarise this PDF in five points", .antigravity, home, .failed, step: "Didn't finish")
+    failed.hasUnread = true
+    var done = row("Regex for Ukrainian phones", .grok, boltty, .finished, step: "It takes +380 and nine digits")
+    done.hasUnread = true
+    var copy = row("Rewrite the onboarding copy", .claude, boltty, .running, step: "Running npm test")
+    var recordings = row("Convert the recordings to m4a", .opencode, home, .running, step: "Reading 14 files")
+    var site = row("Move the site to the new host", .claude, home + "/enko.work", .running, step: "Editing deploy.yml")
+    let now = Date()
+    failed.progress = ChatProgress(done: 3, steps: 4, end: .broke, reason: "Servers are busy")
+    done.progress = ChatProgress(seconds: 68)
+    copy.progress = ChatProgress(
+      done: 3, steps: 7, startedAt: now.addingTimeInterval(-134), added: 96, removed: 12, files: 4, commands: 3)
+    recordings.progress = ChatProgress(startedAt: now.addingTimeInterval(-41), commands: 2)
+    site.progress = ChatProgress(done: 5, steps: 6, startedAt: now.addingTimeInterval(-320))
+    let quiet = [
+      row("Draft a reply to the landlord about the heating", .claude, home),
+      row("Which image upscaler works well on a Mac?", .opencode, home),
+      row("Set up a cron job that backs up ~/Notes", .codex, home, step: "First build the list of folders to copy"),
+      row("Why is the build slower since Tuesday?", .codex, boltty, step: "The new asset step runs on every build"),
+      row("Notch corner on macOS 27", .claude, boltty, step: "The next build keeps the old mask"),
+      row("Sort the icons by weight", .claude, boltty),
+      row("Pick a font for the headings", .claude, home + "/enko.work"),
+      row("3D printer settings", .opencode, home + "/Projects/zima-admin", step: "Set the build plate to 60 degrees"),
+    ]
+    stage.conversations.rows = [asks, recordings, failed, copy, done, site] + quiet
+    stage.conversations.usages[AgentId.claude.rawValue] = AgentUsage(windows: [
+      AgentUsageWindow(kind: .session, usedPercent: 36, resetsAt: now.addingTimeInterval(49 * 60 - 5)),
+    ])
+    stage.conversations.usages[AgentId.grok.rawValue] = AgentUsage(windows: [
+      AgentUsageWindow(kind: .weekly, usedPercent: 18, resetsAt: now.addingTimeInterval(3 * 86_400)),
+    ])
+    for (chat, percent) in [(copy, 22), (recordings, 12), (done, 6)] {
+      stage.conversations.contexts[chat.id] = AgentContextUsage(usedTokens: percent * 2000, limitTokens: 200_000)
+    }
+    let question = AgentQuestion(
+      kind: .permission, requestID: "scene", header: "Approval", prompt: "Run this command?",
+      detail: "rm -r ~/Downloads/old-builds",
+      options: [.init(label: "Allow Once", detail: nil, value: "once"),
+                .init(label: "Reject", detail: nil, value: "reject")],
+      allowsMultiple: false, allowsCustom: false)
+    var broken = BolttyAISessionPreview(
+      id: failed.id, title: failed.title, agent: failed.agent, state: .failed, body: "")
+    broken.retryPrompt = failed.title
+    stage.conversations.previews[failed.id] = broken
+    stage.conversations.previews[asks.id] = BolttyAISessionPreview(
+      id: asks.id, title: asks.title, agent: asks.agent, state: .blocked, body: question.prompt, question: question)
+  }
+
+  private static var made = 0
+
+  static func row(
+    _ title: String, _ agent: AgentId, _ folder: String, _ state: AgentReportedState = .finished, step: String = ""
+  ) -> BolttyAISessionItem {
+    made += 1
+    var item = BolttyAISessionItem(
+      id: UUID(), title: title, subtitle: step, agent: agent, isCurrent: false,
+      updatedAt: Date().addingTimeInterval(TimeInterval(-60 * made)))
+    item.state = state
+    item.workingDirectory = folder
+    return item
   }
 }
 

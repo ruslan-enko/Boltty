@@ -149,7 +149,9 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.chatList.reads = ChatListReads(
       question: { [weak self] in self?.conversations?.preview(for: $0)?.question },
       automations: { [weak self] in self?.conversations?.automationRows(now: Date()) ?? [] },
-      usage: { [weak self] in self?.conversations?.usage(providerID: $0.rawValue) })
+      usage: { [weak self] in self?.conversations?.usage(providerID: $0.rawValue) },
+      context: { [weak self] in self?.conversations?.contextUsage(for: $0) },
+      canRetry: { [weak self] in self?.retryPrompt(for: $0) != nil })
     panelView.onCancelQueuedPrompt = { [weak self] sessionID in
       guard let self else { return nil }
       let draft = self.conversations?.cancelQueuedFollowUp(for: sessionID)
@@ -2133,6 +2135,18 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
   }
 
+  private func retryPrompt(for id: UUID) -> String? {
+    conversations?.preview(for: id).flatMap(AgentFailureReport.make)?.retryPrompt
+  }
+
+  private func retryFromList(_ id: UUID) {
+    guard let prompt = retryPrompt(for: id),
+          conversations?.sendFollowUp(prompt, pictures: [], to: id) == true else {
+      return panelView.showError(String(localized: "Couldn't send to this chat."))
+    }
+    syncSessionsToPanel()
+  }
+
   /// A Now card's answer: the same path as the chat's card, without opening the chat.
   private func answerFromList(_ question: AgentQuestion, with answers: CardAnswer) {
     let send = sendAnswer
@@ -2151,6 +2165,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case .open(let id): confirmSession(id)
     case let .menu(id, event, row): showSessionMenu(for: id, with: event, from: row)
     case let .answer(question, answer): answerFromList(question, with: answer)
+    case .retry(let id): retryFromList(id)
     case let .toggleAutomation(id, isOn):
       conversations?.setAutomation(id, isOn: isOn)
       syncSessionsToPanel()

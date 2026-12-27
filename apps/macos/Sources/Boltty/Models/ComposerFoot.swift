@@ -18,6 +18,7 @@ struct ComposerFoot: Equatable {
     var listIsOverWords = false
     var asksInRegion = false
     var findWords: String?
+    var foundChats: Int?
     var newChatAgent: AgentId?
   }
 
@@ -123,6 +124,11 @@ struct ComposerFoot: Equatable {
 
   private static func hints(_ facts: Facts, in chat: BolttyAISessionPreview?) -> [PromptKeyHint] {
     if let words = facts.findWords { return [PromptKeyHint(words: words, key: "")] }
+    if let found = facts.foundChats, facts.hasTyped {
+      return [PromptKeyHint(words: String(
+        localized: "history.search.found", defaultValue: "\(found) chats",
+        comment: "After the words typed into the chat list's search: how many chats hold them"), key: "")]
+    }
     guard facts.surface.fieldIsPrompt, !facts.surface.isListening, !facts.asksInRegion,
           facts.hasTyped, !facts.listIsOverWords
     else { return [] }
