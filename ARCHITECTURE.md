@@ -22,7 +22,7 @@ flowchart TD
     subgraph UI["UI (AppKit)"]
         Panel["Boltty AI panel<br/>AgentPaletteController / View"]
         Ask["Ask Boltty<br/>AskBolttyController / Session"]
-        Tray["Menu bar, notch face,<br/>Settings"]
+        Tray["Menu bar, notch island,<br/>Settings"]
     end
 
     Coordinator["ChatWorkspaceCoordinator<br/>(BolttyAIConversations)"]
@@ -95,7 +95,7 @@ permissions and questions, and stream events. `AgentRegistry` lists them.
    notifications, server-sent events) into `AgentEvent`s: text arriving, a
    tool call starting, a permission requested, the turn ending.
 6. The engine applies those events to the store. The panel, the tray and the
-   notch face observe the store and redraw.
+   notch island observe the store and redraw.
 7. If the agent asks for permission, a card appears in the chat. Your answer
    goes back down the same path to the CLI's own permission mechanism.
 8. When the turn ends you get a sound and, if Boltty isn't in front, a banner.

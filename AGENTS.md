@@ -18,7 +18,7 @@ Two features:
   the screen itself.
 
 Settings and a small permissions window are the only windows. There is a menu
-bar item and a face beside the notch.
+bar item and an island at the notch.
 
 Five adapters, each behind `AgentClient`, each over the interface its CLI
 really offers:
@@ -99,7 +99,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Answering a card from the keys: the lit answer, chosen options, what Return does | `Models/CardAnswering.swift` (its `Step`; the card and the composer both ask it) |
 | Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what the open chat asks for, one `ChatAction` (a message's `ChatMessageAction` among them) up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; a turn's work: its words in `Models/ChatDeck.swift`, its lines `UI/PaletteWorkLine.swift`, `UI/PaletteActivityRowView.swift`, a step opened `UI/PaletteStepCard.swift`, an edit's lines `UI/PaletteDiffView.swift`; the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
-| Notch face | `UI/NotchMascotController.swift` |
+| Notch island | which chats and what state each is in: `Models/NotchStatus.swift`; a turn in numbers and all else it knows of a chat: `Models/NotchTurn.swift` (`NotchTurn`, `NotchFacts`, `NotchAction`), read and carried out by `Chat/NotchReader.swift`; what a ring is cut into: `Models/NotchRing.swift`; when it stands, tucks, speaks or opens: `Models/NotchIsland.swift`; `UI/Notch/`: `NotchMascotController` (the window, the pointer, the words' time), `NotchGeometry` (every place, and what takes a press), `NotchIslandView`, `NotchCard` (what a card says and which answers it offers), `NotchCardLayout`, `NotchCardView`, `NotchRingView`, `NotchGaugeView` (gauges, chips, the beat), `NotchArcs` (every arc, and `NotchSpring`), `NotchInk`, `NotchOutline` (its black: the card, the drop, the neck between), `NotchMotion` (its springs); `Services/FullScreenSpace.swift` |
 | What is told to the person (banner, unread, read aloud, the words for a state) | `Models/Attention.swift` (`Attention`, `Attention.Notice`) |
 | Mascot | `Chat/UI/ConversationAvatar.swift`, `MascotRenderer.swift`, `MascotShaders.metal`; `Models/MascotShape.swift`, `MascotPalette.swift`, `MascotLook.swift` |
 | Screen selection | `Services/ScreenRegionCapture.swift`, `ScreenTextReader.swift`, `RegionReading.swift`, `Models/ScreenSelection.swift`, `Models/ScreenGate.swift`, `UI/ScreenSelectionOverlay.swift`; the question's phase, typing and key hints: `Models/RegionQuestion.swift` (the view draws it and says what happened as one `RegionQuestion.Event`) |
@@ -1560,12 +1560,69 @@ Codex's own is still never offered (*Adapter facts*).
 
 ## Other surfaces
 
-- **Notch face** (`NotchMascotController`): a black circle beside the camera
-  housing, or in the middle of the menu bar on a Mac with no notch
-  (`NotchMascotGeometry(topEdgeOf:)`), one face per agent with something to say
-  (up to four, most urgent nearest the notch). It speaks a line ("Needs your approval · Claude",
-  "Done · <chat>"); approvals and questions hold their line, others fold after
-  6 s. No circle when there is nothing to say. Never key, never activates.
+- **Notch island** (`NotchMascotController`, Settings › General › While Agents Work,
+  `boltty.notch.enabled`, on): the iPhone's Dynamic Island, on a Mac's notch, drawn in rings. **At rest it is a
+  drop**: a black circle of 26 beside the notch, 4 off it, the agent's face in its ring; up to three agents share
+  one capsule, 20 apart, the most urgent nearest the notch. **An event or the pointer makes the drop run into the
+  notch, and the notch grows into a card**, the drop's ring growing into the card's. It folds back into the drop.
+  No island when there is nothing to say. Never key, never activates, so no key of the keyboard is offered on it.
+  - **The ring is the turn** (`NotchRing`): with a plan, a part per step of it; with none, a part per step done, by
+    kind (`NotchStep.Kind`: read blue, edit green, run yellow, thought violet) and by time, compressed so a long one
+    does not swallow the rest; fewer than 8 leave the rest of the ring empty, so a turn just begun does not read
+    as full, and past 14 neighbours of a kind are joined and the last 14 stand. Waiting is a whole orange ring, done
+    a green one, a failure red: the colour stays on the drop for as long as the chat is unread, and there is no spot
+    beside it. A used-up plan's ring is the time left of its window. The gap at a card ring's foot holds its label:
+    "3 of 7", "12 steps", or the icon of what the chat came to.
+  - **A card at work or done** has the ring in the middle, 48 ticks in it counting the minute's seconds, a gauge at
+    each side (the plan's limit and the chat's context; done, the lines changed and how much of the limit went while
+    the turn ran) and under them what it did, counted (files, runs, reads). The foot is the chat's name, what it
+    does now or its answer's start, and the last ten steps as bars. Only what the agent reports is drawn: no limit,
+    no gauge. The limit's growth is that of the agent's whole plan, so other chats of it count in it.
+  - **A card that asks answers in place** (`NotchCard.of`, `NotchReader.perform`), by the path the chat's card takes
+    (`PendingCards.answer`): Deny and Allow only while the whole command is on the card, four lines at most, since
+    nobody allows what they cannot read whole; an option for each answer of a question of up to three, with no
+    explanations and one choice; a plan is reviewed in the chat. A used-up plan counts down, with Ask <the next
+    agent> and Continue at 14:30; a failure has Retry. Anything else is Open Chat, and an answer that did not reach
+    the agent opens it too. An answer takes a press half a second after its card came (`takesPress`), and a card under
+    the pointer is never changed for another chat's: a second click would have allowed what nobody had read.
+  - **It covers as little as it can, and the menu bar is the app's while the person is in it.** The pointer in
+    the bar, or a menu opened from it, sends the drop into the notch at once; it comes back 0.45 s after
+    (`NotchIsland.posture`, `.delay`). A card is the notch and 64 a side (never under 344), the room its name and time
+    need beside the camera, for 5 s, never where the pointer is (`cardWouldCover`); beside it every press goes to the
+    app below (`takesPress`). Where the menu items stand cannot be read: macOS 27 draws the whole bar as one window,
+    and Accessibility is not asked for. Menus are told by `com.apple.HIToolbox.beginMenuTrackingNotification` and
+    `endMenuTrackingNotification` (distributed, no permission), the pointer by a global `.mouseMoved` monitor
+    (none either), kept only while the island is out.
+  - **Work is shown, an event is said.** At work the face thinks, and nods at each real step (`NotchTurn.made`).
+    Done, it does a trick on the card; waiting, it knocks, again after 8, 16, 45, 90 and 180 s and then no more.
+    A card whose chat goes back to work folds at once.
+  - **The pointer resting on it (0.12 s) opens it**: one chat is its card, several are a ring each, up to five, "+2" in
+    the bar for the rest; the foot speaks of the ring under the pointer, and a press on a ring opens its chat. On a
+    card that speaks it keeps that card until it leaves. Right click: Open Boltty AI, Settings….
+  - **The motion is the island's look.** Everything is springs (`NotchMotion`, `NotchSpring`): it grows wide first,
+    then down, past its size and back; it folds with less of a bounce, and the drop lets go of the notch by a neck
+    that thins and snaps (`NotchOutline.neck`). A card's words come 0.14 s after its ring sets off, and leave twice as
+    fast, so no two cards are read at once. Black always follows the faces (`NotchOutline.drop`), so none is seen bare
+    on the way. The card's foot has the system's continuous corner, written out, since a path has none. A face on
+    its way is drawn once at its larger size and scaled. At rest nothing is drawn over the notch itself: the
+    housing rounds its corners its own way. As the panel drips into the notch, the notch gives under it
+    (`swallow`). Under Reduce Motion one state fades into the next.
+  - **Arcs are filled shapes** (`NotchArcs`), never strokes (*The transcript*, Core Animation's wide-line renderer),
+    in a gradient round the centre mixed in Oklab; a closed ring's runs up both sides alike, or its ends met in a seam.
+  - No notch: the drop stands in the middle of the menu bar and grows into a card under it; tucked, a sliver of 3
+    is left. In full screen it goes away there; by a notch it stays and says nothing. Full screen
+    is the Space's type (`CGSSpaceGetType` 4, private, `dlsym`): `currentSystemPresentationOptions` and the window list
+    do not tell it on macOS 27.
+  - **It stands for hours, so it is cheap.** Only the face draws at rest: 20 fps, 30 in its thinking bops
+    (`isCompany`), 60 only for a trick; a ring is drawn when its turn has moved, and a card's clock ticks once a second.
+    A light run round the island for as long as a chat waited cost WindowServer 30% of a core.
+  - Judged on scenes (`notch-…`, over a stand-in desktop with a full menu bar, `NotchDesk`) and, for its motion, on
+    film: `TEST_RUNNER_BOLTTY_NOTCH_FILM=<dir>`, `_HANGING=1` for a Mac with no notch.
+  - The first drop was 34 across and its words ran along the menu bar, over the app's last menus. The notch grown
+    262 wide for good, with an ear for the faces and a rim of running light, sparks for steps and an orange glow,
+    was there and was refused: too large, and the light looked cheap. No light runs round the island. A card of one
+    row, face, name and a disc of its state, and a list of rows for several chats, came after it and gave way to
+    the rings, chosen from drawn variants.
 - **Permissions window**: four rows (Microphone + Speech, Screen Recording,
   Notifications, Finder Automation), each Allow / spinner / check / Open
   Settings…, re-read every 1.5 s. Allow All asks in order, Screen Recording
@@ -1588,7 +1645,7 @@ Codex's own is still never offered (*Adapter facts*).
   shell (TCC would attribute the request to the shell's app).
 - **The menu-bar mark** (`StatusBarIconRenderer`, the hexagon with soft corners)
   stands still. Moves of its own, blinks and glances, were tried and removed; work is
-  the notch face's to show. Any click opens one system menu (`StatusBarController`):
+  the notch island's to show. Any click opens one system menu (`StatusBarController`):
   **Limits** first (`LimitsMenu`, rows from `ChatWorkspaceCoordinator.usageGlanceRows`),
   a row per plan window: the agent's name on its first, in a column as wide as the longest, a ring (14, 2.5 wide, the segmented meter's motion: growing, the white sweep, the glow from 80%; Waiting's orange when spent), the percent used and the time left ("36%  49m"; the window's title and reset date on its help tag). No faces. The menu is as narrow as its names and times need, never under 200. Read again as it opens and redrawn while open; an agent whose first reading has not come stands as an empty ring beside "Reading limits…" (`UsageGlanceRow.showsBeforeReading`), but OpenCode, which has limits only on a Go or Console plan. An agent with no plan window to show (signed out, none reported, OpenCode's free models) is left out, and with none the Limits heading goes too; below them only Check for Updates, Settings and Quit (Boltty AI, the working chats, unread and Agents in Settings were removed: the hotkey and the notch say them). A panel of its
   own on panel glass with the menu behind a More disc was there and was removed:
@@ -1641,7 +1698,7 @@ Codex's own is still never offered (*Adapter facts*).
   Either it opens its group, the row's whole width an even 8 from the group's
   edges (`SettingsPreview`): Finder's selection (`FinderSelectionSample`, the files
   faded on the prompt while the switch is off, which says "Ask <the next chat's agent>"
-  as the panel does),
+  as the panel does), the notch island at work (`NotchSample`, done over and over, going into its notch as the switch goes off),
   and dictation's words (`DictationSample`). Or the choice itself is tiles, each the thing in small
   (`AppearancePicker`, on `RingedChoice` with a `tile`): Theme's Light, Dark and Auto
   (`ThemeSwatch`, Auto a tile cut down the middle), then Backdrop's Glass, Solid,
@@ -2038,9 +2095,9 @@ Codex's own is still never offered (*Adapter facts*).
   shell's corners (`PaletteCornerScrollIndicator`).
 - **Type**: five sizes in `AgentPaletteMetrics` — 18, 15 (`typeSecondary` and
   `typeChat`), 13, 11; the first screen's 20 is the exception (key hints
-  take the typed size), and so are the notch badge's digit at 9 and a chat's folder
-  and model chips at 14.5 (`folderChipFontSize`), and an answer's H1 at 21 and H3 at
-  16 (Codex's proportions, *The transcript*). Whole points only, SF Pro Rounded everywhere,
+  take the typed size), and so are a chat's folder
+  and model chips at 14.5 (`folderChipFontSize`), an answer's H1 at 21 and H3 at
+  16 (Codex's proportions, *The transcript*), and the notch island's countdown at 32. Whole points only, SF Pro Rounded everywhere,
   no `.kern` but the room round inline code. SF Pro Rounded has no italic (asked for one,
   it hands back the upright face), so an answer's emphasis leans the same face
   (`.obliqueness`, `answerObliqueness`).
@@ -2052,7 +2109,7 @@ Codex's own is still never offered (*Adapter facts*).
 - **Theme** (`AppTheme`, `boltty.theme`: `light`, `dark`, `auto`; absent is `auto`, the Mac's):
   Settings › General › Appearance. It is worn by the whole app as `NSApp.appearance`, so no panel,
   menu or window sets one of its own, and it changes with the panel open. Always dark, since they
-  stand on something dark: the notch face, the lightbox and the first run's film.
+  stand on something dark: the notch island, the lightbox and the first run's film.
   **Every colour on a surface is written for both themes** (`NSColor.themed(light:dark:)`,
   `PaletteInk.tint` and `.ink`), and **a layer is given it with `CALayer.paint`**, never as a
   `.cgColor`: a layer holds a resolved colour, so `paint` keeps the themed one beside it, resolves
@@ -2099,7 +2156,8 @@ Codex's own is still never offered (*Adapter facts*).
   rule between Boltty's icon and the agents' in Settings, a keycap's hairline wherever a key is drawn,
   the screen selection's edge, the Ask pointer's white edge
   (it stands on any screen), `RingedChoice`'s ring, a quiet word button's hairline in Settings, a help tag's,
-  and the shell's light rim (`rimLight`), which is the glass's edge lit, not a frame.
+  the shell's light rim (`rimLight`), which is the glass's edge lit, not a frame, and the notch island's card
+  (white at 14%): black, over a black window it had no shape.
 - **Spacing**: numbers read off a mock go through `fromMock` / `fromHistoryMock`,
   snapped to the half-point grid. The shell's inset is 12, and nested corners are
   concentric (`outer = inner + inset`), in Settings too: a stage that fills its

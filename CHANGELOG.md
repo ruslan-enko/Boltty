@@ -12,6 +12,19 @@ What changed from release to release. The newest is at the top.
 - A chosen icon is worn everywhere: the Dock, Finder, Spotlight and, after you next log
   in, notifications. It follows the Mac's icon style, clear and tinted too.
 - The faces' shapes have new names: Halushka, Malva, Kovbaska, Pampuh, Vushko and Haika.
+- The face by the notch is a small island now, as on an iPhone. While an agent works it is a
+  drop no larger than a menu bar icon, with a ring round its face: the steps of its plan, or
+  what it has done so far. The ring turns orange when a chat waits for you, green when it is
+  done, red when it failed.
+- When a chat is done or needs you, the drop runs into the notch and the notch grows into a
+  card. A command you can read whole is allowed or denied right there, a short question is
+  answered there, and a used-up plan counts down to its reset.
+- Resting the pointer on the notch opens it: the plan, how much of the limit and the context
+  is used, files changed and commands run. Several chats stand as a ring each. A press opens
+  the chat. On a Mac with no notch it stands in the middle of the menu bar.
+- It keeps out of the way: the pointer in the menu bar sends it into the notch, and a card
+  stands for five seconds and never comes up under the pointer.
+- Settings › General › While Agents Work switches it off.
 - A chat started right after Boltty opens shows its steps and its end at once. Before, they
   waited until every agent's list of models had been read.
 - A message that never reached the agent is back in the composer, as its card says, and Retry

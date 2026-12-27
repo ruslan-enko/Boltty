@@ -197,6 +197,11 @@ final class BolttyAISettingsModel: ObservableObject {
     set { appModel.updateSettings { $0.attachesFinderSelection = newValue } }
   }
 
+  var showsNotchIsland: Bool {
+    get { appModel.settings.showsNotchIsland }
+    set { appModel.updateSettings { $0.showsNotchIsland = newValue } }
+  }
+
   var checksForUpdates: Bool {
     get { appModel.settings.checksForUpdates }
     set { appModel.updateSettings { $0.checksForUpdates = newValue } }
@@ -292,6 +297,7 @@ final class BolttyAISettingsModel: ObservableObject {
 
   func setEnabled(_ enabled: Bool, for agent: AgentId) {
     appModel.updateSettings { $0.setProvider(agent.rawValue, enabled: enabled) }
+    if enabled { Task { await engine.refreshUsage() } }
   }
 
   func setDefaultModel(_ modelID: String?, for agent: AgentId) {

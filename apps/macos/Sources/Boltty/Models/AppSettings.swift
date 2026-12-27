@@ -22,6 +22,7 @@ struct AppSettings: Equatable, Sendable {
   var keepsChatsDays: Int
   var attachesFinderSelection: Bool
   var checksForUpdates: Bool
+  var showsNotchIsland: Bool
 
   static let agentPresetKey = "boltty.agentPreset"
   private static let agentRoutingKey = "boltty.agentRouting"
@@ -47,6 +48,7 @@ struct AppSettings: Equatable, Sendable {
   private static let keepsChatsDaysKey = "boltty.history.keepDays"
   private static let checksForUpdatesKey = "boltty.updates.automaticChecks"
   private static let attachesFinderSelectionKey = "boltty.finderSelection.enabled"
+  private static let showsNotchIslandKey = "boltty.notch.enabled"
 
   static var allAdapterProviderIDs: Set<String> {
     Set(AgentId.adapterCases.map(\.rawValue))
@@ -72,7 +74,8 @@ struct AppSettings: Equatable, Sendable {
     playsSounds: Bool = true,
     keepsChatsDays: Int = 0,
     attachesFinderSelection: Bool = true,
-    checksForUpdates: Bool = true
+    checksForUpdates: Bool = true,
+    showsNotchIsland: Bool = true
   ) {
     self.bolttyAIHotkey = bolttyAIHotkey
     self.bolttyAIHotkeyIsChosen = bolttyAIHotkeyIsChosen
@@ -94,6 +97,7 @@ struct AppSettings: Equatable, Sendable {
     self.keepsChatsDays = HistoryRetention.choices.contains(keepsChatsDays) ? keepsChatsDays : 0
     self.attachesFinderSelection = attachesFinderSelection
     self.checksForUpdates = checksForUpdates
+    self.showsNotchIsland = showsNotchIsland
   }
 
   static func load(defaults: UserDefaults = .standard) -> AppSettings {
@@ -115,6 +119,8 @@ struct AppSettings: Equatable, Sendable {
       .map { _ in defaults.bool(forKey: Self.checksForUpdatesKey) } ?? true
     let attachesFinderSelection = defaults.object(forKey: Self.attachesFinderSelectionKey)
       .map { _ in defaults.bool(forKey: Self.attachesFinderSelectionKey) } ?? true
+    let showsNotchIsland = defaults.object(forKey: Self.showsNotchIslandKey)
+      .map { _ in defaults.bool(forKey: Self.showsNotchIslandKey) } ?? true
 
     let preset = defaults.string(forKey: Self.agentPresetKey)
       .flatMap { AgentId(rawValue: $0) }
@@ -156,7 +162,8 @@ struct AppSettings: Equatable, Sendable {
       playsSounds: playsSounds,
       keepsChatsDays: defaults.integer(forKey: Self.keepsChatsDaysKey),
       attachesFinderSelection: attachesFinderSelection,
-      checksForUpdates: checksForUpdates
+      checksForUpdates: checksForUpdates,
+      showsNotchIsland: showsNotchIsland
     )
   }
 
@@ -227,6 +234,7 @@ struct AppSettings: Equatable, Sendable {
       defaults.set(keepsChatsDays, forKey: Self.keepsChatsDaysKey)
     }
     defaults.set(attachesFinderSelection, forKey: Self.attachesFinderSelectionKey)
+    defaults.set(showsNotchIsland, forKey: Self.showsNotchIslandKey)
     defaults.set(checksForUpdates, forKey: Self.checksForUpdatesKey)
   }
 

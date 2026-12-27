@@ -556,10 +556,115 @@ struct Scene {
       _ = stage.view.showLightbox(
         .picture(picture), named: file.lastPathComponent, file: file, from: stage.view.field, crop: nil)
     },
+    Scene(name: "notch-working", summary: "the island by the notch: one agent at work, its plan round its face") { stage in
+      let desk = try stage.desk()
+      let chat = NotchDesk.chat(.claude, .working)
+      desk.show([chat])
+      desk.tell([chat.id: NotchDesk.works()])
+    },
+    Scene(name: "notch-three", summary: "the island with three agents, one waiting for approval") { stage in
+      let ask = NotchDesk.chat(.codex, .waiting), claude = NotchDesk.chat(.claude, .working)
+      let grok = NotchDesk.chat(.grok, .working, age: 10)
+      let desk = try stage.desk()
+      desk.dock.wordsDuration = 0.1
+      desk.show([claude, ask, grok], waitingOn: [ask.id: NotchDesk.permission])
+      desk.tell([claude.id: NotchDesk.works(), grok.id: NotchDesk.works(plan: nil, steps: 5)])
+    },
+    Scene(name: "notch-says", summary: "the notch grown into a card: a chat is done") { stage in
+      let desk = try stage.desk()
+      var chat = NotchDesk.chat(.claude, .working, "Rewrite the onboarding flow so permissions come last")
+      desk.show([chat])
+      desk.tell([chat.id: NotchDesk.works()])
+      try await Task.sleep(for: .seconds(1))
+      chat.lastKnownState = .idle
+      chat.hasUnread = true
+      desk.tell([chat.id: NotchDesk.done()])
+      desk.show([chat])
+    },
+    Scene(name: "notch-asks", summary: "the notch grown into a card: a chat waits for approval, given on the card") { stage in
+      try stage.notchCard(NotchDesk.asks())
+    },
+    Scene(name: "notch-asks-long", summary: "a command too long for the card: it is read and answered in the chat") { stage in
+      try stage.notchCard(NotchDesk.asks(NotchDesk.ask(
+        "find ~/Downloads -name '*.dmg' -mtime +30 -print0 | xargs -0 -I{} mv {} ~/.Trash/ && du -sh ~/Downloads")))
+    },
+    Scene(name: "notch-question", summary: "a question whose short answers stand on the card") { stage in
+      try stage.notchCard(NotchDesk.asks(NotchDesk.question()), kind: .question(QuestionPrompt(items: [], toolCallID: nil)))
+    },
+    Scene(name: "notch-limit", summary: "a used-up plan: how long is left, and who could go on") { stage in
+      var facts = NotchDesk.asks()
+      let back = Date().addingTimeInterval(72 * 60)
+      facts.failure = NotchFacts.Failure(
+        sentence: "Your plan's limit is used up.", resets: back, window: 5 * 3600, resumesAt: back, next: .codex)
+      try stage.notchCard(facts, state: .rateLimited, agent: .claude)
+    },
+    Scene(name: "notch-failed", summary: "a turn that did not finish, with its reason and Retry") { stage in
+      var facts = NotchDesk.asks()
+      facts.failure = NotchFacts.Failure(
+        sentence: AgentFailureReport.sentence(for: .busy, agent: "Grok"), retry: "Again", next: .codex)
+      try stage.notchCard(facts, state: .failed, agent: .grok)
+    },
+    Scene(name: "notch-waits", summary: "the drop once the card has folded: its orange ring says it still waits") { stage in
+      let desk = try stage.desk()
+      desk.dock.wordsDuration = 0.1
+      let ask = NotchDesk.chat(.codex, .waiting)
+      desk.show([ask], waitingOn: [ask.id: NotchDesk.permission])
+      try await Task.sleep(for: .seconds(1.5))
+    },
+    Scene(name: "notch-one", summary: "the pointer on the notch with one chat at work: its plan, limit, context and steps") { stage in
+      try await stage.notchWork(.claude, NotchDesk.works())
+    },
+    Scene(name: "notch-steps", summary: "a chat at work with no plan: the ring is its steps, by kind and length") { stage in
+      try await stage.notchWork(.antigravity, NotchDesk.works(plan: nil))
+    },
+    Scene(name: "notch-begins", summary: "a turn just begun by an agent that reports no limit") { stage in
+      try await stage.notchWork(.opencode, NotchFacts(turn: NotchDesk.turn(2, for: 8)))
+    },
+    Scene(name: "notch-tucked", summary: "the pointer in the menu bar: the drop goes into the notch") { stage in
+      let desk = try stage.desk()
+      desk.show([NotchDesk.chat(.claude, .working)])
+      try await Task.sleep(for: .seconds(1))
+      desk.point(desk.onMenus)
+    },
+    Scene(name: "notch-open", summary: "the pointer on the notch with three chats: a ring for each") { stage in
+      try await stage.desk().openWithChats()
+    },
+    Scene(name: "notch-two", summary: "the pointer on the notch with two chats") { stage in
+      try await stage.desk().openWithChats(2)
+    },
+    Scene(name: "notch-five", summary: "the pointer on the notch with six chats: five rings, and one more counted") { stage in
+      try await stage.desk().openWithChats(6)
+    },
+    Scene(name: "notch-open-dark", summary: "the open island over a black window") { stage in
+      let desk = try stage.desk()
+      desk.window.contentView?.isHidden = true
+      desk.window.backgroundColor = .black
+      try await desk.openWithChats()
+    },
+    Scene(name: "notch-none-working", summary: "a Mac with no notch: the drop stands in the middle of the menu bar") { stage in
+      let desk = try stage.desk(notch: CGSize(width: 0, height: 30))
+      let claude = NotchDesk.chat(.claude, .working), grok = NotchDesk.chat(.grok, .working, age: 10)
+      desk.show([claude, grok])
+      desk.tell([claude.id: NotchDesk.works(), grok.id: NotchDesk.works(plan: nil, steps: 5)])
+    },
+    Scene(name: "notch-none-says", summary: "no notch: the island asking for approval, under the menu bar") { stage in
+      try stage.notchCard(NotchDesk.asks(), notch: CGSize(width: 0, height: 30))
+    },
+    Scene(name: "notch-none-open", summary: "no notch: the island open under the menu bar") { stage in
+      try await stage.desk(notch: CGSize(width: 0, height: 30)).openWithChats()
+    },
     Scene(name: "settings", summary: "Settings' General page: the theme, the backdrop and the app icon as tiles") { stage in
       stage.show(NSHostingView(rootView: BolttyAISettingsView(
         model: stage.settings, navigation: SettingsNavigation(defaults: stage.defaults))),
         size: SettingsWindowController.defaultContentSize, titled: true)
+    },
+    Scene(name: "settings-notch", summary: "Settings' General page further down: the island's switch over its live preview") { stage in
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(
+        model: stage.settings, navigation: SettingsNavigation(defaults: stage.defaults))),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      try await Task.sleep(for: .seconds(0.6))
+      stage.scrollShown(to: 640)
+      try await Task.sleep(for: .seconds(4.4))
     },
     Scene(name: "setup", summary: "the setup card's first step") { stage in
       let access = AccessPermissionsModel(probe: AccessProbe(
@@ -626,6 +731,42 @@ final class SceneStage {
   func close() {
     shown?.window.orderOut(nil)
     shown = nil
+    notchDesk?.close()
+    notchDesk = nil
+  }
+
+  private var notchDesk: NotchDesk?
+
+  func desk(notch: CGSize = CGSize(width: 220, height: 38)) throws -> NotchDesk {
+    controller.hide()
+    let desk = try NotchDesk(notch: notch)
+    notchDesk = desk
+    shotArea = desk.window.frame
+    return desk
+  }
+
+  func notchCard(
+    _ facts: NotchFacts, state: ConversationExecutionState = .waiting, agent: AgentId = .codex,
+    kind: PendingInteraction.Kind = NotchDesk.permission, notch: CGSize = CGSize(width: 220, height: 38)
+  ) throws {
+    let desk = try desk(notch: notch), chat = NotchDesk.chat(agent, state, "Clean up the Downloads folder")
+    desk.tell([chat.id: facts])
+    desk.show([chat], waitingOn: [chat.id: kind])
+  }
+
+  func notchWork(_ agent: AgentId, _ facts: NotchFacts) async throws {
+    let desk = try desk(), chat = NotchDesk.chat(agent, .working, "Rewrite the onboarding flow so permissions come last")
+    desk.show([chat])
+    desk.tell([chat.id: facts])
+    try await Task.sleep(for: .seconds(1))
+    desk.point(desk.onNotch)
+  }
+
+  func scrollShown(to offset: CGFloat) {
+    guard let content = shown?.window.contentView else { return }
+    let scroll = SceneViews.all(NSScrollView.self, in: content).max { $0.frame.width < $1.frame.width }
+    scroll?.contentView.scroll(to: CGPoint(x: 0, y: offset))
+    if let scroll { scroll.reflectScrolledClipView(scroll.contentView) }
   }
 
   var region: CGRect {

@@ -82,6 +82,10 @@ class PaletteIconButton: NSButton {
 
   var isHoveredForTesting: Bool { isHovered }
 
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+    tracksInAnyWindow || super.acceptsFirstMouse(for: event)
+  }
+
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     wantsLayer = true

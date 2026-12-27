@@ -1,296 +1,483 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Boltty
 
 @MainActor
 final class NotchMascotTests: XCTestCase {
-  private func geometry(origin: CGPoint = .zero) -> NotchMascotGeometry? {
-    NotchMascotGeometry(
-      screen: CGRect(origin: origin, size: CGSize(width: 1512, height: 982)), topInset: 32,
-      left: CGRect(x: origin.x, y: origin.y + 950, width: 660, height: 32),
-      right: CGRect(x: origin.x + 852, y: origin.y + 950, width: 660, height: 32))
+  private static let away = CGPoint(x: 100, y: 100)
+  private static let menus = CGPoint(x: 200, y: 970)
+  private static let onNotch = CGPoint(x: 756, y: 970)
+
+  private var pointer = NotchMascotTests.away
+
+  private func geometry(hasNotch: Bool = true) -> NotchGeometry {
+    let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    guard hasNotch else {
+      return NotchGeometry(screen: screen, notch: CGRect(x: 756, y: 958, width: 0, height: 24), bar: 24)
+    }
+    return NotchGeometry(screen: screen, notch: CGRect(x: 660, y: 950, width: 192, height: 32), bar: 33)
   }
 
-  private func conversation(_ state: ConversationExecutionState, unread: Bool = false) -> Conversation {
-    Conversation(title: "Task", workingDirectory: "/tmp", hasUnread: unread, lastKnownState: state)
+  private func dock(hasNotch: Bool = true) -> NotchMascotController {
+    let dock = NotchMascotController()
+    let geometry = geometry(hasNotch: hasNotch)
+    dock.geometryProvider = { geometry }
+    dock.readsPointer = { [unowned self] in pointer }
+    dock.arrivalDelay = 0
+    addTeardownBlock { @MainActor in dock.shutdown() }
+    return dock
   }
 
-  private func permission() -> PendingInteraction.Kind {
-    .permission(PermissionPrompt(action: "bash", resources: ["ls"], savePatterns: [], toolCallID: nil))
+  private func point(_ dock: NotchMascotController, at place: CGPoint) {
+    pointer = place
+    dock.pointForTesting()
   }
 
-  private func question() -> PendingInteraction.Kind {
-    .question(QuestionPrompt(items: [], toolCallID: nil))
+  private func until(_ why: String, _ holds: () -> Bool) async throws {
+    let deadline = Date().addingTimeInterval(20)
+    while Date() < deadline, !holds() { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertTrue(holds(), why)
   }
+
+  private func chat(_ agent: AgentId = .claude, _ state: ConversationExecutionState, unread: Bool = false,
+                    title: String = "Task", updated: TimeInterval = 0) -> Conversation {
+    Conversation(providerID: agent.rawValue, title: title, workingDirectory: "/tmp",
+                 updatedAt: Date(timeIntervalSince1970: 1_000_000 + updated), hasUnread: unread, lastKnownState: state)
+  }
+
+  private let permission = PendingInteraction.Kind.permission(
+    PermissionPrompt(action: "bash", resources: ["ls"], savePatterns: [], toolCallID: nil))
+  private let question = PendingInteraction.Kind.question(QuestionPrompt(items: [], toolCallID: nil))
 
   func testApprovalTakesPriorityOverWorkInAnotherChat() {
-    let working = conversation(.working)
-    let waiting = conversation(.waiting)
-    let status = NotchMascotStatus.select(from: [working, waiting], preferredID: working.id)
-    XCTAssertEqual(status.conversationID, waiting.id)
-    XCTAssertEqual(status.emotion, .concerned)
+    let working = chat(.claude, .working), waiting = chat(.codex, .waiting)
+    let status = NotchStatus.select(from: [working, waiting], preferredID: working.id)
+    XCTAssertEqual(status.front?.id, waiting.id)
+    XCTAssertEqual(status.front?.badge, .answer)
   }
 
-  func testReadFailuresDoNotMaskCurrentWorkOrLeaveASadFaceForever() {
-    let failure = conversation(.failed)
-    let working = conversation(.working)
-    XCTAssertEqual(NotchMascotStatus.select(from: [failure, working], preferredID: nil).emotion, .thinking)
-    XCTAssertEqual(NotchMascotStatus.select(from: [failure], preferredID: nil).emotion, .sleeping)
+  func testReadFailuresDoNotMaskCurrentWorkOrStayForever() {
+    let failure = chat(.claude, .failed), working = chat(.codex, .working)
+    XCTAssertEqual(NotchStatus.select(from: [failure, working], preferredID: nil).chats.map(\.id), [working.id])
+    XCTAssertTrue(NotchStatus.select(from: [failure], preferredID: nil).isQuiet)
   }
 
-  func testUnreadCompletionAndFailureRemainVisibleUntilRead() {
-    for (state, emotion) in [(ConversationExecutionState.idle, MascotEmotion.curious), (.failed, .sad)] {
-      let chat = conversation(state, unread: true)
-      let status = NotchMascotStatus.select(from: [chat], preferredID: nil)
-      XCTAssertEqual(status.conversationID, chat.id)
-      XCTAssertEqual(status.emotion, emotion)
+  func testUnreadCompletionAndFailureStayUntilRead() {
+    for (state, line) in [(ConversationExecutionState.idle, "Done · Task"), (.failed, "Didn't finish · Task")] {
+      let status = NotchStatus.select(from: [chat(.claude, state, unread: true)], preferredID: nil)
+      XCTAssertEqual(status.front?.line, line)
     }
   }
 
-  func testTheIslandSaysWhatIsHappeningAndOnlyAWaitingChatHoldsIt() {
-    let chat = conversation(.waiting)
-    let waiting = NotchMascotStatus.select(from: [chat], preferredID: nil, waitingOn: [chat.id: permission()])
-    XCTAssertTrue(waiting.line?.hasPrefix("Needs your approval · ") == true, waiting.line ?? "nil")
-    XCTAssertTrue(waiting.holdsLine)
-    let working = NotchMascotStatus.select(from: [conversation(.working)], preferredID: nil)
-    XCTAssertTrue(working.line?.hasPrefix("Working · ") == true)
-    XCTAssertFalse(working.holdsLine)
-    XCTAssertEqual(NotchMascotStatus.select(from: [conversation(.idle, unread: true)], preferredID: nil).line,
-                   "Done · Task")
-    XCTAssertEqual(NotchMascotStatus.select(from: [conversation(.failed, unread: true)], preferredID: nil).line,
-                   "Didn't finish · Task")
-    XCTAssertNil(NotchMascotStatus.select(from: [], preferredID: nil).line, "asleep says nothing")
+  func testAWaitingChatSaysWhatItWaitsFor() {
+    let waiting = chat(.codex, .waiting)
+    func line(_ asks: [UUID: PendingInteraction.Kind]) -> String? {
+      NotchStatus.select(from: [waiting], preferredID: nil, waitingOn: asks).front?.line
+    }
+    XCTAssertEqual(line([waiting.id: permission]), "Needs your approval · Codex")
+    XCTAssertEqual(line([waiting.id: .plan(PlanPrompt(markdown: "# Steps", toolCallID: "call-1"))]),
+                   "Needs your approval · Codex")
+    XCTAssertEqual(line([waiting.id: question]), "Needs your answer · Codex")
+    XCTAssertEqual(line([UUID(): permission]), "Needs your answer · Codex", "another chat's permission is not this one's")
   }
 
-  func testAQuestionIsAskedForAnAnswerNotAnApproval() {
-    let chat = conversation(.waiting)
-    let asked = NotchMascotStatus.select(from: [chat], preferredID: nil, waitingOn: [chat.id: question()])
-    XCTAssertTrue(asked.line?.hasPrefix("Needs your answer · ") == true, asked.line ?? "nil")
-    XCTAssertTrue(asked.label.hasPrefix("Needs your answer — "), asked.label)
-    XCTAssertTrue(asked.holdsLine, "a question holds its line as an approval does")
-
-    let permitted = NotchMascotStatus.select(from: [chat], preferredID: nil, waitingOn: [chat.id: permission()])
-    XCTAssertTrue(permitted.label.hasPrefix("Needs your approval — "), permitted.label)
-
-    let unknown = NotchMascotStatus.select(from: [chat], preferredID: nil)
-    XCTAssertTrue(unknown.line?.hasPrefix("Needs your answer · ") == true, unknown.line ?? "nil")
-    let elsewhere = NotchMascotStatus.select(from: [chat], preferredID: nil, waitingOn: [UUID(): permission()])
-    XCTAssertTrue(elsewhere.line?.hasPrefix("Needs your answer · ") == true,
-                  "another chat's permission is not this one's")
+  func testWhatStandsAtARowsEndIsWhatTheChatCameTo() {
+    func badge(_ state: ConversationExecutionState, _ ask: PendingInteraction.Kind? = nil) -> NotchBadge? {
+      let chat = chat(.claude, state, unread: true)
+      return NotchStatus.select(from: [chat], preferredID: nil, waitingOn: ask.map { [chat.id: $0] } ?? [:]).front?.badge
+    }
+    XCTAssertEqual(badge(.working), .working)
+    XCTAssertEqual(badge(.waiting, permission), .approval)
+    XCTAssertEqual(badge(.waiting, question), .answer)
+    XCTAssertEqual(badge(.rateLimited), .limit)
+    XCTAssertEqual(badge(.failed), .failed)
+    XCTAssertEqual(badge(.interrupted), .stopped)
+    XCTAssertEqual(badge(.idle), .done)
   }
 
-  func testAPlanIsAskedForApproval() {
-    let chat = conversation(.waiting)
-    let planned = NotchMascotStatus.select(
-      from: [chat], preferredID: nil,
-      waitingOn: [chat.id: .plan(PlanPrompt(markdown: "# Steps", toolCallID: "call-1"))])
-    XCTAssertTrue(planned.line?.hasPrefix("Needs your approval · ") == true, planned.line ?? "nil")
-    XCTAssertTrue(planned.label.hasPrefix("Needs your approval — "), planned.label)
+  func testTheTimeOfATurnReadsAsAClock() {
+    XCTAssertEqual([0, 9, 134, 3725].map(NotchClock.words), ["0:00", "0:09", "2:14", "1:02:05"])
   }
 
   func testAChatAsksWhatIsOpenOrWhatItLastAsked() {
-    let chat = conversation(.waiting)
+    let waiting = chat(.codex, .waiting)
     func ask(_ id: String, _ kind: PendingInteraction.Kind, answered: Bool = false) -> PendingInteraction {
-      PendingInteraction(id: id, conversationID: chat.id, remoteSessionID: "session", kind: kind,
+      PendingInteraction(id: id, conversationID: waiting.id, remoteSessionID: "session", kind: kind,
                          resolution: answered ? .permission(.once) : nil)
     }
-    func asks(_ interactions: [PendingInteraction]) -> [UUID: PendingInteraction.Kind] {
-      NotchMascotStatus.asks(in: [chat.id: ConversationTranscript(interactions: interactions)])
+    func asks(_ interactions: [PendingInteraction]) -> PendingInteraction.Kind? {
+      NotchStatus.asks(in: [waiting.id: ConversationTranscript(interactions: interactions)])[waiting.id]
     }
-
-    let justAnswered = asks([ask("per", permission(), answered: true)])
-    XCTAssertEqual(justAnswered, [chat.id: permission()])
-    let between = NotchMascotStatus.select(from: [chat], preferredID: nil, waitingOn: justAnswered)
-    XCTAssertTrue(between.line?.hasPrefix("Needs your approval · ") == true,
-                  "still the approval until the chat says it works: \(between.line ?? "nil")")
-
-    XCTAssertEqual(asks([ask("per", permission(), answered: true), ask("que", question())]),
-                   [chat.id: question()], "a question open behind an answered approval")
-    XCTAssertEqual(asks([ask("per", permission()), ask("que", question())]),
-                   [chat.id: permission()], "the oldest open ask, the one the card draws")
-    XCTAssertEqual(asks([]), [:], "nothing asked, nothing said")
+    XCTAssertEqual(asks([ask("per", permission, answered: true)]), permission, "until the chat says it works")
+    XCTAssertEqual(asks([ask("per", permission, answered: true), ask("que", question)]), question)
+    XCTAssertEqual(asks([ask("per", permission), ask("que", question)]), permission, "the one the card draws")
+    XCTAssertNil(asks([]))
   }
 
-  func testALineIsSaidOnArrivalAndFoldsAwayAfterAMoment() async throws {
-    let dock = NotchMascotController()
-    dock.geometryProvider = { self.geometry() }
-    dock.lineDuration = 0.1
-    defer { dock.shutdown() }
-    let base = try XCTUnwrap(geometry()).frame
-    dock.update(conversations: [conversation(.idle, unread: true)], roster: MascotRoster())
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
+  func testOneFacePerAgentTheMostUrgentFirstAndEveryChatAmongTheRows() {
+    let older = chat(.claude, .working, updated: 1), newer = chat(.claude, .working, updated: 2)
+    let codex = chat(.codex, .waiting), read = chat(.grok, .idle)
+    let status = NotchStatus.select(from: [older, codex, newer, read], preferredID: nil)
+    XCTAssertEqual(status.leaders.map(\.id), [codex.id, newer.id], "a read chat has no face")
+    XCTAssertEqual(status.rows.map(\.id), [codex.id, newer.id, older.id])
+    XCTAssertEqual(status.hiddenCount, 0)
+  }
 
-    XCTAssertEqual(dock.lineForTesting, "Done · Task")
-    XCTAssertGreaterThan(dock.windowForTesting.frame.width, base.width)
-    XCTAssertEqual(dock.windowForTesting.frame.maxX, base.maxX, "it grows leftward; the face stays")
+  func testRowsKeepEveryFaceThatIsShownAndCountTheRest() {
+    let claude = (0..<5).map { chat(.claude, .working, updated: TimeInterval(100 - $0)) }
+    let grok = chat(.grok, .working, updated: 0)
+    let status = NotchStatus.select(from: claude + [grok], preferredID: nil)
+    XCTAssertEqual(status.rows.count, NotchStatus.maximumRows)
+    XCTAssertTrue(status.rows.contains { $0.id == grok.id })
+    XCTAssertEqual(status.hiddenCount, 6 - NotchStatus.maximumRows)
+  }
 
-    let deadline = Date().addingTimeInterval(5)
-    while Date() < deadline,
-          dock.lineForTesting != nil || dock.windowForTesting.frame != base {
-      try await Task.sleep(for: .milliseconds(50))
+  func testNewsIsAnEventAndWorkIsNot() {
+    var claude = chat(.claude, .working)
+    let quiet = NotchStatus(), working = NotchStatus.select(from: [claude], preferredID: nil)
+    XCTAssertNil(working.news(since: quiet))
+    claude.lastKnownState = .waiting
+    let approval = NotchStatus.select(from: [claude], preferredID: nil, waitingOn: [claude.id: permission])
+    XCTAssertEqual(approval.news(since: working)?.id, claude.id)
+    XCTAssertNil(approval.news(since: approval))
+    let answer = NotchStatus.select(from: [claude], preferredID: nil, waitingOn: [claude.id: question])
+    XCTAssertNotNil(answer.news(since: approval), "a question after the approval is asked anew")
+  }
+
+  func testWorkIsReadOffTheTurnThatRuns() {
+    let before = Date(timeIntervalSince1970: 1_000), asked = Date(timeIntervalSince1970: 2_000)
+    func tool(_ id: String) -> ConversationPart {
+      .activity(AgentActivity(id: id, name: "bash", summary: "npm test", state: .completed, kind: .command))
     }
-    XCTAssertNil(dock.lineForTesting, "folded back to the face")
-    XCTAssertEqual(dock.windowForTesting.frame, base, "and the window no wider than the face")
+    let transcript = ConversationTranscript(messages: [
+      ConversationMessage(id: "1", role: .user, createdAt: before),
+      ConversationMessage(id: "2", role: .agent, createdAt: before, parts: [tool("a"), tool("b")]),
+      ConversationMessage(id: "3", role: .user, createdAt: asked),
+      ConversationMessage(id: "4", role: .agent, createdAt: asked, parts: [tool("c")]),
+    ])
+    let turn = NotchTurn.reading(transcript, isOver: false)
+    XCTAssertEqual(turn.made, 1, "the turn before is not counted")
+    XCTAssertEqual(turn.since, asked)
   }
 
-  func testAnApprovalHoldsItsLine() async throws {
-    let dock = NotchMascotController()
-    dock.geometryProvider = { self.geometry() }
-    dock.lineDuration = 0.1
-    defer { dock.shutdown() }
-    let chat = conversation(.waiting)
-    dock.update(conversations: [chat], roster: MascotRoster(), waitingOn: [chat.id: permission()])
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    try await Task.sleep(for: .milliseconds(400))
-    XCTAssertTrue(dock.lineForTesting?.hasPrefix("Needs your approval") == true)
-
-    dock.update(conversations: [chat], roster: MascotRoster(), waitingOn: [chat.id: question()])
-    XCTAssertTrue(dock.lineForTesting?.hasPrefix("Needs your answer") == true,
-                  "a question after the approval is asked for as one")
-    try await Task.sleep(for: .milliseconds(400))
-    XCTAssertNotNil(dock.lineForTesting, "and held as well")
-
-    var answered = chat
-    answered.lastKnownState = .working
-    dock.update(conversations: [answered], roster: MascotRoster())
-    XCTAssertTrue(dock.lineForTesting?.hasPrefix("Working") == true, "the line swaps to what is next")
+  func testTheMenuBarIsTheAppsWhileThePersonIsInIt() {
+    var island = NotchIsland(isNeeded: true)
+    XCTAssertEqual(island.posture, .resting)
+    island.isSpeaking = true
+    XCTAssertEqual(island.posture, .speaking)
+    island.pointer = .menuBar
+    XCTAssertEqual(island.posture, .tucked, "words give way too")
+    island.pointer = .island
+    XCTAssertEqual(island.posture, .speaking, "the pointer on a card keeps it: its answer is about to be pressed")
+    island.isSpeaking = false
+    XCTAssertEqual(island.posture, .open)
+    island.menuIsOpen = true
+    XCTAssertEqual(island.posture, .tucked, "an open menu has the bar to itself")
   }
 
-  func testReopeningDuringDismissalCannotHideTheNextDock() async throws {
-    let dock = NotchMascotController()
-    dock.geometryProvider = { self.geometry() }
-    defer { dock.shutdown() }
-    XCTAssertFalse(dock.windowForTesting.isVisible, "launch must not reveal the companion")
-    dock.update(conversations: [conversation(.working)], roster: MascotRoster())
+  func testItIsAwayWhenOffHeldOrNotNeeded() {
+    XCTAssertEqual(NotchIsland(isNeeded: false).posture, .away)
+    XCTAssertEqual(NotchIsland(isOn: false, isNeeded: true).posture, .away)
+    XCTAssertEqual(NotchIsland(isNeeded: true, isHeld: true).posture, .away)
+  }
+
+  func testFullScreenKeepsTheNotchQuietAndLeavesAScreenWithNone() {
+    XCTAssertEqual(NotchIsland(isNeeded: true, isFullScreen: true, isSpeaking: true).posture, .resting)
+    XCTAssertEqual(NotchIsland(isNeeded: true, hasNotch: false, isFullScreen: true).posture, .away)
+  }
+
+  func testThePointerAmongTheMenusIsNotOnTheIsland() {
+    for hasNotch in [true, false] {
+      let geometry = geometry(hasNotch: hasNotch)
+      let status = NotchStatus.select(from: [chat(.claude, .working)], preferredID: nil)
+      func zone(_ place: CGPoint, _ posture: NotchIsland.Posture) -> NotchIsland.Pointer {
+        geometry.zone(of: place, posture: posture, pose: geometry.pose(posture, status: status))
+      }
+      for posture in [NotchIsland.Posture.resting, .tucked, .open] {
+        XCTAssertEqual(zone(Self.menus, posture), .menuBar)
+        XCTAssertEqual(zone(Self.away, posture), .elsewhere)
+        XCTAssertEqual(zone(Self.onNotch, posture), .island)
+      }
+    }
+  }
+
+  func testAMenuUnderATuckedFaceIsReached() {
+    let geometry = geometry(), status = NotchStatus.select(from: [chat(.claude, .working)], preferredID: nil)
+    let onFace = CGPoint(x: geometry.notch.minX - 14, y: Self.menus.y)
+    func reads(_ posture: NotchIsland.Posture) -> (NotchIsland.Pointer, Bool) {
+      let pose = geometry.pose(posture, status: status)
+      return (geometry.zone(of: onFace, posture: posture, pose: pose),
+              geometry.takesPress(at: onFace, posture: posture, pose: pose))
+    }
+    XCTAssertTrue(reads(.resting) == (.island, true))
+    XCTAssertTrue(reads(.tucked) == (.menuBar, false))
+  }
+
+  func testPressesBesideTheOpenIslandGoToTheAppUnderIt() {
+    let geometry = geometry(), status = NotchStatus.select(from: [chat(.claude, .working)], preferredID: nil)
+    let pose = geometry.pose(.open, status: status, card: NotchCard.of(status.chats[0], NotchFacts()))
+    func takes(_ place: CGPoint) -> Bool { geometry.takesPress(at: place, posture: .open, pose: pose) }
+    XCTAssertTrue(takes(CGPoint(x: 756, y: 982 - geometry.bar - 20)))
+    XCTAssertFalse(takes(CGPoint(x: 756 - geometry.cardWidth / 2 - 4, y: Self.menus.y)), "the menus beside it")
+    XCTAssertFalse(takes(CGPoint(x: 756, y: 500)))
+  }
+
+  func testAnEventIsSaidAndFoldsAway() async throws {
+    for state in [ConversationExecutionState.idle, .waiting] {
+      let dock = dock()
+      dock.wordsDuration = 0.1
+      let news = chat(.codex, state, unread: state == .idle)
+      dock.update(conversations: [news], roster: MascotRoster(), waitingOn: [news.id: permission])
+      dock.setPanelVisible(false, screen: nil, conversationID: nil)
+      XCTAssertEqual(dock.posture, .speaking)
+      XCTAssertEqual(dock.wordsForTesting, state == .idle ? "Done · Task" : "Needs your approval · Codex")
+      try await until("folded back to the face") { dock.posture == .resting && dock.wordsForTesting == nil }
+    }
+  }
+
+  func testWorkIsShownAndNotSaid() {
+    let dock = dock()
+    var claude = chat(.claude, .working)
+    dock.update(conversations: [claude], roster: MascotRoster())
+    XCTAssertEqual(dock.posture, .resting, "work begun before the panel was ever opened is shown too")
+    claude.lastKnownState = .waiting
+    dock.update(conversations: [claude], roster: MascotRoster(), waitingOn: [claude.id: question])
+    XCTAssertEqual(dock.wordsForTesting, "Needs your answer · Claude")
+  }
+
+  func testACardFoldsAsItsChatGoesBackToWork() {
+    let dock = dock()
+    var claude = chat(.claude, .waiting)
+    dock.update(conversations: [claude], roster: MascotRoster(), waitingOn: [claude.id: permission])
+    XCTAssertEqual(dock.posture, .speaking)
+    claude.lastKnownState = .working
+    dock.update(conversations: [claude], roster: MascotRoster())
+    XCTAssertEqual(dock.posture, .resting, "answered elsewhere, it asks for nothing")
+    XCTAssertNil(dock.wordsForTesting)
+  }
+
+  func testThePointerOnACardKeepsIt() async throws {
+    let dock = dock()
+    dock.wordsDuration = 0.4
+    dock.update(conversations: [chat(.claude, .idle, unread: true)], roster: MascotRoster())
     dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    XCTAssertTrue(dock.isDocked)
+    XCTAssertEqual(dock.posture, .speaking)
+    point(dock, at: CGPoint(x: 756, y: 982 - geometry().bar - 20))
+    try await Task.sleep(for: .seconds(0.8))
+    XCTAssertEqual(dock.posture, .speaking, "past the time it would have folded")
+    point(dock, at: Self.away)
+    try await until("folded once the pointer left") { dock.posture == .resting }
+  }
+
+  func testACardUnderThePointerIsNotChangedForAnotherChats() async throws {
+    let dock = dock()
+    dock.wordsDuration = 0.4
+    let ask = chat(.codex, .waiting, updated: 1)
+    var claude = chat(.claude, .working)
+    dock.update(conversations: [ask, claude], roster: MascotRoster(), waitingOn: [ask.id: permission])
+    dock.setPanelVisible(false, screen: nil, conversationID: nil)
+    XCTAssertEqual(dock.cardForTesting?.id.chat, ask.id)
+    point(dock, at: CGPoint(x: 756, y: 982 - geometry().bar - 20))
+    try await Task.sleep(for: .seconds(0.8))
+    claude.lastKnownState = .waiting
+    dock.update(conversations: [ask, claude], roster: MascotRoster(), waitingOn: [ask.id: permission, claude.id: permission])
+    XCTAssertEqual(dock.cardForTesting?.id.chat, ask.id, "its Allow is about to be pressed")
+  }
+
+  func testAnAnswerIsPressedOnlyOnceItHasStoodLongEnoughToBeRead() async throws {
+    let dock = dock(), ask = chat(.codex, .waiting)
+    dock.update(facts: [ask.id: NotchFacts(question: NotchDesk.ask("ls"))])
+    dock.update(conversations: [ask], roster: MascotRoster(), waitingOn: [ask.id: permission])
+    let content = try XCTUnwrap(dock.windowForTesting.contentView)
+    func buttons(in view: NSView) -> [NSButton] { view.subviews.flatMap { ($0 as? NSButton).map { [$0] } ?? buttons(in: $0) } }
+    let allow = try XCTUnwrap(buttons(in: content).last)
+    func pressed() -> NSView? { content.hitTest(content.convert(CGPoint(x: allow.bounds.midX, y: allow.bounds.midY), from: allow)) }
+    content.layoutSubtreeIfNeeded()
+    XCTAssertFalse(pressed() === allow, "the second click of a pair is not an answer")
+    try await until("its answers take a press") { pressed() === allow }
+  }
+
+  func testAnAnswerThatWentStaysAndOneThatDidNotOpensTheChat() async throws {
+    let dock = dock(), ask = chat(.codex, .waiting)
+    dock.update(conversations: [ask], roster: MascotRoster(), waitingOn: [ask.id: permission])
+    var reaches = true, asked: [NotchAction] = [], opened: [UUID?] = []
+    dock.onAct = { _, action in asked.append(action); return reaches }
+    dock.onOpen = { opened.append($0) }
+    dock.pressForTesting(.retry("Again"), in: ask.id)
+    try await until("carried out") { asked.count == 1 }
+    try await Task.sleep(for: .milliseconds(50))
+    XCTAssertEqual(opened, [])
+    reaches = false
+    dock.pressForTesting(.retry("Again"), in: ask.id)
+    try await until("the chat opened") { opened == [ask.id] }
+    dock.pressForTesting(.open, in: ask.id)
+    XCTAssertEqual(opened, [ask.id, ask.id])
+    XCTAssertEqual(asked.count, 2, "opening a chat is not the agent's to carry out")
+  }
+
+  func testWordsDoNotDropOnThePointer() {
+    let dock = dock()
+    var claude = chat(.claude, .working)
+    dock.update(conversations: [claude], roster: MascotRoster())
+    point(dock, at: CGPoint(x: 756, y: 982 - geometry().bar - 12))
+    claude.lastKnownState = .idle
+    claude.hasUnread = true
+    dock.update(conversations: [claude], roster: MascotRoster())
+    XCTAssertEqual(dock.posture, .resting)
+    XCTAssertNil(dock.wordsForTesting)
+  }
+
+  func testThePointerAmongTheMenusTucksItAndLeavingBringsItBack() async throws {
+    let dock = dock()
+    dock.update(conversations: [chat(.claude, .working)], roster: MascotRoster())
+    point(dock, at: Self.menus)
+    XCTAssertEqual(dock.posture, .tucked, "at once")
+    XCTAssertTrue(dock.windowForTesting.ignoresMouseEvents)
+    point(dock, at: Self.away)
+    try await until("back once the pointer has left") { dock.posture == .resting }
+  }
+
+  func testAMenuTakesTheBarUntilItCloses() {
+    let dock = dock()
+    dock.update(conversations: [chat(.claude, .working)], roster: MascotRoster())
+    dock.menuForTesting(isOpen: true)
+    XCTAssertEqual(dock.posture, .resting, "a menu opened elsewhere is no matter of the menu bar's")
+    pointer = Self.menus
+    dock.menuForTesting(isOpen: true)
+    pointer = Self.away
+    XCTAssertEqual(dock.posture, .tucked, "though the pointer is down in the menu")
+    dock.menuForTesting(isOpen: false)
+    XCTAssertEqual(dock.posture, .resting)
+  }
+
+  func testThePointerOnTheNotchOpensItAndPassingDoesNot() async throws {
+    let dock = dock()
+    dock.update(conversations: [chat(.claude, .working)], roster: MascotRoster())
+    point(dock, at: Self.onNotch)
+    XCTAssertEqual(dock.posture, .resting, "not until it rests there")
+    try await until("opened") { dock.posture == .open }
+    XCTAssertFalse(dock.windowForTesting.ignoresMouseEvents)
+    point(dock, at: Self.away)
+    try await until("closed") { dock.posture == .resting }
+  }
+
+  func testSwitchedOffItIsGoneAndSwitchedOnItIsBack() async throws {
+    let dock = dock()
+    dock.update(conversations: [chat(.claude, .working)], roster: MascotRoster())
+    dock.isOn = false
+    XCTAssertEqual(dock.posture, .away)
+    try await until("the window goes too") { !dock.windowForTesting.isVisible }
+    dock.update(conversations: [chat(.claude, .waiting)], roster: MascotRoster())
+    XCTAssertEqual(dock.posture, .away, "nothing brings it out while it is off")
+    dock.isOn = true
+    XCTAssertNotEqual(dock.posture, .away)
     XCTAssertTrue(dock.windowForTesting.isVisible)
-    XCTAssertEqual(dock.windowForTesting.frame.maxX, geometry()?.frame.maxX)
-    XCTAssertEqual(dock.windowForTesting.frame.minY, geometry()?.frame.minY)
-    XCTAssertFalse(dock.windowForTesting.canBecomeKey)
-    XCTAssertFalse(dock.windowForTesting.canBecomeMain)
-    dock.setPanelVisible(true, screen: nil, conversationID: nil)
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    try await Task.sleep(for: .milliseconds(300))
-    XCTAssertTrue(dock.windowForTesting.isVisible, "the old exit must not order the new dock out")
-    XCTAssertTrue(dock.isDocked)
-    dock.shutdown()
-    XCTAssertFalse(dock.windowForTesting.isVisible)
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    XCTAssertFalse(dock.isDocked, "quitting must never re-open the companion")
   }
 
-  func testReDockingMidExitStillFoldsTheLine() async throws {
-    let dock = NotchMascotController()
-    dock.geometryProvider = { self.geometry() }
-    dock.lineDuration = 0.2
-    defer { dock.shutdown() }
-    let base = try XCTUnwrap(geometry()).frame
-    dock.update(conversations: [conversation(.working)], roster: MascotRoster())
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    XCTAssertTrue(dock.lineForTesting?.hasPrefix("Working · ") == true)
+  func testTheSwitchInSettingsActsWhileAnAgentWorks() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("notch-\(UUID())")
+    addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+    let defaults = isolatedDefaults("boltty.tests.notch")
+    let store = ConversationStore(persistence: ConversationPersistence(root: root))
+    let app = AppModel(settings: AppSettings(), defaults: defaults)
+    let engine = ConversationEngine(store: store, registry: AgentRegistry(clients: []))
+    let settings = BolttyAISettingsModel(appModel: app, engine: engine)
+    let dock = dock()
+    let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
+    dock.follow(coordinator, settings: app.$settings)
+    let id = store.createConversation(workingDirectory: "/tmp", providerID: "claude").id
+    store.setExecutionState(.working, for: id)
+    try await until("it comes out as the work begins") { dock.posture == .resting }
 
-    dock.setPanelVisible(true, screen: nil, conversationID: nil)
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    XCTAssertTrue(dock.windowForTesting.isVisible)
-    XCTAssertTrue(dock.lineForTesting?.hasPrefix("Working · ") == true, "still said on the way back")
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 760, height: 1600), styleMask: .titled, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: BolttyAISettingsView(
+      model: settings, navigation: SettingsNavigation(defaults: defaults)))
+    window.orderFrontRegardless()
+    addTeardownBlock { @MainActor in window.orderOut(nil) }
+    var control: NSSwitch?
+    try await until("the switch under the island's preview") {
+      control = Self.switchUnderTheSample(in: window)
+      return control != nil
+    }
+    let toggle = try XCTUnwrap(control)
 
-    try await Task.sleep(for: .milliseconds(800))
-    XCTAssertTrue(dock.windowForTesting.isVisible, "the cancelled exit did not order it out")
-    XCTAssertNil(dock.lineForTesting, "folded back to the face")
-    XCTAssertEqual(dock.windowForTesting.frame, base, "and the window no wider than the face")
+    try click(toggle)
+    try await until("off, and the island goes") { !app.settings.showsNotchIsland && dock.posture == .away }
+    try await until("its window too") { !dock.windowForTesting.isVisible }
+    try click(toggle)
+    try await until("on, and back in the same turn") { app.settings.showsNotchIsland && dock.posture == .resting }
+    XCTAssertEqual(dock.facesForTesting, [id])
+  }
+
+  private static func switchUnderTheSample(in window: NSWindow) -> NSSwitch? {
+    guard let content = window.contentView,
+          let sample = SceneViews.all(NotchSampleView.self, in: content).first else { return nil }
+    let foot = sample.convert(sample.bounds, to: nil).minY
+    return SceneViews.all(NSSwitch.self, in: content)
+      .filter { $0.convert($0.bounds, to: nil).midY < foot }
+      .max { $0.convert($0.bounds, to: nil).midY < $1.convert($1.bounds, to: nil).midY }
+  }
+
+  private func click(_ control: NSView) throws {
+    let window = try XCTUnwrap(control.window)
+    let middle = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: nil)
+    func event(_ type: NSEvent.EventType) throws -> NSEvent {
+      try XCTUnwrap(NSEvent.mouseEvent(
+        with: type, location: middle, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+    NSApp.postEvent(try event(.leftMouseUp), atStart: false)
+    window.sendEvent(try event(.leftMouseDown))
   }
 
   func testNothingToSayMeansNoIsland() async throws {
-    let dock = NotchMascotController()
-    dock.geometryProvider = { self.geometry() }
-    defer { dock.shutdown() }
-    dock.update(conversations: [conversation(.idle)], roster: MascotRoster())
+    let dock = dock()
+    dock.update(conversations: [chat(.claude, .idle)], roster: MascotRoster())
     dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    XCTAssertFalse(dock.isDocked, "an idle, read chat is nothing to say")
-    XCTAssertFalse(dock.windowForTesting.isVisible)
-
-    var chat = conversation(.working)
-    dock.update(conversations: [chat], roster: MascotRoster())
-    XCTAssertTrue(dock.isDocked, "a turn starting brings the island out")
-    XCTAssertTrue(dock.lineForTesting?.hasPrefix("Working · ") == true, "and it says so as it arrives")
-
-    chat.lastKnownState = .idle
-    dock.update(conversations: [chat], roster: MascotRoster())
-    XCTAssertFalse(dock.isDocked, "read and idle, it goes back under the notch")
-    let deadline = Date().addingTimeInterval(20)
-    while Date() < deadline, dock.windowForTesting.isVisible {
-      try await Task.sleep(for: .milliseconds(50))
-    }
-    XCTAssertFalse(dock.windowForTesting.isVisible)
-  }
-
-  private func chat(_ agent: AgentId, _ state: ConversationExecutionState,
-                    updated: TimeInterval = 0) -> Conversation {
-    Conversation(providerID: agent.rawValue, title: "\(agent.rawValue) task", workingDirectory: "/tmp",
-                 updatedAt: Date(timeIntervalSince1970: 1_000_000 + updated), lastKnownState: state)
-  }
-
-  func testTheRowWidensLeftwardByHalfAFace() throws {
-    let one = try XCTUnwrap(geometry())
-    XCTAssertEqual(one.bubble.width, one.bubble.height, "one face is a circle")
-    XCTAssertEqual(one.slotSide, (one.diameter * NotchMascotGeometry.slotShare).rounded())
-    for count in 1...4 {
-      let row = one.withFaces(count)
-      XCTAssertEqual(row.slots.count, count)
-      XCTAssertEqual(row.bubble.width, row.margin * 2 + row.slotSide + row.step * CGFloat(count - 1))
-      XCTAssertEqual(row.frame.minX + row.bubble.maxX + NotchMascotGeometry.gap, row.notch.minX,
-                     "the gap to the notch holds with \(count)")
-      XCTAssertEqual(row.face, try XCTUnwrap(row.slots.last), "the line speaks for the face by the notch")
-      for slot in row.slots { XCTAssertTrue(row.bubble.contains(slot)) }
-    }
-    XCTAssertEqual(one.withFaces(9).faces, NotchMascotGeometry.maximumFaces)
-  }
-
-  func testOneFacePerAgentTheMostUrgentNearestTheNotch() {
-    let claudeA = chat(.claude, .working, updated: 1)
-    let claudeB = chat(.claude, .working, updated: 2)
-    let codex = chat(.codex, .waiting)
-    let grokRead = chat(.grok, .idle)
-    let status = NotchMascotStatus.select(from: [claudeA, codex, claudeB, grokRead], preferredID: nil,
-                                          waitingOn: [codex.id: permission()])
-    XCTAssertEqual(status.faces.map(\.agent), [.claude, .codex], "an idle, read chat has no face")
-    XCTAssertEqual(status.faces.last?.conversationID, status.conversationID)
-    XCTAssertEqual(status.faces.first?.conversationID, claudeB.id, "the newer of Claude's two")
-    XCTAssertEqual(status.faces.map(\.chats), [2, 1])
-    XCTAssertEqual(status.faces.last?.line, "Needs your approval · Codex")
-  }
-
-  func testTheRowShowsEveryAgentAndHoverSaysThatFacesLine() async throws {
-    let dock = NotchMascotController()
-    dock.geometryProvider = { self.geometry() }
-    defer { dock.shutdown() }
-    let claude = chat(.claude, .working)
+    XCTAssertFalse(dock.windowForTesting.isVisible, "an idle, read chat is nothing to say")
+    var claude = chat(.claude, .working)
     dock.update(conversations: [claude], roster: MascotRoster())
-    dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    let single = dock.windowForTesting.frame
-    let codex = chat(.codex, .waiting)
-    dock.update(conversations: [claude, codex], roster: MascotRoster(), waitingOn: [codex.id: question()])
-    XCTAssertEqual(dock.shownFacesForTesting, [claude.id, codex.id])
-    XCTAssertLessThan(dock.windowForTesting.frame.minX, single.minX, "the row widened leftward")
-    XCTAssertEqual(dock.windowForTesting.frame.maxX, single.maxX, accuracy: 0.5, "by the notch it stays")
-    XCTAssertEqual(dock.lineForTesting, "Needs your answer · Codex")
-
-    dock.hoverForTesting(claude.id)
-    XCTAssertEqual(dock.lineForTesting, "Working · Claude", "the face under the pointer speaks")
-    dock.hoverForTesting(nil)
-    XCTAssertEqual(dock.lineForTesting, "Needs your answer · Codex", "and hands back on leaving")
-
-    dock.update(conversations: [codex], roster: MascotRoster(), waitingOn: [codex.id: question()])
-    XCTAssertEqual(dock.shownFacesForTesting, [codex.id], "a face leaves when its chat has nothing to say")
+    XCTAssertTrue(dock.windowForTesting.isVisible)
+    claude.lastKnownState = .idle
+    dock.update(conversations: [claude], roster: MascotRoster())
+    XCTAssertEqual(dock.posture, .away)
+    try await until("ordered out") { !dock.windowForTesting.isVisible }
   }
 
-  func testNoNotchMeansNoCompanionWindow() {
-    let dock = NotchMascotController()
-    dock.geometryProvider = { nil }
-    defer { dock.shutdown() }
+  func testAFaceComesAndGoesWithItsChat() {
+    let dock = dock()
+    let claude = chat(.claude, .working), codex = chat(.codex, .waiting)
+    dock.update(conversations: [claude], roster: MascotRoster())
+    XCTAssertEqual(dock.facesForTesting, [claude.id])
+    dock.update(conversations: [claude, codex], roster: MascotRoster())
+    XCTAssertEqual(dock.facesForTesting, [codex.id, claude.id])
+    dock.update(conversations: [codex], roster: MascotRoster())
+    XCTAssertEqual(dock.facesForTesting, [codex.id])
+  }
+
+  func testThePanelHidesItAndAnOldExitCannotHideTheNextArrival() async throws {
+    let dock = dock()
+    dock.update(conversations: [chat(.claude, .working)], roster: MascotRoster())
+    XCTAssertFalse(dock.windowForTesting.canBecomeKey)
+    dock.setPanelVisible(true, screen: nil, conversationID: nil)
+    XCTAssertEqual(dock.posture, .away)
     dock.setPanelVisible(false, screen: nil, conversationID: nil)
-    XCTAssertFalse(dock.isDocked)
+    try await Task.sleep(for: .seconds(Motion.standard * 3))
+    XCTAssertTrue(dock.windowForTesting.isVisible)
+    XCTAssertEqual(dock.posture, .resting)
+    dock.shutdown()
+    dock.setPanelVisible(false, screen: nil, conversationID: nil)
+    XCTAssertFalse(dock.windowForTesting.isVisible, "quitting never brings it back")
+  }
+
+  func testNoScreenMeansNoWindow() {
+    let dock = dock()
+    dock.geometryProvider = { nil }
+    dock.update(conversations: [chat(.claude, .working)], roster: MascotRoster())
+    XCTAssertEqual(dock.posture, .away)
     XCTAssertFalse(dock.windowForTesting.isVisible)
   }
 }
