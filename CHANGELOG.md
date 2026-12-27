@@ -2,7 +2,7 @@
 
 What changed from release to release. The newest is at the top.
 
-## Unreleased
+## 0.29.1
 
 - The film at the first launch is set in SF Pro, as the rest of Boltty is.
 
