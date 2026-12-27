@@ -25,7 +25,6 @@ final class GlassPillLabelButton: PaletteIconButton {
   var signal: SignalInk? {
     didSet {
       guard signal != oldValue else { return }
-      cornerRadius = signal == nil ? AgentPaletteMetrics.paletteWordButtonCorner : nil
       horizontalPadding = signal == nil ? Self.horizontalInset : AgentPaletteMetrics.signalButtonInset
       height = signal == nil ? AgentPaletteMetrics.paletteWordButtonHeight : AgentPaletteMetrics.signalButtonHeight
       applyChrome()
@@ -52,7 +51,6 @@ final class GlassPillLabelButton: PaletteIconButton {
     focusRingType = .none
     imagePosition = .noImage
     wantsLayer = true
-    cornerRadius = AgentPaletteMetrics.paletteWordButtonCorner
     pressScale = AgentPaletteMetrics.controlPressedScale
     applyChrome()
   }
@@ -66,9 +64,9 @@ final class GlassPillLabelButton: PaletteIconButton {
 
   private func applyChrome() {
     if let signal {
-      restingBackground = isPrimary ? signal.dim : SignalInk.button
-      hoverBackground = isPrimary ? signal.dimHover : SignalInk.buttonHover
-      restingTint = isPrimary ? signal.buttonWords : SignalInk.words
+      restingBackground = isPrimary ? signal.press : SignalInk.button
+      hoverBackground = isPrimary ? signal.pressHover : SignalInk.buttonHover
+      restingTint = isPrimary ? signal.pressWords : SignalInk.words
       hoverTint = restingTint
     } else if isPrimary {
       restingBackground = PaletteInk.action
@@ -135,7 +133,7 @@ final class GlassPillLabelButton: PaletteIconButton {
       colour = isHovered ? hoverTint : restingTint
     }
     let words = NSMutableAttributedString()
-    let font = roundedAppFont(size: titleFontSize, weight: signal == nil ? .medium : .semibold)
+    let font = roundedAppFont(size: titleFontSize, weight: .medium)
     if let icon = leadingIcon.flatMap({ Self.picture(of: $0, colour: colour, font: font) }) {
       words.append(icon)
       if !word.isEmpty { words.append(Self.gap) }

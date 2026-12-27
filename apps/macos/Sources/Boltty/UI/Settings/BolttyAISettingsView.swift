@@ -258,7 +258,7 @@ struct SettingsAgentTitle: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      MascotStill(look: model.mascotLook(for: agent), size: 30)
+      MascotStill(look: model.mascotLook(for: agent), mood: isDimmed ? .sleeping : .curious, size: 30)
         .opacity(isDimmed ? 0.45 : 1)
       VStack(alignment: .leading, spacing: 2) {
         Text(isShort ? agent.shortDisplayName : agent.displayName)

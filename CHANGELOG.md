@@ -19,6 +19,22 @@ What changed from release to release. The newest is at the top.
 - A list that opens under a resting pointer no longer takes the choice from the first row.
 - In Settings and setup, segments take the arrow keys and tiles take Space.
 
+- An agent's face shows how its chat is going: it thinks at work, worries when it needs you, is
+  glad when it is done, sad when it failed and asleep while a limit runs out. In the list, by the
+  notch and in Settings alike.
+- Boltty has a face of its own, the icon's yellow hexagon: it takes you through setup and stands
+  beside whatever Boltty itself has to say.
+- The greys are warmer, on both themes, in the panel and in Settings.
+- Every button with a word on it has one shape, and titles are lighter: size and room set them apart, not weight.
+- One sunrise everywhere: behind Settings' samples, in the installer and in the launch film, which
+  is new, soundtrack and all, and shows Boltty as it is now.
+- An open chat has one face, and it goes where the news is: into the line that says what the agent
+  does, onto the card that asks you, back beside the name.
+- Allow Once is bright orange, so the button to press is the first thing you see.
+- With nothing waiting, the agents sleep on the Now page. In setup an agent you do not have sleeps
+  until you install it.
+- An area of the screen is marked by four round corners in the agent's colours.
+- An agent's page in Settings opens with its face, large.
 - What a chat tells you is a card with one colour, dark on the dark theme and white on the light one: a permission, a
   question, a plan, a failure, a used-up limit, a queued message, work in the background. Most
   are one line with their buttons beside the words.

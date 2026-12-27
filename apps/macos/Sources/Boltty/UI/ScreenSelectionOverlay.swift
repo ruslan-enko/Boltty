@@ -24,19 +24,6 @@ final class ScreenSelectionOverlay: NSView {
       }
     }
 
-    func isShown(on rect: CGRect) -> Bool {
-      isCorner || min(rect.width, rect.height) >= AgentPaletteMetrics.screenSelectionMidHandleSide
-    }
-
-    func drawnPoint(on rect: CGRect) -> CGPoint {
-      let spot = point(on: rect)
-      guard isCorner else { return spot }
-      let corner = min(AgentPaletteMetrics.screenSelectionCornerRadius, rect.width / 2, rect.height / 2)
-      let inset = corner * (1 - 1 / 2.squareRoot())
-      return CGPoint(
-        x: spot.x + (spot.x < rect.midX ? inset : -inset), y: spot.y + (spot.y < rect.midY ? inset : -inset))
-    }
-
     var resizePosition: NSCursor.FrameResizePosition {
       switch self {
       case .minXminY: .bottomLeft
@@ -67,7 +54,7 @@ final class ScreenSelectionOverlay: NSView {
   }
 
   var palette: [NSColor] = [] {
-    didSet { if palette != oldValue { redraw() } }
+    didSet { if palette != oldValue { recolour() } }
   }
   var frozen: (image: CGImage, frame: CGRect)? {
     didSet { redrawFrozen() }
@@ -75,9 +62,7 @@ final class ScreenSelectionOverlay: NSView {
   var selection: CGRect? {
     didSet { if selection != oldValue { redraw() } }
   }
-  var showsHandles = false {
-    didSet { if showsHandles != oldValue { redraw() } }
-  }
+  var showsHandles = false
   var isDimmed = false {
     didSet { if isDimmed != oldValue { redrawDim(arriving: isDimmed) } }
   }
@@ -88,17 +73,13 @@ final class ScreenSelectionOverlay: NSView {
   private let frozenView = OverlayLayerView()
   private let dimView = OverlayLayerView()
   private let dimLayer = CAShapeLayer()
-  private var glows: [ScreenSelectionGlowView] = []
-  private var drawsGlows = true
-  private let fallbackView = OverlayLayerView()
-  private var borders: [CALayer] = []
-  private let handlesView = OverlayLayerView()
-  private var handleLayers: [CAShapeLayer] = []
+  private let framesView = OverlayLayerView()
+  private var frames: [ScreenSelectionFrame] = []
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     wantsLayer = true
-    for view in [frozenView, dimView, fallbackView, handlesView] {
+    for view in [frozenView, dimView, framesView] {
       addSubview(view)
     }
     frozenView.layer?.contentsGravity = .resize
@@ -118,7 +99,7 @@ final class ScreenSelectionOverlay: NSView {
 
   override func layout() {
     super.layout()
-    for view in [dimView, fallbackView, handlesView] where view.frame != bounds {
+    for view in [dimView, framesView] where view.frame != bounds {
       view.frame = bounds
     }
     redrawDim(arriving: false)
@@ -126,11 +107,31 @@ final class ScreenSelectionOverlay: NSView {
 
   func handle(at point: CGPoint) -> Handle? {
     guard showsHandles, let selection else { return nil }
-    let reach = AgentPaletteMetrics.screenSelectionHandleReach
-    return Handle.allCases.first { handle in
-      let spot = handle.point(on: selection)
-      return hypot(spot.x - point.x, spot.y - point.y) <= reach
+    return Self.grips(on: selection).first { $0.area.contains(point) }?.handle
+  }
+
+  /// Where a region is taken hold of: along its four arcs, then along the edges between them.
+  static func grips(on rect: CGRect) -> [(handle: Handle, area: CGRect)] {
+    typealias M = AgentPaletteMetrics
+    let arm = ScreenSelectionFrame.arm(on: rect.size), reach = M.screenSelectionHandleReach
+    let edge = M.screenSelectionEdgeReach
+    let corners = Handle.allCases.filter(\.isCorner).flatMap { handle -> [(handle: Handle, area: CGRect)] in
+      let spot = handle.point(on: rect)
+      let x = spot.x < rect.midX ? spot.x - reach : spot.x - arm
+      let y = spot.y < rect.midY ? spot.y - reach : spot.y - arm
+      return [
+        (handle, CGRect(x: x, y: spot.y - reach, width: arm + reach, height: reach * 2)),
+        (handle, CGRect(x: spot.x - reach, y: y, width: reach * 2, height: arm + reach)),
+      ]
     }
+    let along = rect.insetBy(dx: arm, dy: arm)
+    let edges: [(handle: Handle, area: CGRect)] = [
+      (.midXminY, CGRect(x: along.minX, y: rect.minY - edge, width: along.width, height: edge * 2)),
+      (.midXmaxY, CGRect(x: along.minX, y: rect.maxY - edge, width: along.width, height: edge * 2)),
+      (.minXmidY, CGRect(x: rect.minX - edge, y: along.minY, width: edge * 2, height: along.height)),
+      (.maxXmidY, CGRect(x: rect.maxX - edge, y: along.minY, width: edge * 2, height: along.height)),
+    ]
+    return corners + edges
   }
 
   var drawnRectsForTesting: [CGRect] { outlines + (selection.map { [$0] } ?? []) }
@@ -174,95 +175,93 @@ final class ScreenSelectionOverlay: NSView {
     redrawDim(arriving: false)
 
     let rects = outlines + (selection.map { [$0] } ?? [])
-    if drawsGlows { placeGlows(around: rects) }
-    borders.forEach { $0.removeFromSuperlayer() }
-    borders = drawsGlows ? [] : rects.flatMap { rect in
-      [
-        border(around: rect, width: AgentPaletteMetrics.screenSelectionGlowWidth, opacity: 0.35),
-        border(around: rect, width: AgentPaletteMetrics.screenSelectionLineWidth, opacity: 1),
-      ]
+    while frames.count > rects.count { frames.removeLast().removeFromSuperlayer() }
+    while frames.count < rects.count {
+      let frame = ScreenSelectionFrame()
+      framesView.layer?.addSublayer(frame)
+      frame.wear(palette, animated: false)
+      frames.append(frame)
     }
-    borders.forEach { fallbackView.layer?.addSublayer($0) }
-
-    let handles = showsHandles ? selection.map { rect in
-      Handle.allCases.filter { $0.isShown(on: rect) }.map { $0.drawnPoint(on: rect) }
-    } ?? [] : []
-    while handleLayers.count < Handle.allCases.count {
-      let dot = Self.makeHandle()
-      handlesView.layer?.addSublayer(dot)
-      handleLayers.append(dot)
-    }
-    let side = AgentPaletteMetrics.screenSelectionHandleDiameter
-    for (index, dot) in handleLayers.enumerated() {
-      guard index < handles.count else {
-        dot.isHidden = true
-        continue
-      }
-      dot.isHidden = false
-      dot.frame = CGRect(
-        x: handles[index].x - side / 2, y: handles[index].y - side / 2, width: side, height: side)
-    }
+    for (frame, rect) in zip(frames, rects) { frame.stand(around: rect) }
   }
 
-  private func placeGlows(around rects: [CGRect]) {
-    while glows.count > rects.count {
-      glows.removeLast().removeFromSuperview()
-    }
-    while glows.count < rects.count {
-      guard let glow = ScreenSelectionGlowView.make() else {
-        drawsGlows = false
-        glows.forEach { $0.removeFromSuperview() }
-        glows = []
-        return
-      }
-      addSubview(glow, positioned: .below, relativeTo: fallbackView)
-      glows.append(glow)
-    }
-    let margin = ScreenSelectionGlowView.margin
-    for (glow, rect) in zip(glows, rects) {
-      glow.frame = rect.insetBy(dx: -margin, dy: -margin)
-      glow.region = CGRect(x: margin, y: margin, width: rect.width, height: rect.height)
-      glow.palette = palette
-    }
-  }
-
-  private func border(around rect: CGRect, width: CGFloat, opacity: Float) -> CALayer {
-    let room = width
-    let frame = rect.insetBy(dx: -room, dy: -room)
-    let gradient = CAGradientLayer()
-    gradient.type = .conic
-    gradient.frame = frame
-    gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
-    gradient.endPoint = CGPoint(x: 0.5, y: 0)
-    let colors = palette.isEmpty ? [NSColor.white] : palette
-    gradient.colors = OklabGradient.cgColors(colors + [colors[0]])
-    gradient.opacity = opacity
-    let stroke = CAShapeLayer()
-    stroke.frame = gradient.bounds
-    stroke.path = Self.roundedPath(CGRect(origin: CGPoint(x: room, y: room), size: rect.size))
-    stroke.lineWidth = width
-    stroke.fillColor = nil
-    stroke.strokeColor = NSColor.black.cgColor
-    gradient.mask = stroke
-    return gradient
+  private func recolour() {
+    for frame in frames { frame.wear(palette, animated: window?.isVisible == true) }
   }
 
   private static func roundedPath(_ rect: CGRect) -> CGPath {
     let corner = min(AgentPaletteMetrics.screenSelectionCornerRadius, rect.width / 2, rect.height / 2)
     return CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
   }
+}
 
-  private static func makeHandle() -> CAShapeLayer {
-    let dot = CAShapeLayer()
-    let side = AgentPaletteMetrics.screenSelectionHandleDiameter
-    dot.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: side, height: side), transform: nil)
-    dot.fillColor = NSColor.white.cgColor
-    dot.shadowColor = NSColor.black.cgColor
-    dot.shadowOpacity = 0.35
-    dot.shadowRadius = 2
-    dot.shadowOffset = .zero
-    dot.isHidden = true
-    return dot
+/// A region's four corners, each an arc in the colours of the agent that will answer: filled, not stroked
+/// (AGENTS.md, Core Animation's wide lines), and just outside, so nothing selected is covered.
+private final class ScreenSelectionFrame: CALayer {
+  private typealias M = AgentPaletteMetrics
+  private let shade = CAShapeLayer()
+  private let light = CAGradientLayer()
+  private let shape = CAShapeLayer()
+
+  static func arm(on size: CGSize) -> CGFloat {
+    min(AgentPaletteMetrics.screenSelectionArm, min(size.width, size.height) * 0.4)
+  }
+
+  override init() {
+    super.init()
+    shade.fillColor = .black
+    shade.shadowOpacity = 0.35
+    shade.shadowRadius = 2
+    shade.shadowOffset = .zero
+    light.startPoint = CGPoint(x: 0.5, y: 1)
+    light.endPoint = CGPoint(x: 0.5, y: 0)
+    light.mask = shape
+    addSublayer(shade)
+    addSublayer(light)
+  }
+
+  override init(layer: Any) { super.init(layer: layer) }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func stand(around rect: CGRect) {
+    let line = M.screenSelectionLineWidth
+    frame = rect.insetBy(dx: -line, dy: -line)
+    for part in [shade, light, shape] { part.frame = bounds }
+    let path = Self.arcs(on: bounds.insetBy(dx: line / 2, dy: line / 2), arm: Self.arm(on: rect.size))
+      .copy(strokingWithWidth: line, lineCap: .round, lineJoin: .round, miterLimit: 1)
+    shape.path = path
+    shade.path = path
+  }
+
+  func wear(_ palette: [NSColor], animated: Bool) {
+    let colours = OklabGradient.cgColors(palette.isEmpty ? [.white, .white] : palette)
+    if animated, !MotionPreferences.reduceMotion, colours.count == light.colors?.count {
+      let turn = CABasicAnimation(keyPath: "colors")
+      turn.fromValue = (light.presentation() ?? light).colors
+      turn.toValue = colours
+      turn.duration = Motion.scaled(Motion.standard)
+      light.add(turn, forKey: "colors")
+    }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    light.colors = colours
+    CATransaction.commit()
+  }
+
+  private static func arcs(on rect: CGRect, arm: CGFloat) -> CGPath {
+    let radius = min(M.screenSelectionCornerRadius, arm)
+    let path = CGMutablePath()
+    for (x, across) in [(rect.minX, 1.0), (rect.maxX, -1.0)] {
+      for (y, up) in [(rect.minY, 1.0), (rect.maxY, -1.0)] {
+        let corner = CGPoint(x: x, y: y), end = CGPoint(x: x, y: y + up * arm)
+        path.move(to: CGPoint(x: x + across * arm, y: y))
+        path.addArc(tangent1End: corner, tangent2End: end, radius: radius)
+        path.addLine(to: end)
+      }
+    }
+    return path
   }
 }
 

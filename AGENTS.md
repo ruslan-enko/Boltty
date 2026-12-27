@@ -99,7 +99,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | A card that says something happened | `UI/SignalCard.swift` (`SignalCardView`, its strip of ticks `SignalStrip`), its colours `Models/SignalInk.swift`; who wears it: `UI/BolttyAIFailureCard.swift`, and in `UI/BolttyAIPreviewCard.swift` the card that asks, the queued message and background work; the notice `UI/PaletteNoticeView.swift` |
 | Where the keys stand | the round of places Tab makes: `UI/PaletteKeyPlaces.swift`; the lines the arrows walk: `Models/KeyWalk.swift`; what can be stood on (`KeyStop`, `KeyStopping`) and its mark: `UI/PaletteKeyWalk.swift` |
 | Answering a card from the keys: the lit answer, chosen options, what Return does | `Models/CardAnswering.swift` (its `Step`; the card and the composer both ask it) |
-| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what the open chat asks for, one `ChatAction` (a message's `ChatMessageAction` among them) up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; a turn's work: its words in `Models/ChatDeck.swift`, its lines `UI/PaletteWorkLine.swift`, `UI/PaletteActivityRowView.swift`, a step opened `UI/PaletteStepCard.swift`, an edit's lines `UI/PaletteDiffView.swift`; the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
+| Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what the open chat asks for, one `ChatAction` (a message's `ChatMessageAction` among them) up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; a turn's work: its words in `Models/ChatDeck.swift`, its lines `UI/PaletteWorkLine.swift`, `UI/PaletteActivityRowView.swift`, a step opened `UI/PaletteStepCard.swift`, an edit's lines `UI/PaletteDiffView.swift`; the chat's one face and the places it stands: `UI/ChatFace.swift` (`ChatFace`, `FaceSlot`); the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
 | Notch island | which chats and what state each is in: `Models/NotchStatus.swift`; a turn in numbers and all else it knows of a chat: `Models/NotchTurn.swift` (`NotchTurn`, `NotchFacts`, `NotchAction`), read and carried out by `Chat/NotchReader.swift`; what a ring says: `Models/NotchRing.swift`; when it stands, tucks, speaks or opens: `Models/NotchIsland.swift`; `UI/Notch/`: `NotchMascotController` (the window, the pointer, the words' time), `NotchGeometry` (every place, and what takes a press), `NotchIslandView`, `NotchCard` (what a card says and which answers it offers), `NotchCardLayout`, `NotchCardView`, `NotchRingView`, `NotchGaugeView`, `NotchArcs` (`NotchArc`, every arc, and `NotchSpring`), `NotchInk`, `NotchOutline` (its black: the card, the drop, the neck between), `NotchMotion` (its springs); `Services/FullScreenSpace.swift` |
 | The menu bar's menu | what it says `Models/TrayMenu.swift`, its rows `UI/TrayMenuItems.swift`, the item `UI/StatusBarController.swift` |
@@ -647,7 +647,7 @@ The loop that must keep working:
   glass, the one it calls Tinted, under one ramp: on dark alpha 0.96, 0.9 at 0.4, 0.78 at 0.7, 0.52 at the foot (at 0.88 there the glass was not felt and Glass read as Solid); on light 1, 0.95, 0.8, 0.5, the foot
   showing what is behind. Dark opened to 0.34 at the foot before, and the desktop through the glass turned the lower half grey: refused. Only the Solid, Sky and Space backdrops put another under the chat and the
   list (`bolttyAISolidRamp`, 1 to 0.97, blending as the shell changes). It is
-  in #0D0D0D, on the light theme #F1F1F1 (`PaletteGlassVerticalOverlay.ground`, the rim's shade too; #FAFAFA was there, and white cards were lost on it), the dark one chosen beside #161616, which was there and read as grey, #060606 and pure black. Regular glass blurs what is behind it past reading; on clear glass, which
+  in `OKLCH(0.17, 0.01, 75)`, on the light theme `OKLCH(0.96, 0.014, 83)` (`PaletteGlassVerticalOverlay.ground`, the rim's shade too; #FAFAFA was there, and white cards were lost on it), with a drop of honey in it (*Colour*); #0D0D0D and #F1F1F1 stood there, plain grey as any app's, and before them #161616, #060606 and pure black. Regular glass blurs what is behind it past reading; on clear glass, which
   was there and was refused, a white page's words stood among the chat's own at 0.5. A choice of
   Clear or Frosted (`boltty.panel.clearGlass`) was removed; its key is inert. The glass lights its own rim, strongest
   along the foot and thinning up the corners; through the ramp's thin end that
@@ -696,7 +696,7 @@ The loop that must keep working:
   again as the find ends, but for the turn of the match last stood on.
   Work rows and outputs are not searched.
   The open chat's header names it, centred at the top between the back disc and its mirror
-  (`headerTitle`, 15 semibold: at 13 it read as a caption over the answer's 15), the agent's face
+  (`headerTitle`, 15 medium: at 13 it read as a caption over the answer's 15), the agent's face
   beside it (`headerFace`); the name is a button (`HeaderMenuButton`, no chevron),
   lit by a pill under the pointer, opening the chat's menu (the list row's, without Open Chat). Rename there edits the name in place,
   Return keeps it, Escape puts it back, and a click elsewhere keeps it (`beginRenaming`). A name the
@@ -780,8 +780,8 @@ The loop that must keep working:
   escapes (`TerminalText`). A subagent is one step, its own steps in its card, its doing as the
   running line's words.
 - **A running turn is one line of its work** (`PaletteDeckView`, the same
-  `PaletteActivityGroupView` a finished run wears, its head live), as Claude Code's app shows it: an arc turning
-  (`DeckSpinnerView`, still under Reduce Motion), what it does now ("Running a command",
+  `PaletteActivityGroupView` a finished run wears, its head live): the chat's face, thinking
+  (it came down from the header; in the chat beside a region an arc turns there, `DeckSpinnerView`, still under Reduce Motion), what it does now ("Running a command",
   a thought's heading, else "Thinking"; `ChatTimeline.liveWords`) and its time, then a
   chevron. A press, or ⌃O (`PanelChord.showWork`), opens the steps so far on its thread,
   as a finished run's. What the agent thinks is not shown under
@@ -794,8 +794,15 @@ The loop that must keep working:
   it said more than the person read. A permission or a question waiting stands under the line
   on its card. When the line goes at a turn's end the transcript glides on the follow spring's
   time (`glideScroll`).
-- **The open chat's header** is the back disc, the agent's face and the chat's name beside it,
-  centred at the top (a press on the name opens the chat's menu). A line under the name with the
+- **An open chat has one face, and it stands where the news is** (`ChatFace`, `BolttyAIPreviewCard.placeFace`): on the card that
+  asks, with its sign as a badge (`SignalMark.face`), else before the running line, else in the header beside the
+  name. It flies from one place to the next on a critically damped spring (0.42, over in 0.54 s), sideways first on the way
+  down and last on the way up, so it crosses no words, and the badge comes once it has landed; under Reduce Motion, or
+  when either place is out of sight, it is simply there. An arc turning before the running line and a lock of 28 on the
+  card, with the face always in the header, were there: three marks for one agent. None in the chat beside a region,
+  whose face is on its corner. While a card asks, the running line reads as a finished run, or is not there with no steps.
+- **The open chat's header** is the back disc and the chat's name,
+  centred at the top (a press on the name opens the chat's menu), with the face before it at rest. A line under the name with the
   agent's eyes, its name and the state ("Codex CLI · Finished") was there and was removed: the face
   says whose chat it is, and the deck says what it does.
 - Work the agent left running after its turn (Claude Code's background commands and
@@ -988,8 +995,9 @@ The loop that must keep working:
 - **A card that says something happened is a dark grey (L 0.27), on the light theme white** (`SignalCardView`, `SignalInk`), laid out as a Live
   Activity is: a permission, a question, a plan, a failure, a used-up limit, the queued message, background work, Now's
   waiting card and the notices; the island's cards wear the same colours on its black. Black cards were there and were lost on the panel's ground. No gradient, no light, no well inside: one flat hue says what kind of thing it is, in the title (15
-  semibold), the sign before it (`BolttyIcon.solid…`, 28) and the button to press, whose fill is that hue's dark (on light, pale) step
-  under words in the hue; the other buttons are grey (L 0.385, on light 0.935) with white (black) words, all capsules of 34. The rest of the
+  medium), the sign before it (`BolttyIcon.solid…`, 28) and the button to press. Where it waits on the person that button is the bright orange itself under
+  black words (`SignalInk.press`), the brightest thing in the chat; elsewhere its fill is that hue's dark (on light, pale) step
+  under words in the hue. Orange words on dark orange were there for the waiting ones too, and Allow Once was no louder than Deny; the other buttons are grey (L 0.385, on light 0.935) with white (black) words, all capsules of 34. The rest of the
   words are white (black), the second line at 64% (60%). White stands out from the light panel by the panel's own grey (#F1F1F1), with no shadow: on #FAFAFA
   it needed one, which read as dirt round the card. On light, words in the hue are a step deeper than the sign (`accent`, `mark`): black cards there were refused. Orange waits on the person or on time, red broke, blue works or goes on by itself, white is
   only a hint. One line where the words and the buttons fit beside each other (64 high, corner 30); else the buttons
@@ -1039,7 +1047,7 @@ The loop that must keep working:
   arrow up to the question above). One orange for all of them read as one alarm.
 - **Errors are said in the panel, never in an `NSAlert`**: an alert activates Boltty,
   which the panel never does, and the panel hides under it. A failure of a turn is its
-  card; anything else is the notice over the composer (`PaletteNoticeView`, a capsule of 42 on the cards' ground, as the line that says who took over a chat is), one sentence
+  card; anything else is the notice over the composer (`PaletteNoticeView`, a capsule of 42 on the cards' ground, Boltty's face before its words with the sign as its badge, sad, worried or curious as the news is, as the line that says who took over a chat is), one sentence
   ending in a stop, Mac's contractions ("Couldn't", "isn't"), never an error's raw
   `localizedDescription`. A notice that needs the person elsewhere carries the one button
   that takes them there (Screen Recording: Open System Settings). It rises in as it comes
@@ -1080,7 +1088,7 @@ The loop that must keep working:
   without a new reason. On an empty composer ← and → walk the lit answer
   across the buttons in the order they stand (`moveApprovalFocus`), and Return
   presses the lit one; with words typed the arrows stay with the words.
-  The lit one wears the card's dark orange under orange words (`GlassPillLabelButton.signal`, `isPrimary`). The quiet answers keep the same inset, so nothing
+  The lit one is bright orange under black words (`GlassPillLabelButton.signal`, `isPrimary`). The quiet answers keep the same inset, so nothing
   moves as the light does. Titles are title case, as
   a Mac's buttons are ("Allow Once").
 - **Words typed on a permission card refuse it and go to the agent**
@@ -1134,6 +1142,12 @@ The loop that must keep working:
   colour meant. Each tone is written twice, for dark and for light, and is one flat colour, with no gradient along the arc or across it; **what is not done is a dark or pale shade of the same hue**, never grey; a plain
   measure's and Waiting's is see-through, as the composer's ring's is (`planRingTrack`): a grey of its own was lost on
   glass and on a lit row.
+- **The face says the same news as its ring** (`ChatRing.mood`): thinking at work, worried while it asks, glad when done and
+  unread, sad when it failed, asleep while a spent limit runs out, and its own calm look at rest. The list, the tabs' limits
+  (a spent agent sleeps), the island and Settings (an agent switched off or not here sleeps) all wear it. A row's face is a still per
+  mood (`MascotSnapshotCache`), and one mood turns into the next through a live face
+  (`ChatRingFaceView.syncLiveFace`), which is let go once it stands still. Each face calm whatever had happened was there: only the
+  small badge told one row from another.
 - **A limit's colour is how much is left** (`LimitRing`, `RingInk.left`), the same wherever a plan's limit
   is drawn (the list's foot, the composer, Settings, the island): green from 80% left, through yellow at half and
   orange at 20% to red at none, as a battery's but with no step between, mixed in OKLCH by hue, so green to
@@ -1152,11 +1166,13 @@ The loop that must keep working:
   fades. Beads for work with no plan were there and were refused, on light above all: small marks that
   said nothing. No light runs round a ring: moving light on an edge was refused as cheap.
 - **At a row's end stands what matters now, as a number over what it counts** (`RowFigure`, `RowFigureView`): 15
-  semibold, a title's size, over 13 in secondary ink: "3 of 5" over "0:43", "22m"
+  medium, a title's size, over 13 in secondary ink: "3 of 5" over "0:43", "22m"
   over "Hourly", "+96" in green over "4 files". It is in primary ink, never the ring's colour. At 28 it was
   refused as too large. Words that say a time go on by themselves, each second or each 20 s
   (`LiveWords.beat`), and only while one is in sight. One figure a row, and none where the line already says it
   (`NowFeed.saysWhy`): no "Asks" beside the question, no "Failed" beside why, no count of how long it has waited.
+- **Now with nothing on it is the agents asleep** (`HistoryRestPage`), leaning on one another over "Nothing needs you right now", with
+  no full stop and nothing to press. A face under the pointer wakes and dozes off 1.2 s after it leaves.
 - **Now** (`NowFeed.rows`): what asks, what failed, what works, what finished unread, newest first
   in each, with no headings: the rings say it. Rows of 78: the title over the step, and at the end the
   chat's one number (`ChatRing.figure`). A failed chat
@@ -1249,7 +1265,7 @@ The loop that must keep working:
   `agy` cannot keep no record: each name leaves one conversation, which is
   left alone. No name is no failure: the request stays, and
   the next turn tries again. Ask Boltty chats are not named, and what the
-  person typed is still found by search, off the transcript. A row's title is regular, in an ink as strong as the answer's (`historyRowRestingInk`, white at 85%, on light black at 72%; at 62% the list was hard to read; never a system colour given an alpha, which is resolved where it is made); the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. An unread row's title is semibold, a working one's medium. **A row on Chats is
+  person typed is still found by search, off the transcript. A row's title is regular, in an ink as strong as the answer's (`historyRowRestingInk`, white at 85%, on light black at 72%; at 62% the list was hard to read; never a system colour given an alpha, which is resolved where it is made); the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. An unread or working row's title is medium. **A row on Chats is
   one line**: a second line of preview or step was there and was
   removed (the preview is still searched and read out to VoiceOver).
   A blue dot for unread and a band of light sweeping across a working title were there and gave
@@ -1310,10 +1326,11 @@ Selecting an area and asking about it is Ask Boltty, and there is one way in:
 the panel's first screen, where a press on empty glass that moves past 4 pt
 draws a region. Nothing switches it on. A chord of its own (⌃⌥⌘) was tried and
 removed: one key to remember is the point. ScreenCaptureKit freezes the display (Boltty's windows excluded), the
-outside dims to 40%, the border is light in the agent's gradient
-(`ScreenSelectionGlowView`, its inner glow faint, so what is selected keeps its
-colours; handles at the corners alone under 120 a side), and the shell stands beside the region. The
-pointer stays an arrow; only handles show resize cursors. While a drag
+outside dims to 40%, and the region stands between four round corners in the agent's colours
+(`ScreenSelectionFrame`: filled arcs just outside it, so nothing selected is covered, with a faint dark edge for white
+pages), and the shell stands beside the region. A rim of light running all the way round, with a dot at each
+handle, was there and looked like any screenshot tool's. It is held by those corners and by its edges (`grips(on:)`); the
+pointer stays an arrow and shows a resize cursor only there. While a drag
 would select, the pointer resting on the empty glass gets "Drag to ask about
 an area" beside it ("Drag to add an area" over a chat;
 `ScreenSelectionPointerHint`, help-tag style, after the help tag's rest),
@@ -1359,14 +1376,14 @@ shell goes while a region is drawn. It is the open chat at its barest
 (`BolttyAIPreviewCard.isMinimal`): the transcript and its cards, then the words, the
 microphone and Send; no name, back disc, repeat, attach, folder, branch, model chip or
 usage ring, no "No output yet." while it is empty, and no resizing. The region keeps its
-handles: dragged, it changes what the next question is about and the chat follows it
+grips: dragged, it changes what the next question is about and the chat follows it
 (`resizeRegionChat`), moving 1:1 with the hand: on the shell's spring the glass trailed
 the words and the composer, which go to their place at once. Top right stand two small glass
 discs (28, `minimalChatDiscDiameter`; the back disc's 36 stood too large on the small chat), Expand and Close (✕, Escape). Expand turns it into the
 open chat it is, at the top centre (`RegionSession.end(.expanded)`, `RegionAsking.regionExpanded`), the region and its marks let go; entering or
 leaving, its words and composer fade in on the shell's way (`fadeInChatContent`), never a
 swap. It holds still until Escape, Close or the launch key, and losing the key does not hide it.
-**While the region chat is up the rest of the screen is locked** (`ScreenEventTap`, `ScreenGatePolicy`): swipes, scrolls and clicks outside the region are dropped; a click, drag or scroll inside goes through to the app under it (`ignoresMouseEvents` only while the pointer is in the region and clear of the chat, its face and the handles); a drag that starts on the chat or a handle keeps passing until the mouse comes up.
+**While the region chat is up the rest of the screen is locked** (`ScreenEventTap`, `ScreenGatePolicy`): swipes, scrolls and clicks outside the region are dropped; a click, drag or scroll inside goes through to the app under it (`ignoresMouseEvents` only while the pointer is in the region and clear of the chat, its face and the grips); a drag that starts on the chat or a handle keeps passing until the mouse comes up.
 **Steps free it** (`regionGuiding`, `isGuidingInRegion`): while the agent walks through
 steps the hole is every screen and the dim goes (`regionChatIsGuiding`), since a step is
 a click on the menu bar or another window; the lock and the dim come back as the walk
@@ -1723,12 +1740,20 @@ Codex's own is still never offered (*Adapter facts*).
   English), played once by `FirstRunShowController` over the whole screen, filling it.
   It is drawn 1.54:1, a MacBook's shape, with nothing that matters in the 84 of 1248
   at the top and foot, so a 16:9 screen loses only those. Skip Intro or Escape ends it; under Reduce Motion
-  it is left out; the Sounds switch mutes it. It fades into the Sunrise sky
+  it is left out; the Sounds switch mutes it. Its page is `OKLCH(0.99, 0.007, 85)`, which the window is filled with (`FirstRunFilmView`), and its
+  waves are the installer's sunrise. Its sound (`snd10.c`) is a steady beat at 82 to the minute, the pace at which the
+  agents walk in, with one bass note and one chord to a hit, and **three sounds over it, no more**: a tap where a person
+  presses, one soft note where an agent or Boltty speaks (the five agents are five notes of one tune, heard again together
+  at the end), air where the whole picture moves. Each falls on the fastest moment of its movement (0.364 into the
+  film's easing), not on its start, which is heard as early. A marimba (dull), sine tones on sixty events, a dense track
+  and a voice for every action (too many, belonging to nothing) were each there and were refused. It fades into the Sunrise sky
   (`AgentBackdropView`), which stands under the setup card. The film is made in
-  `.scratch/launch-film`, not in the app: a show drawn live by Boltty's own views
+  `.scratch/launch-film` (`build5.py` writes the scene, `film5r.mjs` draws it, the faces are `MascotRenderer`'s own frames), not in the app: a show drawn live by Boltty's own views
   (1 900 lines) was there and was removed. Then the setup card (agents, faces, keys, voice,
-  permissions) on the panel's glass. With no agent on the Mac the first
-  step says Boltty needs one, the face step is left out, and Not Now goes on. The voice step offers Parakeet and
+  permissions) on the panel's glass, with **Boltty's own face** over its words, one live face through every step: it hops as the
+  step changes, worries while there is no agent, and is glad once all is allowed. With no agent on the Mac the first
+  step says Boltty needs one, the face step is left out, and Not Now goes on. An agent that is not here, or is switched off, sleeps in
+  grey; installed or switched on, it wakes in its colours with a hop. The voice step offers Parakeet and
   Supertonic, both unticked; a ticked one is chosen and downloaded in the
   background once setup ends (`installSetupVoices`), Apple's engine standing
   in until then. `-boltty.replayIntro YES`, `-boltty.skipShow YES`,
@@ -1794,7 +1819,7 @@ Codex's own is still never offered (*Adapter facts*).
 - **A setting that changes what is seen shows it** (`SettingsStage`): the thing
   itself, a real view of the product in an `NSViewRepresentable`, over one
   wallpaper of Boltty's (`StageWallpaper`, `Resources/stage-wallpaper.webp`,
-  1280 px, 40 KB), changing as the control
+  1280 px: the installer window's sunrise, `render-dmg-background.swift --sky`; a field of flowers was there), changing as the control
   does: built of the parts the product draws with (its glass host, faces,
   backdrop renderer, attachment card, listening words), never a picture of them.
   Either it opens its group, the row's whole width an even 8 from the group's
@@ -1869,7 +1894,9 @@ Codex's own is still never offered (*Adapter facts*).
   strip's; the full one stays on its page),
   one line of what a new chat would use (or why it can't), its switch.
   A row opens the agent's own page (`SettingsLocation`, in the back/forward
-  history; only the page is stored): the agent and its switch,
+  history; only the page is stored): the agent's face, large, leaning in from the lower left so the card's edge crops it, as
+  the app icon does (`LeaningFace`; it looks after the pointer), its name with the character's under it and its switch (the CLI's
+  version is on the name's help tag, and a state only when it is not ready),
   model, reasoning,
   permissions (the chosen mode's words when it is not the first), its
   limits (*Limits in Settings*), and the face's shape, gradient and finish, each a strip
@@ -2035,8 +2062,10 @@ Codex's own is still never offered (*Adapter facts*).
   Paprika, Blueberry, Grape, stored as `daybreak`, `citrus`, `candy`, `ember`, `lagoon`, `slate`. Retired ids still load.
 - **Every agent wears its own face**, chosen on its page in Settings › Agents; no two alike
   (`MascotRoster`). Stored as names in `boltty.mascotByProvider`. Where no agent
-  speaks, the preferred agent's face is used; Boltty has no face of its own,
-  but in the first-run film (the hexagon in Sunrise).
+  speaks, Boltty does, in **a face of its own** (`MascotLook.boltty`: the icon's hexagon in Honey,
+  `MascotPalette.honey`, outside `catalog`, so no agent can wear it): setup, a notice over the
+  composer, no agent found, an empty search with nobody to ask, the film's end. Never on an agent's
+  words or work. A sample in Settings that needs an agent shows the preferred one (`restingAgent`).
 - One `MTKView` per face, one shared pipeline, drawn on demand from the shared
   60 Hz `MascotClock` timer (a display link measured worse). A face at rest (no
   action, no wake, pointer still) draws every other tick: at 60 the panel's face
@@ -2115,7 +2144,7 @@ Codex's own is still never offered (*Adapter facts*).
   list-to-chat morph stuttered; held back, it popped in late); 20 fps, and the clock stops while the window is occluded (a hidden
   panel keeps the view).
 - `UI/Effects/`: a thumbnail's reveal out of a blur, a sent card's whip to
-  its place over the bubble, the selection border's light. Each always ends by a timer, is made
+  its place over the bubble. Each always ends by a timer, is made
   through `make` (a failable `NSView` init crashes), and uploads textures as
   8-bit sRGB.
 
@@ -2158,12 +2187,12 @@ Codex's own is still never offered (*Adapter facts*).
   A glass host's corner must be set again whenever its size changes.
 - **A word button is drawn here** (`GlassPillLabelButton` in the panel,
   `BolttyWordButtonStyle` in Settings, setup and the permissions window):
-  32 high, corner 10, 14 of inset, rounded 13 medium; in the panel 28 high, corner 8, 10 of
-  inset and no hairline (`paletteWordButton*`: framed and wider, a card's answers outweighed its
+  one form everywhere, a capsule with no edge: 32 high, 14 of inset, rounded 13 medium; in the panel 28 high, 12 of
+  inset (`paletteWordButton*`: wider, a card's answers outweighed its
   sentence); in a row of a Settings page 24
-  high, 10 of inset, 12 (`settingsWordButtonsInRows`): at 32 the rows grew and their
-  titles stood above the buttons. Quiet is a faint fill,
-  in Settings with a half-point hairline (`wordButtonHairline`): at 1 pt it read as a frame. The primary is white with black words
+  high, 12 of inset, 12 (`settingsWordButtonsInRows`): at 32 the rows grew and their
+  titles stood above the buttons. Quiet is a faint fill. Rounded rectangles of 10 and 8, framed in Settings, were
+  there beside the cards' capsules: two forms for one thing. The primary is white with black words
   (`.bolttyProminentButton()`): Let's Go, Allow All, the lit permission
   answer, and Install once an update is ready. On a light page it is near-black
   with white words, no hairline: white with a hairline stood weaker than the grey quiet
@@ -2199,7 +2228,11 @@ Codex's own is still never offered (*Adapter facts*).
   take the typed size), and so are a chat's folder
   and model chips at 14.5 (`folderChipFontSize`), an answer's H1 at 21 and H3 at
   16 (Codex's proportions, *The transcript*), and the notch island's countdown at 32. Whole points only, SF Pro Rounded everywhere,
-  no `.kern` but the room round inline code. SF Pro Rounded has no italic (asked for one,
+  no `.kern` but the room round inline code. **Two weights**: regular is read, medium is a name, a title,
+  a number or a button; rank is told by size, room and ink, never by more weight. Semibold is
+  left to the bold words and headings of an answer and to a label drawn over the screen. Setup's title is
+  30 medium (`BolttyInterfaceTypography.display`; Settings and setup take their sizes from
+  that one list): at 34 heavy it was refused as far too fat, and semibold titles beside it as loud. SF Pro Rounded has no italic (asked for one,
   it hands back the upright face), so an answer's emphasis leans the same face
   (`.obliqueness`, `answerObliqueness`).
 - **Increase Contrast** (`MotionPreferences.increaseContrast`) raises the panel's own
@@ -2234,15 +2267,18 @@ Codex's own is still never offered (*Adapter facts*).
   **A solid colour is a step of a scale** (`ColorScale`: neutral, yellow, orange, red, green,
   blue, each 50 to 950, written by `scripts/render-color-scales.py`): a step's lightness is the
   same in every hue, its chroma peaks at 400–500 within Display P3, and Boltty's own colours are
-  steps where they stood (the accent yellow 300, Waiting orange 400, a failure and a removed line
+  steps where they stood (neutral has the hue of honey, 78, and a chroma of 0.013 at most; the accent yellow 300, Waiting orange 400, a failure and a removed line
   red 400, an added line green 300). A new solid colour takes a step; one that
   must sit between steps is anchored in the script. The rings' and cards' five tones are their own (`RingInk`), flat and saturated, read off iOS's Live Activities, each
   chosen for its theme: one colour for both was pale on white. **What stands on the panel's glass
-  is one grey, #5A5A5A at 40%** (`PaletteInk.surface`; on light a mid grey at 12%, 21% lit): an opened step, the files changed, code blocks, inline code and
+  is one grey, `OKLCH(0.4676, 0.014, 75)` at 40%** (`PaletteInk.surface`; on light a mid grey at 12%, 21% lit): an opened step, the files changed, code blocks, inline code and
   bubble, the list's row under the pointer; what says something happened has a ground of its own (`SignalInk`). 60% for the chosen row and
   a lit card (`surfaceLit`). A pointed row in the list at 25% was not seen. White at 8 to 14% and a solid grey were there and were refused. On the composer's
   lighter glass that grey is not seen, so its chips (10%) and cards stay white at an alpha, as do other fills over glass,
   since what is under them varies; the faces, the backdrops and code's colours are their own.
+- **The greys are warm.** Every ground of Boltty's own, the panel, a card, the bubble, a help tag, the
+  pages of Settings and the permissions window (`SettingsSurfacePalette.background`), holds a drop of honey: a chroma of about 0.01 at a hue of
+  75–83, too little to be seen as a colour. Words stay the system's label colour; white cards stay white and the notch island black.
 - **The accent is Boltty's, not the system's** (`BolttyBrand`, off the app icon;
   [BRAND.md](BRAND.md) says where it goes). `controlAccentColor` and
   `Color.accentColor` are not used: an `NSAccentColorName` counts only while the
@@ -2262,7 +2298,7 @@ Codex's own is still never offered (*Adapter facts*).
   glass's own edge is the system's. Left on purpose: table rules, a quote's bar, the
   rule between Boltty's icon and the agents' in Settings, a keycap's hairline wherever a key is drawn,
   the screen selection's edge, the Ask pointer's white edge
-  (it stands on any screen), `RingedChoice`'s ring, a quiet word button's hairline in Settings, a help tag's,
+  (it stands on any screen), `RingedChoice`'s ring, a help tag's,
   the shell's light rim (`rimLight`), which is the glass's edge lit, not a frame, and the notch island's card
   (white at 14%): black, over a black window it had no shape.
 - **Spacing**: numbers read off a mock go through `fromMock` / `fromHistoryMock`,

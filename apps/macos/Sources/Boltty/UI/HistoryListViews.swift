@@ -41,7 +41,10 @@ enum HistoryListMetrics {
   static let questionMaxLines = 2
   static var buttonHeight: CGFloat { AgentPaletteMetrics.signalButtonHeight }
   static var buttonGap: CGFloat { AgentPaletteMetrics.signalButtonGap }
-  static let messageLineHeight: CGFloat = 80
+  static let restFace: CGFloat = 104
+  static let restFaces: CGFloat = 300
+  static let restLean: CGFloat = 0.74
+  static let restTitleGap: CGFloat = 20
 }
 
 @MainActor
@@ -126,7 +129,7 @@ final class HistoryNowCardView: NSView {
 
   // MARK: What it says
 
-  private static var titleFont: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .semibold) }
+  private static var titleFont: NSFont { roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium) }
   private static var commandFont: NSFont {
     NSFont.monospacedSystemFont(ofSize: AgentPaletteMetrics.typeMeta, weight: .regular)
   }
@@ -329,14 +332,40 @@ final class HistoryNowCardView: NSView {
 
 /// One quiet sentence for a page with nothing on it.
 @MainActor
-final class HistoryPageMessageView: NSView {
-  private let words: NSTextField
+/// The Now page with nothing on it: the agents asleep, leaning on one another. One under the pointer looks up.
+final class HistoryRestPage: NSView, FillsResultsViewport {
+  private typealias H = HistoryListMetrics
+  private static let dozesOff = 1.2
 
-  init(_ text: String) {
-    words = historyLabel(text, size: AgentPaletteMetrics.typeSecondary, colour: PaletteInk.secondary)
+  let agents: [AgentId]
+  private let faces: [MascotNSView]
+  private let title = historyLabel(
+    String(localized: "history.now.empty", defaultValue: "Nothing needs you right now",
+           comment: "The Now page with nothing waiting, working or unread"),
+    size: AgentPaletteMetrics.typePrimary, weight: .medium)
+
+  override var isFlipped: Bool { true }
+
+  init(_ agents: [AgentId]) {
+    self.agents = agents
+    faces = agents.map { agent in
+      let face = MascotNSView(conversationID: UUID(), look: MascotLook.face(for: agent))
+      face.stand(as: .sleeping)
+      face.reduceMotion = MotionPreferences.reduceMotion
+      face.setAccessibilityElement(false)
+      return face
+    }
     super.init(frame: .zero)
-    words.alignment = .center
-    addSubview(words)
+    let hug = heightAnchor.constraint(equalToConstant: 0)
+    hug.priority = .defaultLow
+    NSLayoutConstraint.activate([
+      heightAnchor.constraint(greaterThanOrEqualToConstant: H.restFace + H.restTitleGap * 2), hug,
+    ])
+    title.alignment = .center
+    faces.reversed().forEach(addSubview)
+    addSubview(title)
+    addTrackingArea(NSTrackingArea(
+      rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
   }
 
   @available(*, unavailable)
@@ -344,9 +373,37 @@ final class HistoryPageMessageView: NSView {
 
   override func layout() {
     super.layout()
-    let height = ceil(words.intrinsicContentSize.height)
-    words.frame = NSRect(x: 0, y: ((bounds.height - height) / 2).rounded(), width: bounds.width, height: height)
+    let count = CGFloat(faces.count)
+    let side = min(H.restFace, (H.restFaces / (1 + max(0, count - 1) * H.restLean)).rounded())
+    let words = ceil(title.intrinsicContentSize.height)
+    let top = max(0, ((bounds.height - side - H.restTitleGap - words) / 2).rounded())
+    let wide = side * (1 + max(0, count - 1) * H.restLean)
+    for (index, face) in faces.enumerated() {
+      face.frame = NSRect(
+        x: ((bounds.width - wide) / 2 + CGFloat(index) * side * H.restLean).rounded(), y: top, width: side, height: side)
+    }
+    title.frame = NSRect(x: 0, y: top + side + H.restTitleGap, width: bounds.width, height: words)
   }
+
+  override func mouseMoved(with event: NSEvent) { look(at: convert(event.locationInWindow, from: nil)) }
+  override func mouseEntered(with event: NSEvent) { look(at: convert(event.locationInWindow, from: nil)) }
+  override func mouseExited(with event: NSEvent) { look(at: nil) }
+
+  private func look(at point: NSPoint?) {
+    let woken = point.flatMap { point in faces.first { $0.frame.insetBy(dx: $0.frame.width * 0.12, dy: 0).contains(point) } }
+    for face in faces {
+      if face === woken {
+        face.emotion = .curious
+      } else if face.emotion == .curious {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.scaled(Self.dozesOff)) { [weak self, weak face] in
+          guard let self, let face, self.woken !== face else { return }
+          face.emotion = .sleeping
+        }
+      }
+    }
+    self.woken = woken
+  }
+  private weak var woken: MascotNSView?
 }
 
 /// A switch of Boltty's own: the system's takes the person's accent, and an automation that is on

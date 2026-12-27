@@ -58,9 +58,16 @@ private final class RoundedFontCache: @unchecked Sendable {
 }
 
 enum BolttyInterfaceTypography {
+  static let display = fixed(size: 30, weight: .medium)
+  static let title = Font.system(.title, design: .rounded, weight: .medium)
+  static let name = fixed(size: 15, weight: .medium)
+  static let reading = fixed(size: 15)
+  static let label = fixed(size: 13, weight: .medium)
+  static let note = fixed(size: 13)
+  static let mark = fixed(size: 11, weight: .medium)
   static let body = Font.system(.body, design: .rounded)
   static let callout = Font.system(.callout, design: .rounded)
-  static let headline = Font.system(.headline, design: .rounded)
+  static let headline = Font.system(.headline, design: .rounded, weight: .medium)
 
   static func fixed(
     size: CGFloat,

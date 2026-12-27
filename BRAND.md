@@ -12,8 +12,8 @@ Mac that otherwise looks like a Mac.
 
 Three rules follow from that:
 
-- **Native first.** Windows, controls, materials and neutral colours are the
-  system's. Boltty adds a colour, a typeface and a voice, not a skin.
+- **Native first.** Windows, controls and materials are the system's. Boltty adds
+  a colour, a face, a typeface and a voice, not a skin.
 - **Yellow is rare, so it means something.** It says "on", "chosen" or "this is
   the one to press". A screen with yellow everywhere has said nothing.
 - **Yellow is a fill, never words.** Yellow on white can't be read, and darkened
@@ -49,7 +49,9 @@ light one). Glass of 20% translucency with a neutral shadow.
 - Use the rendered icon, never a redrawing. Don't recolour, outline or flatten it,
   and don't set the icon on a yellow ground.
 - Leave at least a quarter of its width clear on every side.
-- The icon's face is the logo's, not an agent's. Each agent wears its own face, and
+- The icon's face is the logo's, not an agent's. It is also **Boltty's own face in the
+  app** (`MascotLook.boltty`): it stands where Boltty itself speaks, in setup, in a notice,
+  where no agent is found, at the end of the launch film, and never on an agent's words. Each agent wears its own face, and
   those faces' gradients are the agents' colours, not the brand's. The app icon can
   be an agent's instead (Settings › General): the same drawing with that agent's shape
   in one colour. It is the agent's, never the logo.
@@ -68,6 +70,25 @@ holds, and colours are mixed in Oklab.
 | **Accent** | `#FFBF00` `oklch(0.845 0.2 82.7)` | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accent`, `Color.bolttyAccent` | always a fill: what is selected, a switch that is on, a chosen tile's ring |
 | **On accent** | `#000000` | `#000000` | `BolttyBrand.onAccent`, `Color.bolttyOnAccent` | words and glyphs on an accent fill |
 
+### Greys
+
+A drop of honey in every ground, too little to be seen as a colour: chroma about 0.01, hue 75–83.
+
+| Ground | Light | Dark |
+|---|---|---|
+| **Panel** | `oklch(0.96 0.014 83)` | `oklch(0.17 0.01 75)` |
+| **Card** | white | `oklch(0.275 0.012 75)` |
+| **Settings** | `oklch(0.985 0.008 83)` | `oklch(0.235 0.008 75)` |
+
+Words are the system's label colour, untinted. The notch island is black, as the notch is.
+
+### The sky
+
+One sunrise, blue above and orange at the foot, is the place Boltty lives in: the install
+window, the stage behind Settings' samples, the launch film's waves, the README's pictures.
+It is drawn by `scripts/render-dmg-background.swift` (`--sky` for the sky alone). No other
+wallpaper and no other colour of wave.
+
 ### Errors
 
 Two colours of their own, for marks only, never fills or words, on the panel's glass:
@@ -82,7 +103,7 @@ A hint that is neither keeps the secondary label colour.
 ### States
 
 A ring round an agent's face or a disc at its corner, on the notch island, in the chat list and in its tabs, says a
-state by its colour (`RingInk`); the face says who. Each colour is flat, with no gradient, and has one shade for either theme,
+state by its colour (`RingInk`); the face says who, and how it goes by its look: thinking, worried, glad, sad, asleep. Each colour is flat, with no gradient, and has one shade for either theme,
 and what is not done of a ring is a dark (on light, a pale) shade of the same hue; a plain
 measure's and Needs you's is see-through. A ring is drawn only where something is measured, and a
 disc only for what wants the person: work has none.
@@ -97,8 +118,8 @@ disc only for what wants the person: work has none.
 
 A card that says something happened (`SignalInk`: a permission, a question, a plan, a failure, a spent
 limit, background work, a notice) is a dark grey, white on light, and black on the island, with its theme's
-colour in its title, its solid sign and its main button's words, that button's fill a quiet step of
-the hue, and everything else white, black or grey. No gradient, no glow.
+colour in its title, its solid sign and its main button, bright orange under black words where it waits on the
+person and a quiet step of the hue elsewhere, and everything else white, black or grey. No gradient, no glow.
 
 A plan's limit is told by how much is left, wherever it is drawn, with no step between:
 green (`oklch(0.7 0.2 143)` light, Done's on dark) from 80%, yellow (`oklch(0.82 0.17 92)` light, `oklch(0.91 0.18 103)` dark) at
@@ -119,7 +140,7 @@ half, Needs you's orange at 20%, Failed's red at none. What is used is see-throu
 | A chosen tile's ring and its name's capsule | Words or icons in yellow, in either theme |
 | A shortcut's key while it listens for a new one | A darkened yellow or brown, anywhere |
 | A chosen name under a face: a yellow capsule | Button and menu labels (they stay in label colour) |
-| | Large backgrounds and page washes |
+| | Large backgrounds and page washes (the greys' drop of honey is not seen as yellow) |
 | A switch that is on, and the plus that turns an automation on | A warning or an error (those have their own two colours, above) |
 | A chosen ring or outline | Agents' faces and chat backdrops |
 | | The selected page in the sidebar (grey) and a chosen segment (glass) |
@@ -129,19 +150,18 @@ half, Needs you's orange at 20%, Failed's red at none. What is used is see-throu
 While the window is not the one in use, a selection goes the system's quiet grey,
 as a Mac's own selections and switches do.
 
-Everything else is the system's: label and secondary colours, window and card
-surfaces, separators. So are the **focus ring and text selection**, which follow the person's own accent colour: they are about the
+Everything else is the system's: label and secondary colours, separators. So are the **focus ring and text selection**, which follow the person's own accent colour: they are about the
 person's Mac, and macOS gives an app no way to change them while that colour is
 set.
 
 The panel's Send disc is white, with Return in black, the composer's one
 pure-white fill. A word button's primary is that same white, with black words
-(`BolttyWordButtonStyle`); a quiet one is a faint fill and a hairline.
+(`BolttyWordButtonStyle`); a quiet one is a faint fill. Every word button is a capsule.
 
 Permission tiles (microphone, Screen Recording, notifications, Finder) keep their own
 colours so they can be told apart at a glance. They are
 icons, not accents. Settings' sidebar icons are grey, with no tile. The selected
-page is a quiet grey fill with semibold words, not yellow.
+page is a quiet grey fill, not yellow.
 
 ### In code
 
@@ -150,7 +170,7 @@ page is a quiet grey fill with semibold words, not yellow.
 - Don't set `.tint` on a page or a window. It reaches every button's and menu's
   words, yellow on white. Put it on the switch: `BolttySwitchStyle`.
   `.bolttyProminentButton()` is the white primary word button;
-  `.bolttyQuietButton()` is the hairline one.
+  `.bolttyQuietButton()` is the quiet one.
 - A system `List` selection and a segmented `Picker` take the person's accent and
   can't be told otherwise, so Settings draws its own: `SettingsSidebarRow` (a grey
   fill) and `GlassSegments` (a glass thumb).
@@ -170,6 +190,11 @@ and in the panel. Whole points only, no tracking (`.kern`).
 | 13 | `typeMeta` | what is said about the content |
 | 11 | `typeFootnote` | the smallest: tags, footnotes |
 
+**Two weights: regular is read, medium names.** Titles, names, numbers and buttons are medium at every
+size, setup's titles and the name in the launch film too; everything else is regular. What matters more
+is larger, has more room or a stronger ink, never a heavier weight. Semibold is only for the bold
+words and headings inside an answer.
+
 Settings uses the system's text styles in the rounded design
 (`BolttyInterfaceTypography`), so it follows Dynamic Type.
 
@@ -178,12 +203,11 @@ Settings uses the system's text styles in the rounded design
 - Soft, continuous corners and no hard vertex, like the hexagon's. Nested corners
   are concentric: outer = inner + inset.
 - No borders: a surface is told by its fill or its glass, a chosen thing by a flat
-  fill. A quiet word button keeps a hairline; that edge is what says it is a
-  button. Where a line is the point (a table's rule) it is filled, not stroked.
+  fill, and a word button is a capsule by its fill alone. Where a line is the point (a table's rule) it is filled, not stroked.
   Shadows belong to the panel's glass alone.
 - Glass is the system's, and density goes over it, never into its tint. Never tint
   glass with brand yellow as a surface. A button's fill is white when it is the
-  primary (on a card that says something happened, a quiet step of its hue), and the accent stays off it.
+  primary (on a card that says something happened, its hue), and the accent stays off it.
 - Icons are Boltty's own (`BolttyIcon`): a 16 × 16 grid, 1.25 stroke, round ends, lines and
   true arcs only, every corner evenly round and none sharp, one colour, an outline (solid only as a card's sign or on a badge's disc), the ink nearly filling the box and broken where a small solid detail stands. Never SF Symbols.
 

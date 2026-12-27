@@ -399,6 +399,11 @@ final class PaletteActivityGroupView: NSView {
   private let thread = NSView()
   private var rowHeight: NSLayoutConstraint!
 
+  var faceSlot: FaceSlot { line.faceSlot }
+  private static func indent(under head: PaletteWorkLine.Content?) -> CGFloat {
+    head?.wearsFace == true ? M.workLineFaceIndent : M.workLineIndent
+  }
+
   var groupID: String { live == nil ? AgentActivityGroup.id(of: activities) : Self.liveID }
   var headlineForTesting: String { AgentActivityGroup.summary(of: activities) }
   var isOpenForTesting: Bool { isExpanded }
@@ -477,7 +482,7 @@ final class PaletteActivityGroupView: NSView {
     super.layout()
     let hasHead = !line.isHidden
     line.frame = NSRect(x: 0, y: 0, width: bounds.width, height: M.workLineHeight)
-    let inset = hasHead ? M.workLineIndent : 0
+    let inset = hasHead ? Self.indent(under: live) : 0
     let width = max(0, bounds.width - inset)
     var y = hasHead ? M.workLineHeight + M.workListTop : 0
     let top = y
@@ -487,7 +492,8 @@ final class PaletteActivityGroupView: NSView {
       row.frame = NSRect(x: inset, y: y, width: width, height: height)
       y += height + M.workListGap
     }
-    let x = (M.workLineIconSide - M.workThreadWidth) / 2
+    let icon = live?.wearsFace == true ? M.workLineFaceSide / 2 - M.workLineFaceBleed : M.workLineIconSide / 2
+    let x = icon - M.workThreadWidth / 2
     thread.frame = NSRect(x: x, y: top, width: M.workThreadWidth, height: max(0, y - M.workListGap - top))
     thread.layer?.applyPaletteCorner(radius: M.workThreadWidth / 2)
   }
@@ -506,7 +512,7 @@ final class PaletteActivityGroupView: NSView {
       return M.workLineHeight
     }
     let shown = drawn(activities)
-    let inner = width - (hasHead ? M.workLineIndent : 0)
+    let inner = width - (hasHead ? indent(under: live) : 0)
     let rows = shown.reduce(CGFloat(0)) { $0 + PaletteActivityRowView.height(for: $1, width: inner, toggled: expanded) }
     return (hasHead ? M.workLineHeight + M.workListTop : 0) + rows + CGFloat(max(shown.count - 1, 0)) * M.workListGap
   }

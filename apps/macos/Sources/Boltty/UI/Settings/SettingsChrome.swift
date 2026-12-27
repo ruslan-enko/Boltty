@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum SettingsSurfacePalette {
-  static let background = NSColor.windowBackgroundColor
+  static let background = NSColor.themed(light: OKLCH(0.985, 0.008, 83).color, dark: OKLCH(0.235, 0.008, 75).color)
 }
 
 extension View {
@@ -73,8 +73,7 @@ private struct BolttyWordButtonFace<Content: View>: View {
 
   private var compact: Bool { inRows || controlSize == .small || controlSize == .mini }
   private var height: CGFloat { compact ? (inRows ? 24 : 22) : AgentPaletteMetrics.glassButtonHeight }
-  private var corner: CGFloat { height * AgentPaletteMetrics.wordButtonCorner / AgentPaletteMetrics.glassButtonHeight }
-  private var inset: CGFloat { compact ? 10 : AgentPaletteMetrics.wordButtonInset }
+  private var inset: CGFloat { compact ? 12 : AgentPaletteMetrics.wordButtonInset }
 
   var body: some View {
     content
@@ -82,13 +81,7 @@ private struct BolttyWordButtonFace<Content: View>: View {
       .foregroundStyle(ink)
       .padding(.horizontal, inset)
       .frame(height: height)
-      .background(fill, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-      .overlay {
-        if showsEdge {
-          RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .strokeBorder(edge, lineWidth: AgentPaletteMetrics.wordButtonHairline)
-        }
-      }
+      .background(fill, in: Capsule())
       .opacity(isEnabled ? 1 : 0.4)
       .scaleEffect(isPressed && isEnabled ? 0.98 : 1, anchor: .center)
       .animation(motion, value: isPressed)
@@ -102,8 +95,6 @@ private struct BolttyWordButtonFace<Content: View>: View {
 
   private var dark: Bool { colorScheme == .dark }
 
-  private var showsEdge: Bool { !primary }
-
   private var ink: Color {
     if primary { return dark ? .black : .white }
     return dark ? .white : .black
@@ -114,12 +105,8 @@ private struct BolttyWordButtonFace<Content: View>: View {
     if primary {
       return dark ? Color.white.opacity(hot ? 0.85 : 1) : Color(white: hot ? 0.24 : 0.11)
     }
-    let alpha = PaletteInk.contrasted(hot ? (dark ? 0.09 : 0.07) : 0.04)
+    let alpha = PaletteInk.contrasted(hot ? (dark ? 0.2 : 0.12) : (dark ? 0.13 : 0.075))
     return (dark ? Color.white : Color.black).opacity(alpha)
-  }
-
-  private var edge: Color {
-    (dark ? Color.white : Color.black).opacity(PaletteInk.contrasted(0.16))
   }
 }
 

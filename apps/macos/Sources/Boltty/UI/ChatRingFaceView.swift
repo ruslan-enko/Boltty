@@ -137,6 +137,7 @@ final class ChatRingFaceView: NSView {
   private(set) var agent: AgentId?
   private(set) var ring: ChatRing?
   private var isFaint = false
+  private var mood = MascotEmotion.curious
   private let identity: UUID
 
   override var isFlipped: Bool { true }
@@ -164,9 +165,11 @@ final class ChatRingFaceView: NSView {
 
   func show(_ next: ChatRing?, agent newAgent: AgentId?, isFaint faint: Bool = false, animated: Bool = true) {
     let moves = animated && window?.isVisible == true
-    if newAgent != agent || picture.image == nil {
+    let (was, wasMood) = (agent, mood)
+    mood = faint ? .sleeping : next?.mood ?? .curious
+    if newAgent != agent || mood != wasMood || picture.image == nil {
       agent = newAgent
-      picture.image = Self.image(of: newAgent, side: build.stage)
+      picture.image = Self.image(of: newAgent, mood: mood, side: build.stage)
       liveFace?.apply(look: MascotLook.face(for: newAgent))
     }
     ring = next
@@ -179,7 +182,7 @@ final class ChatRingFaceView: NSView {
       if moves { MotionPreferences.crossfade(stage, over: Motion.standard) }
     }
     fitFace(animated: moves)
-    syncLiveFace()
+    syncLiveFace(from: was == newAgent && moves ? wasMood : mood)
   }
 
   func tick() {
@@ -225,36 +228,36 @@ final class ChatRingFaceView: NSView {
     if let liveFace, liveFace.frame != stage.bounds { liveFace.frame = stage.bounds }
   }
 
-  private func syncLiveFace() {
-    guard let agent else { return }
-    let live = ring?.tone == .working && !MotionPreferences.reduceMotion
-    guard live || liveFace != nil else { return }
-    if live, liveFace?.emotion == .thinking { return }
+  /// Alive while it works, and for as long as one mood takes to become the next.
+  private func syncLiveFace(from old: MascotEmotion) {
+    guard let agent, !MotionPreferences.reduceMotion || liveFace != nil else { return }
+    let works = mood == .thinking && !MotionPreferences.reduceMotion
+    guard works || liveFace != nil || old != mood else { return }
+    if liveFace?.emotion == mood { return }
     liveFaceToken += 1
     let token = liveFaceToken
-    if live {
-      let view = liveFace ?? makeLiveFace(agent)
-      view.emotion = .thinking
-      view.transition(toAwake: 1, over: window == nil ? 0 : Self.settleDuration)
-      DispatchQueue.main.asyncAfter(deadline: .now() + Motion.scaled(0.06)) { [weak self] in
-        guard let self, self.liveFaceToken == token else { return }
-        self.picture.isHidden = true
-      }
-    } else if window != nil, let view = liveFace {
-      view.emotion = .curious
+    guard works || window != nil else { return dropLiveFace(token) }
+    let view = liveFace ?? makeLiveFace(agent, as: works && old == mood ? .curious : old)
+    view.emotion = mood
+    if works {
+      view.transition(toAwake: 1, over: 0)
+    } else {
       view.transition(toAwake: 0, over: Self.settleDuration) { [weak self] in self?.dropLiveFace(token) }
       DispatchQueue.main.asyncAfter(
         deadline: .now() + Motion.scaled(Self.settleDuration * 2 + 0.2)
       ) { [weak self] in self?.dropLiveFace(token) }
-    } else {
-      dropLiveFace(token)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Motion.scaled(0.06)) { [weak self] in
+      guard let self, self.liveFaceToken == token, self.liveFace != nil else { return }
+      self.picture.isHidden = true
     }
   }
 
-  private func makeLiveFace(_ agent: AgentId) -> MascotNSView {
+  private func makeLiveFace(_ agent: AgentId, as mood: MascotEmotion) -> MascotNSView {
     let view = MascotNSView(conversationID: identity, look: MascotLook.face(for: agent))
     view.setAccessibilityElement(false)
     view.restAsPicture(of: MascotSnapshotCache.identity)
+    view.stand(as: mood)
     view.frame = stage.bounds
     stage.addSubview(view, positioned: .above, relativeTo: picture)
     liveFace = view
@@ -269,8 +272,9 @@ final class ChatRingFaceView: NSView {
     liveFace = nil
   }
 
-  static func image(of agent: AgentId?, side: CGFloat) -> NSImage? {
-    guard let image = MascotSnapshotCache.image(MascotLook.face(for: agent), size: side, scale: AgentHistoryFaces.scale)
+  static func image(of agent: AgentId?, mood: MascotEmotion = .curious, side: CGFloat) -> NSImage? {
+    guard let image = MascotSnapshotCache.image(
+      MascotLook.face(for: agent), mood: mood, size: side, scale: AgentHistoryFaces.scale)
     else { return nil }
     return NSImage(cgImage: image, size: NSSize(width: side, height: side))
   }

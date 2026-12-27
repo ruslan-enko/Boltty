@@ -7,6 +7,7 @@ final class PaletteWorkLine: NSView {
     var icon: BolttyIcon?
     var iconInk: NSColor = PaletteInk.secondary
     var spins = false
+    var wearsFace = false
     var words: String
     var fact = NSAttributedString()
     var opens = true
@@ -18,6 +19,11 @@ final class PaletteWorkLine: NSView {
   private(set) var content = Content(words: "")
   private let glyph = NSImageView()
   private let spinner = DeckSpinnerView()
+  private(set) lazy var faceSlot: FaceSlot = {
+    let slot = FaceSlot()
+    addSubview(slot, positioned: .below, relativeTo: button)
+    return slot
+  }()
   private let words = NSTextField(labelWithString: "")
   private let fact = NSTextField(labelWithString: "")
   private let chevron = PaletteChevronView()
@@ -53,7 +59,7 @@ final class PaletteWorkLine: NSView {
     let icon = value.icon
     if icon != content.icon || glyph.image == nil { glyph.image = icon?.image(size: M.workLineIconSide) }
     content = value
-    glyph.isHidden = icon == nil || value.spins
+    glyph.isHidden = icon == nil || value.spins || value.wearsFace
     spinner.isHidden = !value.spins
     words.stringValue = value.words
     fact.attributedStringValue = value.fact
@@ -85,7 +91,11 @@ final class PaletteWorkLine: NSView {
     let height = bounds.height
     let side = M.workLineIconSide
     var x = -M.labelBleed
-    if content.icon != nil || content.spins {
+    if content.wearsFace {
+      let face = M.workLineFaceSide
+      faceSlot.frame = NSRect(x: -M.workLineFaceBleed, y: ((height - face) / 2).rounded(), width: face, height: face)
+      x = M.workLineFaceIndent - M.labelBleed
+    } else if content.icon != nil || content.spins {
       let box = NSRect(x: 0, y: ((height - side) / 2).rounded(), width: side, height: side)
       glyph.frame = box
       spinner.frame = box

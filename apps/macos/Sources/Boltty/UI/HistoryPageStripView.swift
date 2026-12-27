@@ -119,7 +119,7 @@ final class HistoryPageTab: PaletteIconButton {
 
   init(page: HistoryPage) {
     self.page = page
-    name = historyLabel(page.title, size: AgentPaletteMetrics.typeSecondary, weight: .semibold)
+    name = historyLabel(page.title, size: AgentPaletteMetrics.typeSecondary, weight: .medium)
     super.init(frame: .zero)
     title = ""
     imagePosition = .noImage

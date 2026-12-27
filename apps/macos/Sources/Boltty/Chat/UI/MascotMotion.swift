@@ -79,10 +79,10 @@ struct MascotMotion {
     sleepiness.snap(mood.sleepy)
     droop.snap(mood.droop)
     eyeScale.snap(mood.eyeScale)
-    happiness.snap(0)
+    happiness.snap(mood.happy)
     action = nil
     effect = Action.Effect()
-    compose(stretch: .init(1, 1), rise: 0, spin: 0, lean: 0, happy: 0, blink: 1)
+    compose(stretch: .init(1, 1), rise: 0, spin: 0, lean: 0, happy: mood.happy, blink: 1)
   }
 
   mutating func setPointer(x: Double, y: Double, strength: Double) {
@@ -158,7 +158,7 @@ struct MascotMotion {
         nextAction = t + draw(mood.actionEvery ?? 3...5)
       }
     }
-    var stretch = SIMD2<Double>(1, 1), rise = 0.0, spin = 0.0, lean = 0.0, happy = 0.0
+    var stretch = SIMD2<Double>(1, 1), rise = 0.0, spin = 0.0, lean = 0.0, happy = mood.happy
     effect = action?.effect(at: t) ?? Action.Effect()
     if action != nil {
       stretch += effect.stretch
@@ -328,6 +328,7 @@ struct MascotMood: Equatable {
   var open = 1.0
   var sleepy = 0.0
   var droop = 0.0
+  var happy = 0.0
   var eyeScale = 1.0
   var asymmetry = 0.0
   var breathPeriod = 3.3
@@ -362,6 +363,12 @@ struct MascotMood: Equatable {
       gazeReach = SIMD2(1.4, 0.8)
       turnReach = SIMD2(0.25, 0.08)
       hover = 0
+    case .happy:
+      pitch = 0.06
+      roll = 0.1
+      happy = 1
+      actions = .hops
+      actionEvery = 6.5...11
     case .concerned:
       roll = -0.17
       glanceEvery = 0.5...1.4

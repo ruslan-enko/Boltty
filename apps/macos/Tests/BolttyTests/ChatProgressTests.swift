@@ -31,6 +31,21 @@ final class ChatProgressTests: XCTestCase {
     ).first.flatMap { ChatRing.of($0) }
   }
 
+  func testTheFaceSaysWhatItsRingSays() {
+    func mood(_ state: ConversationExecutionState, _ failure: MessageFailure? = nil) -> MascotEmotion? {
+      let isOver = state != .working && state != .waiting
+      return ring(chat(state, unread: isOver), turn([], ended: isOver ? start : nil, failure: failure))?.mood
+    }
+    XCTAssertEqual(mood(.working), .thinking)
+    XCTAssertEqual(mood(.waiting), .concerned)
+    XCTAssertEqual(mood(.idle), .happy, "done and not yet read")
+    XCTAssertEqual(mood(.failed, MessageFailure(name: "ProviderError", message: "HTTP 529")), .sad)
+    XCTAssertEqual(
+      mood(.rateLimited, MessageFailure(
+        name: "Limit", message: "used up", rateLimit: RateLimitHit(resetsAt: Date().addingTimeInterval(3_600)))),
+      .sleeping, "a spent plan is waited out, not worried about")
+  }
+
   func testAPlansShareIsTheStepsDoneInItsLatestList() {
     let transcript = turn([plan([.inProgress, .pending]), plan([.completed, .completed, .inProgress, .pending])])
     let ring = ring(chat(.working), transcript)

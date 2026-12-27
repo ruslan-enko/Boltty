@@ -1,6 +1,5 @@
 #include <metal_stdlib>
 #include "PaletteEffectUniforms.h"
-#include "OklabShading.h"
 
 using namespace metal;
 
@@ -125,51 +124,4 @@ fragment float4 whipFragment(
   float2 uv = (q - origin) / extent;
   uv.y = 1.0 - uv.y;
   return image.sample(effectSampler, uv) * (u.opacity * coverage);
-}
-
-vertex EffectVaryings selectionGlowVertex(
-  uint id [[vertex_id]],
-  constant PaletteSelectionGlowUniforms &u [[buffer(PaletteEffectBufferIndexUniforms)]]
-) {
-  return coverViewport(id, u.size);
-}
-
-static inline float pingPong(float x) {
-  const float m = x - 2.0 * floor(x * 0.5);
-  return 1.0 - abs(1.0 - m);
-}
-
-static inline float3 glowColour(float t, constant PaletteSelectionGlowUniforms &u) {
-  const float scaled = saturate(t) * float(PaletteSelectionGlowStops - 1);
-  const int i = min(int(floor(scaled)), PaletteSelectionGlowStops - 2);
-  return srgbMix(u.colors[i].rgb, u.colors[i + 1].rgb, scaled - float(i));
-}
-
-fragment float4 selectionGlowFragment(
-  EffectVaryings in [[stage_in]],
-  constant PaletteSelectionGlowUniforms &u [[buffer(PaletteEffectBufferIndexUniforms)]]
-) {
-  const float2 origin = u.region.xy;
-  const float2 extent = max(u.region.zw, float2(1.0));
-  const float d = roundedDistance(in.local - (origin + 0.5 * extent), 0.5 * extent, u.cornerRadius, 0.0);
-
-  const float2 uv = (in.local - origin) / extent;
-  const float wave = u.waveAmplitude
-    * (sin(uv.x * 5.7 + u.clock * 0.8) + 0.56 * sin(uv.x * 11.1 - u.clock * 0.55 + 1.7));
-  const float drift = u.driftAmplitude * sin(u.clock * 0.35);
-  const float3 colour = glowColour(pingPong((1.0 - uv.y) + wave + drift), u);
-
-  const float aa = u.pixelSize;
-  const float halfLine = 0.5 * u.lineWidth;
-  const float line = 1.0 - smoothstep(halfLine - aa, halfLine + aa, abs(d));
-  const float sigma = 0.45 * max(1.0, u.glowDepth);
-  const float2 fromLow = max(in.local - origin, float2(0.0)) / sigma;
-  const float2 fromHigh = max(origin + extent - in.local, float2(0.0)) / sigma;
-  const float dark = (1.0 - exp(-fromLow.x * fromLow.x)) * (1.0 - exp(-fromHigh.x * fromHigh.x))
-    * (1.0 - exp(-fromLow.y * fromLow.y)) * (1.0 - exp(-fromHigh.y * fromHigh.y));
-  const float inside = d < 0.0 ? u.glowStrength * (1.0 - dark) : 0.0;
-  const float outside = d > 0.0
-    ? u.haloStrength * pow(1.0 - saturate(d / max(u.haloReach, 1.0)), 2.0) : 0.0;
-  const float alpha = saturate(line + (1.0 - line) * (inside + outside));
-  return float4(colour * alpha, alpha);
 }

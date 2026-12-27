@@ -157,8 +157,9 @@ enum AgentPaletteMetrics {
 
   static let screenSelectionDragThreshold: CGFloat = 4
   static let screenSelectionMinimumSide: CGFloat = 12
-  static let screenSelectionLineWidth: CGFloat = 2.5
-  static let screenSelectionCornerRadius: CGFloat = 8
+  static let screenSelectionLineWidth: CGFloat = 4
+  static let screenSelectionCornerRadius: CGFloat = 18
+  static let screenSelectionArm: CGFloat = 38
   static let screenSelectionHintText = String(localized: "Drag to ask about an area")
   static let screenSelectionChatHintText = String(localized: "Drag to add an area")
   static let regionHintUses = 3
@@ -166,17 +167,9 @@ enum AgentPaletteMetrics {
   static let regionsDrawnKey = "boltty.selection.regionsDrawn"
   static let screenSelectionHintOffset = CGSize(width: 14, height: 24)
   static var screenSelectionHintDelay: TimeInterval { helpTagDelay }
-  static let screenSelectionGlowWidth: CGFloat = 10
-  static let screenSelectionInnerGlowDepth: CGFloat = 20
-  static let screenSelectionInnerGlowStrength: CGFloat = 0.14
-  static let screenSelectionHaloReach: CGFloat = 10
-  static let screenSelectionHaloStrength: CGFloat = 0.3
-  static let screenSelectionWaveAmplitude: CGFloat = 0.26
-  static let screenSelectionDriftAmplitude: CGFloat = 0.2
   static let screenSelectionLightness: Double = 0.72
-  static let screenSelectionHandleDiameter: CGFloat = 9
-  static let screenSelectionMidHandleSide: CGFloat = 120
   static let screenSelectionHandleReach: CGFloat = 12
+  static let screenSelectionEdgeReach: CGFloat = 6
   static let screenSelectionDim: CGFloat = 0.4
   static let screenSelectionShellGap: CGFloat = 16
   static let regionChatSize = CGSize(width: 360, height: 440)
@@ -555,6 +548,10 @@ enum AgentPaletteMetrics {
   static let signalWordsGap: CGFloat = 8
   static let signalMark: CGFloat = 28
   static let signalHead: CGFloat = 36
+  static let signalFace: CGFloat = 44
+  static let signalFaceInset: CGFloat = 16
+  static let signalFaceGap: CGFloat = 10
+  static let signalFaceBadge: CGFloat = 18
   static let signalTitleLine: CGFloat = 19
   static let signalDetailLine: CGFloat = 17
   static let signalTitleLines = 6
@@ -641,6 +638,9 @@ enum AgentPaletteMetrics {
   static var workLineIndent: CGFloat { workLineIconSide + workLineIconGap }
   static var workLineChevronSide: CGFloat { iconSide(12) }
   static let workLineChevronGap: CGFloat = 0
+  static var workLineFaceSide: CGFloat { headerFaceSize }
+  static let workLineFaceBleed: CGFloat = 4
+  static let workLineFaceIndent: CGFloat = 36
   static let workLineFactGap: CGFloat = 5
   static let workThreadWidth: CGFloat = 1.5
   static var workThreadFill: NSColor { PaletteInk.secondaryFill }
@@ -902,9 +902,7 @@ enum AgentPaletteMetrics {
 
   static let glassButtonHeight: CGFloat = 32
   static let paletteWordButtonHeight: CGFloat = 28
-  static let paletteWordButtonCorner: CGFloat = 8
-  static let paletteWordButtonInset: CGFloat = 10
-  static let wordButtonCorner: CGFloat = 10
+  static let paletteWordButtonInset: CGFloat = 12
   static let wordButtonInset: CGFloat = 14
   static let wordButtonHairline: CGFloat = 0.5
   static let latestComposerSpacing: CGFloat = fromMock(6)
@@ -926,8 +924,10 @@ enum AgentPaletteMetrics {
   static let errorTopSpacing: CGFloat = 6
   static var noticeCornerRadius: CGFloat { noticeHeight / 2 }
   static let noticeHeight: CGFloat = 42
-  static let noticeMark: CGFloat = 20
-  static let noticeMarkInset: CGFloat = 14
+  static let noticeMark: CGFloat = 26
+  static let noticeFaceStage: CGFloat = 40
+  static let noticeBadge: CGFloat = 14
+  static let noticeMarkInset: CGFloat = 10
   static let noticeHorizontalPadding: CGFloat = 18
   static let noticeVerticalPadding: CGFloat = 12
   static let noticeGlyphSpacing: CGFloat = 10
@@ -1072,12 +1072,11 @@ enum PaletteInk {
     }
   }
 
-  // #5A5A5A on dark
   private static func grey(dark: CGFloat, light: CGFloat) -> NSColor {
     NSColor(name: nil) { appearance in
       appearance.isDark
-        ? OKLCH(0.4676, 0, 0).color(alpha: contrasted(dark))
-        : OKLCH(0.55, 0, 0).color(alpha: contrasted(light))
+        ? OKLCH(0.4676, 0.014, 75).color(alpha: contrasted(dark))
+        : OKLCH(0.55, 0.02, 80).color(alpha: contrasted(light))
     }
   }
 

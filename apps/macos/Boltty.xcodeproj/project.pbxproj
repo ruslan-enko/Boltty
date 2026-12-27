@@ -242,6 +242,7 @@
 		80A2B610C5A9614AA40A6AA0 /* KeyWalkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88D6CB2D4379D5AFD431A1F5 /* KeyWalkTests.swift */; };
 		8189B657E35EF2ADB6D00AD9 /* ShortcutRoutingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A101AAD72B19B4E7CB964F6 /* ShortcutRoutingUITests.swift */; };
 		8228A990B7F5215D91583F2A /* BolttyAIPreviewCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB24E8710B83A1EE9C01C810 /* BolttyAIPreviewCard.swift */; };
+		9ED0FEC8A3773B9B2816D35A /* ChatFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CABC0A66036AD4B9C4A6F53 /* ChatFace.swift */; };
 		824D514240FB10D5C7343404 /* GlobalHotkeyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07FE2CF8389FBF1EC2BF062 /* GlobalHotkeyService.swift */; };
 		82FFE66665A018FB7CEDCA78 /* JSONRPCPeer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 557C96A8B7A9E2B182CF79CD /* JSONRPCPeer.swift */; };
 		8333CB34C1BA104EE00965CE /* antigravity-commands.db in Resources */ = {isa = PBXBuildFile; fileRef = 50B824594FFEE37C5899B7F2 /* antigravity-commands.db */; };
@@ -959,6 +960,7 @@
 		E9BCA8E6F58858AA78437F0E /* HistoryPagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryPagesTests.swift; sourceTree = "<group>"; };
 		EA859BEE8526910F96126241 /* OpenCodeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeClient.swift; sourceTree = "<group>"; };
 		EB24E8710B83A1EE9C01C810 /* BolttyAIPreviewCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BolttyAIPreviewCard.swift; sourceTree = "<group>"; };
+		6CABC0A66036AD4B9C4A6F53 /* ChatFace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatFace.swift; sourceTree = "<group>"; };
 		EC18EDA2687C60FBBFF322C1 /* ModelSwitchingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelSwitchingTests.swift; sourceTree = "<group>"; };
 		EC572A9BAA0C56EA16792869 /* ChatProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatProgressTests.swift; sourceTree = "<group>"; };
 		ECD92BE6CFC5155AE0DD1F7C /* SupertonicTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupertonicTextTests.swift; sourceTree = "<group>"; };
@@ -1678,6 +1680,7 @@
 				0FF49DD1264E0CC0F88FED84 /* BolttyAIFailureCard.swift */,
 				82577870613B7647999E3EBB /* BolttyAIOptionRow.swift */,
 				EB24E8710B83A1EE9C01C810 /* BolttyAIPreviewCard.swift */,
+				6CABC0A66036AD4B9C4A6F53 /* ChatFace.swift */,
 				A721ACBD18047573D0E6AE5D /* BolttyBrandMark.swift */,
 				C038304FB66D8591A96B1BAC /* BolttyIcon.swift */,
 				8E01E1B749A7F05D7B12C864 /* ChatFindHighlights.swift */,
@@ -2078,6 +2081,7 @@
 				62484C7F386DA5D43F8CDB3F /* BolttyAIFollowUp.swift in Sources */,
 				2EA940967B7B0A0D081660EE /* BolttyAIOptionRow.swift in Sources */,
 				8228A990B7F5215D91583F2A /* BolttyAIPreviewCard.swift in Sources */,
+				9ED0FEC8A3773B9B2816D35A /* ChatFace.swift in Sources */,
 				8A5DBB4CA52BD8E1BA1805AC /* BolttyAISettingsModel.swift in Sources */,
 				BD42E1882B6FA9BAFD2F2407 /* BolttyAISettingsView.swift in Sources */,
 				C5414FF59E4461C5D37D204E /* BolttyBrand.swift in Sources */,

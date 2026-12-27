@@ -11,7 +11,7 @@ final class RowFigureView: NSView {
   init() {
     super.init(frame: .zero)
     wantsLayer = true
-    value.font = roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .semibold).withMonospacedDigits
+    value.font = roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium).withMonospacedDigits
     caption.font = roundedAppFont(size: AgentPaletteMetrics.typeMeta).withMonospacedDigits
     caption.textColor = PaletteInk.secondary
     for label in [value, caption] {

@@ -34,13 +34,13 @@ struct SetupView: View {
   @ObservedObject var access: AccessPermissionsModel
   var onFaceHover: (Int) -> Void = { _ in }
   var onFinish: () -> Void
-  @State private var step: SetupStep = Self.firstStep
+  @State var step: SetupStep = Self.firstStep
   @State private var forward = true
   @FocusState private var primaryFocused: Bool
 
   static let padding: CGFloat = 40
 
-  private static var firstStep: SetupStep {
+  fileprivate static var firstStep: SetupStep {
     #if DEBUG
     return SetupStep(rawValue: UserDefaults.standard.integer(forKey: "boltty.setup.step")) ?? .agents
     #else
@@ -93,21 +93,34 @@ struct SetupView: View {
     }
   }
 
+  private static let host: CGFloat = 124
+  private static let hostIdentity = UUID()
+
+  private var hostMood: MascotEmotion {
+    if asksForAgent { return .concerned }
+    return next == nil && access.allAllowed ? .happy : .curious
+  }
+
   private var words: some View {
     VStack(alignment: .leading, spacing: 0) {
+      MascotFace(look: .boltty, emotion: hostMood, identity: Self.hostIdentity, pokes: index)
+        .frame(width: Self.host, height: Self.host)
+        .padding(EdgeInsets(top: -26, leading: -22, bottom: 0, trailing: 0))
+        .accessibilityHidden(true)
+
       VStack(alignment: .leading, spacing: 14) {
         Text("Step \(index + 1) of \(steps.count)")
-          .font(.system(size: 13, weight: .medium, design: .rounded))
+          .font(BolttyInterfaceTypography.note)
           .foregroundStyle(.secondary)
           .monospacedDigit()
           .padding(.bottom, -6)
         Text(title)
-          .font(.system(size: 32, weight: .semibold, design: .rounded))
+          .font(BolttyInterfaceTypography.display)
         subtitle.reduce(Text(verbatim: "")) { text, part in
           text + Text(part.0).foregroundStyle(part.1 ? .primary : .secondary)
         }
-        .font(.system(size: 15, design: .rounded))
-        .lineSpacing(3)
+        .font(BolttyInterfaceTypography.reading)
+        .lineSpacing(4)
         .fixedSize(horizontal: false, vertical: true)
       }
       .id(step)
@@ -246,7 +259,7 @@ private struct SetupAgentsVisual: View {
       if !installable.isEmpty {
         VStack(alignment: .leading, spacing: 4) {
           Text(note)
-            .font(.system(size: 12, design: .rounded))
+            .font(BolttyInterfaceTypography.note)
             .foregroundStyle(.secondary)
             .lineLimit(2)
           if let install = installable.first(where: { $0.agent == hovered })?.install {
@@ -295,13 +308,14 @@ private struct SetupAgentTile: View {
   var body: some View {
     SetupTile(isOn: isOn, isHovered: isHovered) {
       VStack(spacing: 8) {
-        MascotFace(look: model.mascotLook(for: row.agent), identity: identity, ownsDisplayLink: true, pokes: pokes,
+        MascotFace(look: model.mascotLook(for: row.agent), emotion: isOn ? .curious : .sleeping, identity: identity,
+                   ownsDisplayLink: true, pokes: pokes,
                    renderScale: displayScale * AgentPaletteMetrics.promptMascotSupersampling)
           .frame(width: 62, height: 62)
           .saturation(isOn ? 1 : 0)
           .opacity(isOn ? 1 : 0.45)
         Text(row.agent.shortDisplayName)
-          .font(.system(size: 15, weight: .semibold, design: .rounded))
+          .font(BolttyInterfaceTypography.name)
           .foregroundStyle(isOn ? .primary : .secondary)
         ZStack { footnote }.frame(height: 22)
       }
@@ -316,6 +330,7 @@ private struct SetupAgentTile: View {
       onHover()
     }
     .animation(SettingsMotion.quick, value: isOn)
+    .onChange(of: isOn) { _, wakes in if wakes { pokes += 1 } }
     .contextMenu {
       if let install = row.install { CopyCommandButton(command: install.command) }
     }
@@ -333,7 +348,7 @@ private struct SetupAgentTile: View {
         .controlSize(.small)
     } else if !row.isReady {
       Text(row.needsLogin ? String(localized: "Signed out") : row.status)
-        .font(.system(size: 12, design: .rounded))
+        .font(BolttyInterfaceTypography.note)
         .foregroundStyle(.tertiary)
         .lineLimit(1)
         .padding(.horizontal, 10)
@@ -342,7 +357,7 @@ private struct SetupAgentTile: View {
       Button("Starts here") { model.sendNewChats(to: nil) }
         .buttonStyle(.plain)
         .pointerStyle(.link)
-        .font(.system(size: 11, weight: .semibold, design: .rounded))
+        .font(BolttyInterfaceTypography.mark)
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
         .background(Color(nsColor: PaletteInk.tint(dark: 0.2, light: 0.12, contrasts: false)), in: Capsule())
@@ -350,7 +365,7 @@ private struct SetupAgentTile: View {
       Button("Start here") { model.sendNewChats(to: row.agent) }
         .buttonStyle(.plain)
         .pointerStyle(.link)
-        .font(.system(size: 11, weight: .medium, design: .rounded))
+        .font(BolttyInterfaceTypography.mark)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
@@ -436,7 +451,7 @@ private struct SetupMascotFace: View {
           .frame(width: side, height: side)
           .scaleEffect(isHovered || isOpen ? 1.06 : 1)
         Text(agent.shortDisplayName)
-          .font(.system(size: 13, weight: .semibold, design: .rounded))
+          .font(BolttyInterfaceTypography.label)
           .padding(.horizontal, 10)
           .padding(.vertical, 4)
           .background(
@@ -477,7 +492,7 @@ private struct SetupKeysVisual: View {
   var body: some View {
     VStack(spacing: 12) {
       SetupKeysTile(caps: hotkeyCaps, isOn: true) {
-        Text("Opens Boltty AI").font(.system(size: 14, weight: .semibold, design: .rounded))
+        Text("Opens Boltty AI").font(BolttyInterfaceTypography.name)
         Spacer(minLength: 8)
         HotkeyRecorderField(
           binding: model.bolttyAIHotkey,
@@ -561,7 +576,7 @@ private struct SetupAccessTile: View {
       VStack(spacing: 10) {
         AccessKindBadge(kind: kind, size: .tile)
         Text(kind.title)
-          .font(.system(size: 15, weight: .semibold, design: .rounded))
+          .font(BolttyInterfaceTypography.name)
           .frame(height: 20)
         AccessActionControl(status: status, isAsking: isAsking, isCompact: true, action: action)
           .frame(height: 26)
@@ -588,7 +603,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
   var onClose: (() -> Void)?
   var onFaceHover: ((Int) -> Void)?
 
-  init(model: BolttyAISettingsModel, access: AccessPermissionsModel) {
+  init(model: BolttyAISettingsModel, access: AccessPermissionsModel, startingAt step: SetupStep? = nil) {
     self.access = access
     let window = SetupCardWindow(
       contentRect: NSRect(origin: .zero, size: Self.contentSize),
@@ -611,7 +626,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
       rootView: SetupView(
         model: model, access: access,
         onFaceHover: { [weak self] index in self?.onFaceHover?(index) },
-        onFinish: { [weak self] in self?.close() }
+        onFinish: { [weak self] in self?.close() },
+        step: step ?? SetupView.firstStep
       )
     )
     hosting.sizingOptions = []
@@ -666,7 +682,7 @@ private struct SetupVoiceVisual: View {
         model: model, id: .supertonic3, icon: .speaker, title: String(localized: "Natural voice"),
         detail: String(localized: "Supertonic reads answers aloud in 31 languages."))
       Text(summary)
-        .font(.system(size: 12, design: .rounded))
+        .font(BolttyInterfaceTypography.note)
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 4)
@@ -704,13 +720,13 @@ private struct SetupVoiceTile: View {
         BolttyIconView(icon: icon, size: 28)
           .frame(width: 36)
         VStack(alignment: .leading, spacing: 3) {
-          Text(title).font(.system(size: 14, weight: .semibold, design: .rounded))
+          Text(title).font(BolttyInterfaceTypography.name)
           Text(detail)
-            .font(.system(size: 12, design: .rounded))
+            .font(BolttyInterfaceTypography.note)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
           Text(isHere ? String(localized: "On this Mac") : model.modelSize(id))
-            .font(.system(size: 12, weight: .medium, design: .rounded))
+            .font(BolttyInterfaceTypography.note)
             .foregroundStyle(.tertiary)
         }
         Spacer(minLength: 8)

@@ -1771,8 +1771,8 @@ final class AgentPaletteViewTests: XCTestCase {
     return row
   }
 
-  private func semiboldTitle() -> NSFont {
-    roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize, weight: .semibold)
+  private func mediumTitle() -> NSFont {
+    roundedAppFont(size: AgentPaletteMetrics.resultsTitleFontSize, weight: .medium)
   }
 
   private func regularTitle() -> NSFont {
@@ -1795,7 +1795,7 @@ final class AgentPaletteViewTests: XCTestCase {
     row.apply(item: unreadRowItem("fix login", id: id, unread: true))
     row.layout()
     XCTAssertEqual(row.ring?.tone, .done)
-    XCTAssertTrue(row.titleFontForTesting.isEqual(semiboldTitle()))
+    XCTAssertTrue(row.titleFontForTesting.isEqual(mediumTitle()))
 
     row.apply(item: unreadRowItem("fix login", id: id, unread: false))
     XCTAssertNil(row.ring)
@@ -2070,12 +2070,11 @@ extension AgentPaletteViewTests {
     XCTAssertEqual(Set(looks).count, AgentId.adapterCases.count, "two agents look alike")
   }
 
-  func testWhereNoAgentSpeaksAnAgentsFaceStands() {
+  func testWhereNoAgentSpeaksBolttysFaceStands() {
     XCTAssertEqual(
       BolttyAIEmptyResultsView(query: "nothing", agent: .codex).mascotLookForTesting, MascotLook.face(for: .codex))
-    XCTAssertEqual(BolttyAIEmptyResultsView(query: "").mascotLookForTesting, MascotLook.face(for: nil))
-    XCTAssertEqual(
-      BolttyAINoAgentsView().faceLooksForTesting, AgentHistory.tabOrder.map { MascotLook.face(for: $0) })
+    XCTAssertEqual(BolttyAIEmptyResultsView(query: "").mascotLookForTesting, .boltty)
+    XCTAssertEqual(BolttyAINoAgentsView().faceLookForTesting, .boltty)
   }
 }
 

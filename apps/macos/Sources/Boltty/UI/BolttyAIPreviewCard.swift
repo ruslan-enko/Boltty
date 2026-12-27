@@ -109,12 +109,17 @@ final class BolttyAIPreviewCard: NSView {
       if isMinimal, statusLabel.stringValue == Self.noOutput { statusLabel.isHidden = true }
       headerTitle.isHidden = isMinimal
       headerMenuButton.isHidden = isMinimal
-      headerFace?.isHidden = isMinimal
+      deck.wearsFace = !isMinimal
+      if let timeline { applyDeck(timeline) }
+      showQuestion()
+      placeFace(from: nil)
       updateScrollEdge()
       needsLayout = true
     }
   }
   private let headerTitle = PaletteHeaderTitleField(labelWithString: "")
+  private let headerFace = FaceSlot()
+  private lazy var face = ChatFace(over: self)
   private var renaming = false
   private lazy var renamingWidth = headerTitle.widthAnchor.constraint(
     equalTo: widthAnchor,
@@ -185,6 +190,11 @@ final class BolttyAIPreviewCard: NSView {
   private let backgroundLine = PaletteBackgroundWorkView()
   private let checkCard = PaletteWorkCheckView()
   var deckForTesting: PaletteDeckView { deck }
+  enum FacePlace: Equatable { case header, line, card }
+  var facePlaceForTesting: FacePlace? {
+    guard let slot = face.slot else { return nil }
+    return slot === headerFace ? .header : slot === questionCard.faceSlot ? .card : slot === deck.faceSlot ? .line : nil
+  }
   private var streamedMessageID: String?
   private var shownReply: ShownReply?
   private let statusLabel = NSTextField(wrappingLabelWithString: "")
@@ -327,7 +337,7 @@ final class BolttyAIPreviewCard: NSView {
       addSubview(disc)
     }
 
-    headerTitle.font = roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .semibold)
+    headerTitle.font = roundedAppFont(size: AgentPaletteMetrics.typeSecondary, weight: .medium)
     headerTitle.textColor = PaletteInk.primary
     headerTitle.alignment = .center
     headerTitle.lineBreakMode = .byTruncatingTail
@@ -347,12 +357,18 @@ final class BolttyAIPreviewCard: NSView {
     headerMenuButton.showsChevron = false
     addSubview(headerMenuButton)
     addSubview(headerTitle)
+    headerFace.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(headerFace)
+    deck.wearsFace = !isMinimal
     let titleRoom = AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter
       + AgentPaletteMetrics.previewHeaderTitleGap
     NSLayoutConstraint.activate([
-      headerTitle.centerXAnchor.constraint(
-        equalTo: centerXAnchor,
-        constant: (AgentPaletteMetrics.headerFaceSize + AgentPaletteMetrics.headerFaceGap) / 2),
+      headerFace.widthAnchor.constraint(equalToConstant: AgentPaletteMetrics.headerFaceSize),
+      headerFace.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.headerFaceSize),
+      headerFace.trailingAnchor.constraint(
+        equalTo: headerMenuButton.leadingAnchor, constant: -AgentPaletteMetrics.headerFaceGap),
+      headerFace.centerYAnchor.constraint(equalTo: headerMenuButton.centerYAnchor),
+      headerTitle.centerXAnchor.constraint(equalTo: centerXAnchor),
       headerTitle.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
       headerTitle.leadingAnchor.constraint(
         greaterThanOrEqualTo: leadingAnchor,
@@ -1251,15 +1267,16 @@ final class BolttyAIPreviewCard: NSView {
   private func applyDeck(_ timeline: ChatTimeline) {
     let preview = timeline.preview
     let asks = preview.question.map { !$0.isLate } ?? false
-    deck.isHidden = !preview.isBusy && !asks
-    if deck.isHidden {
+    let hasSteps = timeline.liveWork.contains { !$0.isThought }
+    deck.isHidden = asks ? !hasSteps : !preview.isBusy
+    if !preview.isBusy, !asks {
       deck.reset()
       if deckPlan.chosen != nil { onPlanStepChosen?(nil) }
       deckPlan.reset()
     } else {
       deckPlan.apply(steps: timeline.livePlan, agent: preview.agent)
     }
-    if !deck.isHidden {
+    if preview.isBusy || asks {
       deck.apply(
         work: timeline.liveWork, hostsQuestion: asks,
         said: preview.note == nil ? nil : timeline.workingWords)
@@ -1387,37 +1404,31 @@ final class BolttyAIPreviewCard: NSView {
     NSPoint(x: 0, y: -scroll.contentInsets.top)
   }
 
-  private var headerFace: MascotNSView?
-  private var headerFaceOwner: (id: UUID, agent: AgentId)?
+  private func dressFace(_ preview: BolttyAISessionPreview) {
+    face.wear(preview.agent, in: preview.id)
+    let waitsForLimit = AgentFailureReport.make(from: preview)?.wait != nil
+    face.view?.emotion = waitsForLimit ? .sleeping : MascotEmotion(reportedState: preview.state)
+  }
 
-  private func applyHeaderFace(_ preview: BolttyAISessionPreview) {
-    if headerFaceOwner?.id != preview.id || headerFaceOwner?.agent != preview.agent {
-      headerFace?.removeFromSuperview()
-      let face = MascotNSView(conversationID: preview.id, look: MascotLook.face(for: preview.agent))
-      face.translatesAutoresizingMaskIntoConstraints = false
-      addSubview(face)
-      let side = AgentPaletteMetrics.headerFaceSize
-      NSLayoutConstraint.activate([
-        face.widthAnchor.constraint(equalToConstant: side),
-        face.heightAnchor.constraint(equalToConstant: side),
-        face.trailingAnchor.constraint(equalTo: headerMenuButton.leadingAnchor, constant: -AgentPaletteMetrics.headerFaceGap),
-        face.centerYAnchor.constraint(equalTo: headerMenuButton.centerYAnchor),
-      ])
-      headerFace = face
-      headerFaceOwner = (preview.id, preview.agent)
-    }
-    headerFace?.emotion = MascotEmotion(reportedState: preview.state)
-    headerFace?.isHidden = isMinimal
+  /// Beside a region the agent's face is on the chat's corner already.
+  private func placeFace(from place: CGRect?) {
+    let slot = isMinimal ? nil
+      : !questionCard.isHidden ? questionCard.faceSlot
+      : deck.isHidden ? headerFace : deck.faceSlot
+    let sight = bounds.divided(atDistance: scroll.contentInsets.bottom, from: .minYEdge).remainder
+    face.go(to: slot, from: place) { $0.width > 1 && sight.contains(CGPoint(x: $0.midX, y: $0.midY)) }
   }
 
   func apply(_ preview: BolttyAISessionPreview) {
-    applyHeaderFace(preview)
+    dressFace(preview)
+    let faceBefore = timeline?.preview.id == preview.id ? face.place : nil
     canFork = preview.canFork
     forkAgents = preview.forkAgents
     checkers = preview.checkers
     canUndo = preview.canUndo
     if let timeline, timeline.preview == preview {
       applyDeck(timeline)
+      placeFace(from: faceBefore)
       return
     }
     let previous = self.timeline
@@ -1532,6 +1543,7 @@ final class BolttyAIPreviewCard: NSView {
       follow.sending()
       launch(sent, from: scrollPosition)
     }
+    placeFace(from: faceBefore)
     setAccessibilityLabel("\(preview.agent.displayName), \(preview.title), \(preview.statusLabel)")
     onApplied?()
     if changedConversation, renaming { finishRenaming(keeping: false) }
@@ -1860,7 +1872,7 @@ final class BolttyAIPreviewCard: NSView {
     let detail = question.kind == .permission
       ? questionFolder.map { String(localized: "In \(ChatFolder.shortPath($0))") } : answering.hint
     let next = SignalCardView.Content(
-      tone: .waiting, mark: .sign(question.kind.sign),
+      tone: .waiting, mark: isMinimal ? .sign(question.kind.sign) : .face(question.kind.sign),
       title: question.prompt.isEmpty ? HistoryNowCardView.stateWords(for: question) : question.prompt,
       detail: detail, lines: 0, answersAtFoot: question.kind != .question)
     guard question != shownQuestion || next != questionCard.content || answerButtons.map({ $0.row != questionCard.buttons }) == true

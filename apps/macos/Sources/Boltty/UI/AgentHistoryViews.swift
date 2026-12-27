@@ -54,7 +54,7 @@ final class AgentHistorySectionHeaderView: NSView {
     label.lineBreakMode = .byTruncatingTail
     addSubview(label)
     addSubview(ring)
-    words.font = roundedAppFont(size: M.typeSecondary, weight: .semibold).withMonospacedDigits
+    words.font = roundedAppFont(size: M.typeSecondary, weight: .medium).withMonospacedDigits
     words.textColor = PaletteInk.primary
     words.setAccessibilityElement(false)
     addSubview(words)
@@ -109,7 +109,7 @@ final class AgentHistorySectionHeaderView: NSView {
     label.stringValue = section.title
     label.font = section.isFolder
       ? roundedAppFont(size: M.resultsTitleFontSize)
-      : roundedAppFont(size: M.historyHeaderFontSize, weight: .semibold)
+      : roundedAppFont(size: M.historyHeaderFontSize, weight: .medium)
     folderIcon.isHidden = !section.isFolder
     count.stringValue = "\(section.count)"
     let icon: BolttyIcon = section.collapsed ? .chevronRight : .chevronDown
@@ -378,9 +378,11 @@ private final class ClosureMenuItem: NSMenuItem {
 
 @MainActor
 enum AgentHistoryFaces {
-  static var stills: [(agent: AgentId, side: CGFloat)] {
-    [ChatRingFaceView.Build.row, .now].flatMap { build in
-      AgentHistory.tabOrder.map { ($0, build.stage) }
+  static var stills: [(agent: AgentId, mood: MascotEmotion, side: CGFloat)] {
+    [MascotEmotion.curious, .happy, .concerned, .sad].flatMap { mood in
+      [ChatRingFaceView.Build.row, .now].flatMap { build in
+        AgentHistory.tabOrder.map { ($0, mood, build.stage) }
+      }
     }
   }
 
@@ -390,7 +392,7 @@ enum AgentHistoryFaces {
     let stills = stills
     guard stills.indices.contains(index) else { return }
     let still = stills[index]
-    _ = MascotSnapshotCache.image(MascotLook.face(for: still.agent), size: still.side, scale: scale)
+    _ = MascotSnapshotCache.image(MascotLook.face(for: still.agent), mood: still.mood, size: still.side, scale: scale)
     DispatchQueue.main.async {
       MainActor.assumeIsolated { warm(from: index + 1) }
     }

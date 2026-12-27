@@ -244,7 +244,7 @@ final class BolttyAISessionRowView: NSView {
   }
 
   private var titleFont: NSFont {
-    let weight: NSFont.Weight = item.hasUnread || style == .now || ring != nil ? .semibold : .regular
+    let weight: NSFont.Weight = item.hasUnread || style == .now || ring != nil ? .medium : .regular
     return roundedAppFont(size: M.resultsTitleFontSize, weight: weight)
   }
 
@@ -258,7 +258,7 @@ final class BolttyAISessionRowView: NSView {
     }
     stateLabel.textColor = ring == nil ? PaletteInk.tertiary : PaletteInk.primary
     stateLabel.font = ring == nil
-      ? roundedAppFont(size: M.typeMeta) : roundedAppFont(size: M.typeSecondary, weight: .semibold).withMonospacedDigits
+      ? roundedAppFont(size: M.typeMeta) : roundedAppFont(size: M.typeSecondary, weight: .medium).withMonospacedDigits
   }
 
   func setBeside(_ next: Beside) {

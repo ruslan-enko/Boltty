@@ -33,6 +33,7 @@ enum MascotEmotion: Equatable {
   case listening
   case thinking
   case focused
+  case happy
   case concerned
   case sad
   case sleeping
@@ -43,7 +44,8 @@ enum MascotEmotion: Equatable {
     case .working: self = .thinking
     case .waiting: self = .concerned
     case .failed: self = .sad
-    case .interrupted, .rateLimited: self = .concerned
+    case .interrupted: self = .concerned
+    case .rateLimited: self = .sleeping
     }
   }
 
@@ -132,6 +134,11 @@ final class MascotNSView: NSView {
 
   var ownsDisplayLink = false
 
+  /// Leans in from the lower left, as on the app's icon.
+  var leansIn = false {
+    didSet { if leansIn != oldValue { render() } }
+  }
+
   var renderScale: CGFloat? {
     didSet { canvas.scaleOverride = renderScale; render() }
   }
@@ -165,6 +172,14 @@ final class MascotNSView: NSView {
     wakeElapsed = 0
     wakeDuration = 0
     onWakeSettled = nil
+    render()
+  }
+
+  /// As its picture in that mood, awake, so what comes next grows out of what was seen.
+  func stand(as mood: MascotEmotion) {
+    emotion = mood
+    motion.settle()
+    awake = 1
     render()
   }
 
@@ -430,7 +445,7 @@ extension MascotNSView {
       size: bounds.size,
       pixelSize: 1 / max(scale, 1),
       pose: MascotRenderer.Pose(
-        yaw: pose.yaw, pitch: pose.pitch, roll: pose.roll,
+        yaw: pose.yaw + (leansIn ? 0.36 : 0), pitch: pose.pitch + (leansIn ? 0.12 : 0), roll: pose.roll + (leansIn ? 0.3 : 0),
         sx: pose.sx, sy: pose.sy, lift: -pose.rise
       ),
       eyes: eyes,

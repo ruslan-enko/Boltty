@@ -87,6 +87,17 @@ struct ChatRing: Equatable, Sendable {
     return tone == .working ? nil : icon
   }
 
+  /// How the face looks: the same news as the ring's, seen before it is read.
+  var mood: MascotEmotion {
+    switch tone {
+    case .working: .thinking
+    case .waiting: icon == .solidHourglass ? .sleeping : .concerned
+    case .done: .happy
+    case .failed: .sad
+    case .idle: .curious
+    }
+  }
+
   func drawn(now: Date = Date()) -> Double? { parts > 1 ? 1 : share?.value(now: now) }
 
   func words(now: Date = Date()) -> String { figure.value.said(now: now) }

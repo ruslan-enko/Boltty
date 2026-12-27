@@ -706,6 +706,28 @@ final class BolttyAIPreviewCardTests: XCTestCase {
     )
   }
 
+  func testTheChatsOneFaceStandsWhereItsNewsIs() {
+    let id = UUID()
+    func preview(_ state: AgentReportedState, _ question: AgentQuestion? = nil) -> BolttyAISessionPreview {
+      BolttyAISessionPreview(
+        id: id, title: "Chat", agent: .claude, state: state, body: "", question: question,
+        messages: [ConversationMessage(
+          id: "u", role: .user, createdAt: Date(), parts: [.text(TextPart(id: "t", kind: .text, text: "Go"))])])
+    }
+    let open = BolttyAIPreviewCard()
+    open.frame = NSRect(x: 0, y: 0, width: 520, height: 320)
+    open.apply(preview(.finished))
+    XCTAssertEqual(open.facePlaceForTesting, .header)
+    open.apply(preview(.running))
+    XCTAssertEqual(open.facePlaceForTesting, .line)
+    open.apply(preview(.blocked, question()))
+    XCTAssertEqual(open.facePlaceForTesting, .card)
+    open.apply(preview(.running))
+    XCTAssertEqual(open.facePlaceForTesting, .line)
+    open.apply(preview(.finished))
+    XCTAssertEqual(open.facePlaceForTesting, .header)
+  }
+
   private func question(
     multiple: Bool = false,
     labels: [String] = ["Upscayl", "Topaz", "Real-ESRGAN"]

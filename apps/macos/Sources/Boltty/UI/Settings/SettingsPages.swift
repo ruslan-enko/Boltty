@@ -544,17 +544,26 @@ private struct AgentSettingsDetail: View {
   }
 
   private var header: some View {
-    HStack(spacing: 10) {
-      MascotFace(look: model.mascotLook(for: row.agent))
-        .frame(width: 52, height: 52)
+    let look = model.mascotLook(for: row.agent)
+    return HStack(spacing: 16) {
+      LeaningFace(
+        look: look, mood: row.isReady && row.enabled ? .curious : .sleeping, corner: SettingsStageMetrics.sectionCorner)
+        .frame(width: 146, height: 124)
         .opacity(row.isReady ? 1 : 0.45)
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: 3) {
         Text(row.agent.displayName)
-          .font(BolttyInterfaceTypography.headline)
-        Text((try? AttributedString(markdown: row.status)) ?? AttributedString(row.status))
-          .font(BolttyInterfaceTypography.callout)
-          .foregroundStyle(.secondary)
-          .textSelection(.enabled)
+          .font(BolttyInterfaceTypography.title)
+        if row.isReady {
+          Text(look.shape.displayName)
+            .font(BolttyInterfaceTypography.body)
+            .foregroundStyle(.secondary)
+            .help(row.status)
+        } else {
+          Text((try? AttributedString(markdown: row.status)) ?? AttributedString(row.status))
+            .font(BolttyInterfaceTypography.callout)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+        }
       }
       Spacer(minLength: 12)
       if row.needsLogin, let command = row.agent.signInCommand {
@@ -564,8 +573,10 @@ private struct AgentSettingsDetail: View {
           .accessibilityIdentifier("boltty.settings.agent.\(row.agent.rawValue).copySignIn")
       }
       AgentPresence(model: model, row: row)
+        .padding(.trailing, SettingsStageMetrics.rowInset)
     }
-    .padding(.vertical, 4)
+    .padding(.horizontal, -SettingsStageMetrics.rowInset)
+    .padding(.vertical, -SettingsStageMetrics.rowVerticalInset)
   }
 
   @ViewBuilder
@@ -787,7 +798,7 @@ private struct UsageChip: View {
 
   var body: some View {
     Text(text)
-      .font(BolttyInterfaceTypography.fixed(size: 11, weight: .semibold))
+      .font(BolttyInterfaceTypography.fixed(size: 11, weight: .medium))
       .lineLimit(1)
       .fixedSize()
       .padding(.horizontal, 7)

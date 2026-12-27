@@ -155,7 +155,7 @@ final class ReadmeShotsOnScreen: XCTestCase {
       detail: "brew upgrade --cask --greedy",
       options: [.init(label: "Allow Once", detail: nil, value: "once"),
                 .init(label: "Always Allow", detail: "to this chat", value: "always"),
-                .init(label: "Reject", detail: nil, value: "reject")],
+                .init(label: "Deny", detail: nil, value: "reject")],
       allowsMultiple: false, allowsCustom: false)
     let request = "Update every app I installed with Homebrew"
     conversations.conversationsByID[id] = Conversation(
@@ -179,7 +179,6 @@ final class ReadmeShotsOnScreen: XCTestCase {
     let (controller, conversations) = makePanel()
     let view = try XCTUnwrap(controller.window?.contentView as? AgentPaletteView)
     controller.show()
-    defer { controller.hide() }
     try await Task.sleep(for: .seconds(0.8))
     let asker = SceneRegionAsker()
     let id = try await RegionChatStage.open(
@@ -206,6 +205,8 @@ final class ReadmeShotsOnScreen: XCTestCase {
     defer { marks.clear() }
     try await Task.sleep(for: .seconds(2))
     try photograph(area, to: "ask-boltty.png")
+    controller.hide()
+    try await Task.sleep(for: .seconds(1))
   }
 
   private func frozenScene(on screen: NSScreen) throws -> FrozenScreen {

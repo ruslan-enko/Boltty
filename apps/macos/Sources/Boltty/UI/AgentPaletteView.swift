@@ -4150,11 +4150,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       frames.append(window.convertToScreen(convert(regionChatFace.frame, to: nil)))
     }
     if let region = regionChat?.region {
-      let reach = AgentPaletteMetrics.screenSelectionHandleReach
-      for handle in ScreenSelectionOverlay.Handle.allCases where handle.isShown(on: region) {
-        let spot = handle.point(on: region)
-        frames.append(CGRect(x: spot.x - reach, y: spot.y - reach, width: reach * 2, height: reach * 2))
-      }
+      frames += ScreenSelectionOverlay.grips(on: region).map(\.area)
     }
     return frames
   }

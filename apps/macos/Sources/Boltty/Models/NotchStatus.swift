@@ -26,7 +26,7 @@ struct NotchChat: Equatable, Identifiable {
   let line: String
 
   var agentKey: String { agent?.rawValue ?? id.uuidString }
-  var emotion: MascotEmotion { MascotEmotion(executionState: state) }
+  var emotion: MascotEmotion { badge == .done ? .happy : MascotEmotion(executionState: state) }
   var isNews: Bool { state != .working }
 }
 
