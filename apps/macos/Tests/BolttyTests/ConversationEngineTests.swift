@@ -773,6 +773,22 @@ final class ConversationEngineTests: XCTestCase {
     XCTAssertNil(coordinator.outbox.queuedPrompt(id))
   }
 
+  func testAPermissionIsReadAndGivenFromTheNotch() async throws {
+    let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
+    let (id, _, question) = try await askedPermission(coordinator)
+    let reader = NotchReader(coordinator)
+    let status = NotchStatus.select(from: store.conversations, preferredID: nil, waitingOn: NotchStatus.asks(in: store.transcripts))
+    let facts = try XCTUnwrap(reader.facts(of: status.chats)[id])
+    XCTAssertEqual(facts.question, question)
+
+    let sent = await reader.perform(.answer(question, .permission(.once)), in: id)
+
+    XCTAssertTrue(sent)
+    XCTAssertEqual(client.permissionReplies.map(\.decision), [.once])
+    let again = await reader.perform(.answer(question, .permission(.once)), in: id)
+    XCTAssertFalse(again, "it is answered: the chat is opened instead")
+  }
+
   func testAReplyToAnAskAlreadyResolvedReportsThatNothingWasSent() async throws {
     let coordinator = ChatWorkspaceCoordinator(store: store, engine: engine)
     let (id, remote, _) = try await askedPermission(coordinator)

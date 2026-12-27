@@ -247,24 +247,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self?.requirePalette()?.show()
       }
     }
-    let store = chat.store
-    let asks = store.objectWillChange
-      .receive(on: RunLoop.main)
-      .prepend(())
-      .map { [weak store] in NotchMascotStatus.asks(in: store?.transcripts ?? [:]) }
-      .removeDuplicates()
-    chat.store.$conversations.combineLatest(model.$settings, asks)
-      .sink { [weak notch] conversations, settings, waitingOn in
-        notch?.update(
-          conversations: conversations,
-          roster: MascotRoster(selections: settings.mascotSelections, preferred: settings.agentPreset),
-          waitingOn: waitingOn
-        )
-      }
-      .store(in: &cancellables)
+    notch.follow(chat, settings: model.$settings)
     palette.onVisibilityChange = { [weak notch] visible, screen, conversationID in
       notch?.setPanelVisible(visible, screen: screen, conversationID: conversationID)
     }
+    notch.onOpenSettings = { [weak self] in self?.showSettings(page: .general) }
     notchMascot = notch
     palette.onOpenSettings = { [weak self] in self?.showSettings(page: .agents) }
     palette.onPromptSent = { [weak self] conversation, byVoice in

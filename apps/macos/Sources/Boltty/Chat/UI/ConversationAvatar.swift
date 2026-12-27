@@ -116,7 +116,8 @@ final class MascotClock {
 @MainActor
 final class MascotNSView: NSView {
   private let canvas = MascotCanvas()
-  private var skipsThisDraw = false
+  private var draws = 0
+  var isCompany = false
   private var lastPointer: (x: Double, y: Double, strength: Double)?
 
   private var phase: Double
@@ -344,12 +345,18 @@ extension MascotNSView {
       changesAwake = isWaking
       settled = stepWake(elapsed)
     }
-    if bounds.width < MascotRenderer.largeFaceSide || !pointerMoved, !motion.isActing, !changesAwake {
-      skipsThisDraw.toggle()
-      if skipsThisDraw { return }
-    }
+    draws += 1
+    let isCalm = (bounds.width < MascotRenderer.largeFaceSide || !pointerMoved) && !motion.isActing && !changesAwake
+    if draws < ticksADraw(isCalm: isCalm) { return }
+    draws = 0
     render()
     settled?()
+  }
+
+  /// A face that keeps the person company for hours bops at 30 a second; its tricks have every frame.
+  private func ticksADraw(isCalm: Bool) -> Int {
+    guard isCompany else { return isCalm ? 2 : 1 }
+    return isCalm ? 3 : emotion == .thinking ? 2 : 1
   }
 
   private func pointerOffset() -> (x: Double, y: Double, strength: Double)? {

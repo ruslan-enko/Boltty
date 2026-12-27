@@ -26,6 +26,7 @@ final class AppSettingsTests: XCTestCase {
     XCTAssertNil(loaded.agentPreset)
     XCTAssertTrue(loaded.playsSounds, "sounds are on until somebody turns them off")
     XCTAssertTrue(loaded.checksForUpdates, "the daily check is on until somebody turns it off")
+    XCTAssertTrue(loaded.showsNotchIsland)
   }
 
   func testAnUnsetHotkeyEnabledIsOnAndAnExplicitOffIsOff() {
@@ -194,7 +195,8 @@ final class AppSettingsTests: XCTestCase {
       dictationLocaleIdentifier: "uk-UA",
       dictationSecondLocaleIdentifier: "en-US",
       playsSounds: false,
-      checksForUpdates: false
+      checksForUpdates: false,
+      showsNotchIsland: false
     )
 
     settings.save(defaults: suite)
@@ -211,6 +213,7 @@ final class AppSettingsTests: XCTestCase {
     XCTAssertEqual(loaded.dictationSecondLocaleIdentifier, "en-US")
     XCTAssertFalse(loaded.playsSounds)
     XCTAssertFalse(loaded.checksForUpdates)
+    XCTAssertFalse(loaded.showsNotchIsland)
   }
 
   func testSavingSomethingElseDoesNotMakeTheDefaultChordChosen() {

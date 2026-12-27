@@ -3,7 +3,7 @@ import AppKit
 enum PaletteDrip {
   @MainActor
   static func source(on screen: NSScreen, around midX: CGFloat) -> CGRect {
-    if let notch = NotchMascotGeometry.notch(on: screen) {
+    if let notch = NotchGeometry.notch(on: screen) {
       return notch.insetBy(dx: 1, dy: 0)
     }
     let width = AgentPaletteMetrics.promptSize.height * AgentPaletteMetrics.dripFallWidth * 1.6

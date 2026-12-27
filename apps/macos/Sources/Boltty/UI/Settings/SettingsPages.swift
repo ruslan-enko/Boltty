@@ -75,6 +75,21 @@ struct GeneralSettingsPage: View {
       }
 
       Section {
+        SettingsPreview(height: NotchSampleView.height) {
+          NotchSample(isOn: model.showsNotchIsland, roster: model.mascotRoster)
+        }
+        Toggle(isOn: Binding(
+          get: { model.showsNotchIsland },
+          set: { model.showsNotchIsland = $0 }
+        )) {
+          Text(NotchSampleView.hasNotch ? "Show agents by the notch" : "Show agents at the top of the screen")
+        }
+        .accessibilityIdentifier("boltty.settings.showsNotchIsland")
+      } header: {
+        SettingsSectionHeader(String(localized: "While Agents Work"))
+      }
+
+      Section {
         SettingsPreview(height: FinderSelectionSampleView.size.height + 28) {
           FinderSelectionSample(
             attaches: model.attachesFinderSelection,
