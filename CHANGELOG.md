@@ -2,6 +2,11 @@
 
 What changed from release to release. The newest is at the top.
 
+## Unreleased
+
+- On Auto, the panel follows the Mac as it turns dark or light: no bright line along its
+  top and foot, and no light boxes under white words in permission and failure cards.
+
 ## 0.28.0
 
 - Boltty has a light theme. Settings › General › Appearance › Theme has Light, Dark and

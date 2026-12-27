@@ -999,11 +999,23 @@ final class SceneShots: XCTestCase {
       try XCTUnwrap(Scene.named(name), "no scene \(name); known: \(Scene.all.map(\.name).joined(separator: ", "))")
     }
     let switches = environment["BOLTTY_SCENE_THEME"] == "switch"
+    let nightfall = environment["BOLTTY_SCENE_THEME"] == "nightfall"
     for scene in scenes {
+      if nightfall { NSApp.appearance = AppTheme.light.appearance }
       let stage = makeStage()
       if switches {
         AppThemeWearer.shared.choose(.dark, defaults: stage.defaults)
         AppThemeWearer.shared.start(defaults: stage.defaults)
+      }
+      if nightfall {
+        AppThemeWearer.shared.choose(.light, defaults: stage.defaults)
+        AppThemeWearer.shared.start(defaults: stage.defaults)
+        stage.controller.show()
+        try await Task.sleep(for: .seconds(1))
+        stage.controller.hide()
+        try await Task.sleep(for: .seconds(1))
+        AppThemeWearer.shared.choose(.dark, defaults: stage.defaults)
+        try await Task.sleep(for: .seconds(0.5))
       }
       stage.controller.show()
       try await Task.sleep(for: .seconds(1))
