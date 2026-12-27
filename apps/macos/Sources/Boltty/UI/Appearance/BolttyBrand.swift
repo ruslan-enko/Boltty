@@ -11,7 +11,8 @@ enum BolttyBrand {
 
   static let failure = NSColor.themed(light: ColorScale.red.color(500), dark: ColorScale.red.color(400))
 
-  static let waiting = NSColor.themed(light: NSColor(oklch: 0.62, 0.175, 45), dark: ColorScale.orange.color(400))
+  static let waitingLight = NSColor(oklch: 0.62, 0.175, 45)
+  static let waiting = NSColor.themed(light: waitingLight, dark: ColorScale.orange.color(400))
 }
 
 extension Color {

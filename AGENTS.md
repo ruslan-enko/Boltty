@@ -95,7 +95,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Agents' installers | `Services/AgentInstaller.swift`, `UI/Settings/AgentInstallButton.swift` |
 | Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops; a seam with two adapters, the coordinator and the tests' fake, kept whole; what a chat can do now is one `ChatOffers`); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
 | Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`; what the shell is, the chat beside a region (`RegionChat`, one value held by `RegionSession`, which the view only draws), what the field is for (`ComposerUse`) and what every key does in `UI/PaletteSurface.swift` (`PaletteSurface.steps(for:in:)`: the view turns a selector into a `PaletteKey` and carries out the `PaletteKeyStep`s, a rule of keys is added there); every chord in `Models/PanelChord.swift`; the composer's foot (Send and Stop, which chips stand, the placeholder and the key hints) is one value, `Models/ComposerFoot.swift`, applied in the view's one `syncFoot`; a dictation take's words in the field: `Models/DictationTake.swift` |
-| Chat list: which rows, which page, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); `UI/ChatListView.swift` holds the picker and draws it, its pages, rows and foot, reads what it lacks through `ChatListReads` and says what was done as one `ChatListEvent` |
+| Chat list: which rows, which page, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); `UI/ChatListView.swift` holds the picker and draws it, its pages, rows and foot, reads what it lacks through `ChatListReads` and says what was done as one `ChatListEvent`; what a chat's turn has come to (its plan's share, time, files) `Models/ChatProgress.swift` (`ChatProgress`, `ChatRing`); the ring `UI/RingView.swift` (`RingView`, `RingInk`), round a face `UI/ChatRingFaceView.swift`, a number on Now `UI/HistoryNowFactView.swift` |
 | Answering a card from the keys: the lit answer, chosen options, what Return does | `Models/CardAnswering.swift` (its `Step`; the card and the composer both ask it) |
 | Open chat | what is drawn and offered: `UI/ChatTimeline.swift`; following the end: `UI/TranscriptFollow.swift`; a message: `UI/PaletteChatMessageView.swift`, and what the open chat asks for, one `ChatAction` (a message's `ChatMessageAction` among them) up to the controller's `perform`; a reply's words arriving: `UI/WordArrival.swift`; a turn's work: its words in `Models/ChatDeck.swift`, its lines `UI/PaletteWorkLine.swift`, `UI/PaletteActivityRowView.swift`, a step opened `UI/PaletteStepCard.swift`, an edit's lines `UI/PaletteDiffView.swift`; the files a turn changed: `Models/TurnChanges.swift`, `UI/PaletteChangeSummaryView.swift`, opened at the change by `Services/EditorLink.swift`; finding in it: `Models/ChatFind.swift`, `UI/ChatFindHighlights.swift` |
 | What comes with the words | `UI/Prompt/PromptAttachmentStrip.swift`, `PromptAttachmentCard.swift`, `Models/PromptDraft.swift`, `Services/PasteboardIngest.swift` |
@@ -815,7 +815,7 @@ The loop that must keep working:
   spring at 0.4 s (`glideToLatest`). A row is sized as it takes new words
   (`PaletteChatMessageView.fit`), not only in its layout. The fade is
   the layout manager's temporary colour (`WordArrival`): the text is set once
-  per change, not once a frame. The chat list's shimmer still wears the agent's light
+  per change, not once a frame. The listening words still wear the agent's light
   (`MascotPalette.arrivalLight`): a face of one hue (Ember, Mist, Lilac) has it fanned
   80° round that hue, since lifted as it was it read as no light at all.
   A bare link to a GitHub pull request, issue or commit reads as "boltty#5" or
@@ -1088,14 +1088,32 @@ The loop that must keep working:
   one, and under Reduce Motion it jumps. ←/→ on an empty field walk the pages. The list opens on
   **Now** when a chat waits for the person or finished unread, else on Chats
   (`HistoryPage.opening`), and never changes page by itself while open; typing searches Chats
-  from any page. Now's badge counts what waits and what is unread, not what works (`NowFeed`).
-- **Now** (`NowFeed`): Waiting for you, Working, Finished, unread. A waiting chat is a card
+  from any page. Now's badge counts what waits and what is unread, not what works (`NowFeed`), in
+  the most urgent one's colour (`nowUrgency`: Waiting's orange, a failure's red, done's green),
+  black digits on it.
+- **A chat that has something to say wears a ring round its face** (`ChatRing.of`, `RingView`),
+  open at the foot (280°), with one word in the same colour at the row's end: a working chat in its
+  agent's own colour (`MascotPalette.leadHue`), its arc the plan's share ("3 of 7"); one that asks,
+  whole and orange, "Asks"; a failure red where its plan stood, "Failed"; a turn cut off grey,
+  "Stopped"; a spent plan orange, with the time left; one finished and unread green, "Done". Read, a
+  chat has none: most rows are quiet, and rings on all of them would say nothing. **A ring shows only a real
+  share**: work with no plan (Claude Code's, mostly) is beads round the face and its time, never an
+  invented part. Before the word, in secondary ink, what it does, asks or why it failed
+  (`AgentFailureReport.brief`). A state turns into the next: the arc runs on from where it stood
+  on a spring, beads thin out as it comes, colours cross in Oklab; under Reduce Motion it
+  fades. No light runs round it: moving light on an edge was refused as cheap.
+- **Now** (`NowFeed.rows`): what asks, what failed, what works, what finished unread, newest first
+  in each, with no headings: the rings say it. Rows of 78 with a ring of 56 and its word in the
+  ring's gap, the title over the step, and at the end the chat's numbers (`HistoryNowFact`): the
+  plan's limit and the context as rings, since they have an end, lines added, commands and time as
+  counts, since they have none; the first of them give way before the title does. A failed chat
+  has Retry there. A waiting chat is a card
   (`HistoryNowCardView`): a permission shows its command in a sunk well, at most three lines,
-  with Deny and Allow (⌘↩ on the first card, on its help tag); the state beside the title never
-  gives way, the title does; a longer command shows Review in Chat instead,
+  with Deny and Allow (⌘↩ on the first card, on its help tag), Allow in Waiting's orange; a longer
+  command shows Review in Chat instead,
   since nobody allows what they cannot read whole. A question is answered from the card only
   when its few options say everything (no explanation, no own words, one choice); else Answer
-  in Chat…. Answers go the chat card's way (`PendingCards.answer`).
+  in Chat…. A press on the card opens its chat. Answers go the chat card's way (`PendingCards.answer`).
 - **Chats**: the rows as below, every listed agent's, with nothing over them: typing searches. A
   search line always in view and a filter of the agents' faces under it were there and were
   removed. They stand under Pinned, then under the folder each works in (`AgentHistory.sections`,
@@ -1109,15 +1127,15 @@ The loop that must keep working:
   Activity, Name; `AgentHistory.FolderOrder`, `ChatOrder`, stored as `boltty.history.folderOrder`
   and `boltty.history.chatOrder`). Its right click is its menu: New Chat Here, Collapse or Expand,
   Collapse All Folders, Expand All Folders, Show in Finder, Copy Path. A ⋯ for that menu was there
-  and was removed. A folded folder keeps its count. A heading is a stop of the keys as a chat is
+  and was removed. A folded folder keeps its count and wears the ring and word of its most urgent
+  chat (`AgentHistory.Section.lead`), its icon inside. A heading is a stop of the keys as a chat is
   (`ChatPicker.stops`, `selectedFolder`): ↑ ↓ choose it, the pointer chooses it, Return folds or
   opens it, and it lights as a chosen row does; its hover is read again on every scroll
   (`syncHover`), as a row's is, so it goes with the pointer. A press anywhere on it folds the
   folder to its heading or opens it, ⌥-press folds or opens them all (`ChatPicker.toggleFolder`,
   `setAllFolders`; kept while Boltty runs). A small semibold heading with the chevron in the margin
   before it, and before that folding to the newest three with "+5", were there and were removed. Headings of days, and a tag naming the folder at each row's end, were there and were
-  removed: the heading says it once. On Now a working chat's step stands at its row's end beside a
-  turning arc.
+  removed: the heading says it once.
 - **Automations' rows open their chat**: the latest run, else the chat the automation was made
   from (`AutomationListRow.latestChat`). A row and a suggestion take the press themselves
   (`mouseDown`; left to the list, the press never came back) and light as a chat row does, darker
@@ -1143,7 +1161,7 @@ The loop that must keep working:
   no ⇧Tab in Settings › Shortcuts and none
   suggested when it is not ready, no New Chats strip in Settings › Agents, and the first
   run's list and its walk do the same.
-- **A working chat's face is alive in its row** (`BolttyAISessionRowView.liveFace`), thinking as
+- **A working chat's face is alive in its row** (`ChatRingFaceView.liveFace`), thinking as
   the open chat's header face does: it wakes out of the row's picture over 0.3 s as the turn
   starts and returns to it as the turn ends. Every other row is a picture, which draws nothing;
   so is every row under Reduce Motion.
@@ -1162,11 +1180,11 @@ The loop that must keep working:
   `agy` cannot keep no record: each name leaves one conversation, which is
   left alone. No name is no failure: the request stays, and
   the next turn tries again. Ask Boltty chats are not named, and what the
-  person typed is still found by search, off the transcript. A row's title is regular, in an ink as strong as the answer's (`historyRowRestingInk`, white at 85%, on light black at 72%; at 62% the list was hard to read; never a system colour given an alpha, which is resolved where it is made); the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. Unread rows have a blue dot and a semibold title. A tab's badge is that blue, counting its chats unread or waiting (`setBadge`); a white dot there for work was removed: a white dot, a blue number and a blue row dot were three marks to learn, and work shows on its row. **A row is
-  one line, the title**: a second line of preview or step was there and was
-  removed (the preview and step are still searched and read out to VoiceOver).
-  A working row's title has a band of the agent's light sweeping across it, as
-  the CLIs' shimmer does. Nothing
+  person typed is still found by search, off the transcript. A row's title is regular, in an ink as strong as the answer's (`historyRowRestingInk`, white at 85%, on light black at 72%; at 62% the list was hard to read; never a system colour given an alpha, which is resolved where it is made); the chosen row, the one under the pointer and an unread one are in primary ink, the change fading as the fill does. An unread row's title is semibold, a working one's medium. **A row on Chats is
+  one line**: a second line of preview or step was there and was
+  removed (the preview is still searched and read out to VoiceOver).
+  A blue dot for unread and a band of light sweeping across a working title were there and gave
+  way to the ring. Nothing
   runs round the pill: an orbiting outline read as a border and a second
   selection.
 - **What the list holds and which row is chosen is `ChatPicker`'s**: the held order, the
@@ -1186,11 +1204,11 @@ The loop that must keep working:
   say they act on one thing): **New Chat** (+, ⌘N) lower right opens the first
   screen on automatic routing, disabled while no agent can take a prompt — and **Settings** (hex nut) lower
   left, 18 from the foot and side (`historyFootDiscInset`). Between them, alone in the middle,
-  a glass capsule of the discs' height holds the plan's thin bars
+  a glass capsule of the discs' height holds the plan's rings
   (`HistoryLimitsCapsule`): the first in the order new
   chats go that has a reading (`newChatOrder`, `HistoryLimitsReading.shown`: OpenCode's
-  free models report none, and the foot stood empty), its face leading the bars, since nothing else says whose; one bar, its most pressing window, or one per group where windows
-  come in groups (Antigravity's two). Used, not left, in the accent, each bar
+  free models report none, and the foot stood empty), its face leading the rings, since nothing else says whose; one ring, its most pressing window, or one per group where windows
+  come in groups (Antigravity's two). Used, not left, in blue and from 80% in Waiting's orange, each ring
   followed by what is used and the time until it resets ("33% · 22d 2h"), the
   capsule as wide as its words; on its help tag every window with its reset
   date, and every listed agent's, pinned by a press. None without a reading. They stand inside
@@ -1199,7 +1217,7 @@ The loop that must keep working:
   beside a disc, cut by it).
 - Right click (and ⌘K on the chosen row): Open Chat · Rename ⌥⌘R (the chat opens with its
   name being edited), Pin Chat or Unpin Chat ⇧⌘P · Fork Chat, Fork Chat In, Repeat · Mark
-  as Unread ⌥⌘U (back to the list with its dot), Copy Chat ⌥⇧⌘C (its questions and
+  as Unread ⌥⌘U (back to the list with its ring), Copy Chat ⌥⇧⌘C (its questions and
   answers as Markdown, `ChatMarkdown`) · Delete Chat
   (Boltty's own, to the Trash). It asks nothing: the row goes at once and an Undo
   Delete pill stands in the limits capsule's place for 6 s (`undoDeleteDelay`),
@@ -1213,7 +1231,10 @@ The loop that must keep working:
   the group says it. Keep chats never moves one to the Trash (`ConversationStore.chats(untouchedSince:)`).
 - A row has no ⋯: one at its end over the region or clock was there and was removed. Its menu is
   the right click and ⌘K.
-- Typing after ↓ searches. `/` and `@` are plain text there, with no list of their own.
+- Typing after ↓ searches, the field saying how many chats hold the words ("build — 4 chats"). Chats
+  named so come first (`BolttyAISessionList.namedFirst`); the rest quote the line that holds them
+  (`ChatPicker.snippet`), the words on a soft ground (`SearchMarkView`), and each row ends in its
+  folder. `/` and `@` are plain text there, with no list of their own.
 
 ### Selecting the screen
 
@@ -1785,7 +1806,7 @@ Codex's own is still never offered (*Adapter facts*).
   to the shell's profile only when PATH lacks it. `opencode.ai/install` is
   OpenCode 1; Boltty takes `/v2/install`. Signing in stays the person's, in a terminal.
 - **A plan window's meter is segmented** wherever it stands as a bar (the tray menu, an agent's
-  page in Settings, the list's capsule; the composer's ring is whole, *The panel*): one segment per hour of a window shorter than a day, per day
+  page in Settings; the composer's ring is whole, *The panel*, and the list's rings are the chats', *The chat list*): one segment per hour of a window shorter than a day, per day
   otherwise (5-hour 5, weekly 7, 30-day 30), each a capsule, the fill running across them as one solid run with a round end, no fade (a fade
   over the last 30% made 40% read as a tenth), across segment edges. Each meter moves
   (`MeterMotion`, Core Graphics on a 60 Hz timer only while something moves): seen, it grows
@@ -2134,7 +2155,7 @@ Codex's own is still never offered (*Adapter facts*).
   blue, each 50 to 950, written by `scripts/render-color-scales.py`): a step's lightness is the
   same in every hue, its chroma peaks at 400–500 within Display P3, and Boltty's own colours are
   steps where they stood (the accent yellow 300, Waiting orange 400, a failure and a removed line
-  red 400, an added line green 300, unread blue 500). A new solid colour takes a step; one that
+  red 400, an added line green 300, a limit blue 400). A new solid colour takes a step; one that
   must sit between steps is anchored in the script. **What stands on the panel's glass
   is one grey, #5A5A5A at 40%** (`PaletteInk.surface`; on light a mid grey at 12%, 21% lit): the chat's cards, code blocks, inline code and
   bubble, the list's row under the pointer and Now's cards; 60% for the chosen row and

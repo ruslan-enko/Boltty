@@ -46,6 +46,17 @@ struct MascotPalette: Identifiable, Equatable, Hashable, Sendable {
     }
   }
 
+  /// One colour for the whole face: its hue where its stops share one, else its loudest end.
+  var leadHue: OKLCH {
+    let hues = stops.map(\.oklab.hue)
+    let centre = Self.circularMean(hues)
+    let offsets = hues.map { Self.signedAngle(from: centre, to: $0) }
+    let ends = [stops[0], stops[min(4, stops.count - 1)]]
+    var loud = ends.max { $0.c < $1.c } ?? stops[0]
+    if let low = offsets.min(), let high = offsets.max(), high - low < Self.arrivalHueSpread { loud.h = centre }
+    return loud
+  }
+
   private static func arriving(_ stop: Oklab) -> NSColor {
     func at(_ lightness: Double) -> NSColor { Oklab(l: lightness, a: stop.a, b: stop.b).color(fitting: true) }
     return .themed(light: at(min(stop.l, arrivalDarkness)), dark: at(max(stop.l, arrivalLightness)))

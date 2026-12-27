@@ -325,14 +325,12 @@ enum AgentPaletteMetrics {
     return onPixelGrid(cardCornerRadius - fromArcCentre / 2.squareRoot() - radius)
   }
   static var historyFootDiscInset: CGFloat { 18 }
-  static var historyLimitsWidth: CGFloat { 80 }
-  static var historyLimitsBarWidth: CGFloat { 48 }
-  static var historyLimitsBarHeight: CGFloat { 3 }
-  static var historyLimitsPadding: CGFloat { 16 }
-  static var historyLimitsTextGap: CGFloat { 10 }
-  static let historyLimitsFaceSide: CGFloat = 18
-  static var historyLimitsRowGap: CGFloat { 1 }
-  static var historyLimitsFontSize: CGFloat { typeFootnote }
+  static let historyLimitsPadding: CGFloat = 13
+  static let historyLimitsGap: CGFloat = 9
+  static let historyLimitsReadingGap: CGFloat = 16
+  static let historyLimitsFaceSide: CGFloat = 20
+  static let historyLimitsRingSide: CGFloat = 20
+  static let historyLimitsRingLine: CGFloat = 3.2
   static var historyLimitsTextColor: NSColor { PaletteInk.secondary }
   static let historyLimitsMaxBars = 2
   static var historyFootHeight: CGFloat { historyFootDiscInset + previewCloseDiameter + previewContentVerticalPadding }
@@ -444,19 +442,11 @@ enum AgentPaletteMetrics {
   static var resultsTitleFontSize: CGFloat { typeSecondary }
   static var resultsSubtitleFontSize: CGFloat { typeMeta }
   static let resultsRowInset: CGFloat = 0
-  static let resultsShimmerSweepDuration: CFTimeInterval = 1.4
-  static let resultsShimmerRest: CFTimeInterval = 0.6
-  static let resultsShimmerBandShare: CGFloat = 0.45
-  static let resultsShimmerMinimumBand: CGFloat = 48
-  static let resultsShimmerFade: CGFloat = 0.3
-  static let resultsWorkingStillOpacity: CGFloat = 0.5
 
   static let resultsRowHorizontalInset: CGFloat = fromMock(12)
   static let resultsRowIconTextSpacing: CGFloat = 10.5
   static let resultsRowTextLeading: CGFloat = fromHistoryMock(20)
   static let resultsRowTextTrailing: CGFloat = fromHistoryMock(12)
-  static var resultsUnreadDotDiameter: CGFloat { 8 }
-  static let resultsUnreadDotGap: CGFloat = 8
   static var resultsUnreadDotFill: NSColor { ColorScale.blue.color(500) }
   static var resultsRowFaceInset: CGFloat {
     onPixelGrid((resultsRowHeight - resultsRowInset * 2 - resultsMascotSize) / 2)
@@ -480,11 +470,9 @@ enum AgentPaletteMetrics {
   static let historyHeaderButtonSide: CGFloat = 24
   static let historyHeaderSeparation: CGFloat = 8
   static let historyFirstHeaderHeight: CGFloat = 22
-  static let historyFolderTagHeight: CGFloat = 24
-  static let historyFolderTagIconGap: CGFloat = 5
-  static let historyFolderTagGap: CGFloat = 12
-  static let historyStepSpinnerSide: CGFloat = 14
-  static let historyStepMaxWidth: CGFloat = 230
+  static let historyRowMarkGap: CGFloat = 12
+  static let historyRowWordsTrailing: CGFloat = 16
+  static let historySearchMarkCorner: CGFloat = 5
   static func historyHeaderHeight(followsRows: Bool) -> CGFloat {
     followsRows ? historyHeaderHeight + historyHeaderSeparation : historyFirstHeaderHeight
   }

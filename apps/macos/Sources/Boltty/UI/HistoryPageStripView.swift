@@ -49,7 +49,7 @@ final class HistoryPageStripView: NSView {
 
   func setVisible(_ visible: Bool) { isHidden = !visible }
 
-  func apply(page newPage: HistoryPage, badge count: Int, animated: Bool) {
+  func apply(page newPage: HistoryPage, badge count: Int, urgency: NowFeed.Urgency? = nil, animated: Bool) {
     let old = page
     page = newPage
     if count != badgeCount {
@@ -57,6 +57,7 @@ final class HistoryPageStripView: NSView {
       badge.count = count
       badge.isHidden = count == 0
     }
+    if badge.urgency != urgency { badge.urgency = urgency }
     restyleTitles()
     layoutSegments()
     guard animated, old != newPage, window != nil, !MotionPreferences.reduceMotion else {

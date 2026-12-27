@@ -81,6 +81,22 @@ struct AgentFailureReport: Equatable, Sendable {
     }
   }
 
+  static func brief(_ failure: MessageFailure) -> String? {
+    if saysModelIsGone(failure) {
+      return String(localized: "failure.brief.model", defaultValue: "Model isn't available",
+                    comment: "Why a chat failed, a few words in its row of the chat list")
+    }
+    return switch reason(in: [describe(failure)]) {
+    case .signedOut: String(localized: "failure.brief.signedOut", defaultValue: "Signed out",
+                            comment: "Why a chat failed, a few words in its row of the chat list")
+    case .busy: String(localized: "failure.brief.busy", defaultValue: "Servers are busy",
+                       comment: "Why a chat failed, a few words in its row of the chat list")
+    case .offline: String(localized: "failure.brief.offline", defaultValue: "No connection",
+                          comment: "Why a chat failed, a few words in its row of the chat list")
+    case .stopped, nil: nil
+    }
+  }
+
   static func rateLimitSentence(_ hit: RateLimitHit, now: Date = Date()) -> String {
     guard let reset = hit.resetsAt, reset > now else {
       return String(localized: "Your plan's limit is used up — try again once it resets.")

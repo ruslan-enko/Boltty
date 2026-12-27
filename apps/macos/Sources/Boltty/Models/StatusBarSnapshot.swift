@@ -30,6 +30,7 @@ struct BolttyAISessionItem: Equatable, Identifiable, Sendable {
   var repeats = false
   var pinnedAt: Date? = nil
   var workingDirectory: String? = nil
+  var progress = ChatProgress()
 }
 
 enum BolttyAISessionList {
@@ -67,7 +68,8 @@ enum BolttyAISessionList {
         automationID: conversation.automationID,
         repeats: conversation.automationID.map(repeating.contains) ?? false,
         pinnedAt: conversation.pinnedAt,
-        workingDirectory: conversation.workingDirectory
+        workingDirectory: conversation.workingDirectory,
+        progress: ChatProgress.of(conversation, transcript)
       )
     }
     let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -234,6 +236,27 @@ enum BolttyAISessionList {
       }
       return row.subtitle.localizedCaseInsensitiveContains(trimmed)
     }
+  }
+
+  static func namedFirst(_ rows: [BolttyAISessionItem], query: String) -> [BolttyAISessionItem] {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return rows }
+    let isNamed = { (row: BolttyAISessionItem) in row.title.localizedCaseInsensitiveContains(trimmed) }
+    return rows.filter(isNamed) + rows.filter { !isNamed($0) }
+  }
+
+  static let snippetLead = 24
+
+  static func snippet(of query: String, in text: String) -> String? {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, let found = text.range(of: trimmed, options: .caseInsensitive) else { return nil }
+    let plain = plainPreview(String(text[text.lineRange(for: found)]), limit: rowPreviewLimit)
+    guard let place = plain.range(of: trimmed, options: .caseInsensitive) else { return nil }
+    let before = plain[..<place.lowerBound]
+    guard before.count > snippetLead else { return plain }
+    let cut = before.suffix(snippetLead)
+    let start = cut.firstIndex(of: " ").map { cut.index(after: $0) } ?? cut.startIndex
+    return "…" + plain[start...]
   }
 
   static func displayPath(_ absolute: String) -> String {
