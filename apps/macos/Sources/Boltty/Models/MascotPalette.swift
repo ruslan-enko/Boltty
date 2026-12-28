@@ -90,49 +90,58 @@ struct MascotPalette: Identifiable, Equatable, Hashable, Sendable {
   static let catalog: [MascotPalette] = [
     MascotPalette(id: "daybreak", displayName: String(localized: "Sunrise"),
                   stops: [
-                    OKLCH(0.55, 0.23, 265), OKLCH(0.72, 0.16, 258), OKLCH(0.95, 0.02, 250),
-                    OKLCH(0.85, 0.2, 84), OKLCH(0.75, 0.21, 56), OKLCH(0.63, 0.25, 30)
+                    OKLCH(0.58, 0.2, 280), OKLCH(0.63, 0.195, 305), OKLCH(0.69, 0.19, 350),
+                    OKLCH(0.76, 0.17, 38), OKLCH(0.86, 0.14, 72), OKLCH(0.93, 0.125, 94)
                   ],
-                  positions: [0, 0.3, 0.5, 0.72, 0.86, 1]),
+                  positions: lightPlaces),
     MascotPalette(id: "citrus", displayName: String(localized: "Citrus"),
                   stops: [
-                    OKLCH(0.886, 0.138, 88.3), OKLCH(0.899, 0.135, 90.9), OKLCH(0.911, 0.137, 94.3),
-                    OKLCH(0.892, 0.19, 106.4), OKLCH(0.853, 0.197, 117.4), OKLCH(0.818, 0.199, 122.2)
+                    OKLCH(0.76, 0.19, 129), OKLCH(0.8, 0.195, 125), OKLCH(0.85, 0.195, 119),
+                    OKLCH(0.895, 0.19, 111), OKLCH(0.935, 0.165, 105), OKLCH(0.96, 0.125, 101)
                   ],
-                  positions: [0, 0.3, 0.57, 0.67, 0.78, 1]),
+                  positions: lightPlaces),
     MascotPalette(id: "candy", displayName: String(localized: "Candy"),
                   stops: [
-                    OKLCH(0.743, 0.169, 351.4), OKLCH(0.766, 0.157, 348.9), OKLCH(0.878, 0.079, 341.5),
-                    OKLCH(0.915, 0.035, 320.1), OKLCH(0.838, 0.122, 197.7), OKLCH(0.784, 0.133, 198.5)
+                    OKLCH(0.65, 0.225, 358), OKLCH(0.69, 0.21, 353), OKLCH(0.75, 0.175, 345),
+                    OKLCH(0.82, 0.12, 325), OKLCH(0.89, 0.075, 260), OKLCH(0.91, 0.085, 208)
                   ],
-                  positions: [0, 0.3, 0.5, 0.6, 0.72, 1]),
+                  positions: lightPlaces),
     MascotPalette(id: "ember", displayName: String(localized: "Paprika"),
                   stops: [
-                    OKLCH(0.674, 0.215, 18.8), OKLCH(0.663, 0.225, 20.6), OKLCH(0.704, 0.188, 27.1),
-                    OKLCH(0.78, 0.141, 49.1), OKLCH(0.83, 0.129, 66.9), OKLCH(0.821, 0.124, 60.8)
+                    OKLCH(0.62, 0.225, 18), OKLCH(0.655, 0.225, 25), OKLCH(0.7, 0.205, 36),
+                    OKLCH(0.77, 0.165, 53), OKLCH(0.86, 0.13, 72), OKLCH(0.91, 0.12, 82)
                   ],
-                  positions: [0, 0.32, 0.48, 0.66, 0.84, 1]),
+                  positions: lightPlaces),
     MascotPalette(id: "lagoon", displayName: String(localized: "Blueberry"),
                   stops: [
-                    OKLCH(0.872, 0.067, 246.6), OKLCH(0.784, 0.112, 254.3), OKLCH(0.695, 0.158, 258.5),
-                    OKLCH(0.659, 0.175, 259.3), OKLCH(0.696, 0.158, 257.6), OKLCH(0.769, 0.119, 255.2)
+                    OKLCH(0.58, 0.215, 264), OKLCH(0.62, 0.195, 262), OKLCH(0.69, 0.165, 256),
+                    OKLCH(0.78, 0.125, 240), OKLCH(0.88, 0.09, 215), OKLCH(0.92, 0.075, 205)
                   ],
-                  positions: [0, 0.2, 0.42, 0.62, 0.82, 1]),
+                  positions: lightPlaces),
     MascotPalette(id: "slate", displayName: String(localized: "Grape"),
                   stops: [
-                    OKLCH(0.855, 0.034, 315.2), OKLCH(0.784, 0.053, 308.3), OKLCH(0.682, 0.08, 303.3),
-                    OKLCH(0.576, 0.112, 301.5), OKLCH(0.499, 0.138, 300.9), OKLCH(0.446, 0.142, 302.2)
+                    OKLCH(0.58, 0.215, 293), OKLCH(0.62, 0.21, 298), OKLCH(0.68, 0.19, 306),
+                    OKLCH(0.76, 0.15, 322), OKLCH(0.86, 0.09, 350), OKLCH(0.91, 0.075, 20)
                   ],
-                  positions: [0, 0.24, 0.46, 0.65, 0.83, 1]),
+                  positions: lightPlaces),
+    MascotPalette(id: "mint", displayName: String(localized: "Mint"),
+                  stops: [
+                    OKLCH(0.63, 0.115, 218), OKLCH(0.67, 0.12, 205), OKLCH(0.735, 0.13, 189),
+                    OKLCH(0.82, 0.145, 173), OKLCH(0.9, 0.14, 156), OKLCH(0.95, 0.12, 132)
+                  ],
+                  positions: lightPlaces),
   ]
 
   /// Boltty's own, as its icon is: never offered for an agent.
   static let honey = MascotPalette(
     id: "honey", displayName: "Honey",
     stops: [
-      OKLCH(0.92, 0.17, 98), OKLCH(0.895, 0.182, 94), OKLCH(0.875, 0.187, 90),
-      OKLCH(0.86, 0.19, 87), OKLCH(0.83, 0.187, 80), OKLCH(0.785, 0.18, 71)
-    ])
+      OKLCH(0.81, 0.178, 76), OKLCH(0.845, 0.184, 84), OKLCH(0.88, 0.186, 91),
+      OKLCH(0.915, 0.182, 97), OKLCH(0.945, 0.15, 102), OKLCH(0.965, 0.115, 105)
+    ],
+    positions: lightPlaces)
+
+  private static let lightPlaces: [CGFloat] = [0.08, 0.34, 0.54, 0.72, 0.87, 1]
 
   private static let legacyCatalog: [MascotPalette] = [
     MascotPalette(id: "electric", displayName: String(localized: "Electric"),

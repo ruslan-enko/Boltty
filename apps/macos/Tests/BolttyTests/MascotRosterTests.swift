@@ -46,7 +46,7 @@ final class MascotRosterTests: XCTestCase {
     XCTAssertEqual(roster.look(for: .claude).palette.id, "ember")
     XCTAssertEqual(roster.look(for: .codex).palette.id, "slate")
     XCTAssertEqual(roster.look(for: .opencode).palette.id, "lagoon")
-    XCTAssertEqual(roster.look(for: .grok).palette.id, "citrus")
+    XCTAssertEqual(roster.look(for: .grok).palette.id, "mint")
     for agent in AgentId.adapterCases {
       XCTAssertTrue(MascotPalette.catalog.contains(roster.look(for: agent).palette))
     }

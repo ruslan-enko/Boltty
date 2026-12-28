@@ -698,8 +698,7 @@ static inline float body(float3 p, Build b) {
   return level / sqrt(1.0 + rise * rise);
 }
 
-static inline float3 bodyNormal(float3 p, Build b) {
-  const float e = 0.12;
+static inline float3 bodyNormal(float3 p, Build b, float e) {
   const float2 k = float2(1.0, -1.0);
   return normalize(
     k.xyy * body(p + k.xyy * e, b) +
@@ -739,33 +738,12 @@ static inline float3 fitToGamut(float3 lab) {
   if (all(rgb >= 0.0) && all(rgb <= 1.0)) return rgb;
   float lo = 0.0;
   float hi = 1.0;
-  for (int i = 0; i < 7; ++i) {
+  for (int i = 0; i < 11; ++i) {
     const float mid = 0.5 * (lo + hi);
     const float3 probe = oklabToLinear(float3(lab.x, lab.yz * mid));
     if (all(probe >= 0.0) && all(probe <= 1.0)) { lo = mid; } else { hi = mid; }
   }
   return saturate(oklabToLinear(float3(lab.x, lab.yz * lo)));
-}
-
-constant float kPigmentChroma = 1.08;
-
-static inline float3 softTouch(float3 lab, float light, float deep) {
-  const float chroma = length(lab.yz);
-  float hue = atan2(lab.z, lab.y);
-  const float warm = saturate(cos(hue - 1.0) * 1.6);
-  const float towardRed = clamp(0.5 - hue, -0.38, 0.38);
-  hue += towardRed * warm * deep;
-  const float lightness = lab.x * (0.78 + 0.25 * light) * mix(1.0, 0.86, deep * deep);
-  const float paling = mix(1.0, 0.93, smoothstep(0.8, 1.0, light));
-  const float boosted = chroma * kPigmentChroma * paling * (1.0 + 0.85 * deep);
-  return fitToGamut(float3(lightness, boosted * cos(hue), boosted * sin(hue)));
-}
-
-static inline float occlusion(float near, float mid, float far) {
-  const float o = max(0.45 - near, 0.0)
-    + max(1.1 - mid, 0.0) * 0.55
-    + max(2.2 - far, 0.0) * 0.12;
-  return saturate(1.0 - 0.34 * o);
 }
 
 static inline float gradientCoordinate(float3 p, constant MascotUniforms &u) {
@@ -936,11 +914,6 @@ static inline float3 sceneParts(float3 p, Build b, Features f, constant MascotUn
   return float3(cut.x, plugs, cut.y);
 }
 
-static inline float scene(float3 p, Build b, Features f, constant MascotUniforms &u) {
-  const float3 parts = sceneParts(p, b, f, u);
-  return min(parts.x, parts.y);
-}
-
 static inline float holes(float3 p, Features f, constant MascotUniforms &u) {
   float d = 100.0;
   if (f.left.attached) d = min(d, socket(eyeFrame(p, f.left, 0, u)));
@@ -949,113 +922,8 @@ static inline float holes(float3 p, Features f, constant MascotUniforms &u) {
   return d;
 }
 
-static inline float eyeSockets(float3 p, Features f, constant MascotUniforms &u) {
-  float d = 100.0;
-  if (f.left.attached) d = min(d, socket(eyeFrame(p, f.left, 0, u)));
-  if (f.right.attached) d = min(d, socket(eyeFrame(p, f.right, 1, u)));
-  return d;
-}
-
-static inline float plugs(float3 p, Features f, constant MascotUniforms &u) {
-  float d = 100.0;
-  if (f.left.attached) d = min(d, enamel(eyeFrame(p, f.left, 0, u)));
-  if (f.right.attached) d = min(d, enamel(eyeFrame(p, f.right, 1, u)));
-  if (f.mouth.attached) d = min(d, enamel(mouthFrame(p, f.mouth, u)));
-  return d;
-}
-
-struct Softbox {
-  float3 direction;
-  float3 up;
-  float2 extent;
-  float3 radiance;
-};
-
-constant int kSoftboxCount = 4;
-
-static inline Softbox softbox(int index) {
-  Softbox s;
-  switch (index) {
-    case 0:
-      s.direction = normalize(float3(-0.48, 0.56, 0.68));
-      s.up = float3(0.0, 1.0, 0.0);
-      s.extent = float2(0.42, 0.3);
-      s.radiance = float3(4.0, 3.9, 3.7);
-      break;
-    case 1:
-      s.direction = normalize(float3(0.05, 1.0, 0.15));
-      s.up = float3(0.0, 0.0, -1.0);
-      s.extent = float2(0.8, 0.5);
-      s.radiance = float3(1.3, 1.35, 1.45);
-      break;
-    case 2:
-      s.direction = normalize(float3(0.86, 0.22, -0.46));
-      s.up = float3(0.0, 1.0, 0.0);
-      s.extent = float2(0.1, 0.75);
-      s.radiance = float3(2.6, 2.8, 3.1);
-      break;
-    default:
-      s.direction = normalize(float3(0.72, -0.12, 0.68));
-      s.up = float3(0.0, 1.0, 0.0);
-      s.extent = float2(0.45, 0.35);
-      s.radiance = float3(0.55, 0.55, 0.55);
-      break;
-  }
-  return s;
-}
-
-static inline float roundedRect(float2 p, float2 extent, float r) {
-  const float2 q = abs(p) - extent + r;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-
-static inline float softboxWindow(float3 d, Softbox s, float blur) {
-  const float c = dot(d, s.direction);
-  if (c <= 0.05) return 0.0;
-  const float3 right = normalize(cross(s.up, s.direction));
-  const float3 up = cross(s.direction, right);
-  const float2 uv = float2(dot(d, right), dot(d, up)) / c;
-  const float edge = roundedRect(uv, s.extent, min(s.extent.x, s.extent.y) * 0.5) - blur;
-  const float soft = 0.015 + blur;
-  const float spread = (s.extent.x * s.extent.y) / ((s.extent.x + blur) * (s.extent.y + blur));
-  return (1.0 - smoothstep(-soft, soft, edge)) * spread;
-}
-
-static inline float3 dome(float3 d) {
-  const float3 ceiling = float3(0.30, 0.32, 0.36);
-  const float3 horizon = float3(0.19, 0.19, 0.20);
-  const float3 ground = float3(0.17, 0.13, 0.10);
-  return d.y > 0.0 ? mix(horizon, ceiling, smoothstep(0.0, 0.8, d.y))
-                   : mix(horizon, ground, smoothstep(0.0, 0.4, -d.y));
-}
-
-static inline float3 studio(float3 d, float blur) {
-  float3 radiance = dome(d);
-  for (int i = 0; i < kSoftboxCount; ++i) {
-    const Softbox s = softbox(i);
-    radiance += s.radiance * softboxWindow(d, s, blur);
-  }
-  return radiance;
-}
-
-static inline float3 studioIrradiance(float3 n) {
-  float3 e = mix(dome(float3(0.0, -1.0, 0.0)), dome(float3(0.0, 1.0, 0.0)), 0.5 + 0.5 * n.y)
-    * 3.14159265 * 0.9;
-  for (int i = 0; i < kSoftboxCount; ++i) {
-    const Softbox s = softbox(i);
-    const float solidAngle = 4.0 * s.extent.x * s.extent.y / (1.0 + dot(s.extent, s.extent));
-    e += s.radiance * solidAngle * saturate((dot(n, s.direction) + 0.3) / 1.3);
-  }
-  return e;
-}
-
 static inline float luminance(float3 c) {
   return dot(c, float3(0.2126, 0.7152, 0.0722));
-}
-
-static inline float3 rollOff(float3 c) {
-  const float3 over = max(c - 0.82, 0.0);
-  return min(c, 0.82) + 0.18 * (1.0 - exp(-over / 0.18));
 }
 
 struct MascotSample {
@@ -1070,94 +938,48 @@ struct View {
   float3 directionW;
 };
 
-struct Lighting {
-  float lit;
-  float wrap;
-  float3 tint;
-};
-
-static inline Lighting light(float3 n) {
-  Lighting l;
-  const Softbox key = softbox(0);
-  l.wrap = saturate((dot(n, key.direction) + 0.5) / 1.5);
-  const float3 irradiance = studioIrradiance(n);
-  const float3 keyIrradiance = studioIrradiance(key.direction);
-  const float reference = luminance(keyIrradiance);
-  l.lit = saturate(luminance(irradiance) / reference);
-  l.tint = mix(float3(1.0),
-    (irradiance / max(luminance(irradiance), 1e-4)) / (keyIrradiance / reference), 0.5);
-  return l;
+static inline float marks(float3 p, Features f, constant MascotUniforms &u) {
+  float d = 100.0;
+  if (f.left.attached) d = min(d, eyeFrame(p, f.left, 0, u).x);
+  if (f.right.attached) d = min(d, eyeFrame(p, f.right, 1, u).x);
+  if (f.mouth.attached) d = min(d, mouthFrame(p, f.mouth, u).x);
+  return d;
 }
 
-static inline float3 cloth(float3 pigment, Lighting l, float facing, float ao) {
-  const float rim = pow(1.0 - facing, 2.2) * (1.0 - 0.85 * l.wrap * l.wrap);
-  const float deep = saturate(smoothstep(0.22, 0.95, 1.0 - l.lit) * 0.9 + rim * 0.6 + (1.0 - ao) * 0.6);
-  return softTouch(pigment, l.lit * mix(0.55, 1.0, ao), deep) * l.tint;
+// A closer probe finds the outline's corners, and the soft edge breaks up in the notches.
+static inline float3 broadNormal(float3 p, Build b) {
+  return normalize(bodyNormal(p, b, 0.35) + bodyNormal(p, b, 0.8));
 }
 
-// Measured at 240pt and 1.5×: 9.7 → 4.4 ms a frame; inlined, it held registers through the march.
+static inline float3 glowing(float3 p, float3 n, float facing, Build b, constant MascotUniforms &u) {
+  const float depth = saturate(-plushField(p.xy, b) / b.deepest);
+  const float edge = 1.0 - facing;
+  const float g = gradientCoordinate(p, u);
+  const float outward = 0.7 * pow(1.0 - depth, 1.8) + 0.3 * edge;
+  float3 lab = paletteOklab(saturate(g + 0.28 * outward * (1.0 - 0.7 * g)), u);
+  lab.x += 0.05 * (dot(n, normalize(float3(-0.4, 0.75, 0.5))) - 0.35);
+  const float glow = smoothstep(0.12, 0.8, edge);
+  return mix(lab, float3(mix(lab.x, 0.93, 0.62), lab.yz * mix(1.0, 0.72, glow)), 0.7 * glow);
+}
+
 __attribute__((noinline))
-static float3 shadeSolid(
+static float4 shadeSolid(
   float3 p, View view, Build build, Features features, constant MascotUniforms &u, float underCoat
 ) {
   const float3 parts = sceneParts(p, build, features, u);
-  const bool onEnamel = parts.y < parts.x;
-  const bool onMouth = onEnamel && features.mouth.attached
-    && enamel(mouthFrame(p, features.mouth, u)) <= parts.y + 1e-4;
-  float3 normalObject;
-  if (onEnamel) {
-    const float e = 0.012;
-    const float2 k = float2(1.0, -1.0);
-    normalObject = normalize(
-      k.xyy * plugs(p + k.xyy * e, features, u) + k.yyx * plugs(p + k.yyx * e, features, u) +
-      k.yxy * plugs(p + k.yxy * e, features, u) + k.xxx * plugs(p + k.xxx * e, features, u));
-  } else {
-    const float3 fabric = bodyNormal(p, build);
-    float3 wall = fabric;
-    if (parts.z > 0.001) {
-      const float e = 0.012;
-      const float2 k = float2(1.0, -1.0);
-      wall = -normalize(
-        k.xyy * holes(p + k.xyy * e, features, u) + k.yyx * holes(p + k.yyx * e, features, u) +
-        k.yxy * holes(p + k.yxy * e, features, u) + k.xxx * holes(p + k.xxx * e, features, u));
-    }
-    normalObject = normalize(mix(fabric, wall, parts.z));
+  if (parts.y < parts.x) {
+    const float hue = atan2(u.stops[0].z, u.stops[0].y);
+    const float cast = smoothstep(-2.0, 0.1, marks(p + float3(-0.42, 1.44, 0.0), features, u));
+    const float3 lit = float3(0.23, 0.035 * cos(hue), 0.035 * sin(hue));
+    return float4(fitToGamut(mix(lit, float3(0.05, 0.0, 0.0), cast)), 1.0);
   }
-  const float3 n = normalize(view.rotation * (normalObject / view.stretch));
-  const float3 v = -view.directionW;
-  const float facing = saturate(dot(n, v));
-  const Lighting l = light(n);
-
-  const float3 o = normalize(normalObject);
-  float probes[3];
-  const float reach[3] = { 0.45, 1.1, 2.2 };
-  for (int i = 0; i < 3; ++i) {
-    probes[i] = scene(p + o * reach[i], build, features, u);
-  }
-  const float socketShade = onEnamel ? 1.0
-    : mix(mix(0.5, 1.0, smoothstep(0.0, 0.5, eyeSockets(p, features, u))), 1.0, saturate(u.ink.x));
-  const float ao = occlusion(probes[0], probes[1], probes[2]) * socketShade
-    * (onEnamel ? 1.0 : mix(1.0, 0.45, underCoat));
-
-  if (!onEnamel) {
-    float3 color = cloth(paletteOklab(gradientCoordinate(p, u), u), l, facing, ao);
-    const float sheen = saturate(u.finish.x);
-    if (sheen > 0.0) {
-      const float grazing = pow(1.0 - facing, 2.0);
-      const float3 tipColour = mix(color, float3(1.0), 0.45);
-      color = color * mix(1.0, 0.86, sheen * facing) + tipColour * grazing * 0.7 * sheen * ao;
-    }
-    return color;
-  }
-
-  const float black = saturate(onMouth ? u.ink.y : u.ink.x);
-  const float shadeAcross = mix(0.70, 1.0, l.lit) * mix(0.55, 1.0, ao);
-  const float3 white = float3(0.93) * shadeAcross * mix(float3(1.0), l.tint, 0.6) + 0.04;
-  float3 color = mix(white, float3(0.0015, 0.0017, 0.002), black);
-  const float3 reflected = reflect(-v, n);
-  const float fresnel = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
-  color += studio(reflected, mix(0.25, 0.12, black)) * fresnel * mix(0.35, 0.25, black) * mix(0.3, 1.0, ao);
-  return color;
+  const float3 n = normalize(view.rotation * (broadNormal(p, build) / view.stretch));
+  const float facing = saturate(dot(n, -view.directionW));
+  float3 lab = glowing(p, n, facing, build, u);
+  const float lip = 1.0 - saturate(marks(p + float3(-0.225, 0.45, 0.0), features, u) / 0.45);
+  lab.x += 0.03 * lip * smoothstep(0.7, 0.05, marks(p, features, u));
+  lab.x *= mix(1.0, 0.82, underCoat);
+  return float4(fitToGamut(lab), mix(smoothstep(0.0, 0.5, facing), 1.0, underCoat));
 }
 
 constant float kFurLength = 1.25;
@@ -1169,7 +991,9 @@ struct Coat {
   float3 tipColour;
 };
 
-static inline Coat makeCoat(float3 p, float3 n, float d, View view, constant MascotUniforms &u) {
+static inline Coat makeCoat(
+  float3 p, float3 n, float d, View view, Build build, constant MascotUniforms &u
+) {
   Coat c;
   c.normal = n;
   const float3 root = p - n * d;
@@ -1178,12 +1002,9 @@ static inline Coat makeCoat(float3 p, float3 n, float d, View view, constant Mas
     gradientNoise(root * 0.6 + 11.0),
     gradientNoise(root * 0.6 + 23.0)) * 0.9;
   const float3 nW = normalize(view.rotation * (n / view.stretch));
-  const Lighting l = light(nW);
-  const float facing = saturate(dot(nW, -view.directionW));
-  const float3 pigment = paletteOklab(gradientCoordinate(root, u), u);
-  c.rootColour = softTouch(pigment, l.lit * 0.3, saturate(0.65 + smoothstep(0.22, 0.95, 1.0 - l.lit) * 0.6)) * l.tint;
-  const float3 tip = softTouch(pigment, l.lit, saturate(smoothstep(0.22, 0.95, 1.0 - l.lit) * 0.6)) * l.tint;
-  c.tipColour = tip + mix(tip, float3(1.0), 0.5) * pow(1.0 - facing, 2.0) * 0.45;
+  const float3 lab = glowing(root, nW, saturate(dot(nW, -view.directionW)), build, u);
+  c.rootColour = fitToGamut(float3(lab.x * 0.82, lab.yz * 1.12));
+  c.tipColour = fitToGamut(float3(lab.x + 0.04, lab.yz * 1.06));
   return c;
 }
 
@@ -1246,7 +1067,7 @@ static MascotSample shade(float2 q, constant MascotUniforms &u, const device flo
       const float clear = parts.y > 2.0 ? 1.0 : smoothstep(0.1, 0.8, holes(at, features, u));
       if (fabric > 0.0 && fabric < coat && clear > 0.0) {
         if (!inCoat) {
-          fibres = makeCoat(at, bodyNormal(at, build), fabric, view, u);
+          fibres = makeCoat(at, bodyNormal(at, build, 0.12), fabric, view, build, u);
           inCoat = true;
         }
         const float height = fabric / coat;
@@ -1264,14 +1085,17 @@ static MascotSample shade(float2 q, constant MascotUniforms &u, const device flo
     if (t > exit) { break; }
   }
 
+  float softness = 1.0;
   if (solid) {
-    gathered += transmit * shadeSolid(origin + direction * t, view, build, features, u, furred);
+    const float4 surface = shadeSolid(origin + direction * t, view, build, features, u, furred);
+    gathered += transmit * surface.rgb;
+    softness = surface.a;
     transmit = 0.0;
   }
   const float coverage = 1.0 - transmit;
   if (coverage <= 0.0) { return out; }
-  out.color = rollOff(gathered / coverage);
-  out.coverage = coverage;
+  out.color = gathered / coverage;
+  out.coverage = coverage * softness;
   return out;
 }
 

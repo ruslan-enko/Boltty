@@ -21,17 +21,6 @@ final class MascotRenderer {
     var shape: MascotEyeShape
   }
 
-  struct Ink: Equatable {
-    var eyesAreBlack: Bool
-    var smileIsBlack: Bool
-
-    static let white = Ink(eyesAreBlack: false, smileIsBlack: false)
-    static let whiteEyesBlackSmile = Ink(eyesAreBlack: false, smileIsBlack: true)
-    static let black = Ink(eyesAreBlack: true, smileIsBlack: true)
-
-    static let standard = black
-  }
-
   struct Frame: Equatable {
     var size: CGSize
     var pixelSize: CGFloat
@@ -43,7 +32,6 @@ final class MascotRenderer {
     var shape: MascotShape = .hex
     var overscan: CGFloat = 0
     var finish: MascotFinish = .velvet
-    var ink: Ink = .standard
   }
 
   static let fill: CGFloat = 0.9
@@ -144,11 +132,7 @@ final class MascotRenderer {
     u.extent = simd_float4(
       Float(build.top), Float(build.bottom), Float(build.halfWidth), Float(build.step)
     )
-    u.finish = simd_float4(
-      frame.finish == .velvet ? 1 : 0, frame.finish == .fur ? 1 : 0,
-      Float(rays ?? Self.rays(for: frame)), 0
-    )
-    u.ink = simd_float4(frame.ink.eyesAreBlack ? 1 : 0, frame.ink.smileIsBlack ? 1 : 0, 0, 0)
+    u.finish = simd_float4(0, frame.finish == .fur ? 1 : 0, Float(rays ?? Self.rays(for: frame)), 0)
     return u
   }
 
