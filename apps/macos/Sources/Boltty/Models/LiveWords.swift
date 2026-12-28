@@ -52,13 +52,14 @@ struct RowFigure: Equatable, Sendable {
   var value: LiveWords
   var caption: LiveWords
   var isAdded = false
+  var repeats = false
 
-  init(_ value: LiveWords, _ caption: LiveWords = .words(""), isAdded: Bool = false) {
-    (self.value, self.caption, self.isAdded) = (value, caption, isAdded)
+  init(_ value: LiveWords, _ caption: LiveWords = .words(""), isAdded: Bool = false, repeats: Bool = false) {
+    (self.value, self.caption, self.isAdded, self.repeats) = (value, caption, isAdded, repeats)
   }
 
-  init(_ value: String, _ caption: LiveWords = .words(""), isAdded: Bool = false) {
-    self.init(.words(value), caption, isAdded: isAdded)
+  init(_ value: String, _ caption: LiveWords = .words(""), isAdded: Bool = false, repeats: Bool = false) {
+    self.init(.words(value), caption, isAdded: isAdded, repeats: repeats)
   }
 
   var beat: TimeInterval? { [value.beat, caption.beat].compactMap { $0 }.min() }

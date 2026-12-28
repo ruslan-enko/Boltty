@@ -16,6 +16,7 @@ enum RepeatMenu {
   static func menu(
     _ repetition: AutomationRepetition,
     calendar: Calendar = .current,
+    stops: Bool = true,
     choose: @escaping (AutomationSchedule?) -> Void,
     runNow: (() -> Void)?
   ) -> NSMenu {
@@ -52,7 +53,7 @@ enum RepeatMenu {
       menu.addItem(row)
     }
 
-    if current != nil {
+    if stops, current != nil {
       menu.addItem(.separator())
       if let paused = repetition.pausedBecause {
         let note = NSMenuItem(title: AutomationWords.skip(paused), action: nil, keyEquivalent: "")
@@ -78,26 +79,39 @@ final class ChosenTime {
 }
 
 final class RepeatTimeView: NSView {
-  private let label = NSTextField(labelWithString: AutomationWords.timeTitle)
+  private let label: NSTextField
   private let picker = NSDatePicker()
-  private let changed: (Int, Int) -> Void
-  private let calendar: Calendar
+  private let changed: (Date) -> Void
 
-  init(hour: Int, minute: Int, calendar: Calendar, changed: @escaping (Int, Int) -> Void) {
+  convenience init(hour: Int, minute: Int, calendar: Calendar, changed: @escaping (Int, Int) -> Void) {
+    self.init(
+      AutomationWords.timeTitle, date: calendar.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date(),
+      elements: .hourMinute, calendar: calendar
+    ) { date in
+      let parts = calendar.dateComponents([.hour, .minute], from: date)
+      changed(parts.hour ?? 0, parts.minute ?? 0)
+    }
+  }
+
+  init(
+    _ title: String, date: Date, elements: NSDatePicker.ElementFlags, from earliest: Date? = nil, calendar: Calendar,
+    changed: @escaping (Date) -> Void
+  ) {
     self.changed = changed
-    self.calendar = calendar
+    label = NSTextField(labelWithString: title)
     super.init(frame: NSRect(x: 0, y: 0, width: 220, height: 30))
     label.font = .menuFont(ofSize: 0)
     label.textColor = .labelColor
     addSubview(label)
     picker.datePickerStyle = .textFieldAndStepper
-    picker.datePickerElements = .hourMinute
+    picker.datePickerElements = elements
+    picker.minDate = earliest
     picker.isBezeled = false
     picker.isBordered = false
     picker.drawsBackground = false
     picker.font = .menuFont(ofSize: 0)
     picker.calendar = calendar
-    picker.dateValue = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
+    picker.dateValue = date
     picker.target = self
     picker.action = #selector(pick)
     addSubview(picker)
@@ -118,8 +132,5 @@ final class RepeatTimeView: NSView {
       width: max(0, picker.frame.minX - 30), height: labelSize.height)
   }
 
-  @objc private func pick() {
-    let parts = calendar.dateComponents([.hour, .minute], from: picker.dateValue)
-    changed(parts.hour ?? 0, parts.minute ?? 0)
-  }
+  @objc private func pick() { changed(picker.dateValue) }
 }

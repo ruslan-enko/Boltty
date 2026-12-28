@@ -8,7 +8,7 @@ extension ChatWorkspaceCoordinator {
       run.skipped = .stillWorking
       return run
     }
-    if failuresInARow(of: automation) >= Automation.failuresBeforePause {
+    if automation.repeats, failuresInARow(of: automation) >= Automation.failuresBeforePause {
       run.skipped = .failedTooOften
       return run
     }
@@ -59,6 +59,7 @@ extension ChatWorkspaceCoordinator {
       routedFrom: automation.providerID == nil ? providerID : nil)
     run.started = now
     run.conversationID = conversation.id
+    run.stands = true
     run.providerID = providerID
     return run
   }
@@ -84,7 +85,7 @@ extension ChatWorkspaceCoordinator {
     guard !store.isReadOnly, let conversation = store.conversation(id: id), !conversation.isAskBoltty
     else { return nil }
     if let automation = automation(forChat: id) {
-      return AutomationRepetition(schedule: automation.schedule, anchor: automation.createdAt,
+      return AutomationRepetition(schedule: automation.repeats ? automation.schedule : nil, anchor: automation.createdAt,
                                   pausedBecause: automation.pausedBecause)
     }
     guard let request = request(in: id, question: nil) else { return nil }
@@ -108,16 +109,15 @@ extension ChatWorkspaceCoordinator {
       request: request.plainText, providerID: conversation.providerID, on: schedule)
   }
 
-  func repeatSentRequest(_ id: UUID, named name: String?, request: String, on schedule: AutomationSchedule) {
+  func repeatSentRequest(_ id: UUID, request: String, on schedule: AutomationSchedule) {
     guard !store.isReadOnly, let conversation = store.conversation(id: id), !conversation.isAskBoltty else { return }
     if let automation = automation(forChat: id) {
       automations.reschedule(automation.id, to: schedule)
       return
     }
-    if let name { store.giveName(name, to: id) }
     repeatChat(
       conversation,
-      named: name ?? (conversation.hasOwnName ? conversation.title : ChatTitle.clean(request)),
+      named: conversation.hasOwnName ? conversation.title : ChatTitle.clean(request),
       request: request,
       providerID: outbox.isRoutedAutomatically(id) ? nil : conversation.providerID, on: schedule)
   }

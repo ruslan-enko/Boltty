@@ -8,6 +8,7 @@ final class ChatWorkspaceCoordinator {
   let engine: ConversationEngine
   let automations: AutomationStore
   var onRunAutomationNow: ((UUID) -> Void)?
+  var settled: Set<UUID> = []
   private(set) lazy var outbox = makeOutbox()
   private(set) lazy var cards = PendingCards(store: store, engine: engine, outbox: outbox)
 
@@ -91,15 +92,16 @@ final class ChatWorkspaceCoordinator {
   }
 
   func trayMenu(now: Date = Date()) -> TrayMenu {
-    let said = TrayMenu.chats(among: store.orderedConversations)
+    let marks = toDoMarks
+    let said = TrayMenu.chats(among: store.orderedConversations, toDos: marks)
     let shown = said.prefix(TrayMenu.mostChats).compactMap { store.conversation(id: $0.id) }
     let transcripts = Dictionary(uniqueKeysWithValues: shown.map { ($0.id, store.transcript(id: $0.id)) })
-    let items = BolttyAISessionList.items(conversations: shown, transcripts: transcripts, selectedID: nil)
-    let automations = store.isReadOnly ? [] : automations.automations
+    let items = BolttyAISessionList.items(conversations: shown, transcripts: transcripts, selectedID: nil, toDos: marks)
+    let waiting = automationRows(now: now)
     return TrayMenu(
       chats: NowFeed.rows(items).compactMap { TrayMenu.Chat($0, asks: preview(for: $0.id)?.question?.prompt, now: now) },
       more: max(0, said.count - TrayMenu.mostChats),
-      repeats: !automations.isEmpty, next: automations.compactMap { $0.next(after: now) }.min())
+      hasUpNext: !waiting.isEmpty, next: waiting.compactMap(\.next).min())
   }
 
   func usageGlanceRow(for agent: AgentId) -> UsageGlanceRow {
@@ -390,8 +392,9 @@ final class ChatWorkspaceCoordinator {
       transcript: { [store] in store.transcript(id: $0) },
       handsOver: { [outbox] conversation, old in outbox.stateChanged(conversation, from: old) })
     for notice in notices {
-      if notice.marksUnread { store.markUnread(notice.conversationID) }
       recordAutomationOutcome(notice)
+      guard !settle(notice) else { continue }
+      if notice.marksUnread { store.markUnread(notice.conversationID) }
       if notice.readsAloud, let conversation = store.conversation(id: notice.conversationID) {
         onTurnFinished?(conversation)
       }
@@ -399,7 +402,11 @@ final class ChatWorkspaceCoordinator {
     }
     let gone = knownIDs.subtracting(known)
     knownIDs = known
-    if !gone.isEmpty { notificationWithdrawal?(gone) }
+    settled = settled.filter { store.conversation(id: $0)?.lastKnownState.blocksSending == true }
+    if !gone.isEmpty {
+      notificationWithdrawal?(gone)
+      letOneOffsGo(withChats: gone)
+    }
     outbox.keepOnly(known)
   }
 

@@ -741,6 +741,7 @@ final class PromptTextView: NSTextView {
   }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if let other = window?.firstResponder as? PromptTextView, other !== self { return false }
     let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
       .intersection([.command, .shift, .option, .control])
     let key = event.latinCharactersIgnoringModifiers

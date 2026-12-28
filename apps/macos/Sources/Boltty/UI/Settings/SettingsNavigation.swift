@@ -16,7 +16,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .general: String(localized: "General")
     case .agents: String(localized: "Agents")
     case .voice: String(localized: "Voice")
-    case .automations: String(localized: "Automations")
+    case .automations: String(localized: "settings.toDos", defaultValue: "To-Dos", comment: "Settings page of the to-dos that repeat")
     case .shortcuts: String(localized: "Shortcuts")
     case .privacy: String(localized: "Privacy")
     }
@@ -39,7 +39,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .automations: String(
       localized: "settings.terms.automations",
       defaultValue: "repeat, schedule, every day, every hour, run",
-      comment: "Words Settings' search finds the Automations page by")
+      comment: "Words Settings' search finds the To-Dos page by")
     case .shortcuts: String(
       localized: "settings.terms.shortcuts",
       defaultValue: "keys, keyboard, chord, hotkey, menu",

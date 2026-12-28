@@ -1,6 +1,6 @@
 import AppKit
 
-/// Now · Chats · Automations over the chat list: a glass capsule of the limits' height, each page
+/// Active · Up Next · Chats over the list: a glass capsule of the limits' height, each page
 /// an icon or a ring with what it has to say, and a lens of brighter glass that opens to the chosen
 /// page's name.
 @MainActor
@@ -36,7 +36,7 @@ final class HistoryPageStripView: NSView {
     setAccessibilityElement(true)
     setAccessibilityRole(.tabGroup)
     setAccessibilityLabel(String(localized: "history.pages", defaultValue: "Pages",
-                                 comment: "VoiceOver name of the Now, Chats and Automations strip"))
+                                 comment: "VoiceOver name of the Active, Up Next and Chats strip"))
     heightAnchor.constraint(equalToConstant: H.stripAreaHeight).isActive = true
     for tab in tabs { tab.show(reading, isChosen: tab.page == page, animated: false) }
     place(at: 1)
@@ -145,16 +145,16 @@ final class HistoryPageTab: PaletteIconButton {
 
   private var icon: BolttyIcon {
     switch page {
-    case .now: .bolt
+    case .active: .bolt
+    case .upNext: .clock
     case .chats: .ask
-    case .automations: .clock
     }
   }
 
   func show(_ reading: HistoryPagesReading, isChosen chosen: Bool, animated: Bool) {
     isChosen = chosen
-    counted = page == .now ? reading.now : nil
-    next = page == .automations ? reading.next : nil
+    counted = page == .active ? reading.active : nil
+    next = page == .upNext ? reading.next : nil
     ring.show(look, animated: animated)
     count.show(counted?.tone, counted.map { .count($0.chats) }, animated: animated)
     let picture = counted == nil ? icon.image(size: next == nil ? H.tabIcon : H.tabRingIcon) : nil
@@ -175,8 +175,8 @@ final class HistoryPageTab: PaletteIconButton {
 
   private var spoken: String {
     if let counted {
-      return String(localized: "history.page.now.count", defaultValue: "Now, \(counted.chats) waiting",
-                    comment: "VoiceOver name of the Now page with a count of chats that want the person")
+      return String(localized: "history.page.active.count", defaultValue: "Active, \(counted.chats) waiting",
+                    comment: "VoiceOver name of the Active page with a count of chats that want the person")
     }
     if case let .left(_, to) = next { return "\(page.title), \(AutomationWords.next(to))" }
     return page.title

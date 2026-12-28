@@ -37,7 +37,7 @@ struct Scene {
       stage.conversations.pinnedChats = Array(rows.suffix(2).map(\.id))
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
     },
-    Scene(name: "list-now", summary: "the chat list on Now: a permission and a question to answer, one working, one done unread") { stage in
+    Scene(name: "list-active", summary: "the list on Active: a permission and a question to answer, one working, one done unread") { stage in
       var rows = stage.conversations.rows
       @MainActor func waits(_ index: Int, _ question: AgentQuestion) {
         rows[index].state = .blocked
@@ -64,7 +64,7 @@ struct Scene {
         return row
       }
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-      stage.view.chatList.pages.onSelect?(.now)
+      stage.view.chatList.pages.onSelect?(.active)
     },
     Scene(name: "list-folder-open", summary: "the chat list on Chats: folders open, the pointer over the first heading") { stage in
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
@@ -113,7 +113,7 @@ struct Scene {
     Scene(name: "list-rings-now", summary: "those chats on Now: a permission, a failure, two at work, one done") { stage in
       SceneRings.set(in: stage)
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-      stage.view.chatList.pages.onSelect?(.now)
+      stage.view.chatList.pages.onSelect?(.active)
     },
     Scene(name: "list-rings-folded", summary: "those chats with every folder folded: each says its most urgent chat") { stage in
       SceneRings.set(in: stage)
@@ -127,19 +127,46 @@ struct Scene {
       stage.view.field.setDraft(PromptDraft("build"))
       stage.view.textDidChange(Notification(name: NSText.didChangeNotification, object: stage.view.field))
     },
-    Scene(name: "list-automations", summary: "the chat list on Automations: one asks, one works, two count down, one paused by failures") { stage in
+    Scene(name: "list-active-rings", summary: "Active: one asks, one failed, three work, one done, each with its box") { stage in
       SceneRings.set(in: stage)
-      stage.conversations.automations = SceneAutomations.page
-      SceneAutomations.open(in: stage)
+      SceneToDos.open(.active, in: stage)
     },
-    Scene(name: "list-automations-states", summary: "every state an automation's row has: failed, done, limit, stopped, off, skipped") { stage in
+    Scene(name: "list-active-ticked", summary: "Active with a done and a failed row ticked off, the done one repeating") { stage in
       SceneRings.set(in: stage)
-      stage.conversations.automations = SceneAutomations.states
-      SceneAutomations.open(in: stage)
+      SceneToDos.open(.active, in: stage)
+      let rows = stage.conversations.rows
+      if let done = rows.first(where: { $0.state == .finished && $0.hasUnread }), let failed = rows.first(where: { $0.state == .failed }) {
+        stage.conversations.toDosReturn[done.id] = SceneToDos.tomorrowMorning
+        SceneToDos.tick([done.id, failed.id], in: stage)
+      }
     },
-    Scene(name: "list-automations-empty", summary: "Automations with nothing scheduled: the suggestions alone") { stage in
+    Scene(name: "list-active-new", summary: "Active with a new to-do being written over its rows") { stage in
+      SceneRings.set(in: stage)
+      SceneToDos.open(.active, in: stage)
+      SceneToDos.write("Rename the screenshots by what they show", in: stage)
+    },
+    Scene(name: "list-upnext", summary: "Up Next: repeating, one-time, one that waits for Start, one paused") { stage in
+      SceneRings.set(in: stage)
+      stage.conversations.automations = SceneToDos.page
+      SceneToDos.open(.upNext, in: stage)
+    },
+    Scene(name: "list-upnext-states", summary: "Up Next: one ticked off, one whose last run failed, one skipped, paused by failures, by the person") { stage in
+      SceneRings.set(in: stage)
+      stage.conversations.automations = SceneToDos.states
+      SceneToDos.open(.upNext, in: stage)
+      stage.view.chatList.move(by: 1)
+      _ = stage.view.chatList.tickChosen()
+    },
+    Scene(name: "list-upnext-new", summary: "Up Next with a repeating to-do being written, its words on two lines") { stage in
+      SceneRings.set(in: stage)
+      stage.conversations.automations = SceneToDos.page
+      SceneToDos.open(.upNext, in: stage)
+      SceneToDos.write("Check our dependencies for updates and open a pull request with the ones that are safe to take", in: stage)
+      stage.view.chatList.editor?.choose(.at(.daily(hour: 9, minute: 0, weekdays: AutomationSchedule.weekdays)))
+    },
+    Scene(name: "list-upnext-empty", summary: "Up Next with nothing in it: the ready-made to-dos") { stage in
       stage.conversations.automations = []
-      SceneAutomations.open(in: stage)
+      SceneToDos.open(.upNext, in: stage)
     },
     Scene(name: "chat", summary: "a finished chat: question, answer, Copy, and the turn's work folded into one row") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
@@ -780,11 +807,11 @@ struct Scene {
       try await Task.sleep(for: .seconds(2))
     },
     Scene(name: "menu-live", summary: "the menu bar's menu: chats that ask, work and are done, the next run and the island's switch") { stage in
-      stage.open(SceneTray.menu(TrayMenu(chats: SceneTray.chats, repeats: true, next: Date().addingTimeInterval(22 * 60))))
+      stage.open(SceneTray.menu(TrayMenu(chats: SceneTray.chats, hasUpNext: true, next: Date().addingTimeInterval(22 * 60))))
       try await Task.sleep(for: .seconds(0.6))
     },
     Scene(name: "menu-more", summary: "the same menu with more chats than it has room for, one failed and one out of its limit") { stage in
-      stage.open(SceneTray.menu(TrayMenu(chats: SceneTray.troubled, more: 2, repeats: true, showsNotchIsland: false)))
+      stage.open(SceneTray.menu(TrayMenu(chats: SceneTray.troubled, more: 2, hasUpNext: true, showsNotchIsland: false)))
       try await Task.sleep(for: .seconds(0.6))
     },
     Scene(name: "menu-quiet", summary: "the menu bar's menu when nothing goes on and nothing repeats") { stage in
@@ -1240,13 +1267,36 @@ enum SceneTray {
 }
 
 @MainActor
-enum SceneAutomations {
+enum SceneToDos {
   private static let now = Date()
   private static let calendar = Calendar.current
 
-  static func open(in stage: SceneStage) {
+  static func open(_ page: HistoryPage, in stage: SceneStage) {
+    stage.view.chatList.reads.draft = { _ in
+      ToDoDraft(folder: SceneRings.boltty, when: page == .active ? .now : .later)
+    }
+    stage.view.chatList.reads.planned = { .claude }
     _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
-    stage.view.chatList.pages.onSelect?(.automations)
+    stage.view.chatList.pages.onSelect?(page)
+  }
+
+  static func write(_ words: String, in stage: SceneStage) {
+    _ = stage.view.chatList.beginToDo()
+    stage.view.chatList.editor?.text.insertPlainText(words)
+    stage.view.chatList.editor?.text.restTrailingHintForTesting()
+  }
+
+  static func tick(_ chats: [UUID], in stage: SceneStage) {
+    let list = stage.view.chatList
+    for id in chats {
+      list.reselect(id)
+      _ = list.tickChosen()
+    }
+  }
+
+  static var tomorrowMorning: Date {
+    let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+    return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
   }
 
   private static func daily(in minutes: Int) -> AutomationSchedule {
@@ -1255,56 +1305,41 @@ enum SceneAutomations {
   }
 
   private static func made(
-    _ name: String, _ agent: AgentId, _ schedule: AutomationSchedule, said: String? = nil, why: AgentFailureReport.Brief? = nil,
-    skipped: AutomationRun.Skip? = nil, paused: AutomationRun.Skip? = nil, chat: BolttyAISessionItem? = nil, asks: String? = nil
-  ) -> (Automation, AutomationListRow.Chat) {
+    _ name: String, _ agent: AgentId?, _ schedule: AutomationSchedule?, said: String? = nil,
+    why: AgentFailureReport.Brief? = nil, skipped: AutomationRun.Skip? = nil, paused: AutomationRun.Skip? = nil
+  ) -> Automation {
     var automation = Automation(
-      name: name, request: name, providerID: agent.rawValue, workingDirectory: SceneRings.home, schedule: schedule, createdAt: now)
-    automation.record(AutomationRun(
-      due: now, conversationID: skipped == nil ? chat?.id ?? UUID() : nil, providerID: agent.rawValue, skipped: skipped,
-      said: said, failed: why != nil, why: why))
+      name: name, request: name, providerID: agent?.rawValue, workingDirectory: SceneRings.home, schedule: schedule,
+      createdAt: now.addingTimeInterval(-3600))
+    if said != nil || why != nil || skipped != nil {
+      automation.record(AutomationRun(
+        due: now, conversationID: skipped == nil ? UUID() : nil, providerID: agent?.rawValue, skipped: skipped,
+        said: said, failed: why != nil, why: why))
+    }
     automation.pausedBecause = paused
-    return (automation, .init(run: chat, asks: asks, latest: chat?.id ?? automation.lastRun?.conversationID))
+    return automation
   }
 
-  private static func chat(
-    _ agent: AgentId, _ state: AgentReportedState, unread: Bool = false, step: String = "", _ progress: ChatProgress = ChatProgress()
-  ) -> BolttyAISessionItem {
-    var item = SceneRings.row("Automation", agent, SceneRings.home, state, step: step)
-    (item.hasUnread, item.progress) = (unread, progress)
-    return item
-  }
-
-  private static func rows(_ all: [(Automation, AutomationListRow.Chat)]) -> [AutomationListRow] {
-    let chats = Dictionary(all.map { ($0.0.id, $0.1) }, uniquingKeysWith: { first, _ in first })
-    return AutomationListRow.rows(all.map(\.0), now: now) { chats[$0.id] ?? .init() }
+  private static func rows(_ all: [Automation]) -> [AutomationListRow] {
+    AutomationListRow.rows(all, planned: .claude, now: now) { $0.lastRun?.conversationID }
   }
 
   static var page: [AutomationListRow] {
     rows([
-      made("Back up Notes", .codex, daily(in: 1_380), chat: chat(.codex, .blocked, ChatProgress(
-        ask: .approval)), asks: "Run this command?"),
-      made("Read the release feeds", .claude, daily(in: 1_300), chat: chat(.claude, .running, step: "Reading hacker news", ChatProgress(
-        done: 3, steps: 5, startedAt: now.addingTimeInterval(-43)))),
       made("Check the build", .opencode, .hourly, said: "All 412 tests pass"),
       made("Morning inbox summary", .claude, daily(in: 1_080), said: "Two need an answer today"),
-      made("Compare the prices", .antigravity, daily(in: 700), why: .signedOut, paused: .failedTooOften),
+      made("Send the September report", .grok, .once(now.addingTimeInterval(2 * 86_400 + 3600))),
+      made("Rename the screenshots by what they show", nil, nil),
       made("Weekly notes", .grok, daily(in: 500), said: "Written to Notes", paused: .byPerson),
     ])
   }
 
   static var states: [AutomationListRow] {
-    let took = ChatProgress()
-    return rows([
-      made("Summarise the podcast feed", .claude, daily(in: 1_000), chat: chat(
-        .claude, .failed, unread: true, ChatProgress(done: 3, steps: 4, end: .broke, why: .busy))),
-      made("Sort the screenshots", .opencode, .hourly, said: "Moved 14 files into Screenshots",
-           chat: chat(.opencode, .finished, unread: true, took)),
-      made("Translate the changelog", .codex, daily(in: 200), chat: chat(
-        .codex, .failed, unread: true, step: "Limit used up", ChatProgress(end: .limit(until: now.addingTimeInterval(72 * 60))))),
-      made("Check the site's links", .grok, daily(in: 90), chat: chat(
-        .grok, .running, step: "Fetching 212 pages", ChatProgress(startedAt: now.addingTimeInterval(-131)))),
-      made("Tidy the Downloads folder every single evening before the Mac sleeps", .claude, daily(in: 40), skipped: .missed),
+    rows([
+      made("Check the site's links", .grok, daily(in: 90), said: "All 212 pages answer"),
+      made("Translate the changelog", .codex, daily(in: 200), why: .busy),
+      made("Tidy the Downloads folder every single evening before the Mac sleeps", .claude, daily(in: 340), skipped: .missed),
+      made("Compare the prices", .antigravity, daily(in: 700), why: .signedOut, paused: .failedTooOften),
       made("Weekly notes", .grok, daily(in: 500), paused: .byPerson),
     ])
   }

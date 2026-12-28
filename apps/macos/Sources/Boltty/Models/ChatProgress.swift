@@ -17,9 +17,9 @@ struct ChatProgress: Equatable, Sendable {
 
   var share: Double? { steps > 0 ? Double(done) / Double(steps) : nil }
 
-  static func of(_ conversation: Conversation, _ transcript: ConversationTranscript) -> ChatProgress {
+  static func of(_ conversation: Conversation, _ transcript: ConversationTranscript, stands: Bool = false) -> ChatProgress {
     let state = conversation.lastKnownState
-    guard state == .working || state == .waiting || conversation.hasUnread else { return ChatProgress() }
+    guard state == .working || state == .waiting || conversation.hasUnread || stands else { return ChatProgress() }
     var progress = ChatProgress()
     let asked = transcript.messages.lastIndex { $0.role == .user }
     let turn = transcript.messages[(asked.map { $0 + 1 } ?? 0)...]
@@ -122,21 +122,21 @@ struct ChatRing: Equatable, Sendable {
       return ChatRing(
         tone: .waiting, icon: progress.ask == .answer ? .solidQuestion : .solidLock,
         figure: RowFigure(RowFigure.asks))
-    case .failed where item.hasUnread:
+    case .failed where item.isNews:
       switch progress.end {
       case .limit(let until):
         return ChatRing(tone: .waiting, share: part, icon: .solidHourglass, figure: .limit(until: until, now: now))
       case .stopped: return ChatRing(tone: .idle, share: part, icon: .solidStop, figure: RowFigure(RowFigure.stopped))
       case .broke, nil: return ChatRing(tone: .failed, share: part, icon: .solidAlert, figure: RowFigure(RowFigure.failed))
       }
-    case .finished where item.hasUnread, nil where item.hasUnread:
+    case .finished where item.isNews, nil where item.isNews:
       return ChatRing(tone: .done, icon: .solidCheck, figure: RowFigure(RowFigure.done))
     case .failed, .finished, nil:
       return nil
     }
   }
 
-  /// The one number at a Now row's end: what a finished turn changed, else what the ring says.
+  /// The one number at an Active row's end: what a finished turn changed, else what the ring says.
   static func figure(of item: BolttyAISessionItem) -> RowFigure? {
     guard let ring = of(item), !NowFeed.saysWhy(item) else { return nil }
     let progress = item.progress

@@ -18,10 +18,12 @@ private struct AutomationsList: View {
   var body: some View {
     Form {
       Section {
-        if store.automations.isEmpty {
-          SettingsNote(String(localized: "Choose Repeat in a chat's menu, and it runs again by itself."))
+        let repeating = store.automations.filter(\.repeats)
+        if repeating.isEmpty {
+          SettingsNote(String(localized: "todo.settings.empty", defaultValue: "To-dos that repeat are listed here.",
+                              comment: "Settings, To-Dos page, while no to-do repeats"))
         } else {
-          ForEach(store.automations) { automation in
+          ForEach(repeating) { automation in
             AutomationRow(automation: automation, store: store, open: open)
           }
         }
@@ -30,7 +32,7 @@ private struct AutomationsList: View {
         !store.automations.contains { $0.request == suggestion.request }
       }
       if !offered.isEmpty {
-        Section(String(localized: "automations.suggestions", defaultValue: "Suggestions", comment: "Heading over ready-made automations in Settings")) {
+        Section(String(localized: "automations.suggestions", defaultValue: "Suggestions", comment: "Heading over ready-made to-dos in Settings")) {
           ForEach(offered) { suggestion in
             SuggestionRow(suggestion: suggestion) { start?(suggestion) }
           }
@@ -59,12 +61,13 @@ private struct AutomationRow: View {
   private var frequency: Frequency {
     switch automation.schedule {
     case .every: .hourly
+    case .once, nil: .none
     case let .daily(_, _, days):
       days == AutomationSchedule.everyDay ? .everyDay : days == AutomationSchedule.weekdays ? .weekdays : .weekly
     }
   }
 
-  private var time: (hour: Int, minute: Int) { automation.schedule.time ?? (9, 0) }
+  private var time: (hour: Int, minute: Int) { automation.schedule?.time ?? (9, 0) }
 
   var body: some View {
     HStack(spacing: 12) {
@@ -103,7 +106,7 @@ private struct AutomationRow: View {
           get: { Calendar.current.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: Date()) ?? Date() },
           set: { date in
             let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-            store.reschedule(automation.id, to: automation.schedule.at(hour: parts.hour ?? 9, minute: parts.minute ?? 0))
+            store.reschedule(automation.id, to: automation.schedule?.at(hour: parts.hour ?? 9, minute: parts.minute ?? 0))
           }), displayedComponents: .hourAndMinute)
           .labelsHidden()
           .fixedSize()
@@ -135,23 +138,23 @@ struct AutomationSuggestion: Identifiable {
   static let all: [AutomationSuggestion] = [
     AutomationSuggestion(
       id: "git", icon: .gitBranch,
-      name: String(localized: "suggestion.git.name", defaultValue: "Unfinished Work", comment: "A ready-made automation's name"),
+      name: String(localized: "suggestion.git.name", defaultValue: "Unfinished Work", comment: "A ready-made to-do's name"),
       says: String(localized: "suggestion.git.says", defaultValue: "Finds work not committed or pushed",
-                   comment: "What the ready-made automation 'Unfinished Work' does, under its name on a small tile: at most six words"),
+                   comment: "What the ready-made to-do 'Unfinished Work' does, under its name on one line: at most six words"),
       request: "Find the git repositories in my home folder that have uncommitted changes or commits not pushed yet, and list them with one line each on what is left.",
       schedule: .daily(hour: 18, minute: 0, weekdays: AutomationSchedule.weekdays)),
     AutomationSuggestion(
       id: "downloads", icon: .folder,
-      name: String(localized: "suggestion.downloads.name", defaultValue: "Downloads Clean-Up", comment: "A ready-made automation's name"),
+      name: String(localized: "suggestion.downloads.name", defaultValue: "Downloads Clean-Up", comment: "A ready-made to-do's name"),
       says: String(localized: "suggestion.downloads.says", defaultValue: "Lists old files that look safe to delete",
-                   comment: "What the ready-made automation 'Downloads Clean-Up' does, under its name on a small tile: at most six words"),
+                   comment: "What the ready-made to-do 'Downloads Clean-Up' does, under its name on one line: at most six words"),
       request: "Look through my Downloads folder and list what is older than a month and looks safe to delete, biggest first. Don't delete anything.",
       schedule: .daily(hour: 9, minute: 0, weekdays: [2])),
     AutomationSuggestion(
       id: "disk", icon: .hexGrid,
-      name: String(localized: "suggestion.disk.name", defaultValue: "Disk Space", comment: "A ready-made automation's name"),
+      name: String(localized: "suggestion.disk.name", defaultValue: "Disk Space", comment: "A ready-made to-do's name"),
       says: String(localized: "suggestion.disk.says", defaultValue: "Says what is free and what takes room",
-                   comment: "What the ready-made automation 'Disk Space' does, under its name on a small tile: at most six words"),
+                   comment: "What the ready-made to-do 'Disk Space' does, under its name on one line: at most six words"),
       request: "Tell me how much free space this Mac's disk has, and which folders in my home folder take the most room.",
       schedule: .daily(hour: 9, minute: 0, weekdays: [6])),
   ]

@@ -8,6 +8,12 @@ enum AutomationWords {
   static let dontRepeat = String(localized: "Don't Repeat")
   static let runNow = String(localized: "Run Now")
   static let timeTitle = String(localized: "Time")
+  static let once = String(localized: "todo.once", defaultValue: "Once",
+                           comment: "A to-do that runs one time, at a day and time: a choice in its When menu, and the line under its name")
+  static let start = String(localized: "todo.start", defaultValue: "Start",
+                            comment: "Button on a to-do that waits: an agent starts on it now")
+  static let resume = String(localized: "todo.resume", defaultValue: "Resume",
+                             comment: "Button on a paused repeating to-do, and its menu item: it runs again on its schedule")
 
   static func everyWeek(on weekday: Int, calendar: Calendar = .current) -> String {
     String(localized: "Every Week on \(calendar.standaloneWeekdaySymbols[weekday - 1])")
@@ -25,6 +31,8 @@ enum AutomationWords {
       return String(localized: "Every week on \(days) at \(at)")
     case .every:
       return String(localized: "Every hour")
+    case let .once(date):
+      return "\(day(date, locale: locale)), \(time(date, locale: locale))"
     }
   }
 
@@ -50,6 +58,12 @@ enum AutomationWords {
     case .every:
       return String(localized: "repeat.chip.hourly", defaultValue: "Hourly",
                     comment: "Repeat chip in the composer: every hour")
+    case let .once(date):
+      let at = time(date, locale: locale)
+      let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: Date()), to: date).day ?? 0
+      return (0..<7).contains(days)
+        ? "\(calendar.shortStandaloneWeekdaySymbols[calendar.component(.weekday, from: date) - 1]) \(at)"
+        : "\(formatter("MMMd", locale: locale).string(from: date)) \(at)"
     }
   }
 
@@ -66,6 +80,20 @@ enum AutomationWords {
       return String(localized: "Next tomorrow at \(at)")
     }
     return String(localized: "Next \(day(date, locale: locale)) at \(at)")
+  }
+
+  static func back(_ date: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+    let at = time(date, locale: locale)
+    if calendar.isDate(date, inSameDayAs: now) {
+      return String(localized: "todo.back.today", defaultValue: "Back today at \(at)",
+                    comment: "Under a repeating to-do just ticked off: when it is on the list again")
+    }
+    if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
+      return String(localized: "todo.back.tomorrow", defaultValue: "Back tomorrow at \(at)",
+                    comment: "Under a repeating to-do just ticked off: when it is on the list again")
+    }
+    return String(localized: "todo.back.day", defaultValue: "Back \(day(date, locale: locale)) at \(at)",
+                  comment: "Under a repeating to-do just ticked off: a day such as 'Mon, Jan 4', then a time")
   }
 
   static func skip(_ skip: AutomationRun.Skip) -> String {
@@ -91,6 +119,17 @@ enum AutomationWords {
 
   static func time(_ date: Date, locale: Locale = .current) -> String {
     formatter("jmm", locale: locale).string(from: date)
+  }
+
+  static func dayName(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+    if calendar.isDate(date, inSameDayAs: now) {
+      return String(localized: "todo.today", defaultValue: "Today", comment: "The day a one-time to-do runs, in a menu")
+    }
+    if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
+      return String(localized: "todo.tomorrow", defaultValue: "Tomorrow", comment: "The day a one-time to-do runs, in a menu")
+    }
+    let name = calendar.standaloneWeekdaySymbols[calendar.component(.weekday, from: date) - 1]
+    return name.prefix(1).uppercased() + name.dropFirst()
   }
 
   static func day(_ date: Date, locale: Locale = .current) -> String {

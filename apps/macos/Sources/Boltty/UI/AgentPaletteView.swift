@@ -108,6 +108,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onChooseAttachments: (() -> Void)?
   var onRegionEvent: ((RegionQuestion.Event) -> Void)?
   var onDeleteChat: ((UUID) -> Bool)?
+  var onDeleteToDo: ((UUID) -> Void)?
   private let screenOutlines = ScreenSelectionOverlay()
   private let selectionPointerHint = ScreenSelectionPointerHint()
   private let hearingEnvelope = VoiceLevelEnvelope()
@@ -783,7 +784,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private(set) var pendingConversationID = UUID()
 
   private var agentChoices: [AgentId] = []
-  private var plannedAgent: AgentId?
+  private(set) var plannedAgent: AgentId?
   private(set) var chosenAgent: AgentId?
   var agentForNewPrompt: AgentId? { chosenAgent ?? plannedAgent }
   var onAgentChoiceChange: (() -> Void)?
@@ -1021,6 +1022,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       field.scrollRangeToVisible(field.selectedRange())
     }
     return accepted
+  }
+
+  func focusWriting() {
+    if let editor = chatList.editor { editor.focus() } else { _ = focusField() }
   }
 
   private var readingText: NSTextView? {
@@ -2089,10 +2094,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     case .choiceChanged: if mode == .picking { renderAddressee() }
     case .announce(let words): announce(words)
     case .openSettings: onOpenSettings?()
+    case .endedWriting: _ = focusField()
     case .newChat(let folder):
       guard startNewChatFromKeyboard() else { return }
       if folder != nil { onListEvent?(event) }
-    case .open, .menu, .answer, .retry, .toggleAutomation, .startSuggestion: onListEvent?(event)
+    case .open, .menu, .answer, .retry, .tick, .start, .resume, .toDoMenu, .save, .editorMenu, .closed:
+      onListEvent?(event)
     }
   }
 
@@ -2368,6 +2375,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private func pressChatChord(_ chord: ChatChord) -> Bool {
     guard regionChat == nil, !asksInRegion, !dictatesInChat, finding == nil else { return false }
     let id = addressedPreview?.id ?? (mode != .prompt || isHistoryOpen ? chatList.picker.selectedChat : nil)
+    if chord == .actions, addressedPreview == nil, case .automation? = chatList.picker.selectedStop {
+      return onChatChord?(chord, nil) ?? false
+    }
     return onChatChord?(chord, id) ?? false
   }
 
@@ -2408,6 +2418,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     let before = caret > 0 && caret <= text.length ? text.substring(with: NSRange(location: caret - 1, length: 1)) : " "
     let mark = before.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "@" : " @"
     field.insertText(mark, replacementRange: field.selectedRange())
+  }
+
+  func newToDo() {
+    if mode != .picking || !chatList.addsToDos { openList(on: .upNext) }
+    _ = chatList.beginToDo()
   }
 
   func newChatFromActions() {
@@ -2569,7 +2584,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       return switch chord {
       case .stop: stopFromKeyboard()
       case .steer: submitSteeringFromKeyboard()
-      case .newChat: startNewChatFromKeyboard()
+      case .newChat: mode == .picking && chatList.beginToDo() || startNewChatFromKeyboard()
       case .find: beginFind()
       case .showWork: previewCard.toggleLiveWork()
       }
@@ -4851,7 +4866,7 @@ extension AgentPaletteView: NSTextViewDelegate {
     }
     if replacementString == " ", field.isWhollyEmpty, addressedPreview != nil,
        previewCard.toggleFocusedOption() { return false }
-    if replacementString == " ", mode == .picking, field.isWhollyEmpty, chatList.flipChosenAutomation() { return false }
+    if replacementString == " ", mode == .picking, field.isWhollyEmpty, chatList.tickChosen() { return false }
     if let typed = replacementString, typed.count == 1, let number = Int(typed), number > 0,
        field.isWhollyEmpty, addressedPreview != nil,
        previewCard.chooseOption(number: number) { return false }
@@ -4955,6 +4970,10 @@ extension AgentPaletteView: NSTextViewDelegate {
       }
     case .cyclePermissionMode: onCyclePermissionMode?()
     case .deleteChat:
+      if case .automation(let id)? = chatList.picker.selectedStop {
+        onDeleteToDo?(id)
+        return true
+      }
       guard let id = chatList.picker.selectedChat, onDeleteChat?(id) == true else { NSSound.beep(); return true }
     case .removeLastAttachment: return field.removeLastAttachmentFromFieldStart()
     case .insertNewline: textView.insertText("\n", replacementRange: textView.selectedRange())

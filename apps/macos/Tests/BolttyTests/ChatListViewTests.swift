@@ -26,10 +26,10 @@ final class ChatListViewTests: XCTestCase {
     }
     list.setAllFolders(collapsed: true)
     XCTAssertEqual(changed, 1)
-    list.stepPage(by: 1)
-    XCTAssertEqual(list.picker.page, .automations)
+    list.stepPage(by: -1)
+    XCTAssertEqual(list.picker.page, .upNext)
     XCTAssertEqual(changed, 2)
-    XCTAssertEqual(spoken, [HistoryPage.automations.title])
+    XCTAssertEqual(spoken, [HistoryPage.upNext.title])
   }
 
   func testARowKeepsItsViewAcrossUpdates() throws {

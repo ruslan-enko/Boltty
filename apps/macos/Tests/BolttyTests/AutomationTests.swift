@@ -121,7 +121,7 @@ final class AutomationTests: XCTestCase {
       $0[$1] = ConversationTranscript()
     }
     let rows = BolttyAISessionList.items(
-      conversations: [other, newer, older], transcripts: transcripts, selectedID: nil, repeating: [automationID])
+      conversations: [other, newer, older], transcripts: transcripts, selectedID: nil, toDos: ToDoMarks(repeating: [automationID]))
     XCTAssertEqual(rows.map(\.id), [other.id, newer.id])
     XCTAssertEqual(rows.map(\.repeats), [false, true])
     let found = BolttyAISessionList.items(
@@ -141,7 +141,18 @@ extension FakeBolttyAIConversations {
     AutomationRepetition(schedule: nil, anchor: Date(), pausedBecause: nil)
   }
   func setRepeat(_ id: UUID, question messageID: String?, to schedule: AutomationSchedule?) {}
-  func repeatSentRequest(_ id: UUID, named name: String?, request: String, on schedule: AutomationSchedule) {}
+  func repeatSentRequest(_ id: UUID, request: String, on schedule: AutomationSchedule) {}
   func runAutomationNow(chat id: UUID) {}
-  func setAutomation(_ id: UUID, isOn: Bool) {}
+  func toDo(_ id: UUID) -> Automation? { nil }
+  func toDoReturns(_ chat: UUID, now: Date) -> Date? { toDosReturn[chat] }
+  func tick(chat id: UUID, _ isTicked: Bool) {
+    guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+    if rows[index].state != .running { rows[index].hasUnread = !isTicked }
+  }
+  func tick(toDo id: UUID, _ isTicked: Bool, now: Date) {}
+  func letTickedGo() {}
+  func save(_ draft: ToDoDraft, now: Date) -> HistoryPage? { .upNext }
+  func startToDo(_ id: UUID) -> HistoryPage { .active }
+  func setPaused(_ isPaused: Bool, toDo id: UUID) {}
+  func deleteToDo(_ id: UUID) {}
 }

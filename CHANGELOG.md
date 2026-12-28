@@ -10,6 +10,13 @@ What changed from release to release. The newest is at the top.
 - The faces' shapes are named in your language: Daisy, Sausage, Dumpling, Bun and Onigiri. The hexagon
   is Boltty.
 - Sunrise looks like one: a morning sky, a pink band and gold at the foot.
+- The chat list is a to-do list the agents work through: Active, Up Next and Chats, in place of Now,
+  Chats and Automations.
+- + on Active and Up Next (⌘N) adds a to-do on a line at the top: start it now, leave it for later, or give it a
+  day and time, once or again and again. It picks the agent by itself, or you do.
+- A finished to-do stays on Active until you tick it off, with its box or Space. One that repeats
+  says when it is back. Your automations are on Up Next as to-dos that repeat.
+- Pausing a to-do is in its right click now, with Edit, Start Now and Delete.
 
 ## 0.29.1
 
