@@ -1841,8 +1841,8 @@ Codex's own is still never offered (*Adapter facts*).
   under the backdrop (`AppIconChoice`, `boltty.icon`: `standard` or an agent's id). One
   sideways row (`ChoiceStrip`) of the backdrop's tiles over the stage's wallpaper, each
   with the icon's light and dark look, 40 and 4 apart: **Boltty**, then the agents switched
-  on and on this Mac (`AppIconChoice.offered`), named by their face's shape (Halushka,
-  Romashka…; "shape · gradient" where two share one), the agent's name on the help tag.
+  on and on this Mac (`AppIconChoice.offered`), named by their face's shape (Dumpling,
+  Daisy…; "shape · gradient" where two share one), the agent's name on the help tag.
   - **An agent's icon is Boltty's own, with another body**: flat, one colour and no
     gradient, cropped by the same edge, with the same ^ ^ and smile. It follows the agent
     by itself: its shape and gradient (`AppIconArt`, a colour for each gradient), and an
@@ -2056,8 +2056,9 @@ Codex's own is still never offered (*Adapter facts*).
 ## The mascot
 
 - A ray-marched plush solid (`MascotShaders.metal`): six outlines (`MascotShape`,
-  stored as `bloom`, `capsule`, `daisy`, `hex`, `orb`, `triangle`, by the same names in
-  every language: Romashka, Kovbaska, Halushka, Boltyk, Pampuh, Onigiri), stuffed by a
+  stored as `bloom`, `capsule`, `daisy`, `hex`, `orb`, `triangle`, named by the word for
+  the thing, translated in each language: Daisy, Sausage, Dumpling, Bun, Onigiri,
+  and the hexagon Boltty in every one), stuffed by a
   harmonic-distance field computed once per outline; eyes and smile are black
   plugs set into it; finishes Smooth and Fluffy (stored as `velvet`, `fur`).
 - **A face glows, it is not lit**: a full colour at the top runs to a light foot of a

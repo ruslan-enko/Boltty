@@ -90,8 +90,8 @@ struct MascotPalette: Identifiable, Equatable, Hashable, Sendable {
   static let catalog: [MascotPalette] = [
     MascotPalette(id: "daybreak", displayName: String(localized: "Sunrise"),
                   stops: [
-                    OKLCH(0.58, 0.2, 280), OKLCH(0.63, 0.195, 305), OKLCH(0.69, 0.19, 350),
-                    OKLCH(0.76, 0.17, 38), OKLCH(0.86, 0.14, 72), OKLCH(0.93, 0.125, 94)
+                    OKLCH(0.67, 0.13, 256), OKLCH(0.72, 0.12, 290), OKLCH(0.765, 0.145, 350),
+                    OKLCH(0.805, 0.15, 36), OKLCH(0.885, 0.145, 72), OKLCH(0.95, 0.125, 94)
                   ],
                   positions: lightPlaces),
     MascotPalette(id: "citrus", displayName: String(localized: "Citrus"),

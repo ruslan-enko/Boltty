@@ -12,11 +12,11 @@ enum MascotShape: String, CaseIterable, Codable, Identifiable, Sendable {
 
   var displayName: String {
     switch self {
-    case .bloom: String(localized: "Romashka")
-    case .capsule: String(localized: "Kovbaska")
-    case .daisy: String(localized: "Halushka")
-    case .hex: String(localized: "Boltyk")
-    case .orb: String(localized: "Pampuh")
+    case .bloom: String(localized: "Daisy")
+    case .capsule: String(localized: "Sausage")
+    case .daisy: String(localized: "Dumpling")
+    case .hex: "Boltty"
+    case .orb: String(localized: "Bun")
     case .triangle: String(localized: "Onigiri")
     }
   }
