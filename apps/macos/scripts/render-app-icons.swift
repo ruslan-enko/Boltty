@@ -48,7 +48,8 @@ let colours = [
   "candy": Colour(l: 0.77, c: 0.16, h: 350),
   "ember": Colour(l: 0.68, c: 0.21, h: 23),
   "lagoon": Colour(l: 0.71, c: 0.15, h: 256),
-  "slate": Colour(l: 0.62, c: 0.13, h: 302),
+  "slate": Colour(l: 0.66, c: 0.19, h: 300),
+  "mint": Colour(l: 0.77, c: 0.135, h: 184),
 ]
 
 func readPalettes() throws -> [String] {

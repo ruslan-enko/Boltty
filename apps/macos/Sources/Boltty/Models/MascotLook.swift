@@ -112,7 +112,7 @@ struct MascotRoster: Equatable, Sendable {
     case .claude: choice = (.daisy, "ember")
     case .codex: choice = (.bloom, "slate")
     case .opencode: choice = (.capsule, "lagoon")
-    case .grok: choice = (.orb, "citrus")
+    case .grok: choice = (.orb, "mint")
     case .antigravity: choice = (.triangle, "candy")
     default: return nil
     }

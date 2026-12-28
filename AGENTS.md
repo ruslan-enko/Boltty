@@ -1850,7 +1850,7 @@ Codex's own is still never offered (*Adapter facts*).
     choice stays). A gradient on the body, straight or leaning, and the group's
     translucency, which lit its foot, were tried and refused, as were the ray-marched
     faces before them.
-  - `scripts/render-app-icons.swift` draws all 36 into `Resources/AppIcons` as Icon Composer
+  - `scripts/render-app-icons.swift` draws all 42 into `Resources/AppIcons` as Icon Composer
     documents made from `AppIcon.icon`: the outlines from `MascotShaders.metal`, the
     gradients' ids from `MascotPalette.catalog`, the colours and each shape's place in the
     script. Run it again when an outline, a gradient or `AppIcon.icon` changes (2 min;
@@ -2059,10 +2059,16 @@ Codex's own is still never offered (*Adapter facts*).
   stored as `bloom`, `capsule`, `daisy`, `hex`, `orb`, `triangle`, by the same names in
   every language: Romashka, Kovbaska, Halushka, Boltyk, Pampuh, Onigiri), stuffed by a
   harmonic-distance field computed once per outline; eyes and smile are black
-  plugs set into the cloth; matte soft-touch lighting in Oklab under a written
-  studio of four softboxes; finishes Smooth and Fluffy (stored as `velvet`, `fur`).
-- Six gradients (`MascotPalette`), written in OKLCH and mixed in Oklab: Sunrise, Citrus, Candy,
-  Paprika, Blueberry, Grape, stored as `daybreak`, `citrus`, `candy`, `ember`, `lagoon`, `slate`. Retired ids still load.
+  plugs set into it; finishes Smooth and Fluffy (stored as `velvet`, `fur`).
+- **A face glows, it is not lit**: a full colour at the top runs to a light foot of a
+  neighbouring hue, and the edge gets lighter and softer, never darker (`glowing`, `shadeSolid`, in
+  Oklab). Depth is only hinted at: the black of an eye is a little lighter low on its right, and a thin
+  light lip stands under the eyes and the smile. The edge's normal is taken wide (`broadNormal`), or the soft
+  edge breaks up in an outline's notches. Matte cloth under a studio of four softboxes was there before. A
+  shadow inside the body, new shapes for the eyes and smile, and glints in them were drawn and refused.
+- Seven gradients (`MascotPalette`), written in OKLCH and mixed in Oklab: Sunrise, Citrus, Candy,
+  Paprika, Blueberry, Grape, Mint, stored as `daybreak`, `citrus`, `candy`, `ember`, `lagoon`, `slate`, `mint`. Retired
+  ids still load. Grok opens on Mint: in Citrus it was nearly the green that means done.
 - **Every agent wears its own face**, chosen on its page in Settings › Agents; no two alike
   (`MascotRoster`). Stored as names in `boltty.mascotByProvider`. Where no agent
   speaks, Boltty does, in **a face of its own** (`MascotLook.boltty`: the icon's hexagon in Honey,

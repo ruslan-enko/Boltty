@@ -2,6 +2,12 @@
 
 What changed from release to release. The newest is at the top.
 
+## Unreleased
+
+- The faces glow: a full colour at the top runs to a light foot, and the edge is soft. Fluffy is in the
+  same light.
+- A new gradient, Mint. Grok wears it unless you chose its face yourself.
+
 ## 0.29.1
 
 - The film at the first launch is set in SF Pro, as the rest of Boltty is.

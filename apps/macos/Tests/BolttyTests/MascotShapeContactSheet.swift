@@ -236,42 +236,6 @@ final class MascotShapeContactSheet: XCTestCase {
     try write(bitmap, named: "mascot-rounded-3d.png", in: dir)
   }
 
-  func testRenderTheInks() throws {
-    guard let dir = ProcessInfo.processInfo.environment["BOLTTY_CONTACT_SHEET"] else {
-      throw XCTSkip("set BOLTTY_CONTACT_SHEET to render")
-    }
-    let inks: [(String, MascotRenderer.Ink)] = [
-      ("White", .white), ("White + black smile", .whiteEyesBlackSmile), ("Black", .black),
-    ]
-    let shapes = MascotShape.allCases
-    let palettes = MascotPalette.catalog
-    let size: CGFloat = 150
-    let gap: CGFloat = 18
-    let label: CGFloat = 150
-    let width = label + CGFloat(shapes.count) * (size + gap) + gap
-    let height = CGFloat(inks.count) * (size + gap) + gap
-    let bitmap = try drawInSRGB(width: width, height: height) {
-      NSColor(white: 0.08, alpha: 1).setFill()
-      NSRect(x: 0, y: 0, width: width, height: height).fill()
-      for (row, ink) in inks.enumerated() {
-        let y = height - CGFloat(row + 1) * (size + gap)
-        NSAttributedString(string: ink.0, attributes: [
-          .font: NSFont.systemFont(ofSize: 14, weight: .medium), .foregroundColor: NSColor.white,
-        ]).draw(at: NSPoint(x: 14, y: y + size / 2 - 9))
-        for (column, shape) in shapes.enumerated() {
-          var frame = try XCTUnwrap(face(shape, palettes[column % palettes.count], size: size).lastFrame)
-          frame.overscan = 0
-          frame.ink = ink.1
-          let cg = try XCTUnwrap(MascotRenderer.shared?.image(of: MascotRenderer.uniforms(for: frame), scale: 2))
-          NSImage(cgImage: cg, size: NSSize(width: size, height: size)).draw(
-            in: NSRect(x: label + CGFloat(column) * (size + gap), y: y, width: size, height: size),
-            from: .zero, operation: .sourceOver, fraction: 1)
-        }
-      }
-    }
-    try write(bitmap, named: "mascot-inks.png", in: dir)
-  }
-
   func testRenderTheFinishes() throws {
     guard let dir = ProcessInfo.processInfo.environment["BOLTTY_CONTACT_SHEET"] else {
       throw XCTSkip("set BOLTTY_CONTACT_SHEET to render")

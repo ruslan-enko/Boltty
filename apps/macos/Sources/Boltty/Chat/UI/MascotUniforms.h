@@ -43,7 +43,6 @@ typedef struct {
   simd_float4 face;
   simd_float4 extent;
   simd_float4 finish;
-  simd_float4 ink;
 } MascotUniforms;
 
 #endif /* MascotUniforms_h */
