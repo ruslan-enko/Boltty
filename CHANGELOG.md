@@ -7,6 +7,9 @@ What changed from release to release. The newest is at the top.
 - The faces glow: a full colour at the top runs to a light foot, and the edge is soft. Fluffy is in the
   same light.
 - A new gradient, Mint. Grok wears it unless you chose its face yourself.
+- The faces' shapes are named in your language: Daisy, Sausage, Dumpling, Bun and Onigiri. The hexagon
+  is Boltty.
+- Sunrise looks like one: a morning sky, a pink band and gold at the foot.
 
 ## 0.29.1
 
