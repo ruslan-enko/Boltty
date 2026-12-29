@@ -16,9 +16,9 @@ struct SignalInk: Equatable {
   static let buttonHover = grey(light: 0.835, dark: 0.455)
   static let option = grey(light: 0.915, dark: 0.32)
 
-  /// The sign, the ticks and what a person is to see first.
+  /// The ticks, the bright button and what a person is to see first.
   var mark: NSColor { tone == .idle ? Self.words : RingInk.of(tone).fill }
-  /// Words in the hue, on light a step deeper: read, not only seen.
+  /// The sign and words in the hue, on light a step deeper: read, not only seen.
   var accent: NSColor {
     switch tone {
     case .idle: Self.words

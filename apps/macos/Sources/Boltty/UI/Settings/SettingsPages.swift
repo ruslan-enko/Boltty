@@ -837,7 +837,7 @@ private struct UpdateStatusRow: View {
   static let iconSide: CGFloat = 56
   static let badgeSide: CGFloat = 20
   static let badgeShift: CGFloat = -1
-  static let badgeGlyphShare: CGFloat = 0.75
+  static let badgeGlyphShare: CGFloat = 0.65
 
   var body: some View {
     HStack(spacing: 12) {
@@ -879,7 +879,7 @@ private struct UpdateStatusRow: View {
       }
       .frame(width: Self.badgeSide, height: Self.badgeSide)
     } else if updater.available != nil {
-      disc(Color.bolttyAccent, icon: .arrowDown, ink: Color.bolttyOnAccent)
+      disc(Color.bolttyAccent, icon: .solidArrowDown, ink: Color.bolttyOnAccent)
     }
   }
 
