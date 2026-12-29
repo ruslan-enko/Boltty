@@ -502,7 +502,7 @@ struct Scene {
     Scene(name: "chat-check", summary: "another agent checking the turn's work: the card at the chat's end") { stage in
       SceneCheck.open(in: stage, state: .checking)
     },
-    Scene(name: "chat-check-problems", summary: "a check that found problems: Open Check, Ask Claude to Fix, the eye beside Copy") { stage in
+    Scene(name: "chat-check-problems", summary: "a check that found problems: Open Check, Ask Claude to Fix, the magnifier beside Copy") { stage in
       SceneCheck.open(in: stage, state: .problems(2))
     },
     Scene(name: "chat-check-clean", summary: "a check that found nothing") { stage in

@@ -164,7 +164,7 @@ final class SignalCardView: NSView {
     detail.isHidden = (next.detail ?? "").isEmpty
     if case let .sign(icon) = next.mark {
       sign.image = icon.image(size: M.signalMark)
-      sign.contentTintColor = ink.mark
+      sign.contentTintColor = ink.accent
     }
     showBadge(!faceSlot.subviews.isEmpty)
     sign.isHidden = isWait || isFace

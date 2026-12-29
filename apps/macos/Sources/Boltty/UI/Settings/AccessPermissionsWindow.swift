@@ -215,7 +215,7 @@ struct AccessActionControl: View {
       switch status {
       case .allowed:
         BolttyIconView(icon: .checkCircle, size: isCompact ? 20 : 22)
-          .foregroundStyle(.green)
+          .foregroundStyle(Color(nsColor: RingInk.done.fill))
           .help("Allowed")
           .accessibilityLabel("Allowed")
           .transition(.scale.combined(with: .opacity))
@@ -245,7 +245,7 @@ extension AccessKind {
 
   var tint: Color {
     switch self {
-    case .dictation: .orange
+    case .dictation: Color(nsColor: BolttyBrand.waitingLight)
     case .screen: .purple
     case .notifications: .red
     case .finder: .blue

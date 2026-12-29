@@ -459,7 +459,7 @@ enum AgentPaletteMetrics {
   static let historyHeaderTextColor = PaletteInk.secondary
   static var historyHeaderBottomInset: CGFloat { 10 }
   static let historyHeaderIconGap: CGFloat = 6
-  static let historyHeaderFoldGlyph: CGFloat = 13
+  static let historyHeaderFoldGlyph: CGFloat = 12
   static let historyHeaderButtonSide: CGFloat = 24
   static let historyHeaderSeparation: CGFloat = 8
   static let historyFirstHeaderHeight: CGFloat = 22
@@ -848,7 +848,7 @@ enum AgentPaletteMetrics {
   static let mentionHeaderInk: CGFloat = 8
   static let mentionSectionGap: CGFloat = 4
   static let mentionKeycapSpacing: CGFloat = 3
-  static let mentionChevronSide: CGFloat = 10
+  static let mentionChevronSide: CGFloat = iconSide(12)
   static let mentionPreviewWidth: CGFloat = 220
   static let mentionPreviewPictureMaxHeight: CGFloat = 120
   static let mentionPreviewPictureMinHeight: CGFloat = 56
