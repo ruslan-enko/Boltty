@@ -13,7 +13,7 @@ jobs:
   lint:
     name: Lint
     if: ${{ !github.event.repository.private }}
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
