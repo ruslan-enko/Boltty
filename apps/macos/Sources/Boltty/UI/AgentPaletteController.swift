@@ -1192,7 +1192,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case renameChatTitle: .pencil
     case pinChatTitle, unpinChatTitle: .pin
     case forkChatTitle, ForkInMenu.chatTitle, ForkInMenu.hereTitle, PaletteChatMessageView.forkTitle: .gitBranch
-    case ForkInMenu.checkTitle: .eye
+    case ForkInMenu.checkTitle: .magnifier
     case PaletteChatMessageView.copyTitle, PaletteChatMessageView.copyLinkTitle: .copy
     case PaletteChatMessageView.editTitle: .pencil
     case PaletteChatMessageView.tryAgainTitle: .reload
@@ -1258,7 +1258,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     guard let screen = window?.screen ?? NSScreen.main, let primary = NSScreen.screens.first else { return [] }
     let section = String(localized: "Ask Boltty")
     let display = ScreenRegionCapture.flipped(screen.frame, primaryScreenHeight: primary.frame.height)
-    let whole = PaletteAction(String(localized: "Whole Screen"), icon: .region, section: section) { [weak self] in
+    let whole = PaletteAction(String(localized: "Whole Screen"), icon: .expand, section: section) { [weak self] in
       self?.panelView.askAbout(screen.frame)
     }
     return [whole] + ScreenRegionCapture.askableWindows(onDisplay: display).map { window in
@@ -1824,7 +1824,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case .answeredIn(let id):
       if isShowing { beginAddressing(id) }
     case let .notice(message, isFailure):
-      if isShowing { panelView.showError(message, look: isFailure ? .failure : .waiting(.clock)) }
+      if isShowing { panelView.showError(message, look: isFailure ? .failure : .waiting(.solidClock)) }
     }
   }
 

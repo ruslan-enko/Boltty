@@ -17,6 +17,9 @@ What changed from release to release. The newest is at the top.
 - A finished to-do stays on Active until you tick it off, with its box or Space. One that repeats
   says when it is back. Your automations are on Up Next as to-dos that repeat.
 - Pausing a to-do is in its right click now, with Edit, Start Now and Delete.
+- Clearer icons: a video, the keyboard, the bolt and the turning arrows are drawn again, and the small arrows that
+  open things are one size. Check with Another Agent is a magnifier now, since the eye is Quick Look.
+- On the light theme a card's sign stands out better.
 
 ## 0.29.1
 
