@@ -58,6 +58,25 @@ final class HistoryTickBox: NSView {
     }
   }
 
+  func place(in row: NSSize, before right: CGFloat) -> CGFloat {
+    let side = Self.frameSide
+    frame = NSRect(
+      x: right - Self.side - Self.reach, y: ((row.height - side) / 2).rounded(), width: side, height: side)
+    return right - Self.side - HistoryListMetrics.tickGap
+  }
+
+  func name(for title: String) {
+    setAccessibilityLabel(
+      String(localized: "todo.tick", defaultValue: "Tick off \(title)", comment: "VoiceOver: the box that marks a to-do or chat as done"))
+  }
+
+  var accessibilityAction: NSAccessibilityCustomAction {
+    NSAccessibilityCustomAction(name: accessibilityLabel() ?? "") { [weak self] in
+      self?.tick()
+      return self != nil
+    }
+  }
+
   func tick() {
     setTicked(!isTicked, animated: true)
     onTick?(isTicked)
@@ -119,10 +138,6 @@ final class HistoryTickBox: NSView {
   override func accessibilityPerformPress() -> Bool {
     tick()
     return true
-  }
-
-  static func name(_ title: String) -> String {
-    String(localized: "todo.tick", defaultValue: "Tick off \(title)", comment: "VoiceOver: the box that marks a to-do or chat as done")
   }
 }
 

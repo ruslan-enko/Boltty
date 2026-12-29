@@ -11,6 +11,7 @@ enum ChatListEvent {
   case tick(ChatPicker.Stop, Bool)
   case start(toDo: UUID)
   case resume(toDo: UUID)
+  case chooseFolder(toDo: UUID)
   case toDoMenu(UUID, NSEvent, NSView)
   case save(ToDoDraft)
   case editorMenu(HistoryToDoEditor.Choice, HistoryToDoEditor, NSView)
@@ -24,6 +25,7 @@ enum ChatListEvent {
 struct ChatListReads {
   var question: (UUID) -> AgentQuestion? = { _ in nil }
   var automations: () -> [AutomationListRow] = { [] }
+  var toDos: () -> [Automation] = { [] }
   var draft: (UUID?) -> ToDoDraft? = { _ in nil }
   var planned: () -> AgentId? = { nil }
   var returns: (UUID) -> Date? = { _ in nil }
@@ -246,7 +248,10 @@ final class ChatListView: NSView {
     shown = now
     if editor != nil, !hasRoomForEditor { endWriting() }
     syncNewChat()
-    picker.setAutomations(reads.automations(), suggestions: AutomationSuggestion.all.map(\.id))
+    let toDos = reads.toDos(), added = AutomationSuggestion.added(among: toDos)
+    picker.setAutomations(
+      reads.automations(), suggestions: AutomationSuggestion.all.map(\.id).filter { !added.contains($0) },
+      hasToDos: !toDos.isEmpty)
     if case let .installHints(areInstalled) = now {
       setPagesVisible(true)
       setFootVisible(false)
@@ -520,9 +525,11 @@ final class ChatListView: NSView {
     }
     let rows = picker.automations
     guard !rows.isEmpty || editor != nil else {
-      guard suggestionsPage == nil else { return }
+      let title = HistorySuggestionsPage.title(hasToDos: picker.hasToDos)
+      guard suggestionsPage?.ids != picker.suggestions || suggestionsPage?.words != title else { return }
       discardRows()
-      let page = HistorySuggestionsPage(AutomationSuggestion.all.filter { picker.suggestions.contains($0.id) })
+      let page = HistorySuggestionsPage(
+        AutomationSuggestion.all.filter { picker.suggestions.contains($0.id) }, title: title)
       suggestionsPage = page
       for (id, row) in suggestionRows {
         row.onPress = { [weak self] in self?.press(.suggestion(id)) }
@@ -561,6 +568,7 @@ final class ChatListView: NSView {
     guard editor == nil else { return editor?.focus() ?? false }
     guard var draft = unfinished ?? reads.draft(nil) else { return false }
     if unfinished == nil { draft.when = picker.page == .active ? .now : .later }
+    unfinished = nil
     write(draft)
     return true
   }
@@ -598,7 +606,8 @@ final class ChatListView: NSView {
   private func dropEditor(isSaved: Bool = false) {
     guard let gone = editor else { return }
     editor = nil
-    if gone.draft.id == nil { unfinished = isSaved || gone.draft.isEmpty ? nil : gone.draft }
+    guard gone.draft.id == nil, !isSaved, !gone.draft.isEmpty else { return }
+    if !gone.draft.isSuggested || unfinished == nil { unfinished = gone.draft }
   }
 
   private func fitEditor() {
@@ -705,6 +714,7 @@ final class ChatListView: NSView {
         switch press {
         case .start: self?.onEvent?(.start(toDo: row.id))
         case .resume: self?.onEvent?(.resume(toDo: row.id))
+        case .chooseFolder: self?.onEvent?(.chooseFolder(toDo: row.id))
         }
       }
       view.onPress = { [weak self] in self?.press(.automation(row.id)) }

@@ -506,6 +506,13 @@ final class AgentUsageEngineTests: XCTestCase {
     XCTAssertEqual(refusal.applied(to: usage("Free", reset), now: now)?.usage.pressing?.usedPercent, 100)
     XCTAssertNil(refusal.applied(to: usage("Premium", reset), now: now))
     XCTAssertNil(refusal.applied(to: usage("Free", reset.addingTimeInterval(30 * 86_400)), now: now))
+
+    func weekly(_ plan: String) -> AgentUsage {
+      AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 50, resetsAt: reset)], plan: plan)
+    }
+    let premium = try XCTUnwrap(PlanRefusal(at: now).applied(to: weekly("X Premium"), now: now)).refusal
+    XCTAssertNotNil(premium.applied(to: weekly("X Premium"), now: now))
+    XCTAssertNil(premium.applied(to: weekly("SuperGrok"), now: now), "both plans call their window Weekly")
   }
 }
 

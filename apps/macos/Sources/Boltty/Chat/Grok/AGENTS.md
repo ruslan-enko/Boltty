@@ -110,7 +110,8 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   `/usr/local/bin` on it. `grok update` under `GROK_HOME` writes to `$GROK_HOME/bin` and leaves `~/.grok` alone;
   Boltty runs it daily while that account is chosen, unless the CLI's `auto_update` is off. Chosen by
   `boltty.grokAccount` (`xai`, absent is Cursor), for new chats: a session belongs to the account
-  whose record holds it. 1.x takes `reasoning_effort`; signed out, it initializes and lists models,
+  whose record holds it, listed once by `probe` (`readOwners`), so asking reads no disk on the main actor. Cursor counts as
+  signed in when `~/.grok/auth.json` has a `cursor…` login or `grok usage` answers. 1.x takes `reasoning_effort`; signed out, it initializes and lists models,
   and `session/new` says "Authentication required", so signed in is read off `auth.json`.
 - Skills reach only a session: `available_commands_update` after `session/new`
   or a load lists them with `_meta.path` and `scope`, beside the CLI's own
@@ -130,5 +131,5 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   `cursor::session`), not the xAI plan of 1.x. Every turn was refused at 50.5 % in one period and at
   50.0 % in the next (2.0.25, 2.0.30; `~/.grok/logs/unified.jsonl` has the refusals). So a
   refusal that says "usage limit" (`RateLimitHit.usesUpPlan`) outweighs the reading:
-  `PlanRefusal` shows the plan's one window as used up until its reset, another plan's name,
-  or a turn that is answered, and is kept in `plan-refusals.json` over a relaunch.
+  `PlanRefusal` shows the plan's one window as used up until its reset, another plan's name
+  (the window's, or `AgentUsage.plan`: X Premium and SuperGrok both call theirs weekly), or a turn that is answered, and is kept in `plan-refusals.json` over a relaunch.

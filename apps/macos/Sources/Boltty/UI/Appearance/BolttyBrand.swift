@@ -6,9 +6,6 @@ enum BolttyBrand {
 
   static let onAccent = NSColor.black
 
-  static let accentHover = NSColor.themed(
-    light: NSColor(oklch: 0.8, 0.19, 80), dark: NSColor(oklch: 0.9, 0.17, 87.2))
-
   static let failure = NSColor.themed(light: ColorScale.red.color(500), dark: ColorScale.red.color(400))
 
   static let waitingLight = NSColor(oklch: 0.62, 0.175, 45)

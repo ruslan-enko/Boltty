@@ -14,6 +14,7 @@ final class ConversationEngine: ObservableObject {
   @Published private(set) var notes: [UUID: AgentNote] = [:]
   @Published private(set) var backgroundWork: [UUID: [BackgroundTask]] = [:]
   @Published private(set) var modelsByProvider: [String: [AgentModelOption]] = [:]
+  @Published private(set) var modelsByAccount: [String: [AgentModelOption]] = [:]
   @Published private(set) var usageByProvider: [String: AgentUsage] = [:]
   @Published private(set) var accountsByProvider: [String: [AgentAccount]] = [:]
   @Published private(set) var contextByConversation: [UUID: AgentContextUsage] = [:]
@@ -85,13 +86,48 @@ final class ConversationEngine: ObservableObject {
   }
 
   func capabilities(for conversationID: UUID) -> AgentCapabilities {
-    guard let providerID = store.conversation(id: conversationID)?.providerID else { return [] }
-    return registry.capabilities(forProviderID: providerID)
+    guard let conversation = store.conversation(id: conversationID) else { return [] }
+    guard let other = clientOfAnotherAccount(for: conversation) else {
+      return registry.capabilities(forProviderID: conversation.providerID)
+    }
+    return other.capabilities
   }
 
   func models(for conversationID: UUID) -> [AgentModelOption] {
-    guard let providerID = store.conversation(id: conversationID)?.providerID else { return [] }
-    return modelsByProvider[providerID] ?? []
+    guard let conversation = store.conversation(id: conversationID) else { return [] }
+    guard let session = conversation.remoteSessionID, clientOfAnotherAccount(for: conversation) != nil else {
+      return modelsByProvider[conversation.providerID] ?? []
+    }
+    return modelsByAccount[accountKey(conversation.providerID, session: session)] ?? []
+  }
+
+  private func clientOfAnotherAccount(for conversation: Conversation) -> AgentClient? {
+    guard let session = conversation.remoteSessionID,
+          let client = registry.client(forProviderID: conversation.providerID),
+          client.account(of: session) != client.account
+    else { return nil }
+    return client.serving(session)
+  }
+
+  func clientServing(_ conversationID: UUID) -> AgentClient? {
+    guard let conversation = store.conversation(id: conversationID) else { return nil }
+    return clientOfAnotherAccount(for: conversation) ?? registry.client(forProviderID: conversation.providerID)
+  }
+
+  func usage(for conversationID: UUID) -> AgentUsage? {
+    guard let conversation = store.conversation(id: conversationID) else { return nil }
+    guard let session = conversation.remoteSessionID, clientOfAnotherAccount(for: conversation) != nil else {
+      return usageByProvider[conversation.providerID]
+    }
+    let own = registry.client(forProviderID: conversation.providerID)?.account(of: session)
+    return accountsByProvider[conversation.providerID]?.first { $0.id == own }?.usage
+  }
+
+  private func hasOpenChatOnAnotherAccount(_ providerID: String) -> Bool {
+    store.conversations.contains {
+      $0.providerID == providerID && ($0.id == store.selectedConversationID || $0.lastKnownState.blocksSending)
+        && clientOfAnotherAccount(for: $0) != nil
+    }
   }
 
   func permissionModes(for conversationID: UUID) -> [PermissionMode] {
@@ -134,8 +170,7 @@ final class ConversationEngine: ObservableObject {
 
   func effortOptions(for conversationID: UUID) -> [AgentEffortOption] {
     guard let conversation = store.conversation(id: conversationID),
-          registry.capabilities(forProviderID: conversation.providerID)
-            .contains(.reasoningEffort)
+          capabilities(for: conversationID).contains(.reasoningEffort)
     else { return [] }
     let options = models(for: conversationID)
     return (options.option(for: conversation.model) ?? options.agentDefault)?.effortOptions ?? []
@@ -202,17 +237,19 @@ final class ConversationEngine: ObservableObject {
 
   private func loadModels(only providers: Set<String>? = nil) async {
     let deadline = modelListDeadline
-    await withTaskGroup(of: (String, [AgentModelOption]?).self) { group in
+    await withTaskGroup(of: (String, AgentAccount.ID?, [AgentModelOption]?).self) { group in
       for installation in registry.ready {
         guard let client = registry.client(for: installation.provider),
               installation.capabilities.contains(.modelSelection),
               providers?.contains(client.providerID) != false
         else { continue }
+        let account = client.account
         group.addTask {
-          (client.providerID, await ConversationEngine.modelList(from: client, within: deadline))
+          (client.providerID, account, await ConversationEngine.modelList(from: client, within: deadline))
         }
       }
-      for await (providerID, options) in group {
+      for await (providerID, account, options) in group {
+        guard registry.client(forProviderID: providerID)?.account == account else { continue }
         if options == nil {
           log.notice("\(providerID, privacy: .public) did not list its models within \(deadline, privacy: .public) s")
         }
@@ -225,6 +262,25 @@ final class ConversationEngine: ObservableObject {
       }
     }
     if providers == nil { modelsReadAt = Date() }
+    await loadModelsOfOtherAccounts(only: providers)
+  }
+
+  private func loadModelsOfOtherAccounts(only providers: Set<String>?) async {
+    let deadline = modelListDeadline
+    var otherAccounts: [String: AgentClient] = [:]
+    for conversation in store.conversations where providers?.contains(conversation.providerID) != false {
+      guard let session = conversation.remoteSessionID, let client = clientOfAnotherAccount(for: conversation)
+      else { continue }
+      otherAccounts[accountKey(conversation.providerID, session: session)] = client
+    }
+    await withTaskGroup(of: (String, [AgentModelOption]?).self) { group in
+      for (key, client) in otherAccounts {
+        group.addTask { (key, await ConversationEngine.modelList(from: client, within: deadline)) }
+      }
+      for await (key, options) in group {
+        if let options, !options.isEmpty { modelsByAccount[key] = options }
+      }
+    }
   }
 
   func refreshModelsIfStale(now: Date = Date()) {
@@ -301,10 +357,10 @@ final class ConversationEngine: ObservableObject {
     return options
   }
 
-  func refreshUsage(force: Bool = false, of only: String? = nil) async {
+  func refreshUsage(force: Bool = false, of only: String? = nil, besides read: Set<String> = []) async {
     let now = Date()
-    let due = Set(registry.ready.map(\.provider.rawValue).filter(routing.isEnabled).filter { providerID in
-      guard only == nil || providerID == only else { return false }
+    var due = Set(registry.ready.map(\.provider.rawValue).filter(routing.isEnabled).filter { providerID in
+      guard only == nil || providerID == only, !read.contains(providerID) else { return false }
       return force || usageStale.contains(providerID)
         || usageTriedAt[providerID].map { now.timeIntervalSince($0) >= Self.usageRefreshInterval } ?? true
     })
@@ -317,44 +373,82 @@ final class ConversationEngine: ObservableObject {
       usageReadAtByProvider.removeValue(forKey: installation.provider.rawValue)
       usageMissed.remove(installation.provider.rawValue)
     }
-    await withTaskGroup(of: (String, AgentUsage?).self) { group in
+    for providerID in due where hasOpenChatOnAnotherAccount(providerID) {
+      due.subtract(await refreshAccounts(of: providerID))
+    }
+    let asked = due
+    await withTaskGroup(of: (String, AgentAccount.ID?, AgentUsage?).self) { group in
       for installation in registry.ready
-      where installation.capabilities.contains(.usageLimits) && due.contains(installation.provider.rawValue) {
+      where installation.capabilities.contains(.usageLimits) && asked.contains(installation.provider.rawValue) {
         guard let client = registry.client(for: installation.provider) else { continue }
-        group.addTask { (client.providerID, await Self.usageLimits(from: client, within: Self.usageReadDeadline)) }
-      }
-      for await (providerID, usage) in group {
-        if let usage {
-          usageByProvider[providerID] = asRefused(usage, under: refusalKey(providerID))
-          usageReadAtByProvider[providerID] = Date()
-          usageMissed.remove(providerID)
-        } else {
-          usageMissed.insert(providerID)
+        let account = client.account
+        group.addTask {
+          (client.providerID, account, await Self.usageLimits(from: client, within: Self.usageReadDeadline))
         }
-        usageAnswered.insert(providerID)
+      }
+      for await (providerID, account, usage) in group {
+        guard registry.client(forProviderID: providerID)?.account == account else { continue }
+        keep(usage.map { asRefused($0, under: accountKey(providerID)) }, of: providerID)
       }
     }
     clearPassedWindows()
     watchForResets()
   }
 
-  func refreshAccounts(of only: String? = nil) async {
+  private func keep(_ usage: AgentUsage?, of providerID: String) {
+    if let usage {
+      usageByProvider[providerID] = usage
+      usageReadAtByProvider[providerID] = Date()
+      usageMissed.remove(providerID)
+    } else {
+      usageMissed.insert(providerID)
+    }
+    usageAnswered.insert(providerID)
+  }
+
+  /// Reads the chosen account's limits with the others', and says whose it read.
+  @discardableResult
+  func refreshAccounts(of only: String? = nil) async -> Set<String> {
+    var read: Set<String> = []
     for client in registry.clients
     where (only == nil || only == client.providerID) && routing.isEnabled(client.providerID) {
-      let accounts = await client.accounts().map { account in
-        var account = account
-        account.usage = account.usage.map { asRefused($0, under: refusalKey(client.providerID, account: account.id)) }
-        return account
+      let providerID = client.providerID
+      var accounts = await client.accounts()
+      for index in accounts.indices {
+        if let chosen = client.account { accounts[index].isChosen = accounts[index].id == chosen }
+        let key = accountKey(providerID, account: accounts[index].id)
+        accounts[index].usage = accounts[index].usage.map { asRefused($0, under: key) }
       }
-      if accountsByProvider[client.providerID] ?? [] != accounts { accountsByProvider[client.providerID] = accounts }
+      if accountsByProvider[providerID] ?? [] != accounts { accountsByProvider[providerID] = accounts }
+      guard let chosen = accounts.first(where: \.isChosen), chosen.state == .ready else { continue }
+      usageStale.remove(providerID)
+      usageTriedAt[providerID] = Date()
+      keep(chosen.usage, of: providerID)
+      read.insert(providerID)
+    }
+    if !read.isEmpty {
+      clearPassedWindows()
+      watchForResets()
+    }
+    return read
+  }
+
+  func install(_ account: AgentAccount, of agent: AgentId) async {
+    guard case let .notInstalled(recipe) = account.state else { return }
+    await installer.install(account.id, of: agent, by: recipe) {
+      await refreshAccounts(of: agent.rawValue)
+      let found = accountsByProvider[agent.rawValue]?.first { $0.id == account.id }
+      if case .notInstalled? = found?.state { return false }
+      return found != nil
     }
   }
 
-  func choose(account id: String, for provider: AgentId) async {
+  func choose(account id: AgentAccount.ID, for provider: AgentId) async {
     guard let client = registry.client(for: provider), client.account != id else { return }
     let providerID = client.providerID
+    modelsByAccount[accountKey(providerID)] = modelsByProvider[providerID]
     client.choose(account: id)
-    routing.forgetSpent(providerID)
+    if let known = modelsByAccount[accountKey(providerID)] { modelsByProvider[providerID] = known }
     accountsByProvider[providerID] = accountsByProvider[providerID]?.map {
       var account = $0
       account.isChosen = account.id == id
@@ -366,17 +460,16 @@ final class ConversationEngine: ObservableObject {
       seenVersions[providerID] = version
     }
     await loadModels(only: [providerID])
-    await refreshUsage(force: true, of: providerID)
     await refreshAccounts(of: providerID)
   }
 
-  private func refusalKey(_ providerID: String, account: String? = nil) -> String {
+  func accountKey(_ providerID: String, account: AgentAccount.ID? = nil) -> String {
     guard let account = account ?? registry.client(forProviderID: providerID)?.account else { return providerID }
-    return "\(providerID)/\(account)"
+    return "\(providerID)/\(account.rawValue)"
   }
 
-  private func refusalKey(_ providerID: String, session: String) -> String {
-    refusalKey(providerID, account: registry.client(forProviderID: providerID)?.account(of: session))
+  func accountKey(_ providerID: String, session: String) -> String {
+    accountKey(providerID, account: registry.client(forProviderID: providerID)?.account(of: session))
   }
 
   private func asRefused(_ usage: AgentUsage, under key: String) -> AgentUsage {
@@ -532,15 +625,15 @@ final class ConversationEngine: ObservableObject {
     }
     if case let .sessionFailed(sessionID, failure) = envelope.event, var hit = failure.rateLimit {
       if hit.usesUpPlan == true, let providerID = envelope.providerID {
-        let key = refusalKey(providerID, session: sessionID)
+        let key = accountKey(providerID, session: sessionID)
         setPlanRefusal(PlanRefusal(at: Date()), under: key)
-        if key == refusalKey(providerID), let usage = usageByProvider[providerID] {
+        if key == accountKey(providerID), let usage = usageByProvider[providerID] {
           usageByProvider[providerID] = asRefused(usage, under: key)
         }
       }
       if hit.resetsAt == nil, let providerID = envelope.providerID,
-         refusalKey(providerID, session: sessionID) == refusalKey(providerID) {
-        hit.resetsAt = usageByProvider[providerID]?.windows
+         let failed = store.conversation(remoteSessionID: sessionID, providerID: providerID) {
+        hit.resetsAt = usage(for: failed.id)?.windows
           .filter { $0.severity == .exhausted }.compactMap(\.resetsAt).max()
         var filled = failure
         filled.rateLimit = hit
@@ -569,7 +662,7 @@ final class ConversationEngine: ObservableObject {
       if notes[conversation.id] != nil { notes[conversation.id] = nil }
       if state == .idle { nameIfDue(conversation.id) }
       usageStale.insert(conversation.providerID)
-      let key = refusalKey(conversation.providerID, session: sessionID)
+      let key = accountKey(conversation.providerID, session: sessionID)
       if state == .idle, planRefusals[key]?.isOver(after: store.transcript(id: conversation.id).messages) == true {
         setPlanRefusal(nil, under: key)
         let providerID = conversation.providerID

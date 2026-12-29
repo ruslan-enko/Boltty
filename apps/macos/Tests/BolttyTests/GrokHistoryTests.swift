@@ -686,10 +686,10 @@ final class GrokAccountsTests: XCTestCase {
 
   override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
 
-  private func grok(_ defaults: UserDefaults, isUnified: Bool = true) -> GrokAccounts {
+  private func grok(_ defaults: UserDefaults, isUnified: Bool = true, isSignedIn: Bool = true) -> GrokAccounts {
     GrokAccounts(
       cursor: cursor, xai: xai, defaults: defaults, sessionsRoot: root,
-      commandIsUnified: { isUnified }, update: {})
+      cursorIsSignedIn: { isSignedIn }, commandIsUnified: { isUnified }, update: {})
   }
 
   func testAChatStaysWithTheAccountItBeganOn() async throws {
@@ -720,8 +720,56 @@ final class GrokAccountsTests: XCTestCase {
     xai.availability = .notInstalled
     let accounts = await grok(defaults).accounts()
     XCTAssertEqual(accounts.map(\.id), [GrokAccounts.xai, GrokAccounts.cursor])
-    XCTAssertEqual(accounts.map(\.state), [.notInstalled, .ready])
+    XCTAssertEqual(accounts.map(\.state), [.notInstalled(GrokXAI.recipe), .ready])
     XCTAssertEqual(accounts.map(\.isChosen), [false, true])
+  }
+
+  func testOwnersAreReadOnceSoALaterRecordChangesNothing() async throws {
+    let recorded = root.appendingPathComponent("%2Ftmp/recorded")
+    try FileManager.default.createDirectory(at: recorded, withIntermediateDirectories: true)
+    let grok = grok(isolatedDefaults())
+    _ = await grok.probe()
+    try FileManager.default.removeItem(at: recorded)
+    XCTAssertEqual(grok.account(of: "recorded"), GrokAccounts.xai)
+    XCTAssertEqual(grok.account(of: "another"), GrokAccounts.cursor)
+  }
+
+  func testASignedOutCursorSaysSoUnlessItAnswers() async {
+    let signedOut = grok(isolatedDefaults(), isSignedIn: false)
+    var accounts = await signedOut.accounts()
+    XCTAssertEqual(accounts.last?.state, .signedOut(command: "grok login"))
+    cursor.usage = AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 10)])
+    accounts = await signedOut.accounts()
+    XCTAssertEqual(accounts.last?.state, .ready, "it answers for its plan, so someone is signed in")
+  }
+
+  @MainActor
+  func testAChatKeepsItsOwnAccountsModelsLimitsAndRefusals() async throws {
+    func option(_ id: String) -> AgentModelOption {
+      AgentModelOption(selection: ModelSelection(providerID: "grok", modelID: id), isDefault: true)
+    }
+    (cursor.models, xai.models) = ([option("cursor-model")], [option("xai-model")])
+    for client in [cursor, xai] { client.capabilities.formUnion([.modelSelection, .usageLimits]) }
+    let reset = Date().addingTimeInterval(86_400)
+    cursor.usage = AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 10, resetsAt: reset)])
+    xai.usage = AgentUsage(windows: [AgentUsageWindow(kind: .weekly, usedPercent: 60, resetsAt: reset)])
+    let store = ConversationStore(persistence: ConversationPersistence(root: root.appendingPathComponent("store")))
+    let engine = ConversationEngine(store: store, client: grok(isolatedDefaults()))
+    await engine.refreshAvailability()
+    let chat = store.createConversation(workingDirectory: NSHomeDirectory(), providerID: "grok").id
+    await engine.send(text: "hi", in: chat)
+    XCTAssertEqual(cursor.sentMessages.count, 1)
+
+    await engine.choose(account: GrokAccounts.xai, for: .grok)
+    XCTAssertEqual(engine.modelsByProvider["grok"]?.map(\.selection.modelID), ["xai-model"])
+    XCTAssertEqual(engine.models(for: chat).map(\.selection.modelID), ["cursor-model"])
+    XCTAssertEqual(engine.usageByProvider["grok"]?.pressing?.usedPercent, 60)
+    XCTAssertEqual(engine.usage(for: chat)?.pressing?.usedPercent, 10)
+
+    engine.routing.markSpent("grok", in: chat, until: nil)
+    XCTAssertFalse(engine.routing.isSpent("grok"), "Cursor's refusal says nothing of xAI")
+    await engine.choose(account: GrokAccounts.cursor, for: .grok)
+    XCTAssertTrue(engine.routing.isSpent("grok"))
   }
 
   func testTheUnifiedGrokIsToldByItsVersion() {
@@ -731,9 +779,9 @@ final class GrokAccountsTests: XCTestCase {
   }
 
   func testTheInstallerGetsAHomeOfItsOwnAndNoFolderToLinkInto() {
-    let recipe = AgentInstaller.grokXAIRecipe
-    XCTAssertEqual(recipe?.environment["HOME"], GrokXAI.root.path)
-    XCTAssertEqual(recipe?.environment["PATH"], "/usr/bin:/bin:/usr/sbin:/sbin")
+    let recipe = GrokXAI.recipe
+    XCTAssertEqual(recipe.environment["HOME"], GrokXAI.root.path)
+    XCTAssertEqual(recipe.environment["PATH"], "/usr/bin:/bin:/usr/sbin:/sbin")
   }
 
   func testTheXAIPlanIsNamed() {

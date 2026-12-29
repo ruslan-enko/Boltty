@@ -86,7 +86,7 @@ final class BolttyAISettingsModel: ObservableObject {
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in self?.objectWillChange.send() }
       .store(in: &cancellables)
-    engine.installer.$grokXAI
+    engine.installer.$accountStates
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in self?.objectWillChange.send() }
       .store(in: &cancellables)
@@ -153,8 +153,8 @@ final class BolttyAISettingsModel: ObservableObject {
       usageReadAt = Date()
     }
     await refreshAgents()
-    await engine.refreshUsage(force: true)
-    await engine.refreshAccounts()
+    let read = await engine.refreshAccounts()
+    await engine.refreshUsage(force: true, besides: read)
   }
 
   func refreshUsageIfStale() async {
@@ -306,14 +306,13 @@ final class BolttyAISettingsModel: ObservableObject {
     Task { await engine.choose(account: account.id, for: agent) }
   }
 
-  var accountInstall: AgentSettingsRow.Install? {
-    AgentInstaller.grokXAIRecipe.map { .init(command: $0.command, state: engine.installer.grokXAI) }
+  func install(of account: AgentAccount) -> AgentSettingsRow.Install? {
+    guard case let .notInstalled(recipe) = account.state else { return nil }
+    return .init(command: recipe.command, state: engine.installer.accountStates[account.id])
   }
 
-  func installAccount(of agent: AgentId) {
-    Task { [engine] in
-      await engine.installer.installGrokXAI { await engine.refreshAccounts(of: agent.rawValue) }
-    }
+  func install(_ account: AgentAccount, of agent: AgentId) {
+    Task { [engine] in await engine.install(account, of: agent) }
   }
 
   func setEnabled(_ enabled: Bool, for agent: AgentId) {

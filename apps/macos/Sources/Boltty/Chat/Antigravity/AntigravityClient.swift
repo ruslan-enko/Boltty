@@ -21,7 +21,7 @@ enum AntigravityClient {
       let version = answer.output.trimmingCharacters(in: .whitespacesAndNewlines)
         .components(separatedBy: .newlines).first, !version.isEmpty
     else {
-      return .unavailable("`agy` is installed but did not answer `--version`.")
+      return .unavailable(AgentAvailability.silent(AgentId.antigravity.displayName))
     }
     return .available(version: version)
   }

@@ -9,6 +9,7 @@ final class ChatWorkspaceCoordinator {
   let automations: AutomationStore
   var onRunAutomationNow: ((UUID) -> Void)?
   var settled: Set<UUID> = []
+  var readByTick: Set<UUID> = []
   private(set) lazy var outbox = makeOutbox()
   private(set) lazy var groups = GroupChats(
     store: store, engine: engine, outbox: outbox,
@@ -41,6 +42,7 @@ final class ChatWorkspaceCoordinator {
     knownIDs = Set(store.conversations.map(\.id))
     engine.onStopRequested = { [unowned self] id in attention.stopRequested(id) }
     groups.onNews = { [unowned self] id, event, member in tell(event, of: id, by: member) }
+    store.standing = { [automations] in Set(automations.automations.compactMap(\.standing)) }
     observe()
     watchResumes()
   }
@@ -112,7 +114,7 @@ final class ChatWorkspaceCoordinator {
 
   func usageGlanceRow(for agent: AgentId) -> UsageGlanceRow {
     if engine.registry.installation(for: agent)?.availability.isSignedOut == true {
-      return UsageGlanceRow(agent: agent, content: .signedOut(command: agent.signInCommand ?? agent.program))
+      return UsageGlanceRow(agent: agent, content: .signedOut(command: engine.registry.client(for: agent)?.signInCommand ?? agent.program))
     }
     if let usage = engine.usageByProvider[agent.rawValue], !usage.windows.isEmpty || !usage.notes.isEmpty {
       return UsageGlanceRow(

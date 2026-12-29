@@ -129,6 +129,12 @@ enum GrokChatHistoryTranscript {
     return nil
   }
 
+  static func sessionIDs(in root: URL) -> Set<String> {
+    let files = FileManager.default
+    let places = (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+    return Set(places.flatMap { (try? files.contentsOfDirectory(atPath: $0.path)) ?? [] })
+  }
+
   static func recordedName(
     sessionID: String, in root: URL = defaultRoot, host: URL = GrokSessionRecord.defaultRoot
   ) -> String? {
