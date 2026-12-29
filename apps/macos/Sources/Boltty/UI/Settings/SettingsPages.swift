@@ -1307,7 +1307,10 @@ struct VoicePicker: View {
           VoiceSwatch(id: voice.id)
             .overlay {
               if playing {
-                BolttyIconView(icon: .stop, size: 16).foregroundStyle(.white)
+                BolttyIconView(icon: .stop, size: 16)
+                  .foregroundStyle(.white)
+                  .frame(width: 28, height: 28)
+                  .background(Circle().fill(.black.opacity(0.45)))
               }
             }
         }
