@@ -2,7 +2,7 @@
 
 What changed from release to release. The newest is at the top.
 
-## Unreleased
+## 0.30.0
 
 - The faces glow: a full colour at the top runs to a light foot, and the edge is soft. Fluffy is in the
   same light.
