@@ -21,7 +21,8 @@ extension ChatWorkspaceCoordinator {
   }
 
   private func isOnActive(_ automation: Automation) -> Bool {
-    guard let chat = automation.lastRun?.conversationID.flatMap({ store.conversation(id: $0) }) else { return false }
+    guard let chat = automation.lastRun?.conversationID.flatMap({ store.conversation(id: $0) }).map(store.asListed)
+    else { return false }
     let isDone = automation.tickedAt != nil
     return isDone || automation.standing != nil || chat.hasUnread || chat.lastKnownState.blocksSending
   }
@@ -29,7 +30,7 @@ extension ChatWorkspaceCoordinator {
   func toDoReturns(_ chat: UUID, now: Date) -> Date? { automation(forChat: chat)?.next(after: now) }
 
   func tick(chat id: UUID, _ isTicked: Bool) {
-    guard !store.isReadOnly, let chat = store.conversation(id: id) else { return }
+    guard !store.isReadOnly, let chat = store.conversation(id: id).map(store.asListed) else { return }
     guard !chat.lastKnownState.blocksSending else {
       if isTicked { settled.insert(id) } else { settled.remove(id) }
       return store.objectWillChange.send()

@@ -50,7 +50,7 @@ struct ChatTimeline {
   func items(openTurns: Set<String> = []) -> [PaletteTranscriptItem] {
     if let body { return [.message(body, folded: false)] }
     return PaletteTranscript.items(
-      for: drawn, isBusy: holdsTurn, openTurns: openTurns, agent: preview.agent.rawValue)
+      for: drawn, isBusy: holdsTurn, openTurns: openTurns, agent: preview.agent.rawValue, room: preview.group)
   }
 
   func turns(mentioning query: String) -> Set<String> {
@@ -79,7 +79,8 @@ struct ChatTimeline {
   }
 
   func changes(in items: [PaletteTranscriptItem], undoes: Bool) -> [String: TurnChanges] {
-    var changes = TurnChanges.byRow(items: items, messages: drawn, isBusy: preview.isBusy)
+    var changes = TurnChanges.byRow(
+      items: items, messages: drawn, isBusy: preview.isBusy, live: preview.group?.live)
     guard undoes, !preview.isBusy, preview.question == nil,
           let last = drawn.last(where: { $0.role == .user }),
           last.carriedFrom == nil, !last.id.hasPrefix("pending-"),
@@ -136,14 +137,23 @@ struct ChatTimeline {
     return answered
   }
 
-  nonisolated static func copyOffers(in items: [PaletteTranscriptItem], isBusy: Bool) -> Set<String> {
+  nonisolated static func copyOffers(
+    in items: [PaletteTranscriptItem], isBusy: Bool, live: Set<String>? = nil
+  ) -> Set<String> {
+    var request: String?
     let messages = items.compactMap { item -> ConversationMessage? in
       if case let .message(message, _) = item { return message }
       return nil
     }
     var offers = Set<String>()
-    for (index, message) in messages.enumerated()
-    where message.role == .agent && message.completedAt != nil && !message.copyableText.isEmpty {
+    for (index, message) in messages.enumerated() {
+      if message.role == .user { request = message.id }
+      guard message.role == .agent, message.completedAt != nil, !message.copyableText.isEmpty else { continue }
+      if let live {
+        let isLast = index + 1 == messages.count || messages[index + 1].role == .user
+        if isLast, request.map(live.contains) != true { offers.insert(message.id) }
+        continue
+      }
       let next = index + 1 < messages.count ? messages[index + 1] : nil
       if next?.role == .user || (next == nil && !isBusy) { offers.insert(message.id) }
     }

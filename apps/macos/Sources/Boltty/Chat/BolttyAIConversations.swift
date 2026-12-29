@@ -12,6 +12,7 @@ struct ChatOffers: Equatable {
   var deletes = false
   var compacts = false
   var movesFolder = false
+  var members = GroupMembers()
 }
 
 @MainActor
@@ -38,6 +39,16 @@ protocol BolttyAIConversations: AnyObject {
   ) -> UUID?
 
   func launchableProviderIDs() -> [String]
+
+  @discardableResult
+  func setMember(_ agent: AgentId, _ isIn: Bool, in id: UUID) -> Bool
+  func openGroup(workingDirectory: String) -> UUID?
+  func letGoOfUntouchedGroup(_ id: UUID)
+  func toggleMember(_ agent: AgentId, in id: UUID) -> Bool
+  func stopMember(_ agent: AgentId, in id: UUID)
+  /// Gives the ones named with @ their errands. False when nobody is named: the words are the chat's.
+  func giveErrands(
+    _ prompt: String, words: String, pictures: [ConversationAttachment], steering: Bool, in id: UUID) -> Bool
 
   func listedProviderIDs() -> [String]
 
@@ -160,12 +171,38 @@ extension BolttyAIConversations {
 }
 
 extension ChatWorkspaceCoordinator: BolttyAIConversations {
+  func setMember(_ agent: AgentId, _ isIn: Bool, in id: UUID) -> Bool {
+    isIn ? groups.add(agent.rawValue, to: id) : groups.remove(agent.rawValue, from: id)
+  }
+
+  func openGroup(workingDirectory: String) -> UUID? { groups.open(workingDirectory: workingDirectory) }
+  func letGoOfUntouchedGroup(_ id: UUID) { groups.letGoIfUntouched(id) }
+  func toggleMember(_ agent: AgentId, in id: UUID) -> Bool { groups.toggle(agent.rawValue, in: id) }
+  func stopMember(_ agent: AgentId, in id: UUID) { groups.stop(member: agent.rawValue, in: id) }
+
+  func giveErrands(
+    _ prompt: String, words: String, pictures: [ConversationAttachment], steering: Bool, in id: UUID
+  ) -> Bool {
+    let around = prompt.range(of: words).map { (before: prompt[..<$0.lowerBound], after: prompt[$0.upperBound...]) }
+    let errands = groups.errands(in: around == nil ? prompt : words, for: id).map { errand in
+      var errand = errand
+      if let around { errand.words = around.before + errand.words + around.after }
+      return errand
+    }
+    guard !errands.isEmpty else { return false }
+    return steering ? groups.steer(errands, pictures: pictures, in: id) : groups.give(errands, pictures: pictures, in: id)
+  }
+
   func offers(_ id: UUID) -> ChatOffers {
     guard store.conversation(id: id) != nil else { return ChatOffers() }
     return ChatOffers(
       forks: canFork(id), forkAgents: forkAgents(for: id), checkers: checkers(for: id), branches: engine.canBranch(id),
       steers: canSteer(id), isPinned: isPinned(id), pins: canPin(id), deletes: true,
-      compacts: canCompact(id), movesFolder: canChangeWorkingDirectory(of: id))
+      compacts: canCompact(id), movesFolder: canChangeWorkingDirectory(of: id),
+      members: GroupMembers(
+        with: groups.members(of: id).dropFirst().compactMap(AgentId.init(rawValue:)),
+        addable: groups.addable(to: id).compactMap(AgentId.init(rawValue:)),
+        isAtWork: groups.group(id)?.isAtWork == true))
   }
 
   var conversationsChanged: AnyPublisher<Void, Never> {
@@ -185,11 +222,11 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   func switcherItems() -> [BolttyAISessionItem] {
     BolttyAISessionList.items(
       conversations: store.orderedConversations,
-      transcripts: store.transcripts,
+      transcripts: transcripts,
       damagedIDs: store.damagedConversationIDs,
       selectedID: store.selectedConversationID,
       toDos: toDoMarks
-    )
+    ).compactMap { groups.group($0.id) == nil ? $0 : groups.isUntouched($0.id) ? nil : $0.gathering(groups.crowd(of: $0.id)) }
   }
 
   func isPinned(_ id: UUID) -> Bool { store.conversation(id: id)?.pinnedAt != nil }
@@ -230,12 +267,16 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       title: ChatTitle.forRow(conversation, transcript: transcript), agent: agent, messages: WorkCheckVerdict.without(transcript.messages))
   }
 
-  func sessionTranscripts() -> [UUID: ConversationTranscript] {
-    store.transcripts
-  }
+  func sessionTranscripts() -> [UUID: ConversationTranscript] { transcripts }
 
   func transcriptForSearch(_ id: UUID) -> ConversationTranscript? {
-    store.transcript(id: id)
+    groups.transcript(of: id) ?? store.transcript(id: id)
+  }
+
+  private var transcripts: [UUID: ConversationTranscript] {
+    var transcripts = store.transcripts
+    for group in groups.groups where transcripts[group.id] != nil { transcripts[group.id] = groups.transcript(of: group.id) ?? transcripts[group.id] }
+    return transcripts
   }
 
   func earlierRequests() -> [String] { store.sentRequests }
@@ -254,6 +295,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   func saveDraft(_ draft: PromptDraft, for id: UUID) { store.setPanelDraft(draft, for: id) }
 
   func stopConversation(id: UUID) async {
+    groups.stop(id)
     outbox.stop(id)
     await engine.stop(conversationID: id)
   }
@@ -476,15 +518,16 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   func preview(for id: UUID) -> BolttyAISessionPreview? {
     guard let conversation = store.conversation(id: id) else { return nil }
     let transcript = store.transcript(id: id)
-    let lastAgentText = transcript.messages
-      .last { $0.role == .agent && !$0.plainText.isEmpty }?
-      .plainText
     let pending = outbox.pending(id)
     let capabilities = engine.registry.capabilities(forProviderID: conversation.providerID)
     var messages = transcript.messages
-    if let pending, messages.count == pending.messageCount {
+    if let pending, messages.count == pending.messageCount, !GroupProtocol.isJob(pending.text) {
       messages.append(ConversationMessage(id: "pending-\(id)", role: .user, createdAt: pending.sentAt, parts: [.text(TextPart(id: "prompt", kind: .text, text: pending.text))]))
     }
+    if conversation.groupID != nil { messages = groups.shown(messages, in: id) }
+    let lastAgentText = messages.last { $0.role == .agent && !$0.plainText.isEmpty }?.plainText
+    let room = conversation.groupID == nil ? nil : groups.room(of: id, messages: messages)
+    let broken = groups.group(id)?.brokenJob
     messages = LiftedRequests.lift(messages, files: conversation.sentFiles, in: id)
     if conversation.isAskBoltty { messages = Self.withAnswers(messages) }
     if conversation.check != nil { messages = WorkCheckVerdict.without(messages) }
@@ -496,48 +539,55 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       id: conversation.id,
       title: conversation.title,
       agent: AgentId(rawValue: conversation.providerID) ?? .custom,
-      state: pending != nil && conversation.lastKnownState != .waiting ? .running : conversation.lastKnownState.reportedState,
+      state: pending != nil && conversation.lastKnownState != .waiting ? .running : store.asListed(conversation).lastKnownState.reportedState,
       body: lastAgentText ?? store.subtitle(for: id),
       question: (transcript.openInteraction
         ?? (pending != nil || conversation.lastKnownState.blocksSending ? nil : transcript.lateQuestion))
-        .flatMap { cards.card(for: $0, in: id) },
+        .flatMap { cards.card(for: $0, in: id) } ?? helpersCard(in: id),
       messages: messages,
-      canStop: pending != nil
+      canStop: pending != nil || groups.group(id)?.isAtWork == true
         || (conversation.remoteSessionID != nil && capabilities.canEndTurn),
       stopIsAbrupt: capabilities.endingTurnIsAbrupt,
       canSteer: pending == nil && engine.canSteer(id),
       modelChip: modelChip(for: conversation),
-      notice: engine.notices[id]?.text,
+      notice: engine.notices[id]?.text ?? broken?.why,
       folderIsGone: engine.notices[id]?.folderIsGone == true,
-      cutOffByQuit: pending == nil && conversation.lastKnownState == .interrupted,
+      cutOffByQuit: pending == nil && (conversation.lastKnownState == .interrupted || broken?.state == .interrupted),
       canChooseFolder: canChangeWorkingDirectory(of: id),
       handOverNote: outbox.handOver(id)?.sentence,
-      retryPrompt: outbox.failedPrompt(id)
+      retryPrompt: groups.retry(broken) ?? outbox.failedPrompt(id)
         ?? (pending == nil && !conversation.draft.isEmpty ? conversation.draft : nil)
         ?? requestToRetryOnAnotherModel(in: id),
       queuedPrompt: outbox.queuedPrompt(id),
-      canFork: canFork(id),
-      forkAgents: forkAgents(for: id),
-      nextAgent: conversation.lastKnownState == .rateLimited || conversation.lastKnownState == .failed
+      canFork: room == nil && canFork(id),
+      forkAgents: room == nil ? forkAgents(for: id) : [],
+      nextAgent: room == nil && conversation.lastKnownState == .rateLimited || conversation.lastKnownState == .failed
         ? routing.nextWithPlanLeft(among: forkAgents(for: id).map(\.rawValue)).flatMap(AgentId.init(rawValue:))
         : nil,
-      canResume: !conversation.isAskBoltty,
+      canResume: !conversation.isAskBoltty && broken == nil,
       resumesAt: conversation.resumesAt,
-      limitWindow: conversation.lastKnownState == .rateLimited
+      limitWindow: conversation.lastKnownState == .rateLimited || broken != nil
         ? AgentUsageWindow.length(
-          resettingAt: transcript.messages.last { $0.failure != nil }?.failure?.rateLimit?.resetsAt,
-          in: usage(providerID: conversation.providerID)?.windows ?? [])
+          resettingAt: messages.last { $0.failure != nil }?.failure?.rateLimit?.resetsAt,
+          in: usage(providerID: broken?.to ?? conversation.providerID)?.windows ?? [])
         : nil,
       repetition: repetition(of: id),
-      canUndo: engine.canUndoChanges(id),
-      canBranch: engine.canBranch(id),
+      canUndo: room == nil && engine.canUndoChanges(id) && groups.group(id)?.helpers.isEmpty != false,
+      canBranch: room == nil && engine.canBranch(id),
       folder: conversation.workingDirectory,
       note: engine.notes[id],
       backgroundWork: engine.backgroundWork[id] ?? [],
       canStopBackgroundWork: engine.canStopBackgroundWork(id),
-      checkers: checkers(for: id),
-      check: checkReport(of: id)
+      checkers: room == nil ? checkers(for: id) : [],
+      check: checkReport(of: id),
+      group: room
     )
+  }
+
+  private func helpersCard(in id: UUID) -> AgentQuestion? {
+    groups.asking(in: id).lazy.compactMap { [store, cards] helper in
+      store.transcript(id: helper).openInteraction.flatMap { cards.card(for: $0, in: helper) }
+    }.first
   }
 
   func previewUndo(_ id: UUID, from questionID: String) async -> Result<FileUndo, Error> {

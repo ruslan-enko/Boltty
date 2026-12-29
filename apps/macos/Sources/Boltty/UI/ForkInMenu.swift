@@ -52,9 +52,27 @@ enum ForkInMenu {
     return menu
   }
 
-  static func face(of agent: AgentId) -> NSImage? {
-    guard let face = MascotSnapshotCache.image(MascotLook.face(for: agent), size: faceSide, scale: 2)
+  static let membersTitle = String(localized: "Add Agent")
+
+  static func members(_ members: GroupMembers, set: @escaping (AgentId, Bool) -> Void) -> NSMenuItem? {
+    guard !members.with.isEmpty || !members.addable.isEmpty else { return nil }
+    let item = NSMenuItem(title: membersTitle, action: nil, keyEquivalent: "")
+    let menu = NSMenu(title: membersTitle)
+    menu.autoenablesItems = false
+    for (agent, isIn) in members.with.map({ ($0, true) }) + members.addable.map({ ($0, false) }) {
+      let row = WorkingDirectoryMenuItem(title: agent.shortDisplayName) { set(agent, !isIn) }
+      row.image = face(of: agent)
+      row.state = isIn ? .on : .off
+      row.isEnabled = !isIn || !members.isAtWork
+      menu.addItem(row)
+    }
+    item.submenu = menu
+    return item
+  }
+
+  static func face(of agent: AgentId, side: CGFloat = faceSide) -> NSImage? {
+    guard let face = MascotSnapshotCache.image(MascotLook.face(for: agent), size: side, scale: 2)
     else { return nil }
-    return NSImage(cgImage: face, size: NSSize(width: faceSide, height: faceSide))
+    return NSImage(cgImage: face, size: NSSize(width: side, height: side))
   }
 }

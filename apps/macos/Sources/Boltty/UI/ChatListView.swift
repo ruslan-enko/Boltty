@@ -17,6 +17,7 @@ enum ChatListEvent {
   case endedWriting
   case closed
   case newChat(folder: String?)
+  case newGroup
   case openSettings
 }
 
@@ -94,6 +95,7 @@ final class ChatListView: NSView {
   private var rowViews: [UUID: BolttyAISessionRowView] = [:]
   private var headers: [String: AgentHistorySectionHeaderView] = [:]
   private var nowCards: [UUID: HistoryNowCardView] = [:]
+  private var groupRows: [UUID: HistoryGroupRowView] = [:]
   private var automationViews: [UUID: HistoryAutomationRowView] = [:]
   private(set) var editor: HistoryToDoEditor?
   private var unfinished: ToDoDraft?
@@ -227,7 +229,16 @@ final class ChatListView: NSView {
   }
 
   @objc private func newChatPressed() {
-    if !beginToDo() { onEvent?(.newChat(folder: nil)) }
+    if !beginToDo(), !newGroup() { onEvent?(.newChat(folder: nil)) }
+  }
+
+  var isOnGroups: Bool { showsPages && !showsInstallHints && picker.page == .groups }
+  var canStartGroup: Bool { canStartChat && picker.listed.count > 1 }
+
+  func newGroup() -> Bool {
+    guard isOnGroups else { return false }
+    if canStartGroup { onEvent?(.newGroup) } else { NSSound.beep() }
+    return true
   }
   @objc private func settingsPressed() { onEvent?(.openSettings) }
 
@@ -278,6 +289,7 @@ final class ChatListView: NSView {
     setOverlap(visible ? AgentPaletteMetrics.historyTabOverlap : 0)
     scrollTop.constant = visible ? -overlap : -HistoryListMetrics.stripAreaHeight
     if visible {
+      pages.offered = picker.pages
       pages.apply(page: picker.page, reading: pagesReading, animated: true)
     }
   }
@@ -326,6 +338,7 @@ final class ChatListView: NSView {
     }
     for (id, header) in headers { header.isChosen = picker.selectedFolder == id }
     for (id, card) in nowCards { card.isChosen = picker.selectedID == id && !picker.isFirstChoice }
+    for row in groupRows.values { row.isChosen = isLit(row.item) }
     for (id, view) in automationViews { view.setChosen(picker.selectedStop == .automation(id), animated: animated) }
     for (id, row) in suggestionRows { row.setChosen(picker.selectedStop == .suggestion(id), animated: animated) }
   }
@@ -361,6 +374,7 @@ final class ChatListView: NSView {
     for row in rowViews.values where row.window != nil { row.tick() }
     for header in headers.values where header.window != nil { header.tick() }
     for card in nowCards.values where card.window != nil { card.tick() }
+    for row in groupRows.values where row.window != nil { row.tick() }
     for view in automationViews.values where view.window != nil { view.tick() }
     if showsPages { pages.tick() }
   }
@@ -370,16 +384,19 @@ final class ChatListView: NSView {
     syncClock()
   }
 
-  var addsToDos: Bool { showsPages && !showsInstallHints && picker.page != .chats }
+  var addsToDos: Bool { showsPages && !showsInstallHints && (picker.page == .active || picker.page == .upNext) }
 
   private func syncNewChat() {
     let button = newChatButton.button
-    let isOn = canStartChat || addsToDos
+    let isOn = isOnGroups ? canStartGroup : canStartChat || addsToDos
     button.isEnabled = isOn
-    button.toolTip = addsToDos ? HistoryToDoEditor.placeholder : String(localized: "New Chat")
+    button.toolTip = addsToDos ? HistoryToDoEditor.placeholder
+      : isOnGroups ? Self.newGroupTitle : String(localized: "New Chat")
     button.setAccessibilityLabel(button.toolTip)
     button.helpShortcut = isOn ? PanelChord.newChat.display : nil
   }
+
+  static let newGroupTitle = String(localized: "New Group")
 
   func syncLimits() {
     limits.apply(HistoryLimit.shown(among: picker.listed, usage: reads.usage))
@@ -393,6 +410,7 @@ final class ChatListView: NSView {
     rowViews = [:]
     headers = [:]
     nowCards = [:]
+    groupRows = [:]
     automationViews = [:]
     suggestionsPage = nil
     restPage = nil
@@ -419,10 +437,12 @@ final class ChatListView: NSView {
 
     let (query, agent) = shown.search
     guard !shownRows.isEmpty || editor != nil || shownSections.contains(where: \.collapsed) else {
-      if shownPage == .active {
-        guard restPage?.agents != picker.listed else { return }
+      if shownPage == .active || shownPage == .groups {
+        guard restPage?.agents != picker.listed || restPage?.page != shownPage else { return }
         discardRows()
-        let page = HistoryRestPage(picker.listed)
+        let page = HistoryRestPage(
+          picker.listed, page: shownPage,
+          start: shownPage == .groups && canStartGroup ? (Self.newGroupTitle, { [weak self] in _ = self?.newGroup() }) : nil)
         restPage = page
         stack.addArrangedSubview(page)
         return
@@ -441,6 +461,10 @@ final class ChatListView: NSView {
     for (id, card) in nowCards where !live.contains(id) {
       card.removeFromSuperview()
       nowCards.removeValue(forKey: id)
+    }
+    for (id, card) in groupRows where !live.contains(id) {
+      card.removeFromSuperview()
+      groupRows.removeValue(forKey: id)
     }
     let liveDays = Set(shownSections.map(\.id))
     for (day, header) in headers where !liveDays.contains(day) {
@@ -461,8 +485,10 @@ final class ChatListView: NSView {
         let question = reads.question(item.id)
         made.append(.nowCard(item, question: question,
                              height: HistoryNowCardView.height(for: question, chat: item.title, width: width)))
+      } else if shownPage == .groups {
+        made.append(.group(item))
       } else {
-        made.append(.row(item, shownPage == .active ? .now : .list))
+        made.append(.row(item, shownPage == .chats ? .list : .now))
       }
     }
     if shownSections.isEmpty {
@@ -653,6 +679,18 @@ final class ChatListView: NSView {
       }
       nowCards[item.id] = card
       return card
+    case .group(let item):
+      let row = groupRows[item.id] ?? HistoryGroupRowView(item: item)
+      groupRows[item.id] = row
+      if row.item != item { row.apply(item) }
+      row.isChosen = isLit(item)
+      row.onOpen = { [weak self] in self?.open(item.id) }
+      row.onHover = { [weak self] in self?.hoverMoved(to: .chat(item.id)) }
+      row.onContextMenu = { [weak self, weak row] event in
+        guard let self, let row else { return }
+        self.onEvent?(.menu(item.id, event, row))
+      }
+      return row
     case .automation(let row, let isTicked):
       let view: HistoryAutomationRowView
       if let existing = automationViews[row.id] {
@@ -679,6 +717,10 @@ final class ChatListView: NSView {
     case .editor:
       return editor ?? NSView()
     }
+  }
+
+  private func isLit(_ group: BolttyAISessionItem) -> Bool {
+    picker.selectedID == group.id && !(group.isOnCard && picker.isFirstChoice)
   }
 
   private func beside(_ item: BolttyAISessionItem, style: BolttyAISessionRowView.Style) -> BolttyAISessionRowView.Beside {
@@ -880,7 +922,7 @@ final class ChatListView: NSView {
   var chosenView: NSView? {
     switch picker.selectedStop {
     case nil: nil
-    case .chat(let id): nowCards[id] ?? rowViews[id]
+    case .chat(let id): nowCards[id] ?? groupRows[id] ?? rowViews[id]
     case .folder(let id): headers[id]
     case .automation(let id): automationViews[id]
     case .suggestion(let id): suggestionRows.first { $0.0 == id }?.1
@@ -1013,6 +1055,7 @@ private enum ChatListLine {
   case heading(AgentHistory.Section, followsRows: Bool)
   case row(BolttyAISessionItem, BolttyAISessionRowView.Style)
   case nowCard(BolttyAISessionItem, question: AgentQuestion?, height: CGFloat)
+  case group(BolttyAISessionItem)
   case automation(AutomationListRow, isTicked: Bool)
   case editor(height: CGFloat)
 
@@ -1028,6 +1071,8 @@ private enum ChatListLine {
         id: style == .list ? AnyHashable(item.id) : "now.\(item.id.uuidString)", height: BolttyAISessionRowView.height(style))
     case .nowCard(let item, _, let height):
       ResultsListView.Line(id: "card.\(item.id.uuidString)", height: height)
+    case .group(let item):
+      ResultsListView.Line(id: "group.\(item.id.uuidString)", height: HistoryGroupRowView.height(of: item))
     case .automation(let row, _):
       ResultsListView.Line(id: "automation.\(row.id.uuidString)", height: HistoryListMetrics.ringRowHeight)
     case .editor(let height):

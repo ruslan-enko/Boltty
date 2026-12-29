@@ -117,6 +117,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `Chat/NewChatRouting.swift` (the order, who is spent, who takes the next; the panel, Settings, Ask Boltty and automations all ask it), `ChatOutbox` (`AgentHandOver.decide`) |
 | Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort and mode as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyMarks.swift` (the pointer, drawings and step hints on the screen), `UI/AskBolttyDrawingLayer.swift`; the region, from the drag to its one ending (`end(_:)`), with its chat, its frozen screen (`Services/ScreenGrab.swift`), the draft it put aside and the question on its way, is `Chat/AskBoltty/RegionSession.swift`, which hands questions over through one seam, `RegionAsking` |
+| Group chats | who is in one, its parts and tasks: `Models/GroupChat.swift`; who is named with `@` and for what: `Models/GroupMentions.swift`; which part runs when, a pure value: `Models/GroupRun.swift`; the agents' words, the `<task>` tags, what the chat shows of them: `Models/GroupProtocol.swift`; carried out by `Chat/GroupChats.swift`; a part as a step of the chat: `Models/GroupWork.swift`; the messages of all its chats as one stream `Models/GroupTalk.swift`; what the open chat and the list say of its members `Models/GroupRoom.swift`; the members under the title `UI/GroupCrowdView.swift`; a group in the list `UI/GroupListViews.swift` |
 | One agent checking another's work | the request, the verdict and what the chat is told: `Models/WorkCheck.swift`; starting one, sending its findings back: `Chat/ChatWorkspaceCoordinator+Checks.swift`; its card: `UI/PaletteWorkCheckView.swift` |
 | To-dos and automations | `Chat/Automations/` (`Automation`, `AutomationSchedule`, `AutomationStore`, `AutomationScheduler`, `AutomationWords`, the coordinator's `startAutomationRun`; adding, starting and ticking off in `ChatWorkspaceCoordinator+AutomationList.swift`), `UI/RepeatMenu.swift`, `UI/Settings/AutomationsSettings.swift` |
 | Dictation, speech, sounds | `Services/` (`BilingualDictationEngine`, `SpeechOutput`, `InterfaceSounds`), sounds rendered by `scripts/render-sounds.py` |
@@ -203,6 +204,67 @@ tells it to verify each first. The card goes with the next question, since what 
 changed (`WorkCheck.questions`). A check raises no banner while its chat is open, does not count
 as the agent that answered last, and is not handed over: its agent was chosen. One at a time in
 a chat. Checking by itself after every turn is not there: it spends a second plan unasked.
+
+**A group chat is one chat with several agents, and each can have a task of its own** (`GroupChats`). Groups have a
+page of their own in the list (*The chat list*); **+** there, or New Group in ⌘K, opens an empty one at once, with
+every ready agent that has plan left in it, and it is let go if nothing was written (`isUntouched`). **Add Agent** in any chat's menu and
+in ⌘K makes a group of that chat (`ForkInMenu.members`), and so does naming another agent in it with `@`.
+- **`@Name` gives that one agent what follows it** (`GroupMentions`): "@Claude fix the login @Antigravity draw a logo"
+  is two tasks, done at the same time, each agent reading only its own. Words before the first name go to all named;
+  names side by side share their words; words with no name go to everyone, and the lead divides them (below). A
+  second task for a busy agent waits for its first ("Comes next"), ⌘Return steers it. A name chosen from the `@` list
+  after a task starts a line of its own; it stands on a ground in the composer, and the hint says who is asked.
+- **A task given so is a `GroupJob`**, sent straight to that member's chat, the lead's own for the lead: nobody
+  divides it or sums it up. What the others were asked and answered since goes with it, so an agent can be asked
+  about another's work.
+- **It is one stream**: a question with the face of who it is for before its words, then that agent's answer under a
+  line of its face, its name and "worked for 1m 12s", which opens to the steps. No running deck, no plan card, and no face
+  in the header: they would speak for one of several.
+- **The members stand under the title** (`GroupCrowdView`), each with a live face, its name, what it does now, and a
+  badge where it asks (a lock for leave, a question mark for an answer, as on its card: `Member.ask`), is done or failed. At rest they
+  stand close, and draw apart on a spring once one has something to say. A press puts its `@Name` in the composer, or in a new group lets it in or
+  out (two at least stay); its right click gives it a task or stops it alone.
+
+**Underneath, a group is its lead's chat with helpers nobody sees.** The first member leads. Asked with no name, it does the
+job itself, or ends its answer with a `<task>` tag for each part, naming
+who, which files and after what. Boltty hides the tags as it hides `<verdict>`, and gives each part to a
+helper `Conversation` of that agent (`Conversation.groupID`, the lead's chat's id, on the lead too), in the same
+folder. Parts run together unless they share an agent or a file (`GroupProtocol.meet`) or wait for one another; the
+reports go back to the lead once all are over, and it answers or divides again, three rounds at most
+(`GroupRun.mostRounds`). `GroupRun` only decides; `GroupChats` reads the chats' states on every change of the
+store and carries it on, so a lost event stops nothing. What holds:
+- `ConversationStore.orderedConversations` is what every list reads. It leaves helpers out and says a group works
+  or waits while its helpers do (`asListed`), since the lead's own chat is idle meanwhile. Read
+  `store.conversations` only to mean every chat there is, and a chat's state through `asListed`: ticked off by its
+  lead's own state, a group at work was taken for done. Helpers go to the Trash with their group.
+- One group, one voice: a helper that asks calls the person to the group (`GroupChats.speaker`), its end says
+  nothing, and the run's end is told once (`onNews`), not read off the lead's state, but for a turn that ran before
+  there was a group.
+- A helper's permission is always the person's. Its **question goes to the lead first** (`relayQuestions`,
+  `GroupProtocol.question`), one at a time, and rings nobody: the lead answers in `<answer>`, and `<ask-person/>`, a
+  choice that is not among the offered ones, or no tag at all hands it to the person, once (`GroupRun.forPerson`).
+- What the person writes to a helper (`tell`) stands in its report to the lead as `<person-said>`.
+- **A part is a step of the chat** (`GroupWork.step`, a `SubagentRun` with its `agent`), put where its report came
+  (`placed`): so it folds with the turn, opens to its report, and its files are in the turn's card, each with the face
+  of who changed it (`TurnChanges.File.agent`). It holds what the CLI reported as edits: a file written by a shell
+  command is not there, as in any chat.
+- A live face over each part, in an outline that rose round the chosen one with its brief and last steps, stood at the
+  chat's end while a group worked, and was removed: it showed one division of one request, where each agent has its own.
+- A fork of a group is an ordinary chat that keeps `groupID`, so what was said still reads as it did.
+  Undo Changes from Here… is not offered once a helper has worked: it would undo the lead's edits alone.
+- An agent's words never answer a permission: a part, a report and a brief are marked as an agent's, and tags or
+  a `[Boltty:` inside them are broken (`quoted`). A mode that asks nothing (`PermissionMode.asksNothing`) is not
+  taken from Settings into a group: the last rung that asks is.
+- Words sent to the group are dressed on their way out (`ChatOutbox.dress`), so Retry, the queue and a banner's
+  reply all work; the chat shows them bare (`GroupProtocol.shown`). Queued ones wait until the lead's answer has
+  been read (`ChatOutbox.holds`), or the tags in it would be lost.
+- A part whose agent fails before doing anything goes to another member with plan left, and so does the lead's
+  place; one that fails midway is told to the lead, and what waited for it is left out. After a quit nothing starts
+  by itself: the chat says it was cut off, though its lead stood idle, and Retry goes on with the parts
+  (`GroupChats.resume`).
+- Measured, one run each (`.scratch/group-chats/PLAN.md`): slower than Claude Code alone on jobs of 1 to 5 minutes,
+  24% faster on one of 40, with the same tests passing. A light lead matters: OpenCode divided in 18 s, Claude Code
+  in 51.
 
 **Undo Changes from Here…** (a question's right click, where the agent declares
 `.fileUndo`: Claude Code, OpenCode) puts the agent's changes to files back as they
@@ -514,7 +576,7 @@ The loop that must keep working:
   Question (the one stood on, else the last answer), This Chat (the chat's menu, or the chosen row's in the list), Composer
   (Choose Files…, Change Model…, Choose Folder…, Branch…, Dictate, Ask About the Screen…,
   Find in Chat), and
-  Boltty AI (New Chat, New To-Do, Settings…), each with its keys. A row that opens more (Change
+  Boltty AI (New Chat, New Group, New To-Do, Settings…), each with its keys. A row that opens more (Change
   Model…, Repeat, Fork Chat In) opens a page of its own with its own search; Escape or
   Backspace on an empty search goes back a page. The rows are made from the same
   `NSMenu`s the right click and the chips open, so the two never disagree. A chat's own
@@ -588,7 +650,8 @@ The loop that must keep working:
   stays words, drawn as a link. Dropped anywhere on the panel it goes through
   `PasteboardIngest`: the field takes no drags of its own, or a file dropped on
   the words became its path in words.
-- **`@` brings a file** (`ComposerSuggestionPicker`, `ComposerToken`, `FileMention`, `FileMentionSearch`),
+- **`@` brings a file, and in a group an agent** (its members lead the list under In This Group, *A group chat*)
+  (`ComposerSuggestionPicker`, `ComposerToken`, `FileMention`, `FileMentionSearch`),
   the same for every agent, since no CLI offers a search all five share: an `@`
   at the start of a word (never inside one, `me@site.com`) opens a list as wide as
   the composer, standing over it in a chat, else as wide as the shell under it (the
@@ -1124,7 +1187,7 @@ The loop that must keep working:
 
 ### The chat list
 
-- **Three pages: Active · Up Next · Chats**, a to-do list the agents work through (`HistoryPage`, held by `ChatPicker.page`), in one
+- **Four pages: Active · Up Next · Chats · Groups**, a to-do list the agents work through (`HistoryPage`, held by `ChatPicker.page`), in one
   glass capsule centred over the list, the limits' twin (`HistoryPageStripView`, `HistoryPageTab`): 36 high,
   each page a circle of 30, and a lens of brighter glass that opens to the chosen page's name. **A tab
   says what its page has to say** (`HistoryPagesReading`): Active wears a disc in the most urgent
@@ -1136,6 +1199,13 @@ The loop that must keep working:
   **Active** when a chat waits for the person or finished unread, else on Chats
   (`HistoryPage.opening`), and never changes page by itself while open; typing searches Chats
   from any page.
+- **Groups** (`ChatPicker.groups`, `HistoryGroupRowView`): every group reads alike, its name over what one of its agents does
+  now, with the time ("Antigravity: Drawing the second picture 1:10"), or what was last said, and at its end all of its
+  members' faces side by side, whole, each with its own badge, so no count stands there ("1 of 3" said it twice). One at work, asking or not
+  yet read stands on a card (68), one at rest on nothing (60). Pinned ones stand first. A group is not on
+  Chats; Active has it while it is live, and a search finds it from anywhere, there with a cluster of its faces. The page is there only with two listed
+  agents or a group already (`HistoryPage.offered`), and with none it says what a group is over New Group. Faces spread along
+  the foot of a card of 146, one with nothing to do sunk behind its edge, were there and were refused: too large, and it read as cut off.
 - **The colour is the state, the face is who** (`RingTone`, `RingInk`), on the island, on every page
   and in the tabs alike: blue works, orange needs the person (it asks, or its turn stopped at a spent
   limit), green is done (and lines added), red failed, and a neutral ink is a plain measure: a countdown,
@@ -1162,7 +1232,9 @@ The loop that must keep working:
   lock or a question mark for what asks, a check, an exclamation mark, an hourglass (`ChatRing.badge`). **The sign is only for what wants the person**: work and a
   countdown have none, since the ring, the thinking face and the words say them; a sign of what the agent does now (a pencil, a terminal) was there and was removed. A whole ring round a chat that had no plan was there and was refused: nobody could
   tell what it measured. Large (56, on Active and Up Next) the ring is open at the lower right,
-  280°, with the badge of 23 in the gap, and closed where there is none (`RingView.Look.closes`). Small (36, on Chats and folders) it is closed, from twelve o'clock, and has the badge (17) only where
+  280°, with the badge of 23 in the gap, and closed where there is none (`RingView.Look.closes`).
+  A badge on a bare face is placed by `RingBadge.frame(on:side:)` everywhere, its middle on the diagonal and as far along it; the
+  room round its sign is in whole points (`signSide`): at 3.5 AppKit rounded it, and the sign stood a pixel off the middle. Small (36, on Chats and folders) it is closed, from twelve o'clock, and has the badge (17) only where
   there is no ring. A to-do paused by three failures is three red arcs. A state turns into the next: the arc runs on from where it stood
   on a spring, colours cross in Oklab, the badge's icon changes; under Reduce Motion it
   fades. Beads for work with no plan were there and were refused, on light above all: small marks that
@@ -1294,7 +1366,7 @@ The loop that must keep working:
   deletes the chosen chat or to-do while nothing is searched for, and ⌘Z presses Undo Delete while
   it stands. A new page starts at its top.
 - The foot holds two glass discs, apart on purpose (a shared capsule would
-  say they act on one thing): **+** (⌘N) lower right is New To-Do on Active and Up Next, and on Chats New Chat, the first
+  say they act on one thing): **+** (⌘N) lower right is New To-Do on Active and Up Next, New Group on Groups, and on Chats New Chat, the first
   screen on automatic routing, disabled while no agent can take a prompt — and **Settings** (hex nut) lower
   left, 18 from the foot and side (`historyFootDiscInset`). Between them, alone in the middle,
   a glass capsule of the discs' height holds **every listed agent's limit**

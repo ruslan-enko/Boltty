@@ -10,6 +10,7 @@ final class RingBadge: NSView {
   private static let iconShare: CGFloat = 0.66
   private static let countShare: CGFloat = 0.58
   private static let goneScale: CGFloat = 0.6
+  private static let reach: CGFloat = 0.34
 
   private let picture = NSImageView()
   private var shown: (tone: RingTone, sign: Sign)?
@@ -45,10 +46,21 @@ final class RingBadge: NSView {
     if isNew { appear(true, animated: animated) }
   }
 
+  /// On a bare face, its middle on the diagonal and as far along it on every surface.
+  static func frame(on face: CGRect, side: CGFloat) -> CGRect {
+    let away = (face.width * reach).rounded()
+    return CGRect(x: face.midX + away - side / 2, y: face.midY + away - side / 2, width: side, height: side)
+  }
+
+  /// The room round the sign in whole points: AppKit rounds a half away, and the sign then stands off the middle.
+  private static func signSide(in side: CGFloat) -> CGFloat {
+    side - 2 * (side * (1 - iconShare) / 2).rounded()
+  }
+
   private func draw(_ sign: Sign) {
     guard bounds.width > 0 else { return }
     picture.image = switch sign {
-    case let .icon(icon): Self.image(of: icon, side: (bounds.width * Self.iconShare).rounded())
+    case let .icon(icon): Self.image(of: icon, side: Self.signSide(in: bounds.width))
     case let .count(count): Self.image(of: "\(min(count, 99))", side: bounds.width)
     }
   }
@@ -116,6 +128,10 @@ final class ChatRingFaceView: NSView {
 
     /// Its middle stands on the ring's line, at the lower right.
     var badgeMiddle: CGFloat { ring / 2 + (badgesRing ? (ring - line) / 2 : (ring - badge) / 2 + 2) * 0.7071 }
+    var badgeFrame: CGRect {
+      let corner = AgentPaletteMetrics.onPixelGrid(badgeMiddle - badge / 2)
+      return CGRect(x: corner, y: corner, width: badge, height: badge)
+    }
     var size: CGSize {
       let side = max(ring, (badgeMiddle + badge / 2).rounded(.up))
       return CGSize(width: side, height: side)
@@ -132,6 +148,7 @@ final class ChatRingFaceView: NSView {
   private let stage = NSView()
   private let picture = NSImageView()
   private(set) var liveFace: MascotNSView?
+  private var cluster: GroupFacesView?
   private var liveFaceToken = 0
 
   private(set) var agent: AgentId?
@@ -163,8 +180,12 @@ final class ChatRingFaceView: NSView {
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-  func show(_ next: ChatRing?, agent newAgent: AgentId?, isFaint faint: Bool = false, animated: Bool = true) {
+  func show(
+    _ next: ChatRing?, agent newAgent: AgentId?, group members: [GroupRoom.Member] = [], isFaint faint: Bool = false,
+    animated: Bool = true
+  ) {
     let moves = animated && window?.isVisible == true
+    if members.count > 1 { return gather(members, ring: next, animated: moves) }
     let (was, wasMood) = (agent, mood)
     mood = faint ? .sleeping : next?.mood ?? .curious
     if newAgent != agent || mood != wasMood || picture.image == nil {
@@ -186,7 +207,22 @@ final class ChatRingFaceView: NSView {
   }
 
   func tick() {
-    if ring?.beat != nil { draw(animated: true) }
+    if ring?.beat != nil, cluster == nil { draw(animated: true) }
+  }
+
+  private func gather(_ members: [GroupRoom.Member], ring next: ChatRing?, animated: Bool) {
+    ring = next
+    let view = cluster ?? {
+      let made = GroupFacesView()
+      addSubview(made, positioned: .below, relativeTo: badge)
+      cluster = made
+      return made
+    }()
+    ringView.isHidden = true
+    stage.isHidden = true
+    view.show(members)
+    badge.show(next?.badge == nil ? nil : next?.tone, next?.badge.map { .icon($0) }, animated: animated)
+    needsLayout = true
   }
 
   private func draw(animated: Bool) {
@@ -217,14 +253,14 @@ final class ChatRingFaceView: NSView {
     super.layout()
     let box = CGRect(x: 0, y: 0, width: build.ring, height: build.ring)
     if ringView.frame != box { ringView.frame = box }
+    cluster?.frame = box
     let inset = (build.ring - build.stage) / 2, face = box.insetBy(dx: inset, dy: inset)
     if stage.frame != face {
       stage.frame = face
       picture.frame = stage.bounds
       fitFace(animated: false)
     }
-    badge.frame = CGRect(
-      x: build.badgeMiddle - build.badge / 2, y: build.badgeMiddle - build.badge / 2, width: build.badge, height: build.badge)
+    badge.frame = build.badgeFrame
     if let liveFace, liveFace.frame != stage.bounds { liveFace.frame = stage.bounds }
   }
 

@@ -27,6 +27,16 @@ enum HistoryListMetrics {
   static let editorChipsGap: CGFloat = 12
   static let editorChipGap: CGFloat = 6
 
+  static let groupCardHeight: CGFloat = 68
+  static let groupRowHeight: CGFloat = 60
+  static let groupInset: CGFloat = 20
+  static let groupLine: CGFloat = 20
+  static let groupFace: CGFloat = 40
+  static let groupFaceStep: CGFloat = 42
+  static let groupFaceInset: CGFloat = 14
+  static let groupBadge: CGFloat = 18
+  static let groupClockGap: CGFloat = 4
+
   static let cardCorner: CGFloat = 30
   static let cardPaddingX: CGFloat = 16
   static let cardPaddingTop: CGFloat = 16
@@ -104,7 +114,7 @@ final class HistoryNowCardView: NSView {
     layer?.addSublayer(cardLayer)
     chat.textColor = SignalInk.detail
     addSubview(face)
-    face.show(ChatRing.of(item), agent: item.agent, animated: false)
+    face.show(ChatRing.of(item), agent: item.members.first { $0.mood == .asks }?.agent ?? item.agent, animated: false)
     title.font = Self.titleFont
     title.textColor = ink.accent
     title.maximumNumberOfLines = H.questionMaxLines
@@ -342,19 +352,36 @@ final class HistoryRestPage: NSView, FillsResultsViewport {
   private static let dozesOff = 1.2
 
   let agents: [AgentId]
+  let page: HistoryPage
   private let faces: [MascotNSView]
-  private let title = historyLabel(
-    String(localized: "history.now.empty", defaultValue: "Nothing needs you right now",
-           comment: "The Now page with nothing waiting, working or unread"),
-    size: AgentPaletteMetrics.typePrimary, weight: .medium)
+  private let title: NSTextField
+  private let button: GlassPillLabelButton?
+  private let onPress: (() -> Void)?
 
   override var isFlipped: Bool { true }
 
-  init(_ agents: [AgentId]) {
+  init(_ agents: [AgentId], page: HistoryPage = .active, start: (title: String, press: () -> Void)? = nil) {
     self.agents = agents
+    self.page = page
+    onPress = start?.press
+    title = historyLabel(
+      page == .groups
+        ? String(localized: "history.groups.empty", defaultValue: "Several agents in one chat, each with its own task",
+                 comment: "The Groups page with no group yet")
+        : String(localized: "history.now.empty", defaultValue: "Nothing needs you right now",
+                 comment: "The Now page with nothing waiting, working or unread"),
+      size: page == .groups ? AgentPaletteMetrics.typeSecondary : AgentPaletteMetrics.typePrimary, weight: .medium)
+    button = start.map {
+      let made = GlassPillLabelButton(frame: .zero)
+      made.title = $0.title
+      made.cornerRadius = nil
+      made.isPrimary = true
+      return made
+    }
+    let rest = page == .groups ? MascotEmotion.curious : .sleeping
     faces = agents.map { agent in
       let face = MascotNSView(conversationID: UUID(), look: MascotLook.face(for: agent))
-      face.stand(as: .sleeping)
+      face.stand(as: rest)
       face.reduceMotion = MotionPreferences.reduceMotion
       face.setAccessibilityElement(false)
       return face
@@ -368,6 +395,11 @@ final class HistoryRestPage: NSView, FillsResultsViewport {
     title.alignment = .center
     faces.reversed().forEach(addSubview)
     addSubview(title)
+    if let button {
+      button.target = self
+      button.action = #selector(pressed)
+      addSubview(button)
+    }
     addTrackingArea(NSTrackingArea(
       rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
   }
@@ -380,20 +412,27 @@ final class HistoryRestPage: NSView, FillsResultsViewport {
     let count = CGFloat(faces.count)
     let side = min(H.restFace, (H.restFaces / (1 + max(0, count - 1) * H.restLean)).rounded())
     let words = ceil(title.intrinsicContentSize.height)
-    let top = max(0, ((bounds.height - side - H.restTitleGap - words) / 2).rounded())
+    let press = button?.intrinsicContentSize ?? .zero
+    let foot = button == nil ? 0 : H.restTitleGap + press.height
+    let top = max(0, ((bounds.height - side - H.restTitleGap - words - foot) / 2).rounded())
     let wide = side * (1 + max(0, count - 1) * H.restLean)
     for (index, face) in faces.enumerated() {
       face.frame = NSRect(
         x: ((bounds.width - wide) / 2 + CGFloat(index) * side * H.restLean).rounded(), y: top, width: side, height: side)
     }
     title.frame = NSRect(x: 0, y: top + side + H.restTitleGap, width: bounds.width, height: words)
+    button?.frame = NSRect(
+      x: ((bounds.width - press.width) / 2).rounded(), y: title.frame.maxY + H.restTitleGap, width: press.width, height: press.height)
   }
+
+  @objc private func pressed() { onPress?() }
 
   override func mouseMoved(with event: NSEvent) { look(at: convert(event.locationInWindow, from: nil)) }
   override func mouseEntered(with event: NSEvent) { look(at: convert(event.locationInWindow, from: nil)) }
   override func mouseExited(with event: NSEvent) { look(at: nil) }
 
   private func look(at point: NSPoint?) {
+    guard page == .active else { return }
     let woken = point.flatMap { point in faces.first { $0.frame.insetBy(dx: $0.frame.width * 0.12, dy: 0).contains(point) } }
     for face in faces {
       if face === woken {

@@ -2296,6 +2296,12 @@ final class TurnChangesTests: XCTestCase {
       parts: parts + (words.map { [.text(TextPart(id: id + "w", kind: .text, text: $0))] } ?? []))
   }
 
+  func testATypeScriptFileIsAChangeNotAVideo() throws {
+    let changes = try XCTUnwrap(TurnChanges(id: "u", messages: [user("u"), agent("a", [edit("e", "/p/cart.ts")])]))
+    XCTAssertEqual(changes.files.map(\.path), ["/p/cart.ts"])
+    XCTAssertEqual(agent("a", [edit("e", "/p/cart.ts")]).fileCards, [])
+  }
+
   func testATurnSumsEachFileItChangedAndLeavesOutReads() throws {
     let read = ConversationPart.activity(AgentActivity(
       id: "r", name: "Read", state: .completed, files: ["/p/notes.md"], kind: .read))

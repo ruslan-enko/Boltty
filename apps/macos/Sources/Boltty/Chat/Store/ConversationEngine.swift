@@ -883,8 +883,9 @@ final class ConversationEngine: ObservableObject {
   private func request(
     _ words: String, in conversationID: UUID, carryingInto remote: String, of client: AgentClient
   ) async -> String {
-    guard store.conversation(id: conversationID)?.carriesHistory == true else { return words }
-    let carried = store.transcript(id: conversationID).messages.filter { $0.carriedFrom != nil }
+    guard let conversation = store.conversation(id: conversationID), conversation.carriesHistory else { return words }
+    let known = store.transcript(id: conversationID).messages.filter { $0.carriedFrom != nil }
+    let carried = conversation.groupID == nil ? known : GroupProtocol.shown(known)
     let turns = CarriedHistory.turns(
       of: carried, asksAgain: CarriedHistory.asksAgain(words, carrying: carried))
     if (try? await client.carry(turns, into: remote)) == true {
@@ -1119,6 +1120,7 @@ final class ConversationEngine: ObservableObject {
       reasoningEffort: source.reasoningEffort,
       permissionMode: source.permissionMode
     )
+    if source.groupID != nil { store.setGroup(copy.id, for: copy.id) }
     store.setForkedFrom(point, for: copy.id)
     store.setCarriesHistory(source.carriesHistory, for: copy.id)
     store.recordSentFiles(source.sentFiles, for: copy.id)
@@ -1176,7 +1178,8 @@ final class ConversationEngine: ObservableObject {
     else { return nil }
     let all = store.transcript(id: conversationID).messages
     let through = Self.messages(all, throughTurnOf: messageID)
-    var messages = through.compactMap { Self.carried($0, from: source) }
+    let shown = source.groupID == nil ? through : GroupProtocol.shown(through)
+    var messages = shown.compactMap { Self.carried($0, from: source) }
     let state = through.count == all.count ? source.lastKnownState : .idle
     let request = messages.last?.role == .user
       ? messages.removeLast()
@@ -1285,6 +1288,9 @@ final class ConversationEngine: ObservableObject {
   }
 
   func deleteConversation(id: UUID) async {
+    for helper in store.helpers(of: id) {
+      letGoOfSession(of: helper, stopping: helper.lastKnownState.blocksSending)
+    }
     if let conversation = store.conversation(id: id) {
       await letGoOfSession(of: conversation, stopping: conversation.lastKnownState.blocksSending)?.value
       forgetSession(conversation.remoteSessionID, of: id)

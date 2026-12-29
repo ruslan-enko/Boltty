@@ -30,6 +30,8 @@ final class ChatOutbox {
   private let engine: ConversationEngine
   var settings: (_ providerID: String) -> ChatStart
   var onHandOver: (_ id: UUID) -> Void = { _ in }
+  var dress: (_ words: String, _ id: UUID) -> String = { words, _ in words }
+  var holds: (_ id: UUID) -> Bool = { _ in false }
 
   private var sending: [UUID: Sending] = [:]
   private var tasks: [UUID: Task<Void, Never>] = [:]
@@ -142,7 +144,8 @@ final class ChatOutbox {
     queued = queued.filter { live.contains($0.key) }
     for conversation in store.conversations {
       guard let waiting = queued[conversation.id],
-            !conversation.lastKnownState.blocksSending, sending[conversation.id] == nil
+            !conversation.lastKnownState.blocksSending, sending[conversation.id] == nil,
+            !holds(conversation.id)
       else { continue }
       queued[conversation.id] = nil
       _ = sendFollowUp(waiting.words, pictures: waiting.pictures, to: conversation.id)
@@ -182,8 +185,8 @@ final class ChatOutbox {
           self.flush()
         }
       }
-      guard let engine = self?.engine else { return }
-      let sent = await engine.send(text: prompt, attachments: pictures, in: id)
+      guard let engine = self?.engine, let words = self?.dress(prompt, id) else { return }
+      let sent = await engine.send(text: words, attachments: pictures, in: id)
       guard let self, !Task.isCancelled else { return }
       if !sent { self.failed[id] = prompt }
       if self.automatic[id] != nil {

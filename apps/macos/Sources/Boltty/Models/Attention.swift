@@ -32,7 +32,8 @@ final class Attention {
     in conversations: [Conversation],
     selected: UUID?,
     transcript: (UUID) -> ConversationTranscript,
-    handsOver: (Conversation, ConversationExecutionState) -> Bool = { _, _ in false }
+    handsOver: (Conversation, ConversationExecutionState) -> Bool = { _, _ in false },
+    speaker: (Conversation, Event) -> UUID? = { conversation, _ in counts(conversation) ? conversation.id : nil }
   ) -> [Notice] {
     var notices: [Notice] = []
     for conversation in conversations {
@@ -44,27 +45,36 @@ final class Attention {
       if handsOver(conversation, old) { continue }
       if state == .working, !old.blocksSending { stopping.remove(id) }
       let stopped = !state.blocksSending && stopping.remove(id) != nil
-      guard !stopped, Self.counts(conversation) else { continue }
+      guard !stopped else { continue }
       let ask: () -> PendingInteraction.Kind? = {
         let record = transcript(id)
         return (record.openInteraction ?? record.interactions.last)?.kind
       }
-      guard let event = Self.event(from: old, to: state, ask: ask) else { continue }
-      let seen = id == selected || (selected != nil && conversation.check?.source == selected)
-      notices.append(Notice(
-        conversationID: id,
-        event: event,
-        title: Self.title(conversation, transcript: transcript(id)),
-        status: Self.sentence(event, agent: AgentId(rawValue: conversation.providerID)?.shortDisplayName),
-        rings: !seen,
-        marksUnread: !seen,
-        readsAloud: event == .finished
-      ))
+      guard let event = Self.event(from: old, to: state, ask: ask),
+            let speaker = speaker(conversation, event),
+            let chat = speaker == id ? conversation : conversations.first(where: { $0.id == speaker })
+      else { continue }
+      notices.append(Self.notice(
+        of: event, in: chat, by: conversation.providerID, selected: selected, transcript: transcript(speaker)))
     }
     let ids = Set(conversations.map(\.id))
     previous = previous.filter { ids.contains($0.key) }
     stopping.formIntersection(ids)
     return notices
+  }
+
+  static func notice(
+    of event: Event, in chat: Conversation, by providerID: String, selected: UUID?, transcript: ConversationTranscript
+  ) -> Notice {
+    let seen = chat.id == selected || (selected != nil && chat.check?.source == selected)
+    return Notice(
+      conversationID: chat.id,
+      event: event,
+      title: title(chat, transcript: transcript),
+      status: sentence(event, agent: AgentId(rawValue: providerID)?.shortDisplayName),
+      rings: !seen,
+      marksUnread: !seen,
+      readsAloud: event == .finished)
   }
 
   private static func event(

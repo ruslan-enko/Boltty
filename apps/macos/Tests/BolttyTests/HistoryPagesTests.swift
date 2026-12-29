@@ -57,7 +57,9 @@ final class HistoryPagesTests: XCTestCase {
   func testSteppingStopsAtTheEnds() {
     XCTAssertEqual(HistoryPage.active.stepped(by: -1), .active)
     XCTAssertEqual(HistoryPage.active.stepped(by: 1), .upNext)
-    XCTAssertEqual(HistoryPage.chats.stepped(by: 1), .chats)
+    XCTAssertEqual(HistoryPage.chats.stepped(by: 1), .groups)
+    XCTAssertEqual(HistoryPage.groups.stepped(by: 1), .groups)
+    XCTAssertEqual(HistoryPage.chats.stepped(by: 1, among: HistoryPage.offered(groups: false)), .chats)
   }
 
   func testPickerOpensOnActiveAndKeepsThePageWhileOpen() {
@@ -107,10 +109,25 @@ final class HistoryPagesTests: XCTestCase {
     picker.update([item("a")], transcripts: [:])
     picker.open()
     XCTAssertEqual(picker.page, .chats)
+    XCTAssertTrue(picker.stepPage(by: 1, pointer: still))
+    XCTAssertEqual(picker.page, .groups)
     XCTAssertFalse(picker.stepPage(by: 1, pointer: still))
-    XCTAssertTrue(picker.stepPage(by: -1, pointer: still))
+    XCTAssertTrue(picker.stepPage(by: -2, pointer: still))
     XCTAssertEqual(picker.page, .upNext)
     XCTAssertTrue(picker.rows.isEmpty)
+  }
+
+  func testWithOneAgentTheGroupsPageIsThereOnlyForAGroup() {
+    var picker = ChatPicker()
+    picker.setListed([.opencode])
+    picker.update([item("a")], transcripts: [:])
+    XCTAssertEqual(picker.pages, [.active, .upNext, .chats])
+    var group = item("b")
+    group.members = [
+      GroupRoom.Member(agent: .claude, mood: .calm, line: ""), GroupRoom.Member(agent: .codex, mood: .calm, line: ""),
+    ]
+    picker.update([item("a"), group], transcripts: [:])
+    XCTAssertEqual(picker.pages, HistoryPage.allCases)
   }
 
   // MARK: Folders

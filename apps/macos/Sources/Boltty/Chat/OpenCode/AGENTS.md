@@ -98,6 +98,9 @@ OpenCode 2.0 renamed much of its API; one build of Boltty speaks both 2.0 and
   `metadata.files[].patch` (2.6.6; the older `part` table at `metadata.diff`), read by
   `OpenCodeMapper.diff(in:)`. 1 218 of 1 234 had one; a `write` never does, and its lines are the
   file's.
+- `session.tool.called` names no tool, only `input.started` before it does (the recording in
+  `Fixtures/opencode-commands.json`; 2.6.6), so a live call is told by its input: `command` is a shell,
+  a file with `content` a write (`OpenCodeMapper.toolName`). Untold, a write counted no lines until a re-read.
 - **The free tier refuses a session whose id is not in OpenCode's own
   spelling** (`FreeTierError`, measured 2.0.12–2.0.27; on 2.2.5 it is a 429
   `provider.free-limit`, "Free usage limit reached", which reads as a spent

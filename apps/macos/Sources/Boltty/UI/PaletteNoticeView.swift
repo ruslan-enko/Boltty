@@ -178,6 +178,8 @@ private final class BolttyMark: NSView {
     super.layout()
     let stage = AgentPaletteMetrics.noticeFaceStage, disc = AgentPaletteMetrics.noticeBadge
     face.frame = NSRect(x: (bounds.width - stage) / 2, y: (bounds.height - stage) / 2, width: stage, height: stage)
-    badge.frame = NSRect(x: bounds.maxX - disc + 2, y: bounds.minY - 2, width: disc, height: disc)
+    let away = AgentPaletteMetrics.noticeBadgeReach
+    badge.frame = NSRect(
+      x: bounds.midX + away - disc / 2, y: bounds.midY - away - disc / 2, width: disc, height: disc)
   }
 }

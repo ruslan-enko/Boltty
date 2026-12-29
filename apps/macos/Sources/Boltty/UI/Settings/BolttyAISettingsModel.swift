@@ -380,7 +380,7 @@ final class BolttyAISettingsModel: ObservableObject {
     !appModel.shortcutBindings.overrides.isEmpty
   }
 
-  var conversationCount: Int { engine.store.conversations.count }
+  var conversationCount: Int { engine.store.orderedConversations.count }
 
   var keepsEarlierRequests: Bool { !engine.store.sentRequests.isEmpty }
 

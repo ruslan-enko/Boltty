@@ -78,6 +78,15 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   func launchableProviderIDs() -> [String] { launchable }
 
   private(set) var startedPictures: [[ConversationAttachment]] = []
+  func setMember(_ agent: AgentId, _ isIn: Bool, in id: UUID) -> Bool { false }
+  func openGroup(workingDirectory: String) -> UUID? { nil }
+  func letGoOfUntouchedGroup(_ id: UUID) {}
+  func toggleMember(_ agent: AgentId, in id: UUID) -> Bool { false }
+  func stopMember(_ agent: AgentId, in id: UUID) {}
+  func giveErrands(
+    _ prompt: String, words: String, pictures: [ConversationAttachment], steering: Bool, in id: UUID
+  ) -> Bool { false }
+
   func startConversation(
     prompt: String, id: UUID, workingDirectory: String, providerID requested: String?,
     pictures: [ConversationAttachment]
@@ -153,12 +162,15 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
     conversationsByID[id]?.workingDirectory = path
   }
 
+  var members = GroupMembers()
+
   func offers(_ id: UUID) -> ChatOffers {
     ChatOffers(
       isPinned: pinnedChats.contains(id),
       pins: deletableChats.contains(id) && pinnedChats.count < AgentHistory.pinLimit,
       deletes: deletableChats.contains(id),
-      movesFolder: conversationsByID[id]?.canChangeWorkingDirectory ?? false)
+      movesFolder: conversationsByID[id]?.canChangeWorkingDirectory ?? false,
+      members: members)
   }
 
   var agentsAcceptingAttachments: Set<String> = [AgentId.opencode.rawValue]

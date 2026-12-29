@@ -181,6 +181,8 @@ final class BolttyAIPreviewCard: NSView {
   }
   private let deck = PaletteDeckView()
   private let deckPlan = PaletteDeckPlanView()
+  let crowd = GroupCrowdView()
+  var onNameMember: ((AgentId) -> Void)?
   var onPlanStepChosen: ((String?) -> Void)?
   var chosenPlanStep: String? { deckPlan.isHidden ? nil : deckPlan.chosen }
 
@@ -359,6 +361,13 @@ final class BolttyAIPreviewCard: NSView {
     addSubview(headerTitle)
     headerFace.translatesAutoresizingMaskIntoConstraints = false
     addSubview(headerFace)
+    crowd.isHidden = true
+    crowd.onPress = { [weak self] agent in
+      guard let self else { return }
+      if crowd.room?.isNew == true { onAction?(.toggleMember(agent)) } else { onNameMember?(agent) }
+    }
+    crowd.menuFor = { [weak self] in self?.memberMenu($0) }
+    addSubview(crowd)
     deck.wearsFace = !isMinimal
     let titleRoom = AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter
       + AgentPaletteMetrics.previewHeaderTitleGap
@@ -368,6 +377,10 @@ final class BolttyAIPreviewCard: NSView {
       headerFace.trailingAnchor.constraint(
         equalTo: headerMenuButton.leadingAnchor, constant: -AgentPaletteMetrics.headerFaceGap),
       headerFace.centerYAnchor.constraint(equalTo: headerMenuButton.centerYAnchor),
+      crowd.topAnchor.constraint(equalTo: topAnchor, constant: AgentPaletteMetrics.crowdStart),
+      crowd.leadingAnchor.constraint(equalTo: leadingAnchor, constant: AgentPaletteMetrics.previewCloseInset),
+      crowd.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -AgentPaletteMetrics.previewCloseInset),
+      crowd.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.crowdRow),
       headerTitle.centerXAnchor.constraint(equalTo: centerXAnchor),
       headerTitle.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
       headerTitle.leadingAnchor.constraint(
@@ -1229,7 +1242,7 @@ final class BolttyAIPreviewCard: NSView {
     glide(to: -scroll.contentInsets.top)
   }
 
-  var keyStops: [KeyStop] { isMinimal ? [KeyStop(button: expandButton.button)] : [] }
+  var keyStops: [KeyStop] { isMinimal ? [KeyStop(button: expandButton.button)] : crowd.isHidden ? [] : crowd.keyStops }
 
   func copyLastAnswer() -> Bool {
     let rows = messages.arrangedSubviews.compactMap { $0 as? PaletteChatMessageView }
@@ -1268,15 +1281,17 @@ final class BolttyAIPreviewCard: NSView {
     let preview = timeline.preview
     let asks = preview.question.map { !$0.isLate } ?? false
     let hasSteps = timeline.liveWork.contains { !$0.isThought }
-    deck.isHidden = asks ? !hasSteps : !preview.isBusy
-    if !preview.isBusy, !asks {
+    let isGroup = preview.group != nil
+    deck.isHidden = isGroup || (asks ? !hasSteps : !preview.isBusy)
+    showCrowd(preview.group)
+    if isGroup || !preview.isBusy && !asks {
       deck.reset()
       if deckPlan.chosen != nil { onPlanStepChosen?(nil) }
       deckPlan.reset()
     } else {
       deckPlan.apply(steps: timeline.livePlan, agent: preview.agent)
     }
-    if preview.isBusy || asks {
+    if !isGroup, preview.isBusy || asks {
       deck.apply(
         work: timeline.liveWork, hostsQuestion: asks,
         said: preview.note == nil ? nil : timeline.workingWords)
@@ -1286,6 +1301,28 @@ final class BolttyAIPreviewCard: NSView {
     backgroundLine.isHidden = background.isEmpty
     backgroundLine.apply(background, canStop: preview.canStopBackgroundWork && onAction != nil)
     checkCard.apply(preview.isBusy || preview.question != nil || isMinimal ? nil : preview.check)
+  }
+
+  private func memberMenu(_ agent: AgentId) -> NSMenu? {
+    guard let room = crowd.room, !room.isNew, let member = room.members.first(where: { $0.agent == agent }) else { return nil }
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    menu.addItem(WorkingDirectoryMenuItem(title: String(localized: "Give a Task")) { [weak self] in self?.onNameMember?(agent) })
+    if [.atWork, .asks].contains(member.mood) || room.turns.values.contains(where: { $0.agent == agent && $0.state == .waits }) {
+      menu.addItem(WorkingDirectoryMenuItem(title: String(localized: "Stop \(agent.shortDisplayName)")) { [weak self] in
+        self?.onAction?(.stopMember(agent))
+      })
+    }
+    return menu
+  }
+
+  private func showCrowd(_ room: GroupRoom?) {
+    let room = isMinimal ? nil : room
+    crowd.apply(room)
+    let top = room == nil ? AgentPaletteMetrics.previewHeaderHeight : AgentPaletteMetrics.groupHeaderHeight
+    guard scroll.contentInsets.top != top else { return }
+    scroll.contentInsets.top = top
+    updateScrollEdge()
   }
 
   var permissionWellTextForTesting: String? { permissionWell.superview == nil ? nil : permissionWell.stringForTesting }
@@ -1362,9 +1399,11 @@ final class BolttyAIPreviewCard: NSView {
     let height = scroll.bounds.height
     guard height > 0 else { return }
     let soft = AgentPaletteMetrics.previewScrollEdgeSoftness
-    let topGone = AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter / 2
-      + ceil(headerTitle.intrinsicContentSize.height / 2)
-    let topWhole = min(height, max(topGone, AgentPaletteMetrics.previewHeaderHeight))
+    let topGone = crowd.isHidden
+      ? AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter / 2
+        + ceil(headerTitle.intrinsicContentSize.height / 2)
+      : AgentPaletteMetrics.crowdStart + AgentPaletteMetrics.crowdRow - AgentPaletteMetrics.crowdFoot
+    let topWhole = min(height, max(topGone, scroll.contentInsets.top))
     let band = chipBottomInset + composerBottomInset
     let edge = band > 0 ? max(0, band - AgentPaletteMetrics.surfaceStackSpacing) : 0
     let bottomWhole = max(topWhole, height - edge - soft)
@@ -1405,7 +1444,7 @@ final class BolttyAIPreviewCard: NSView {
   }
 
   private func dressFace(_ preview: BolttyAISessionPreview) {
-    face.wear(preview.agent, in: preview.id)
+    face.wear(preview.group?.asking ?? preview.agent, in: preview.id)
     let waitsForLimit = AgentFailureReport.make(from: preview)?.wait != nil
     face.view?.emotion = waitsForLimit ? .sleeping : MascotEmotion(reportedState: preview.state)
   }
@@ -1414,6 +1453,7 @@ final class BolttyAIPreviewCard: NSView {
   private func placeFace(from place: CGRect?) {
     let slot = isMinimal ? nil
       : !questionCard.isHidden ? questionCard.faceSlot
+      : timeline?.preview.group != nil ? nil
       : deck.isHidden ? headerFace : deck.faceSlot
     let sight = bounds.divided(atDistance: scroll.contentInsets.bottom, from: .minYEdge).remainder
     face.go(to: slot, from: place) { $0.width > 1 && sight.contains(CGPoint(x: $0.midX, y: $0.midY)) }
@@ -1472,7 +1512,7 @@ final class BolttyAIPreviewCard: NSView {
     }
     if follows {
       heldTurns.removeAll()
-    } else if previous?.preview.isBusy == true, !preview.isBusy, distanceFromEnd > 1,
+    } else if previous?.preview.isBusy == true, !preview.isBusy, preview.group == nil, distanceFromEnd > 1,
               let request = next.drawn.last(where: { $0.role == .user }) {
       heldTurns.insert(request.id)
     }
@@ -1513,10 +1553,10 @@ final class BolttyAIPreviewCard: NSView {
     }
 
     var status = ""
-    if report == nil, !preview.isBusy, preview.question == nil, isTranscript, next.saidNothing {
+    if report == nil, !preview.isBusy, preview.group == nil, preview.question == nil, isTranscript, next.saidNothing {
       status = String(localized: "Finished without a text response.")
     }
-    if report == nil, !preview.isBusy, preview.question == nil, !isTranscript, !isMinimal {
+    if report == nil, !preview.isBusy, preview.group == nil, preview.question == nil, !isTranscript, !isMinimal {
       status = Self.noOutput
     }
     recoverButton.isHidden = preview.retryPrompt == nil || report != nil
@@ -1566,17 +1606,20 @@ final class BolttyAIPreviewCard: NSView {
         opensTurn = value.role == .user
       case .time?, .agentChange?:
         opensTurn = true
-      case .turnWork?:
+      case let .turnWork(work)?:
         guard message.role == .user else { return AgentPaletteMetrics.turnWorkTopGap }
+        guard work.turn == nil else { return 0 }
         return max(0, AgentPaletteMetrics.previewQuestionAnswerSpacing - PaletteChatMessageView.questionMetaHeight(for: message))
       case nil:
         break
       }
       return PaletteChatMessageView.spacing(
         after: message, before: following, opensTurn: opensTurn, offersCopy: copies.contains(message.id))
-    case .turnWork:
-      if case .message? = next { return AgentPaletteMetrics.turnWorkAnswerGap }
-      return AgentPaletteMetrics.previewTurnSpacing
+    case let .turnWork(work):
+      if case let .message(following, _)? = next, following.role == .agent {
+        return work.turn == nil ? AgentPaletteMetrics.turnWorkAnswerGap : AgentPaletteMetrics.groupWordsGap
+      }
+      return work.turn == nil ? AgentPaletteMetrics.previewTurnSpacing : AgentPaletteMetrics.previewTurnGapAfterCopy
     case .agentChange, .time:
       return AgentPaletteMetrics.previewTurnHeaderSpacing
     }
@@ -1594,7 +1637,7 @@ final class BolttyAIPreviewCard: NSView {
     }
     earlierItems = min(earlierItems, max(0, whole.count - 1))
     let items = Array(whole.dropFirst(earlierItems))
-    let copies = ChatTimeline.copyOffers(in: items, isBusy: preview.isBusy)
+    let copies = ChatTimeline.copyOffers(in: items, isBusy: preview.isBusy, live: preview.group?.live)
     let lastAnswer = isMinimal ? nil : items.lazy.compactMap { item -> String? in
       guard case let .message(message, _) = item else { return nil }
       return message.role == .agent && copies.contains(message.id) ? message.id : ""
@@ -1643,7 +1686,7 @@ final class BolttyAIPreviewCard: NSView {
         if let old = messageRows[message.id], old !== view { old.removeFromSuperview() }
         messageRows[message.id] = view
         view.setExpandedActivities(expandedActivities)
-        view.agent = preview.agent
+        view.agent = message.member.flatMap(AgentId.init(rawValue:)) ?? preview.agent
         view.folder = preview.folder
         view.arrives = message.id == arriving
         view.apply(message, folded: folded, offersCopy: copies.contains(message.id), changes: changes[message.id])
@@ -1803,6 +1846,7 @@ final class BolttyAIPreviewCard: NSView {
       MainActor.assumeIsolated {
         guard let self else { return }
         self.deck.tick()
+        self.turnWorks.values.forEach { $0.tick() }
       }
     }
     RunLoop.main.add(timer, forMode: .common)
@@ -1872,7 +1916,9 @@ final class BolttyAIPreviewCard: NSView {
     let detail = question.kind == .permission
       ? questionFolder.map { String(localized: "In \(ChatFolder.shortPath($0))") } : answering.hint
     let next = SignalCardView.Content(
-      tone: .waiting, mark: isMinimal ? .sign(question.kind.sign) : .face(question.kind.sign),
+      tone: .waiting,
+      mark: isMinimal ? .sign(question.kind.sign)
+        : .face(question.kind.sign),
       title: question.prompt.isEmpty ? HistoryNowCardView.stateWords(for: question) : question.prompt,
       detail: detail, lines: 0, answersAtFoot: question.kind != .question)
     guard question != shownQuestion || next != questionCard.content || answerButtons.map({ $0.row != questionCard.buttons }) == true

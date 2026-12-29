@@ -133,6 +133,7 @@ struct AgentFailureReport: Equatable, Sendable {
 
   static func make(from preview: BolttyAISessionPreview) -> AgentFailureReport? {
     guard !preview.isBusy, preview.question == nil else { return nil }
+    let agent = preview.group?.failing ?? preview.agent
 
     let failedState = preview.state == .failed
     if !failedState, let failedAt = preview.messages.lastIndex(where: {
@@ -186,7 +187,7 @@ struct AgentFailureReport: Equatable, Sendable {
     }
     let cause = reason(in: evidence)
     let signIn = latestHit == nil && !modelGone && !freeLimit && cause == .signedOut
-      ? preview.agent.signInCommand : nil
+      ? agent.signInCommand : nil
     let armed = preview.resumesAt
     let resumeAt = armed ?? (preview.canResume ? reset : nil)
     let waitEnds = armed ?? reset
@@ -194,9 +195,9 @@ struct AgentFailureReport: Equatable, Sendable {
     let another = String(localized: "Choose another model to go on")
     return AgentFailureReport(
       words: freeLimit ? Words(title: String(localized: "This free model's limit is used up"), hint: another)
-        : armed != nil || latestHit != nil ? limitWords(agent: preview.agent, reset: reset, resumesAt: resumeAt, armed: armed)
+        : armed != nil || latestHit != nil ? limitWords(agent: agent, reset: reset, resumesAt: resumeAt, armed: armed)
         : modelGone ? Words(title: String(localized: "This model isn't available any more"), hint: another)
-        : words(for: cause, agent: preview.agent, signIn: signIn),
+        : words(for: cause, agent: agent, signIn: signIn),
       details: evidence.isEmpty
         ? String(localized: "The agent stopped without giving a reason.")
         : evidence.joined(separator: "\n\n"),

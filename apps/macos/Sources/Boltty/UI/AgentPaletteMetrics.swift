@@ -177,6 +177,7 @@ enum AgentPaletteMetrics {
   static let minimalChatDiscGap: CGFloat = 6
   static let headerFaceSize: CGFloat = 36
   static let headerFaceGap: CGFloat = 8
+  static let headerFaceOverlap: CGFloat = 12
   static let headerMenuHeight: CGFloat = 30
   static let headerMenuPadding: CGFloat = 11
   static let headerMenuChevronSide: CGFloat = iconSide(12)
@@ -539,6 +540,27 @@ enum AgentPaletteMetrics {
   static let transcriptCardButtonGap: CGFloat = 8
   static var transcriptCardFill: NSColor { PaletteInk.surface }
 
+  static let changesFaceSide: CGFloat = 22
+  static let crowdFace: CGFloat = 44
+  static let crowdAsleepFace: CGFloat = 34
+  static let crowdBadge: CGFloat = 18
+  static let crowdTop: CGFloat = 8
+  static let crowdFaceGap: CGFloat = 6
+  static let crowdTitleLine: CGFloat = 17
+  static let crowdDetailLine: CGFloat = 17
+  static let crowdFoot: CGFloat = 10
+  static var crowdRow: CGFloat { crowdTop + crowdFace + crowdFaceGap + crowdTitleLine + crowdDetailLine + crowdFoot }
+  static let crowdCorner: CGFloat = 20
+  static let crowdMostColumn: CGFloat = 180
+  static let crowdRestColumn: CGFloat = 116
+  static let crowdLeastGround: CGFloat = 96
+  static let crowdGroundInset: CGFloat = 12
+  static let groupWordsGap: CGFloat = 8
+  static let crowdWordsSideInset: CGFloat = 4
+  static var crowdStart: CGFloat { previewCloseInset + previewCloseDiameter }
+  static var groupHeaderHeight: CGFloat { crowdStart + crowdRow + 8 }
+  static let bubbleFace: CGFloat = 22
+  static let bubbleFaceGap: CGFloat = 8
   static let signalCorner: CGFloat = 30
   static let signalInset: CGFloat = 20
   static let signalPadding: CGFloat = 14
@@ -926,6 +948,7 @@ enum AgentPaletteMetrics {
   static let noticeMark: CGFloat = 26
   static let noticeFaceStage: CGFloat = 40
   static let noticeBadge: CGFloat = 14
+  static let noticeBadgeReach: CGFloat = 9
   static let noticeMarkInset: CGFloat = 10
   static let noticeHorizontalPadding: CGFloat = 18
   static let noticeVerticalPadding: CGFloat = 12

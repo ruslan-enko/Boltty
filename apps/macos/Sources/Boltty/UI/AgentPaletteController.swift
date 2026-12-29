@@ -215,6 +215,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       else { return nil }
       return (preview.title, history)
     }
+    panelView.groupMembers = { [weak self] in self?.conversations?.offers($0).members ?? GroupMembers() }
     panelView.offersRepeat = { [weak self] in
       guard let self else { return false }
       guard let id = self.panelView.addressedSessionID else { return true }
@@ -239,6 +240,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       self?.panelView.setChatDraft(self?.newPromptDraft ?? PromptDraft())
       self?.showStartingAutomation()
       self?.conversations?.setAddressedConversation(nil)
+      self?.conversations?.letGoOfUntouchedGroup(left)
       self?.stopObservingPreview()
       self?.answerTask?.cancel()
       self?.answerTask = nil
@@ -1101,6 +1103,12 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       }, ChatChord.pin))
     }
     close()
+    if let members = ForkInMenu.members(offers.members, set: { [weak self] agent, isIn in
+      if self?.conversations?.setMember(agent, isIn, in: id) != true { NSSound.beep() }
+    }) {
+      group.append(members)
+      close()
+    }
     if offers.forks {
       group.append(WorkingDirectoryMenuItem(title: Self.forkChatTitle) { [weak self] in
         self?.fork(id, after: nil)
@@ -1193,6 +1201,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case pinChatTitle, unpinChatTitle: .pin
     case forkChatTitle, ForkInMenu.chatTitle, ForkInMenu.hereTitle, PaletteChatMessageView.forkTitle: .gitBranch
     case ForkInMenu.checkTitle: .eye
+    case ForkInMenu.membersTitle: .agent
     case PaletteChatMessageView.copyTitle, PaletteChatMessageView.copyLinkTitle: .copy
     case PaletteChatMessageView.editTitle: .pencil
     case PaletteChatMessageView.tryAgainTitle: .reload
@@ -1285,6 +1294,14 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       ) { [weak self] in
         self?.panelView.newToDo()
       },
+    ] + (panelView.chatList.canStartGroup ? [
+      PaletteAction(
+        ChatListView.newGroupTitle, icon: .agents, section: section,
+        keys: panelView.isShowingList && panelView.chatList.isOnGroups ? PanelChord.newChat.display : nil
+      ) { [weak self] in
+        self?.startGroup()
+      },
+    ] : []) + [
       PaletteAction(String(localized: "Settings…"), icon: .settings, section: section, keys: "⌘,") { [weak self] in
         self?.onOpenSettings?()
       },
@@ -1385,6 +1402,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       steer(words, in: id)
     case .expand:
       region.end(.expanded)
+    case let .toggleMember(agent):
+      if conversations?.toggleMember(agent, in: id) == true { refreshAddressedPreview(id) } else { NSSound.beep() }
+    case let .stopMember(agent):
+      conversations?.stopMember(agent, in: id)
+      refreshAddressedPreview(id)
     case let .check(agent):
       check(id, with: agent)
     case let .stopCheck(check):
@@ -2221,6 +2243,19 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     to sessionID: UUID, steering: Bool = false, isRetry: Bool = false
   ) {
     let preview = conversations?.preview(for: sessionID)
+    if region.chat?.sessionID != sessionID, let conversations, conversations.giveErrands(
+      prompt, words: draft?.separated.words ?? prompt, pictures: files.compactMap(\.file.picture), steering: steering,
+      in: sessionID) {
+      if !files.isEmpty { conversations.recordSentFiles(files.map(\.file), in: sessionID) }
+      promptSent(to: sessionID)
+      if !isRetry {
+        conversations.saveDraft(PromptDraft(), for: sessionID)
+        panelView.setChatDraft(PromptDraft())
+      }
+      refreshAddressedPreview(sessionID)
+      _ = panelView.focusField()
+      return
+    }
     if let preview, let question = preview.question, !question.isLate {
       panelView.showError(BolttyAIFollowUp.busyMessage(agent: preview.agent), look: .info(.solidArrowUp))
       panelView.layoutSubtreeIfNeeded()
@@ -2236,7 +2271,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       conversations?.keepChat(sessionID)
     }
     if !files.isEmpty { conversations?.recordSentFiles(files.map(\.file), in: sessionID) }
-    if let preview, preview.isBusy, let conversations {
+    if let preview, preview.isBusy, preview.group?.leadIsFree != true, let conversations {
       let pictures = files.compactMap(\.file.picture)
       let prompt = panelView.notePlanStep(prompt, delivered: preview.canSteer) ?? prompt
       let steering = steering || (preview.canSteer && panelView.chosenPlanStep != nil)
@@ -2341,8 +2376,23 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case let .editorMenu(choice, editor, source): showEditorMenu(choice, for: editor, under: source)
     case .closed: conversations?.letTickedGo()
     case .newChat(let folder): folder.map { useWorkingDirectory($0) }
+    case .newGroup: newGroup()
     case .changed, .choiceChanged, .announce, .openSettings, .endedWriting: break
     }
+  }
+
+  private func startGroup() {
+    if panelView.addressedSessionID != nil { panelView.leaveAddressing(animated: false) }
+    if panelView.isShowingList { panelView.closeSwitcher() }
+    newGroup()
+  }
+
+  private func newGroup() {
+    let folder = pendingWorkingDirectory ?? conversations?.defaultWorkingDirectory() ?? NSHomeDirectory()
+    guard let id = conversations?.openGroup(workingDirectory: folder) else {
+      return panelView.showError(String(localized: "A group needs two agents that are ready."))
+    }
+    beginAddressing(id)
   }
 
   private func answer(_ question: AgentQuestion, with answers: CardAnswer, in sessionID: UUID) {

@@ -235,8 +235,7 @@ final class AgentHistorySectionHeaderView: NSView {
     }
     let ringSide = ChatRingFaceView.Build.row.ring
     ring.frame = NSRect(x: faceCenter - ringSide / 2, y: mid - ringSide / 2, width: ringSide, height: ringSide)
-    let badgeSide = ChatRingFaceView.Build.row.badge
-    badge.frame = NSRect(x: faceCenter + 1, y: mid, width: badgeSide, height: badgeSide)
+    badge.frame = ChatRingFaceView.Build.row.badgeFrame.offsetBy(dx: ring.frame.minX, dy: ring.frame.minY)
     let side = M.historyHeaderButtonSide
     var right = pill.maxX - (faceCenter - pill.minX) + side / 2
     for button in [sort, newChat] {

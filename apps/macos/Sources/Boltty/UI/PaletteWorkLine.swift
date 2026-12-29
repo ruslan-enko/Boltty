@@ -5,9 +5,11 @@ final class PaletteWorkLine: NSView {
 
   struct Content: Equatable {
     var icon: BolttyIcon?
+    var agent: AgentId?
     var iconInk: NSColor = PaletteInk.secondary
     var spins = false
     var wearsFace = false
+    var name: String?
     var words: String
     var fact = NSAttributedString()
     var opens = true
@@ -57,17 +59,20 @@ final class PaletteWorkLine: NSView {
   func show(_ value: Content) {
     guard value != content || button.accessibilityLabel() == nil else { return }
     let icon = value.icon
-    if icon != content.icon || glyph.image == nil { glyph.image = icon?.image(size: M.workLineIconSide) }
+    if icon != content.icon || value.agent != content.agent || glyph.image == nil {
+      glyph.image = value.agent.flatMap { ForkInMenu.face(of: $0, side: value.wearsFace ? M.workLineFaceSide : ForkInMenu.faceSide) } ?? icon?.image(size: M.workLineIconSide)
+    }
     content = value
-    glyph.isHidden = icon == nil || value.spins || value.wearsFace
+    glyph.isHidden = value.agent == nil && icon == nil || value.spins || value.wearsFace && value.agent == nil
     spinner.isHidden = !value.spins
-    words.stringValue = value.words
+    if value.name == nil { words.stringValue = value.words }
     fact.attributedStringValue = value.fact
     fact.isHidden = value.fact.length == 0
     chevron.rest = value.opensBelow ? -.pi / 2 : 0
     chevron.isOpen = value.isOpen
     button.isEnabled = value.opens
-    let said = value.fact.length == 0 ? value.words : value.words + ", " + value.fact.string
+    let spoken = [value.name, value.words].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+    let said = value.fact.length == 0 ? spoken : spoken + ", " + value.fact.string
     button.setAccessibilityLabel(said)
     button.setAccessibilityRole(value.opens ? .disclosureTriangle : .staticText)
     button.setAccessibilityValue(
@@ -78,10 +83,27 @@ final class PaletteWorkLine: NSView {
 
   private func applyInk() {
     let lit = button.isHovered && button.isEnabled && !button.isPressed
-    words.textColor = button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
+    let ink = button.isPressed ? PaletteInk.tertiary : lit ? PaletteInk.primary : PaletteInk.secondary
+    if let name = content.name {
+      words.attributedStringValue = Self.named(name, words: content.words, ink: ink)
+    } else {
+      words.textColor = ink
+    }
     glyph.contentTintColor = lit && content.iconInk == PaletteInk.secondary ? PaletteInk.primary : content.iconInk
     chevron.ink = lit ? PaletteInk.primary : PaletteInk.tertiary
     chevron.isHidden = !content.opens
+  }
+
+  private static func named(_ name: String, words: String, ink: NSColor) -> NSAttributedString {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakMode = .byTruncatingTail
+    let line = NSMutableAttributedString(string: name, attributes: [
+      .font: appFont(size: M.workLineFontSize, weight: .medium), .foregroundColor: PaletteInk.primary, .paragraphStyle: paragraph,
+    ])
+    line.append(NSAttributedString(string: words.isEmpty ? "" : "  " + words, attributes: [
+      .font: appFont(size: M.workLineFontSize).withMonospacedDigits, .foregroundColor: ink, .paragraphStyle: paragraph,
+    ]))
+    return line
   }
 
   @objc private func pressed() { onPress?() }
@@ -93,6 +115,10 @@ final class PaletteWorkLine: NSView {
     var x = -M.labelBleed
     if content.wearsFace {
       let face = M.workLineFaceSide
+      if content.agent != nil {
+        glyph.frame = NSRect(
+          x: -M.workLineFaceBleed, y: ((height - face) / 2).rounded(), width: face, height: face)
+      }
       faceSlot.frame = NSRect(x: -M.workLineFaceBleed, y: ((height - face) / 2).rounded(), width: face, height: face)
       x = M.workLineFaceIndent - M.labelBleed
     } else if content.icon != nil || content.spins {
@@ -108,7 +134,7 @@ final class PaletteWorkLine: NSView {
     let lineHeight = ceil(words.intrinsicContentSize.height)
     let whole = PaletteChangeSummaryView.fullWidth(of: words)
     let wordsWidth = min(whole, max(0, bounds.width - x - factRoom - tail))
-    button.toolTip = wordsWidth < whole ? content.words : nil
+    button.toolTip = wordsWidth < whole && !content.words.isEmpty ? content.words : nil
     words.frame = NSRect(x: x, y: ((height - lineHeight) / 2).rounded(), width: wordsWidth, height: lineHeight)
     let baseline = words.frame.minY + words.firstBaselineOffsetFromTop
     var end = words.frame.maxX

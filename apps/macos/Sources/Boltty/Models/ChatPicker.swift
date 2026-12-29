@@ -84,6 +84,8 @@ struct ChatPicker {
     return all.filter { !hidden.contains($0.agent) }
   }
 
+  var pages: [HistoryPage] { HistoryPage.offered(groups: listed.count > 1 || listedItems.contains(where: \.isGroup)) }
+
   mutating func update(_ items: [BolttyAISessionItem], transcripts: [UUID: ConversationTranscript]) {
     if isOpen, let held, !held.isEmpty {
       all = BolttyAISessionList.holding(items, to: held)
@@ -115,7 +117,8 @@ struct ChatPicker {
   mutating func open(query: String? = nil) {
     if !isOpen {
       held = all
-      page = query == nil && returnTo == nil ? HistoryPage.opening(for: listedItems) : .chats
+      page = query == nil && returnTo == nil ? HistoryPage.opening(for: listedItems)
+        : query == nil && all.first { $0.id == returnTo }?.isGroup == true ? .groups : .chats
     }
     isOpen = true
     self.query = query
@@ -164,7 +167,7 @@ struct ChatPicker {
   }
 
   mutating func stepPage(by delta: Int, pointer: CGPoint) -> Bool {
-    let next = page.stepped(by: delta)
+    let next = page.stepped(by: delta, among: pages)
     guard next != page else { return false }
     keyboardAnchor = pointer
     return choose(page: next)
@@ -238,6 +241,11 @@ struct ChatPicker {
 
   mutating func forgetReturn() { returnTo = nil }
 
+  private static func groups(_ items: [BolttyAISessionItem]) -> [BolttyAISessionItem] {
+    let groups = items.filter(\.isGroup)
+    return groups.filter { $0.pinnedAt != nil }.sorted { $0.pinnedAt! < $1.pinnedAt! } + groups.filter { $0.pinnedAt == nil }
+  }
+
   private mutating func refresh(keepingSelection: Bool) {
     let previous = keepingSelection ? selectedStop : nil
     let newSections: [AgentHistory.Section]
@@ -251,10 +259,14 @@ struct ChatPicker {
     } else {
       switch page {
       case .chats: newSections = AgentHistory.sections(
-        listedItems, collapsed: collapsedFolders, folders: folderOrder, chats: chatOrder)
-      case .active, .upNext: newSections = []
+        listedItems.filter { !$0.isGroup }, collapsed: collapsedFolders, folders: folderOrder, chats: chatOrder)
+      case .active, .upNext, .groups: newSections = []
       }
-      newRows = page == .active ? NowFeed.rows(listedItems, ticked: tickedChats) : newSections.flatMap(\.items)
+      newRows = switch page {
+      case .active: NowFeed.rows(listedItems, ticked: tickedChats)
+      case .groups: Self.groups(listedItems)
+      case .chats, .upNext: newSections.flatMap(\.items)
+      }
     }
     rows = newRows
     sections = newSections

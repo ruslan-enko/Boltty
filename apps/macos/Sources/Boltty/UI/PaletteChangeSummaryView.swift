@@ -384,6 +384,7 @@ final class PaletteChangeRowView: NSView {
     }
   }
 
+  private let face = NSImageView()
   private let path = NSTextField(labelWithString: "")
   private let counts = NSTextField(labelWithString: "")
   private let chevron = PaletteChevronView()
@@ -400,7 +401,8 @@ final class PaletteChangeRowView: NSView {
     path.isSelectable = false
     path.lineBreakMode = .byTruncatingHead
     counts.isSelectable = false
-    for view in [path, counts, chevron] as [NSView] { addSubview(view) }
+    face.setAccessibilityElement(false)
+    for view in [face, path, counts, chevron] as [NSView] { addSubview(view) }
     setAccessibilityElement(true)
     setAccessibilityRole(.button)
   }
@@ -411,6 +413,7 @@ final class PaletteChangeRowView: NSView {
   func show(_ value: TurnChanges.File, place: (folder: String, name: String)) {
     file = value
     self.place = place
+    face.image = value.agent.flatMap(AgentId.init(rawValue:)).flatMap { ForkInMenu.face(of: $0, side: M.changesFaceSide) }
     counts.attributedStringValue = PaletteChangeSummaryView.counts(added: value.added, removed: value.removed)
     applyInk()
     setAccessibilityLabel(place.folder + place.name + ", " + counts.stringValue)
@@ -448,8 +451,11 @@ final class PaletteChangeRowView: NSView {
     let side = M.workLineChevronSide
     let right = countsWidth > 0 ? counts.frame.minX - inset : bounds.width - inset
     let whole = PaletteChangeSummaryView.fullWidth(of: path)
-    let width = min(whole, max(0, right - inset - side - M.workLineChevronGap))
-    path.frame = NSRect(x: inset - M.labelBleed, y: y, width: width, height: lineHeight)
+    let lead = face.image == nil ? inset : inset + M.changesFaceSide + M.workLineIconGap
+    face.frame = NSRect(
+      x: inset, y: ((height - M.changesFaceSide) / 2).rounded(), width: M.changesFaceSide, height: M.changesFaceSide)
+    let width = min(whole, max(0, right - lead - side - M.workLineChevronGap))
+    path.frame = NSRect(x: lead - M.labelBleed, y: y, width: width, height: lineHeight)
     path.toolTip = width < whole ? file?.path : nil
     let caps = baseline - appFont(size: M.typeSecondary).capHeight / 2
     chevron.frame = NSRect(

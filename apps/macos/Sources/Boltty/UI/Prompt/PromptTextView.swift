@@ -298,54 +298,69 @@ final class PromptTextView: NSTextView {
   }
   private var systemSelection: [NSAttributedString.Key: Any] = [:]
   private let softSelectionHost = PromptOverlayView()
-  private var softSelectionScroll: NSObjectProtocol?
+  private var groundsScroll: [NSObjectProtocol] = []
   var softSelectionFramesForTesting: [NSRect] { softSelectionHost.subviews.map(\.frame) }
 
+  var mentionRanges: [NSRange] = [] {
+    didSet { if mentionRanges != oldValue { syncMentionGrounds() } }
+  }
+  private let mentionsHost = PromptOverlayView()
+
+  private func syncMentionGrounds() {
+    let length = textStorage?.length ?? 0
+    drawGrounds(under: mentionRanges.filter { NSMaxRange($0) <= length }, on: mentionsHost, joined: false)
+  }
+
   private func syncSoftSelection() {
-    guard showsSoftSelection, let layoutManager, let textContainer, let storage = textStorage,
+    drawGrounds(under: showsSoftSelection ? [selectedRange()] : [], on: softSelectionHost, joined: true)
+  }
+
+  private func drawGrounds(under ranges: [NSRange], on overlay: PromptOverlayView, joined: Bool) {
+    guard !ranges.isEmpty, let layoutManager, let textContainer, let storage = textStorage,
           let scroll = enclosingScrollView, let host = scroll.superview
-    else { return showSoftSelection([], corner: 0) }
+    else { return show([], corner: 0, on: overlay) }
     layoutManager.ensureLayout(for: textContainer)
     let text = storage.string as NSString
     let font = caretFont
     let size = font.pointSize
-    let padding = AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionPaddingPerPoint)
-    let height = AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionHeightPerPoint)
+    let padding = joined ? AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionPaddingPerPoint) : 1.5
+    let height = AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionHeightPerPoint) - (joined ? 0 : 1.5)
     let gap = AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionGapPerPoint)
-    let selected = layoutManager.glyphRange(forCharacterRange: selectedRange(), actualCharacterRange: nil)
     var grounds: [NSRect] = []
-    layoutManager.enumerateLineFragments(forGlyphRange: selected) { fragment, _, _, glyphs, _ in
-      var characters = layoutManager.characterRange(
-        forGlyphRange: NSIntersectionRange(glyphs, selected), actualGlyphRange: nil)
-      while characters.length > 0,
-            Unicode.Scalar(text.character(at: NSMaxRange(characters) - 1))
-              .map(CharacterSet.whitespacesAndNewlines.contains) == true {
-        characters.length -= 1
+    for range in ranges {
+      let selected = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+      layoutManager.enumerateLineFragments(forGlyphRange: selected) { fragment, _, _, glyphs, _ in
+        var characters = layoutManager.characterRange(
+          forGlyphRange: NSIntersectionRange(glyphs, selected), actualGlyphRange: nil)
+        while characters.length > 0,
+              Unicode.Scalar(text.character(at: NSMaxRange(characters) - 1))
+                .map(CharacterSet.whitespacesAndNewlines.contains) == true {
+          characters.length -= 1
+        }
+        guard characters.length > 0 else { return }
+        let words = layoutManager.boundingRect(
+          forGlyphRange: layoutManager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil),
+          in: textContainer)
+        let baseline = Self.baseline(of: fragment, at: glyphs.location, in: layoutManager)
+        grounds.append(NSRect(
+          x: words.minX - padding, y: baseline - font.xHeight / 2 - height / 2,
+          width: words.width + padding * 2, height: height))
       }
-      guard characters.length > 0 else { return }
-      let words = layoutManager.boundingRect(
-        forGlyphRange: layoutManager.glyphRange(forCharacterRange: characters, actualCharacterRange: nil),
-        in: textContainer)
-      let baseline = Self.baseline(of: fragment, at: glyphs.location, in: layoutManager)
-      grounds.append(NSRect(
-        x: words.minX - padding, y: baseline - font.xHeight / 2 - height / 2,
-        width: words.width + padding * 2, height: height))
     }
-    let overlap = max(0, zip(grounds, grounds.dropFirst()).map { $0.maxY + gap - $1.minY }.max() ?? 0)
+    let overlap = joined ? max(0, zip(grounds, grounds.dropFirst()).map { $0.maxY + gap - $1.minY }.max() ?? 0) : 0
     let origin = textContainerOrigin
-    placeSoftSelectionHost(under: scroll, in: host)
+    place(overlay, under: scroll, in: host)
     let visible = scroll.bounds.height
-    showSoftSelection(grounds.compactMap { ground in
+    show(grounds.compactMap { ground in
       let placed = frameInOverlay(
         ground.insetBy(dx: 0, dy: overlap / 2).offsetBy(dx: origin.x, dy: origin.y), of: scroll)
       let top = max(placed.minY, 0)
       let bottom = min(placed.maxY, visible)
       return bottom > top ? NSRect(x: placed.minX, y: top, width: placed.width, height: bottom - top) : nil
-    }, corner: AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionCornerPerPoint))
+    }, corner: AgentPaletteMetrics.onPixelGrid(size * AgentPaletteMetrics.softSelectionCornerPerPoint), on: overlay)
   }
 
-  private func showSoftSelection(_ grounds: [NSRect], corner: CGFloat) {
-    let host = softSelectionHost
+  private func show(_ grounds: [NSRect], corner: CGFloat, on host: PromptOverlayView) {
     while host.subviews.count > grounds.count { host.subviews.last?.removeFromSuperview() }
     while host.subviews.count < grounds.count {
       let ground = NSView()
@@ -354,28 +369,32 @@ final class PromptTextView: NSTextView {
     }
     for (ground, frame) in zip(host.subviews, grounds) {
       ground.frame = frame
-      ground.layer?.paint(PaletteInk.tertiaryFill)
+      ground.layer?.paint(host === mentionsHost ? PaletteInk.fill : PaletteInk.tertiaryFill)
       ground.layer?.applyPaletteCorner(radius: corner)
     }
   }
 
-  private func placeSoftSelectionHost(under scroll: NSScrollView, in host: NSView) {
-    guard softSelectionHost.superview !== host else { return }
-    softSelectionHost.removeFromSuperview()
-    softSelectionHost.translatesAutoresizingMaskIntoConstraints = false
-    host.addSubview(softSelectionHost, positioned: .below, relativeTo: scroll)
+  private func place(_ overlay: PromptOverlayView, under scroll: NSScrollView, in host: NSView) {
+    guard overlay.superview !== host else { return }
+    overlay.removeFromSuperview()
+    overlay.translatesAutoresizingMaskIntoConstraints = false
+    host.addSubview(overlay, positioned: .below, relativeTo: scroll)
     NSLayoutConstraint.activate([
-      softSelectionHost.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
-      softSelectionHost.topAnchor.constraint(equalTo: scroll.topAnchor),
-      softSelectionHost.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
-      softSelectionHost.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
+      overlay.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+      overlay.topAnchor.constraint(equalTo: scroll.topAnchor),
+      overlay.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+      overlay.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
     ])
     scroll.contentView.postsBoundsChangedNotifications = true
-    softSelectionScroll.map(NotificationCenter.default.removeObserver)
-    softSelectionScroll = NotificationCenter.default.addObserver(
-      forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.syncSoftSelection() }
+    scroll.contentView.postsFrameChangedNotifications = true
+    groundsScroll.forEach(NotificationCenter.default.removeObserver)
+    groundsScroll = [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification].map { name in
+      NotificationCenter.default.addObserver(forName: name, object: scroll.contentView, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated {
+          self?.syncSoftSelection()
+          self?.syncMentionGrounds()
+        }
+      }
     }
   }
 
@@ -507,6 +526,7 @@ final class PromptTextView: NSTextView {
     syncTrailingHintView()
     syncCaret()
     syncSoftSelection()
+    syncMentionGrounds()
   }
 
   override func layout() {

@@ -148,7 +148,8 @@ enum BuiltInKeyCatalog {
           id: "listDelete", title: String(localized: "Delete the chat"), keys: "⌘⌫",
           detail: String(localized: "⌘Z brings it back while Undo Delete is shown")
         ),
-        BuiltInKey(id: "listNew", title: String(localized: "New chat"), keys: PanelChord.newChat.display, detail: nil),
+        BuiltInKey(id: "listNew", title: String(localized: "New chat"), keys: PanelChord.newChat.display,
+                   detail: String(localized: "A to-do on Active and Up Next, a group on Groups")),
         BuiltInKey(id: "listBack", title: String(localized: "Back"), keys: "Esc", detail: nil),
       ]),
       BuiltInKeySection(title: String(localized: "In a chat"), place: .chat, keys: [

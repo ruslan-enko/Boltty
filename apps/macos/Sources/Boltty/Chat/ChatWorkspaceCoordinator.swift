@@ -10,6 +10,9 @@ final class ChatWorkspaceCoordinator {
   var onRunAutomationNow: ((UUID) -> Void)?
   var settled: Set<UUID> = []
   private(set) lazy var outbox = makeOutbox()
+  private(set) lazy var groups = GroupChats(
+    store: store, engine: engine, outbox: outbox,
+    settings: { [unowned self] providerID in newChatSettings(for: providerID) })
   private(set) lazy var cards = PendingCards(store: store, engine: engine, outbox: outbox)
 
   private var cancellables: Set<AnyCancellable> = []
@@ -37,6 +40,7 @@ final class ChatWorkspaceCoordinator {
     attention = Attention(store.conversations)
     knownIDs = Set(store.conversations.map(\.id))
     engine.onStopRequested = { [unowned self] id in attention.stopRequested(id) }
+    groups.onNews = { [unowned self] id, event, member in tell(event, of: id, by: member) }
     observe()
     watchResumes()
   }
@@ -94,8 +98,10 @@ final class ChatWorkspaceCoordinator {
   func trayMenu(now: Date = Date()) -> TrayMenu {
     let marks = toDoMarks
     let said = TrayMenu.chats(among: store.orderedConversations, toDos: marks)
-    let shown = said.prefix(TrayMenu.mostChats).compactMap { store.conversation(id: $0.id) }
-    let transcripts = Dictionary(uniqueKeysWithValues: shown.map { ($0.id, store.transcript(id: $0.id)) })
+    let shown = said.prefix(TrayMenu.mostChats).compactMap { store.conversation(id: $0.id).map(store.asListed) }
+    let transcripts = Dictionary(uniqueKeysWithValues: shown.map {
+      ($0.id, groups.transcript(of: $0.id) ?? store.transcript(id: $0.id))
+    })
     let items = BolttyAISessionList.items(conversations: shown, transcripts: transcripts, selectedID: nil, toDos: marks)
     let waiting = automationRows(now: now)
     return TrayMenu(
@@ -193,7 +199,8 @@ final class ChatWorkspaceCoordinator {
     let start = newChatSettings(for: providerID)
     let request = engine.switchAgent(
       id, to: providerID, model: start.model, effort: start.effort, permissionMode: start.permissionMode)
-    return request.map { Self.draft(asking: $0, files: files) } ?? PromptDraft()
+    groups.leadChanged(id, to: providerID)
+    return request.flatMap { GroupProtocol.shown([$0]).first }.map { Self.draft(asking: $0, files: files) } ?? PromptDraft()
   }
 
   private static func draft(of prompt: String, files: [SentFile]) -> PromptDraft {
@@ -295,6 +302,8 @@ final class ChatWorkspaceCoordinator {
   func sendFollowUp(
     _ prompt: String, pictures: [ConversationAttachment] = [], to conversationID: UUID
   ) -> Bool {
+    if prompt == AgentFailureReport.continueRequest, groups.resume(conversationID) { return true }
+    if giveErrands(prompt, words: prompt, pictures: pictures, steering: false, in: conversationID) { return true }
     let isRetry = outbox.failedPrompt(conversationID) == prompt
     guard outbox.sendFollowUp(prompt, pictures: pictures, to: conversationID) else { return false }
     if isRetry { letDraftGo(ifItHoldsOnly: prompt, in: conversationID) }
@@ -303,6 +312,7 @@ final class ChatWorkspaceCoordinator {
 
   func takeUnsentDraft(for id: UUID) -> PromptDraft? {
     guard let conversation = store.conversation(id: id), !conversation.isAskBoltty, !conversation.draft.isEmpty,
+          !GroupProtocol.isOwn(conversation.draft),
           engine.notices[id] != nil, outbox.failedPrompt(id) != nil,
           !outbox.isSending(id), !outbox.isRoutedAutomatically(id)
     else { return nil }
@@ -390,28 +400,40 @@ final class ChatWorkspaceCoordinator {
       in: conversations,
       selected: store.selectedConversationID,
       transcript: { [store] in store.transcript(id: $0) },
-      handsOver: { [outbox] conversation, old in outbox.stateChanged(conversation, from: old) })
-    for notice in notices {
-      recordAutomationOutcome(notice)
-      guard !settle(notice) else { continue }
-      if notice.marksUnread { store.markUnread(notice.conversationID) }
-      if notice.readsAloud, let conversation = store.conversation(id: notice.conversationID) {
-        onTurnFinished?(conversation)
-      }
-      if notice.rings { notificationDelivery?(notice) }
-    }
+      handsOver: { [outbox] conversation, old in outbox.stateChanged(conversation, from: old) },
+      speaker: { [groups] conversation, event in groups.speaker(for: conversation, event) })
+    notices.forEach(tell)
     let gone = knownIDs.subtracting(known)
     knownIDs = known
-    settled = settled.filter { store.conversation(id: $0)?.lastKnownState.blocksSending == true }
+    settled = settled.filter { store.conversation(id: $0).map(store.asListed)?.lastKnownState.blocksSending == true }
     if !gone.isEmpty {
       notificationWithdrawal?(gone)
       letOneOffsGo(withChats: gone)
     }
-    outbox.keepOnly(known)
+    let present = Set(store.conversations.map(\.id))
+    outbox.keepOnly(present)
+    groups.keepOnly(present)
+  }
+
+  private func tell(_ notice: Attention.Notice) {
+    recordAutomationOutcome(notice)
+    guard !settle(notice) else { return }
+    if notice.marksUnread { store.markUnread(notice.conversationID) }
+    if notice.readsAloud, let conversation = store.conversation(id: notice.conversationID) {
+      onTurnFinished?(conversation)
+    }
+    if notice.rings { notificationDelivery?(notice) }
+  }
+
+  private func tell(_ event: Attention.Event, of id: UUID, by member: String) {
+    guard let chat = store.conversation(id: id) else { return }
+    tell(Attention.notice(
+      of: event, in: chat, by: member, selected: store.selectedConversationID,
+      transcript: store.transcript(id: id)))
   }
 
   func spokenReply(of id: UUID) -> (messageID: String, text: String)? {
-    guard let reply = AnswerReading.reply(in: store.transcript(id: id).messages),
+    guard let reply = AnswerReading.reply(in: (groups.transcript(of: id) ?? store.transcript(id: id)).messages),
           let text = AnswerReading.excerpt(of: reply.copyableText)
     else { return nil }
     return (reply.id, text)
@@ -430,11 +452,13 @@ final class ChatWorkspaceCoordinator {
       }
       return false
     }
+    if giveErrands(trimmed, words: trimmed, pictures: [], steering: false, in: id) { return true }
     outbox.sendOrQueue(trimmed, to: id)
     return true
   }
 
   func prepareForTermination() async {
+    groups.close()
     await engine.requestStopForAll()
     await engine.shutdown()
     store.close()

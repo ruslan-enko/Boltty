@@ -30,7 +30,19 @@ final class PaletteTurnWorkView: NSView {
 
   func apply(_ value: PaletteTurnWork) {
     work = value
-    line.show(PaletteWorkLine.Content(words: value.text, isOpen: value.isOpen))
+    guard let turn = value.turn else {
+      return line.show(PaletteWorkLine.Content(words: value.text, isOpen: value.isOpen))
+    }
+    line.show(PaletteWorkLine.Content(
+      agent: turn.agent, wearsFace: true, name: turn.agent.shortDisplayName, words: value.text,
+      fact: turn.state == .works
+        ? PaletteActivityRowView.quietFact(PaletteTurnWork.duration(max(1, Int(Date().timeIntervalSince(value.startedAt))))) : NSAttributedString(),
+      opens: value.opens, isOpen: value.isOpen))
+  }
+
+  func tick() {
+    guard let work, work.turn?.state == .works else { return }
+    apply(work)
   }
 
   override func layout() {

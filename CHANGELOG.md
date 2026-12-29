@@ -12,11 +12,18 @@ What changed from release to release. The newest is at the top.
 - Sunrise looks like one: a morning sky, a pink band and gold at the foot.
 - The chat list is a to-do list the agents work through: Active, Up Next and Chats, in place of Now,
   Chats and Automations.
+- Group chats, on a page of their own: several agents in one chat, each with its own task. Type @ and a name, then what
+  that agent is to do, and name another for the next task: they work at the same time, and you see who does what.
 - + on Active and Up Next (⌘N) adds a to-do on a line at the top: start it now, leave it for later, or give it a
   day and time, once or again and again. It picks the agent by itself, or you do.
 - A finished to-do stays on Active until you tick it off, with its box or Space. One that repeats
   says when it is back. Your automations are on Up Next as to-dos that repeat.
 - Pausing a to-do is in its right click now, with Edit, Start Now and Delete.
+- Write to a group with no name and one agent divides the work among them, and you get one answer. Add Agent, in a
+  chat's menu, makes a group of the chat you have.
+- A TypeScript file an agent changed is among its changes; it stood there as a video.
+- A file OpenCode writes shows how many lines it added at once; it said +0 −0 until the chat was read again.
+- Quitting in Boltty's first seconds no longer hangs when OpenCode is on.
 
 ## 0.29.1
 

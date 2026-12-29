@@ -1190,14 +1190,15 @@ final class OpenCodeClient: AgentClient, @unchecked Sendable {
   }
 
   func shutdown() async {
-    lock.withLock {
+    let continuation = lock.withLock {
       streamTask?.cancel()
       streamTask = nil
       ownStreamTask?.cancel()
       ownStreamTask = nil
-      eventContinuation?.finish()
-      eventContinuation = nil
+      defer { eventContinuation = nil }
+      return eventContinuation
     }
+    continuation?.finish()
     await server.stop()
     await ownServer.stop()
   }

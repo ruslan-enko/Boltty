@@ -413,9 +413,7 @@ final class SignalCardView: NSView {
     sign.frame = CGRect(x: M.signalInset, y: line - M.signalMark / 2, width: M.signalMark, height: M.signalMark)
     let face = CGRect(x: M.signalFaceInset, y: line - M.signalFace / 2, width: M.signalFace, height: M.signalFace)
     faceSlot.frame = face
-    badge.frame = CGRect(
-      x: face.maxX - M.signalFaceBadge, y: face.maxY - M.signalFaceBadge + 1, width: M.signalFaceBadge,
-      height: M.signalFaceBadge)
+    badge.frame = RingBadge.frame(on: face, side: M.signalFaceBadge)
     var top = M.signalPadding + max(0, ((M.signalHead - words) / 2).rounded())
     title.frame = CGRect(x: left - 2, y: top, width: plan.wordsWidth, height: plan.titleHeight)
     top += plan.titleHeight

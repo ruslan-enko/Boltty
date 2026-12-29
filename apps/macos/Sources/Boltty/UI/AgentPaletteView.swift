@@ -194,7 +194,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func submitSteeringFromKeyboard() -> Bool {
     guard mode == .prompt, let preview = addressedPreview, preview.isBusy,
-          previewCard.pendingQuestion == nil, !field.draft.isEffectivelyEmpty
+          previewCard.pendingQuestion == nil || !named.isEmpty, !field.draft.isEffectivelyEmpty
     else { return false }
     onSubmitSteering?(field.draft)
     return true
@@ -328,7 +328,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     ComposerFoot(.init(
       surface: surfaceState,
       chat: addressedPreview,
-      answering: previewCard.answering,
+      answering: named.isEmpty ? previewCard.answering : nil,
       hasDraft: !field.draft.isEffectivelyEmpty,
       hasTyped: !field.isEmptyPrompt,
       stopIsPending: stopIsPending,
@@ -343,7 +343,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       asksInRegion: asksInRegion,
       findWords: finding?.find.words,
       foundChats: mode == .search ? chatList.picker.rows.count : nil,
-      newChatAgent: agentForNewPrompt))
+      newChatAgent: agentForNewPrompt,
+      named: named))
   }
 
   private var typedWords: String { (finding?.draft ?? field.draft).typedText }
@@ -678,6 +679,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   private var addressedPreview: BolttyAISessionPreview?
 
   private enum Mention {
+    case member(AgentId, joins: Bool)
     case chat(BolttyAISessionItem)
     case file(FileMention.Candidate)
     case repeating(RepeatMention)
@@ -685,6 +687,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   var chatHistory: ((UUID) -> (title: String, history: String)?)?
   var offersRepeat: (() -> Bool)?
+  var groupMembers: ((UUID) -> GroupMembers)?
+  private var named: [AgentId] = []
   var onRepeatChosen: ((AutomationSchedule) -> Void)?
 
   private lazy var mentionPicker: ComposerSuggestionPicker<Mention> = {
@@ -692,6 +696,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       host: self, field: field, label: String(localized: "Files"), token: ComposerToken.mention(in:caret:)
     ) { mention in
       switch mention {
+      case let .member(agent, joins):
+        return ComposerSuggestion(
+          icon: .agent, title: agent.shortDisplayName, detail: "",
+          section: joins ? ForkInMenu.membersTitle
+            : String(localized: "suggestions.group", defaultValue: "In This Group", comment: "Heading over a group chat's agents in the @ list"),
+          face: agent)
       case let .chat(item):
         return ComposerSuggestion(
           icon: .link, title: item.title, detail: item.agent.shortDisplayName, detailKind: .note,
@@ -720,6 +730,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     picker.onPick = { [weak self] mention, range in
       self?.noteListUsed()
       switch mention {
+      case let .member(agent, _): self?.name(agent, replacing: range)
       case let .chat(item): self?.attachChat(item, replacing: range)
       case let .file(candidate): self?.attachMentioned(candidate.url, replacing: range)
       case let .repeating(choice): self?.chooseRepeat(choice.schedule, replacing: range)
@@ -1845,6 +1856,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if !preview.isBusy { letStopPendingGo() }
     syncHandOverNote(preview)
     previewCard.apply(preview)
+    syncMentions()
     syncFoot()
     syncRegionChatFace(preview)
     render(
@@ -1932,6 +1944,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if previewCard.superview == nil {
       previewCard.onClose = { [weak self] in self?.goBack() }
       previewCard.onAction = { [weak self] in self?.onChatAction?($0) }
+      previewCard.onNameMember = { [weak self] in self?.speak(to: $0) }
       previewCard.onPlanStepChosen = { [weak self] _ in
         self?.syncFoot()
       }
@@ -2098,7 +2111,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     case .newChat(let folder):
       guard startNewChatFromKeyboard() else { return }
       if folder != nil { onListEvent?(event) }
-    case .open, .menu, .answer, .retry, .tick, .start, .resume, .toDoMenu, .save, .editorMenu, .closed:
+    case .open, .menu, .answer, .retry, .tick, .start, .resume, .toDoMenu, .save, .editorMenu, .newGroup, .closed:
       onListEvent?(event)
     }
   }
@@ -2151,6 +2164,10 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     guard !isVoiceProcessing else { return }
     if isVoiceListening {
       onVoiceConfirm?()
+      return
+    }
+    if addressedPreview != nil, !named.isEmpty {
+      onSubmit?(field.draft)
       return
     }
     if addressedPreview != nil {
@@ -2584,7 +2601,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       return switch chord {
       case .stop: stopFromKeyboard()
       case .steer: submitSteeringFromKeyboard()
-      case .newChat: mode == .picking && chatList.beginToDo() || startNewChatFromKeyboard()
+      case .newChat: mode == .picking && (chatList.beginToDo() || chatList.newGroup()) || startNewChatFromKeyboard()
       case .find: beginFind()
       case .showWork: previewCard.toggleLiveWork()
       }
@@ -4998,6 +5015,7 @@ extension AgentPaletteView: NSTextViewDelegate {
     if !isRestoringChatDraft { recall = nil }
     if finding != nil, !isRestoringChatDraft { runFind() }
     needsLayout = true
+    syncMentions()
     syncFoot()
     syncScreenOutlines()
     if mode == .picking, !isRestoringChatDraft, !field.isEmptyPrompt {
@@ -5032,12 +5050,16 @@ extension AgentPaletteView: NSTextViewDelegate {
     let chats = chatList.picker.all
     let openChat = addressedPreview?.id
     let offersChats = chatHistory != nil
-    let offersRepeat = onRepeatChosen != nil && offersRepeat?() == true
+    let reach = reach
+    let offersRepeat = onRepeatChosen != nil && addressedPreview?.group == nil && offersRepeat?() == true
     mentionPicker.update(allowed: allowed, context: folder) { [weak self] query, deliver in
       self?.fileSearch.search(query, in: folder) { files in
         let named = offersChats ? ChatMention.matching(query, in: chats, leaving: openChat) : []
         let repeats = offersRepeat ? RepeatMention.matching(query) : []
-        let lead = repeats.map(Mention.repeating) + named.map(Mention.chat)
+        let members = Self.agents(reach.members, matching: query).map { Mention.member($0, joins: false) }
+        let joining = query.isEmpty && reach.members.isEmpty ? [] : Self.agents(reach.joins, matching: query)
+        let lead = members + joining.map { Mention.member($0, joins: true) } + repeats.map(Mention.repeating)
+          + named.map(Mention.chat)
         deliver(lead + files.prefix(FileMentionSearch.resultLimit - lead.count).map(Mention.file))
       }
     }
@@ -5047,6 +5069,62 @@ extension AgentPaletteView: NSTextViewDelegate {
         deliver(AgentCommand.rank(list, query: query, limit: FileMentionSearch.resultLimit))
       }
     }
+  }
+
+  private static func agents(_ agents: [AgentId], matching query: String) -> [AgentId] {
+    let query = query.lowercased()
+    return query.isEmpty ? agents : agents.filter { agent in
+      [agent.shortDisplayName, agent.displayName].contains { name in
+        name.lowercased().split(separator: " ").contains { $0.hasPrefix(query) } || name.lowercased().hasPrefix(query)
+      }
+    }
+  }
+
+  /// Whom an @ can name here: a group's members, and who can still join the chat.
+  private var reach: (members: [AgentId], joins: [AgentId]) {
+    guard let preview = addressedPreview, regionChat == nil, field.string.contains("@") else { return ([], []) }
+    return (preview.group?.members.filter(\.isIn).map(\.agent) ?? [], groupMembers?(preview.id).addable ?? [])
+  }
+
+  private var mentions: GroupMentions? {
+    guard mode == .prompt, finding == nil, let preview = addressedPreview else { return nil }
+    let reach = reach
+    guard !reach.members.isEmpty || !reach.joins.isEmpty else { return nil }
+    let own = reach.members.isEmpty ? [preview.agent] : reach.members
+    let found = GroupMentions(field.string, members: (own + reach.joins).map(\.rawValue))
+    let speaks = !found.mentions.isEmpty
+      && (preview.group != nil || found.members.contains { name in reach.joins.contains { $0.rawValue == name } })
+    return speaks ? found : nil
+  }
+
+  private func syncMentions() {
+    let found = mentions
+    named = found?.members.compactMap(AgentId.init(rawValue:)) ?? []
+    field.mentionRanges = found?.mentions.map(\.range) ?? []
+    previewCard.crowd.named = Set(named)
+  }
+
+  private func name(_ agent: AgentId, replacing range: NSRange) {
+    guard NSMaxRange(range) <= (field.string as NSString).length else { return }
+    let reach = reach
+    let known = (reach.members + reach.joins + [agent]).map(\.rawValue)
+    let placed = GroupMentions.placing(agent.rawValue, at: range, in: field.string, members: known)
+    field.insertText(placed.text, replacementRange: placed.range)
+    if !placed.text.hasSuffix(" ") {
+      field.setSelectedRange(NSRange(location: placed.range.location + (placed.text as NSString).length + 1, length: 0))
+    }
+  }
+
+  func speak(to agent: AgentId) {
+    guard mode == .prompt, focusField() else { return }
+    if let mentions, let end = mentions.end(of: agent.rawValue) {
+      return field.setSelectedRange(NSRange(location: end, length: 0))
+    }
+    let end = (field.string as NSString).length
+    let isAfterWords = !(field.string.last?.isWhitespace ?? true)
+    field.setSelectedRange(NSRange(location: end, length: 0))
+    if isAfterWords { field.insertText(" ", replacementRange: field.selectedRange()) }
+    name(agent, replacing: field.selectedRange())
   }
 
   private func commandKey(folder: String) -> String {

@@ -43,8 +43,10 @@ struct Conversation: Identifiable, Codable, Equatable, Sendable {
   var resumesAt: Date?
   var automationID: UUID?
   var check: WorkCheck?
+  var groupID: UUID?
   var pinnedAt: Date?
   var isAskBoltty: Bool = false
+  var isGroupHelper: Bool { groupID.map { $0 != id } ?? false }
   var createdAt: Date
   var updatedAt: Date
   var draft: String
@@ -90,7 +92,7 @@ struct Conversation: Identifiable, Codable, Equatable, Sendable {
     case id, providerID, remoteSessionID, title, workingDirectory, model
     case reasoningEffort, permissionMode, readOnly, createdAt, updatedAt, draft, draftAttachments
     case hasUnread, lastKnownState, panelDraft, sentFiles, hasOwnName, planMode, forkedFrom
-    case carriesHistory, resumesAt, automationID, pinnedAt, check
+    case carriesHistory, resumesAt, automationID, pinnedAt, check, groupID
     case isAskBoltty = "isTalk"
   }
 
@@ -122,6 +124,7 @@ struct Conversation: Identifiable, Codable, Equatable, Sendable {
     automationID = try container.decodeIfPresent(UUID.self, forKey: .automationID)
     pinnedAt = try container.decodeIfPresent(Date.self, forKey: .pinnedAt)
     check = try container.decodeIfPresent(WorkCheck.self, forKey: .check)
+    groupID = try container.decodeIfPresent(UUID.self, forKey: .groupID)
     isAskBoltty = try container.decodeIfPresent(Bool.self, forKey: .isAskBoltty) ?? false
     createdAt = try container.decode(Date.self, forKey: .createdAt)
     updatedAt = try container.decode(Date.self, forKey: .updatedAt)

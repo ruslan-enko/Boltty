@@ -13,6 +13,8 @@ struct ConversationMessage: Identifiable, Codable, Equatable, Sendable {
   var parts: [ConversationPart]
   var failure: MessageFailure?
   var carriedFrom: String?
+  /// In a group: who a request is to, who a reply is by. Worked out as it is shown, never stored.
+  var member: String?
 
   init(
     id: String,
@@ -322,6 +324,7 @@ struct SubagentRun: Codable, Equatable, Sendable {
   var doing: String?
   var result: String?
   var toolUses: Int?
+  var agent: String?
 }
 
 struct PlanStep: Codable, Equatable, Sendable {

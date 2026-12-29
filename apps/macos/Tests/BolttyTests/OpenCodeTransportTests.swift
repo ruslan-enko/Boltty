@@ -384,6 +384,21 @@ final class OpenCodeTransportTests: XCTestCase {
     XCTAssertEqual(activity.files, ["/tmp/x.txt"])
   }
 
+  func testAWriteTellsItsLinesThoughItsEventDoesNotNameTheTool() {
+    func step(_ input: String) -> AgentActivity? {
+      let called = events(
+        """
+        {"id":"e","type":"session.tool.called","data":{"sessionID":"ses_1","assistantMessageID":"msg_1","id":"call_1","input":\(input)}}
+        """)
+      guard case let .partUpdated(_, _, .activity(step))? = called.first else { return nil }
+      return step
+    }
+    let written = step(#"{"path":"/tmp/x.txt","content":"a\nb\n"}"#)
+    XCTAssertEqual(written?.diff?.added, 2)
+    XCTAssertEqual(written?.kind, .edit)
+    XCTAssertNil(step(#"{"path":"/tmp/x.txt"}"#)?.diff)
+  }
+
   func test20ReportsAToolResultAgainstItsCall() {
     let mapped = events(
       """
