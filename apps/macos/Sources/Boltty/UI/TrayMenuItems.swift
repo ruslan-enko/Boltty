@@ -4,12 +4,12 @@ import AppKit
 @MainActor
 final class TrayMenuItems: NSObject {
   enum Action: Equatable {
-    case chat(UUID), chats, panel, automations
+    case chat(UUID), chats, panel, upNext
     case notchIsland(Bool)
   }
 
   private enum Row: Hashable {
-    case chat(UUID), more, afterChats, panel, automations, notch, foot
+    case chat(UUID), more, afterChats, panel, upNext, notch, foot
   }
 
   var reads: () -> TrayMenu = { TrayMenu() }
@@ -53,7 +53,7 @@ final class TrayMenuItems: NSObject {
     if says.more > 0 { next.append(.more) }
     if !next.isEmpty { next.append(.afterChats) }
     next.append(.panel)
-    if says.repeats { next.append(.automations) }
+    if says.hasUpNext { next.append(.upNext) }
     next += [.notch, .foot]
 
     let now = Date()
@@ -69,8 +69,8 @@ final class TrayMenuItems: NSObject {
       action(.more, more, icon: .ellipsis) { .chats }
     }
     action(.panel, String(localized: "Open Boltty AI"), icon: .ask, end: launchKey().map { .init(string: $0) }) { .panel }
-    if let next = says.nextRun(now: now) {
-      action(.automations, HistoryPage.automations.title, icon: .clock, end: .init(string: next)) { .automations }
+    if says.hasUpNext {
+      action(.upNext, HistoryPage.upNext.title, icon: .clock, end: says.nextRun(now: now).map { .init(string: $0) }) { .upNext }
     }
     let island = action(
       .notch, Self.islandTitle, icon: .bolt, end: says.showsNotchIsland ? TrayRow.check : nil
@@ -87,7 +87,10 @@ final class TrayMenuItems: NSObject {
     rows = next
   }
 
-  private static func words(isOn: Bool) -> String { isOn ? String(localized: "On") : AutomationListRow.offWords }
+  private static func words(isOn: Bool) -> String {
+    isOn ? String(localized: "On")
+      : String(localized: "automation.off", defaultValue: "Off", comment: "VoiceOver: a switch in the menu bar's menu is off")
+  }
 
   private static var islandTitle: String {
     NotchSampleView.hasNotch

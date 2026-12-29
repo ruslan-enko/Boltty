@@ -13,7 +13,7 @@ final class TrayMenuTests: XCTestCase {
     return chat
   }
 
-  func testTheMenuListsWhatNowListsButAskBolttysChats() {
+  func testTheMenuListsWhatActiveListsButAskBolttysChats() {
     let chats = [
       chat("read", .idle), chat("done", .idle, unread: true), chat("works", .working),
       chat("asks", .waiting), chat("region", .working, asksBoltty: true), chat("broke", .failed, unread: true),
@@ -22,10 +22,9 @@ final class TrayMenuTests: XCTestCase {
     XCTAssertEqual(ids, [chats[3].id, chats[5].id, chats[2].id, chats[1].id])
   }
 
-  func testAutomationsSaysWhenTheSoonestRunsOrThatNoneWill() {
-    XCTAssertNil(TrayMenu().nextRun(now: now), "nothing repeats")
-    XCTAssertEqual(TrayMenu(repeats: true).nextRun(now: now), "Off")
-    XCTAssertEqual(TrayMenu(repeats: true, next: now.addingTimeInterval(22 * 60)).nextRun(now: now), "in 22m")
+  func testUpNextSaysWhenTheSoonestRuns() {
+    XCTAssertNil(TrayMenu(hasUpNext: true).nextRun(now: now), "what waits for Start has no time")
+    XCTAssertEqual(TrayMenu(hasUpNext: true, next: now.addingTimeInterval(22 * 60)).nextRun(now: now), "in 22m")
   }
 
   func testRowsFollowWhatGoesOnAndAPressSaysWhich() throws {
@@ -34,7 +33,7 @@ final class TrayMenuTests: XCTestCase {
         id: UUID(), title: "Fix the form", subtitle: "Running npm test", agent: .claude, isCurrent: false,
         updatedAt: now, state: .running, progress: ChatProgress(done: 3, steps: 7)),
       asks: nil))
-    var says = TrayMenu(chats: [working], more: 2, repeats: true, showsNotchIsland: true)
+    var says = TrayMenu(chats: [working], more: 2, hasUpNext: true, showsNotchIsland: true)
     var pressed: [TrayMenuItems.Action] = []
     let live = TrayMenuItems(), menu = NSMenu()
     live.reads = { says }
@@ -44,7 +43,7 @@ final class TrayMenuTests: XCTestCase {
     XCTAssertEqual(menu.items[0].accessibilityLabel(), "Fix the form, Claude Code, 3 of 7, Running npm test")
 
     for index in [0, 1, 3, 4, 5] { menu.performActionForItem(at: index) }
-    XCTAssertEqual(pressed, [.chat(working.id), .chats, .panel, .automations, .notchIsland(false)])
+    XCTAssertEqual(pressed, [.chat(working.id), .chats, .panel, .upNext, .notchIsland(false)])
 
     let panel = menu.items[3]
     says = TrayMenu(showsNotchIsland: false)
@@ -70,7 +69,7 @@ final class TrayMenuTests: XCTestCase {
     live.fill(menu)
     let rows = menu.items
 
-    says = TrayMenu(chats: [try chat(UUID(), 1), try chat(first, 4)], more: 1, repeats: true)
+    says = TrayMenu(chats: [try chat(UUID(), 1), try chat(first, 4)], more: 1, hasUpNext: true)
     live.sync(isOpen: true)
     XCTAssertEqual(menu.items, rows)
     XCTAssertEqual(rows[0].accessibilityLabel(), "Fix the form, Claude Code, 4 of 7")

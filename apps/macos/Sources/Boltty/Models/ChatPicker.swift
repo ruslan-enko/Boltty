@@ -14,6 +14,8 @@ struct ChatPicker {
   private(set) var isFirstChoice = true
   private(set) var automations: [AutomationListRow] = []
   private(set) var suggestions: [String] = []
+  private(set) var tickedToDos: Set<UUID> = []
+  private var tickedChats: [UUID: NowFeed.Urgency] = [:]
   private(set) var folderOrder: AgentHistory.FolderOrder = .mostChats
   private(set) var chatOrder: AgentHistory.ChatOrder = .recent
   private(set) var returnTo: UUID?
@@ -28,8 +30,8 @@ struct ChatPicker {
   enum Stop: Equatable { case chat(UUID), folder(String), automation(UUID), suggestion(String) }
 
   var stops: [Stop] {
-    if query == nil, page == .automations {
-      return automations.map { .automation($0.id) } + suggestions.map { .suggestion($0) }
+    if query == nil, page == .upNext {
+      return automations.isEmpty ? suggestions.map { .suggestion($0) } : automations.map { .automation($0.id) }
     }
     guard query == nil, page == .chats else { return rows.map { .chat($0.id) } }
     return sections.flatMap { section in
@@ -40,7 +42,7 @@ struct ChatPicker {
   var selectedID: UUID? { if case .chat(let id) = selectedStop { id } else { nil } }
   var selectedFolder: String? { if case .folder(let id) = selectedStop { id } else { nil } }
 
-  /// The chat the chosen row stands for: itself, or an automation's latest run.
+  /// The chat the chosen row stands for: itself, or a to-do's latest run.
   var selectedChat: UUID? {
     if case .automation(let id) = selectedStop { return automations.first { $0.id == id }?.latestChat }
     return selectedID
@@ -61,13 +63,19 @@ struct ChatPicker {
       .flatMap { BolttyAISessionList.snippet(of: words, in: $0.plainText) }
   }
   var hoverIsQuiet: Bool { keyboardAnchor != nil }
-  var isAtTop: Bool { selectedStop.map { column.firstIndex(of: $0) ?? 0 } ?? -1 <= 0 }
+  var isAtTop: Bool { selectedStop.map { stops.firstIndex(of: $0) ?? 0 } ?? -1 <= 0 }
 
-  /// What ↑ and ↓ walk: the suggestions stand side by side, so they are one step, taken on the one chosen.
-  private var column: [Stop] {
-    guard query == nil, page == .automations, let first = suggestions.first else { return stops }
-    let chosen: Stop = if case .suggestion? = selectedStop, let selectedStop { selectedStop } else { .suggestion(first) }
-    return automations.map { .automation($0.id) } + [chosen]
+  func isTicked(_ item: BolttyAISessionItem) -> Bool { item.isTicked || tickedChats[item.id] != nil }
+  func isTicked(_ row: AutomationListRow) -> Bool { row.isTicked || tickedToDos.contains(row.id) }
+
+  mutating func tick(_ stop: Stop, _ isTicked: Bool) {
+    switch stop {
+    case .chat(let id):
+      tickedChats[id] = isTicked ? all.first { $0.id == id }.flatMap(NowFeed.urgency) ?? .done : nil
+    case .automation(let id):
+      if isTicked { tickedToDos.insert(id) } else { tickedToDos.remove(id) }
+    case .folder, .suggestion: break
+    }
   }
 
   var listedItems: [BolttyAISessionItem] {
@@ -83,6 +91,10 @@ struct ChatPicker {
       all = items
     }
     if isOpen { held = all }
+    // It has news again since its tick: a failure, or more work.
+    for item in all where tickedChats[item.id] != nil && !item.isTicked && NowFeed.urgency(item) != nil {
+      tickedChats[item.id] = nil
+    }
     self.transcripts = transcripts
     if isOpen { refresh(keepingSelection: true) }
   }
@@ -95,7 +107,7 @@ struct ChatPicker {
       .map(\.element)
     suggestions = offered
     heldAutomations = isOpen ? automations.map(\.id) : nil
-    if isOpen, query == nil, page == .automations, !(selectedStop.map(stops.contains) ?? false) {
+    if isOpen, query == nil, page == .upNext, !(selectedStop.map(stops.contains) ?? false) {
       selectedStop = stops.first
     }
   }
@@ -115,6 +127,8 @@ struct ChatPicker {
     isOpen = false
     held = nil
     heldAutomations = nil
+    tickedToDos = []
+    tickedChats = [:]
     keyboardAnchor = nil
     showNothing()
   }
@@ -157,7 +171,7 @@ struct ChatPicker {
   }
 
   mutating func move(by delta: Int, pointer: CGPoint) -> Stop? {
-    let stops = column
+    let stops = stops
     guard !stops.isEmpty else { return nil }
     let at = selectedStop.flatMap { stops.firstIndex(of: $0) } ?? -1
     let next = stops[min(max(at + delta, 0), stops.count - 1)]
@@ -168,18 +182,8 @@ struct ChatPicker {
     return next
   }
 
-  /// ← and → among the suggestions; past either end they are the pages'.
-  mutating func moveAside(by delta: Int, pointer: CGPoint) -> Stop? {
-    guard query == nil, page == .automations, case .suggestion(let id) = selectedStop,
-      let at = suggestions.firstIndex(of: id), suggestions.indices.contains(at + delta) else { return nil }
-    let next = Stop.suggestion(suggestions[at + delta])
-    selectedStop = next
-    keyboardAnchor = pointer
-    return next
-  }
-
   mutating func moveToEnd(last: Bool, pointer: CGPoint) -> Stop? {
-    let ends = query == nil && page == .automations ? column : rows.map { .chat($0.id) }
+    let ends = query == nil && page == .upNext ? stops : rows.map { .chat($0.id) }
     guard let end = last ? ends.last : ends.first, end != selectedStop else { return nil }
     isFirstChoice = false
     selectedStop = end
@@ -248,15 +252,15 @@ struct ChatPicker {
       switch page {
       case .chats: newSections = AgentHistory.sections(
         listedItems, collapsed: collapsedFolders, folders: folderOrder, chats: chatOrder)
-      case .now, .automations: newSections = []
+      case .active, .upNext: newSections = []
       }
-      newRows = page == .now ? NowFeed.rows(listedItems) : newSections.flatMap(\.items)
+      newRows = page == .active ? NowFeed.rows(listedItems, ticked: tickedChats) : newSections.flatMap(\.items)
     }
     rows = newRows
     sections = newSections
     if let previous, stops.contains(previous) {
       selectedStop = previous
-    } else if query == nil, page == .automations {
+    } else if query == nil, page == .upNext {
       selectedStop = stops.first
     } else if query == nil, let current = rows.first(where: \.isCurrent) {
       selectedStop = .chat(current.id)

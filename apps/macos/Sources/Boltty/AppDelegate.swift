@@ -300,8 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let latest = chat?.store.orderedConversations.first(where: { $0.automationID == id }) else { return }
         self?.requirePalette()?.addressConversation(latest.id)
       } start: { [weak self] suggestion in
-        self?.requirePalette()?.startAutomation(
-          named: suggestion.name, request: suggestion.request, repeating: suggestion.schedule)
+        self?.requirePalette()?.write(suggestion)
       }
     }
     controller.usageRow = { [weak self] in self?.chat?.usageGlanceRow(for: $0) }
@@ -427,9 +426,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     items.onAction = { [weak self] action in
       switch action {
       case .chat(let id): self?.requirePalette()?.addressConversation(id)
-      case .chats: self?.requirePalette()?.showList(on: .now)
+      case .chats: self?.requirePalette()?.showList(on: .active)
       case .panel: self?.requirePalette()?.show()
-      case .automations: self?.requirePalette()?.showList(on: .automations)
+      case .upNext: self?.requirePalette()?.showList(on: .upNext)
       case .notchIsland(let isOn): self?.model?.updateSettings { $0.showsNotchIsland = isOn }
       }
     }

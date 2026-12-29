@@ -8,8 +8,14 @@ enum ChatListEvent {
   case menu(UUID, NSEvent, NSView)
   case answer(AgentQuestion, CardAnswer)
   case retry(UUID)
-  case toggleAutomation(UUID, isOn: Bool)
-  case startSuggestion(AutomationSuggestion)
+  case tick(ChatPicker.Stop, Bool)
+  case start(toDo: UUID)
+  case resume(toDo: UUID)
+  case toDoMenu(UUID, NSEvent, NSView)
+  case save(ToDoDraft)
+  case editorMenu(HistoryToDoEditor.Choice, HistoryToDoEditor, NSView)
+  case endedWriting
+  case closed
   case newChat(folder: String?)
   case openSettings
 }
@@ -17,6 +23,10 @@ enum ChatListEvent {
 struct ChatListReads {
   var question: (UUID) -> AgentQuestion? = { _ in nil }
   var automations: () -> [AutomationListRow] = { [] }
+  var draft: (UUID?) -> ToDoDraft? = { _ in nil }
+  var planned: () -> AgentId? = { nil }
+  var returns: (UUID) -> Date? = { _ in nil }
+  var toDoMenu: (UUID) -> NSMenu? = { _ in nil }
   var usage: (AgentId) -> AgentUsage? = { _ in nil }
   var canRetry: (UUID) -> Bool = { _ in false }
 }
@@ -85,7 +95,8 @@ final class ChatListView: NSView {
   private var headers: [String: AgentHistorySectionHeaderView] = [:]
   private var nowCards: [UUID: HistoryNowCardView] = [:]
   private var automationViews: [UUID: HistoryAutomationRowView] = [:]
-  private var suggestionTiles: HistorySuggestionTiles?
+  private(set) var editor: HistoryToDoEditor?
+  private var unfinished: ToDoDraft?
   private var suggestionsPage: HistorySuggestionsPage?
   private var firstWaitingID: UUID?
   private var clock: Timer?
@@ -157,7 +168,7 @@ final class ChatListView: NSView {
     ) { [weak self] _ in
       Task { @MainActor in
         self?.updateTopEdge()
-        self?.fitTiles()
+        self?.fitEditor()
       }
     })
     addSubview(scroll)
@@ -215,15 +226,16 @@ final class ChatListView: NSView {
     ])
   }
 
-  @objc private func newChatPressed() { onEvent?(.newChat(folder: nil)) }
+  @objc private func newChatPressed() {
+    if !beginToDo() { onEvent?(.newChat(folder: nil)) }
+  }
   @objc private func settingsPressed() { onEvent?(.openSettings) }
 
   func show(_ now: Shown) {
     shown = now
-    let automations = reads.automations()
-    let names = Set(automations.map(\.name))
-    picker.setAutomations(
-      automations, suggestions: AutomationSuggestion.all.filter { !names.contains($0.name) }.map(\.id))
+    if editor != nil, !hasRoomForEditor { endWriting() }
+    syncNewChat()
+    picker.setAutomations(reads.automations(), suggestions: AutomationSuggestion.all.map(\.id))
     if case let .installHints(areInstalled) = now {
       setPagesVisible(true)
       setFootVisible(false)
@@ -252,7 +264,10 @@ final class ChatListView: NSView {
 
   func close() {
     stopClock()
+    let wasOpen = picker.isOpen
+    dropEditor()
     picker.close()
+    defer { if wasOpen { onEvent?(.closed) } }
     shownRows = []
     shownSections = []
     discardRows()
@@ -277,9 +292,7 @@ final class ChatListView: NSView {
     revealChoice()
   }
 
-  /// ← and →: among the suggestions while one is chosen, else to the next page.
   func stepPage(by delta: Int) {
-    if let tile = picker.moveAside(by: delta, pointer: pointerLocation) { return showHighlight(tile) }
     guard picker.stepPage(by: delta, pointer: pointerLocation) else { return }
     setHoverQuiet(true)
     showChosenPage()
@@ -288,9 +301,13 @@ final class ChatListView: NSView {
 
   private func showChosenPage() {
     syncLimits()
+    scrollToTop()
+    onEvent?(.changed)
+  }
+
+  private func scrollToTop() {
     scroll.contentView.setBoundsOrigin(.zero)
     scroll.reflectScrolledClipView(scroll.contentView)
-    onEvent?(.changed)
   }
 
   private func open(_ id: UUID) {
@@ -310,14 +327,14 @@ final class ChatListView: NSView {
     for (id, header) in headers { header.isChosen = picker.selectedFolder == id }
     for (id, card) in nowCards { card.isChosen = picker.selectedID == id && !picker.isFirstChoice }
     for (id, view) in automationViews { view.setChosen(picker.selectedStop == .automation(id), animated: animated) }
-    for (id, tile) in shownTiles { tile.setChosen(picker.selectedStop == .suggestion(id), animated: animated) }
+    for (id, row) in suggestionRows { row.setChosen(picker.selectedStop == .suggestion(id), animated: animated) }
   }
 
   /// As often as the quickest of what is shown changes: a second for a clock, longer for a countdown.
   private var beat: TimeInterval? {
     guard window != nil else { return nil }
     var beats = (shownRows + shownSections.compactMap(\.lead)).compactMap { ChatRing.of($0)?.beat }
-    if shownPage == .automations { beats += picker.automations.compactMap { $0.ring?.beat ?? $0.figure.beat } }
+    if shownPage == .upNext { beats += picker.automations.compactMap { $0.ring?.beat ?? $0.figure.beat } }
     if showsPages { beats += [pagesReading.beat].compactMap { $0 } }
     return beats.min()
   }
@@ -353,11 +370,15 @@ final class ChatListView: NSView {
     syncClock()
   }
 
+  var addsToDos: Bool { showsPages && !showsInstallHints && picker.page != .chats }
+
   private func syncNewChat() {
     let button = newChatButton.button
-    button.isEnabled = canStartChat
-    button.toolTip = String(localized: "New Chat")
-    button.helpShortcut = canStartChat ? PanelChord.newChat.display : nil
+    let isOn = canStartChat || addsToDos
+    button.isEnabled = isOn
+    button.toolTip = addsToDos ? HistoryToDoEditor.placeholder : String(localized: "New Chat")
+    button.setAccessibilityLabel(button.toolTip)
+    button.helpShortcut = isOn ? PanelChord.newChat.display : nil
   }
 
   func syncLimits() {
@@ -373,7 +394,6 @@ final class ChatListView: NSView {
     headers = [:]
     nowCards = [:]
     automationViews = [:]
-    suggestionTiles = nil
     suggestionsPage = nil
     restPage = nil
   }
@@ -383,23 +403,23 @@ final class ChatListView: NSView {
     return width > 0 ? width : AgentPaletteMetrics.historySurfaceMinimumSize.width
   }
 
-  private func setLines(_ made: [ChatListLine], rowLines: [Int] = []) {
+  private func setLines(_ made: [ChatListLine], rowLines: [Int] = [], gliding: Bool = false) {
     suggestionsPage = nil
     restPage = nil
     lines = made
     lineIndexByRow = rowLines
-    stack.setLines(made.map(\.listLine)) { [weak self] index in
+    stack.setLines(made.map(\.listLine), gliding: gliding) { [weak self] index in
       self?.lineView(at: index) ?? NSView()
     }
   }
 
-  private func syncRows() {
+  private func syncRows(gliding: Bool = false) {
     defer { syncClock() }
-    if shownPage == .automations { return syncAutomationLines() }
+    if shownPage == .upNext { return syncAutomationLines(gliding: gliding) }
 
     let (query, agent) = shown.search
-    guard !shownRows.isEmpty || shownSections.contains(where: \.collapsed) else {
-      if shownPage == .now {
+    guard !shownRows.isEmpty || editor != nil || shownSections.contains(where: \.collapsed) else {
+      if shownPage == .active {
         guard restPage?.agents != picker.listed else { return }
         discardRows()
         let page = HistoryRestPage(picker.listed)
@@ -427,21 +447,22 @@ final class ChatListView: NSView {
       header.removeFromSuperview()
       headers.removeValue(forKey: day)
     }
-    firstWaitingID = shownPage == .now ? shownRows.first(where: NowFeed.waits)?.id : nil
+    firstWaitingID = shownPage == .active ? shownRows.first(where: NowFeed.waits)?.id : nil
 
     var made: [ChatListLine] = []
     var rowLines: [Int] = []
     made.reserveCapacity(shownRows.count + shownSections.count)
     rowLines.reserveCapacity(shownRows.count)
     let width = lineWidth
+    if let editor { made.append(.editor(height: editor.height(in: width))) }
     func appendRow(_ item: BolttyAISessionItem) {
       rowLines.append(made.count)
-      if shownPage == .now, NowFeed.waits(item) {
+      if shownPage == .active, NowFeed.waits(item) {
         let question = reads.question(item.id)
         made.append(.nowCard(item, question: question,
                              height: HistoryNowCardView.height(for: question, chat: item.title, width: width)))
       } else {
-        made.append(.row(item, shownPage == .now ? .now : .list))
+        made.append(.row(item, shownPage == .active ? .now : .list))
       }
     }
     if shownSections.isEmpty {
@@ -456,29 +477,31 @@ final class ChatListView: NSView {
         section.items.forEach(appendRow)
       }
     }
-    setLines(made, rowLines: rowLines)
+    setLines(made, rowLines: rowLines, gliding: gliding)
 
-    revealChoice()
+    if editor == nil { revealChoice() }
     syncHover()
   }
 
-  private var shownTiles: [(String, HistorySuggestionTile)] {
-    (suggestionsPage?.tiles ?? suggestionTiles).map { Array(zip($0.ids, $0.tiles)) } ?? []
+  private var suggestionRows: [(String, HistorySuggestionRowView)] {
+    suggestionsPage.map { Array(zip($0.ids, $0.rows)) } ?? []
   }
 
-  private func syncAutomationLines() {
+  private func syncAutomationLines(gliding: Bool) {
     defer {
       drawChoice(animated: false)
-      revealChoice()
+      if editor == nil { revealChoice() }
     }
     let rows = picker.automations
-    let offered = AutomationSuggestion.all.filter { picker.suggestions.contains($0.id) }
-    guard !rows.isEmpty else {
-      guard suggestionsPage?.tiles.ids != offered.map(\.id) else { return }
+    guard !rows.isEmpty || editor != nil else {
+      guard suggestionsPage == nil else { return }
       discardRows()
-      let page = HistorySuggestionsPage(offered)
+      let page = HistorySuggestionsPage(AutomationSuggestion.all.filter { picker.suggestions.contains($0.id) })
       suggestionsPage = page
-      bind(page.tiles)
+      for (id, row) in suggestionRows {
+        row.onPress = { [weak self] in self?.press(.suggestion(id)) }
+        bind(row, to: .suggestion(id))
+      }
       stack.addArrangedSubview(page)
       return
     }
@@ -487,31 +510,75 @@ final class ChatListView: NSView {
       view.removeFromSuperview()
       automationViews.removeValue(forKey: id)
     }
-    if suggestionTiles?.ids != offered.map(\.id) {
-      suggestionTiles?.removeFromSuperview()
-      suggestionTiles = offered.isEmpty ? nil : HistorySuggestionTiles(offered, build: .small)
-      if let suggestionTiles { bind(suggestionTiles) }
+    var made: [ChatListLine] = []
+    let changed = editor?.draft.id
+    for row in rows {
+      if row.id == changed, let editor {
+        made.append(.editor(height: editor.height(in: lineWidth)))
+      } else {
+        made.append(.automation(row, isTicked: picker.isTicked(row)))
+      }
     }
-    var made = rows.map { ChatListLine.automation($0) }
-    if let suggestionTiles {
-      made.append(.suggestions(
-        suggestionTiles.ids, height: HistoryListMetrics.suggestionRowGap + suggestionTiles.height(in: lineWidth)))
+    if let editor, changed.map({ !live.contains($0) }) ?? true {
+      made.insert(.editor(height: editor.height(in: lineWidth)), at: 0)
     }
-    setLines(made)
+    setLines(made, gliding: gliding)
   }
 
-  /// A name wraps in a narrower list, so the tiles' line is measured again as the list is resized.
-  private func fitTiles() {
-    guard let suggestionTiles, case let .suggestions(_, height)? = lines.last,
-      height != HistoryListMetrics.suggestionRowGap + suggestionTiles.height(in: lineWidth) else { return }
-    syncAutomationLines()
+  private var hasRoomForEditor: Bool {
+    guard let editor, addsToDos else { return false }
+    return editor.draft.id == nil || picker.page == .upNext
   }
 
-  private func bind(_ tiles: HistorySuggestionTiles) {
-    for (id, tile) in zip(tiles.ids, tiles.tiles) {
-      tile.onPress = { [weak self] in self?.press(.suggestion(id)) }
-      bind(tile, to: .suggestion(id))
+  func beginToDo() -> Bool {
+    guard addsToDos else { return false }
+    guard editor == nil else { return editor?.focus() ?? false }
+    guard var draft = unfinished ?? reads.draft(nil) else { return false }
+    if unfinished == nil { draft.when = picker.page == .active ? .now : .later }
+    write(draft)
+    return true
+  }
+
+  func write(_ draft: ToDoDraft) {
+    if draft.id != nil || draft.words != editor?.draft.words { dropEditor() }
+    guard editor == nil else { return }
+    let made = HistoryToDoEditor(draft, planned: reads.planned())
+    made.onSave = { [weak self] in self?.onEvent?(.save($0)) }
+    made.onCancel = { [weak self] in self?.endWriting() }
+    made.onMenu = { [weak self, weak made] choice, source in
+      guard let self, let made else { return }
+      onEvent?(.editorMenu(choice, made, source))
     }
+    made.onHeightChange = { [weak self] in self?.syncRows(gliding: true) }
+    editor = made
+    if draft.id == nil { scrollToTop() }
+    syncRows(gliding: true)
+    scroll.layoutSubtreeIfNeeded()
+    MotionPreferences.fadeIn(made, over: Motion.standard)
+    made.scrollToVisible(made.bounds)
+    made.focus()
+  }
+
+  func endWriting(isSaved: Bool = false) {
+    guard let gone = editor else { return }
+    dropEditor(isSaved: isSaved)
+    if picker.isOpen, showsPages {
+      syncRows(gliding: true)
+      if gone.superview != nil { MotionPreferences.fadeAway(gone, over: Motion.quick) }
+    }
+    onEvent?(.endedWriting)
+  }
+
+  private func dropEditor(isSaved: Bool = false) {
+    guard let gone = editor else { return }
+    editor = nil
+    if gone.draft.id == nil { unfinished = isSaved || gone.draft.isEmpty ? nil : gone.draft }
+  }
+
+  private func fitEditor() {
+    guard let editor else { return }
+    let height = editor.height(in: lineWidth)
+    for case let .editor(shown) in lines where shown != height { return syncRows() }
   }
 
   func toggleFolder(_ id: String) {
@@ -586,33 +653,43 @@ final class ChatListView: NSView {
       }
       nowCards[item.id] = card
       return card
-    case .automation(let row):
+    case .automation(let row, let isTicked):
       let view: HistoryAutomationRowView
       if let existing = automationViews[row.id] {
-        existing.apply(row: row)
+        existing.apply(row: row, isTicked: isTicked)
         view = existing
       } else {
-        view = HistoryAutomationRowView(row: row)
+        view = HistoryAutomationRowView(row: row, isTicked: isTicked)
         automationViews[row.id] = view
       }
-      view.onToggle = { [weak self] isOn in self?.onEvent?(.toggleAutomation(row.id, isOn: isOn)) }
+      view.onTick = { [weak self] in self?.tick(.automation(row.id), $0) }
+      view.onAct = { [weak self] press in
+        switch press {
+        case .start: self?.onEvent?(.start(toDo: row.id))
+        case .resume: self?.onEvent?(.resume(toDo: row.id))
+        }
+      }
       view.onPress = { [weak self] in self?.press(.automation(row.id)) }
       bind(view, to: .automation(row.id))
       view.onContextMenu = { [weak self, weak view] event in
-        guard let self, let view, let chat = row.latestChat else { return }
-        self.onEvent?(.menu(chat, event, view))
+        guard let self, let view else { return }
+        self.onEvent?(.toDoMenu(row.id, event, view))
       }
       return view
-    case .suggestions:
-      return suggestionTiles ?? NSView()
+    case .editor:
+      return editor ?? NSView()
     }
   }
 
   private func beside(_ item: BolttyAISessionItem, style: BolttyAISessionRowView.Style) -> BolttyAISessionRowView.Beside {
     var beside = BolttyAISessionRowView.Beside()
     if style == .now {
-      beside.step = NowFeed.says(item, asks: nil)
-      beside.retries = item.state == .failed && reads.canRetry(item.id)
+      let isTicked = picker.isTicked(item)
+      beside.ticked = isTicked
+      beside.step = isTicked && !NowFeed.works(item)
+        ? reads.returns(item.id).map { AutomationWords.back($0) } ?? NowFeed.says(item, asks: nil)
+        : NowFeed.says(item, asks: nil)
+      beside.retries = !isTicked && item.state == .failed && reads.canRetry(item.id)
       beside.figure = ChatRing.figure(of: item)
       return beside
     }
@@ -668,7 +745,7 @@ final class ChatListView: NSView {
     updateTopEdge()
   }
 
-  func showUndoDelete(_ undo: @escaping () -> Void) {
+  func showUndoDelete(saying words: String, _ undo: @escaping () -> Void) {
     onUndoDelete = undo
     undoButton.button.keyEquivalent = "z"
     undoButton.button.keyEquivalentModifierMask = [.command]
@@ -683,7 +760,7 @@ final class ChatListView: NSView {
     }
     NSAccessibility.post(
       element: undoButton, notification: .announcementRequested,
-      userInfo: [.announcement: String(localized: "Chat moved to the Trash")])
+      userInfo: [.announcement: words])
   }
 
   func hideUndoDelete(fading: Bool = false) {
@@ -751,6 +828,7 @@ final class ChatListView: NSView {
       self?.hoverMoved(to: .chat(id))
     }
     row.onRetry = { [weak self] in self?.onEvent?(.retry(id)) }
+    row.onTick = { [weak self] in self?.tick(.chat(id), $0) }
     row.onContextMenu = { [weak self, weak row] event in
       guard let self, let row else { return }
       self.onEvent?(.menu(id, event, row))
@@ -778,15 +856,25 @@ final class ChatListView: NSView {
     case .chat: return false
     case .folder(let id): toggleFolder(id)
     case .automation(let id):
-      guard let chat = picker.automations.first(where: { $0.id == id })?.latestChat else {
-        NSSound.beep()
-        return true
+      if let chat = picker.automations.first(where: { $0.id == id })?.latestChat {
+        onEvent?(.open(chat))
+      } else if let draft = reads.draft(id) {
+        write(draft)
       }
-      onEvent?(.open(chat))
     case .suggestion(let id):
-      if let suggestion = AutomationSuggestion.all.first(where: { $0.id == id }) { onEvent?(.startSuggestion(suggestion)) }
+      if let suggestion = AutomationSuggestion.all.first(where: { $0.id == id }) { write(suggestion) }
     }
     return true
+  }
+
+  func write(_ suggestion: AutomationSuggestion) {
+    guard let folder = reads.draft(nil)?.folder else { return }
+    write(ToDoDraft(suggestion, folder: folder))
+  }
+
+  private func tick(_ stop: ChatPicker.Stop, _ isTicked: Bool) {
+    picker.tick(stop, isTicked)
+    onEvent?(.tick(stop, isTicked))
   }
 
   var chosenView: NSView? {
@@ -795,7 +883,7 @@ final class ChatListView: NSView {
     case .chat(let id): nowCards[id] ?? rowViews[id]
     case .folder(let id): headers[id]
     case .automation(let id): automationViews[id]
-    case .suggestion(let id): shownTiles.first { $0.0 == id }?.1
+    case .suggestion(let id): suggestionRows.first { $0.0 == id }?.1
     }
   }
 
@@ -805,13 +893,23 @@ final class ChatListView: NSView {
   }
 
   func chosenMenu() -> (title: String, menu: NSMenu)? {
-    guard case .folder(let id) = picker.selectedStop, let header = headers[id] else { return nil }
-    return (header.title, header.folderMenu())
+    switch picker.selectedStop {
+    case .folder(let id): return headers[id].map { ($0.title, $0.folderMenu()) }
+    case .automation(let id): return reads.toDoMenu(id).map { ($0.title, $0) }
+    case .chat, .suggestion, nil: return nil
+    }
   }
 
-  func flipChosenAutomation() -> Bool {
-    guard case .automation(let id) = picker.selectedStop, let view = automationViews[id] else { return false }
-    view.flip()
+  func tickChosen() -> Bool {
+    switch picker.selectedStop {
+    case .automation(let id):
+      guard let view = automationViews[id] else { return false }
+      view.flip()
+    case .chat(let id):
+      guard shownPage == .active else { return false }
+      if rowViews[id]?.flipTick() != true { NSSound.beep() }
+    case .folder, .suggestion, nil: return false
+    }
     return true
   }
 
@@ -864,7 +962,7 @@ final class ChatListView: NSView {
     for row in rowViews.values { row.hoverIsQuiet = quiet }
     for header in headers.values { header.hoverIsQuiet = quiet }
     for view in automationViews.values { view.hoverIsQuiet = quiet }
-    for (_, tile) in shownTiles { tile.hoverIsQuiet = quiet }
+    for (_, row) in suggestionRows { row.hoverIsQuiet = quiet }
   }
 
   private func line(of stop: ChatPicker.Stop) -> Int? {
@@ -874,8 +972,7 @@ final class ChatListView: NSView {
     return lines.firstIndex {
       switch ($0, stop) {
       case let (.heading(section, _), .folder(id)): section.id == id
-      case let (.automation(row), .automation(id)): row.id == id
-      case let (.suggestions(ids, _), .suggestion(id)): ids.contains(id)
+      case let (.automation(row, _), .automation(id)): row.id == id
       default: false
       }
     }
@@ -916,8 +1013,8 @@ private enum ChatListLine {
   case heading(AgentHistory.Section, followsRows: Bool)
   case row(BolttyAISessionItem, BolttyAISessionRowView.Style)
   case nowCard(BolttyAISessionItem, question: AgentQuestion?, height: CGFloat)
-  case automation(AutomationListRow)
-  case suggestions([String], height: CGFloat)
+  case automation(AutomationListRow, isTicked: Bool)
+  case editor(height: CGFloat)
 
   var listLine: ResultsListView.Line {
     switch self {
@@ -931,10 +1028,10 @@ private enum ChatListLine {
         id: style == .list ? AnyHashable(item.id) : "now.\(item.id.uuidString)", height: BolttyAISessionRowView.height(style))
     case .nowCard(let item, _, let height):
       ResultsListView.Line(id: "card.\(item.id.uuidString)", height: height)
-    case .automation(let row):
+    case .automation(let row, _):
       ResultsListView.Line(id: "automation.\(row.id.uuidString)", height: HistoryListMetrics.ringRowHeight)
-    case .suggestions(_, let height):
-      ResultsListView.Line(id: "suggestions", height: height)
+    case .editor(let height):
+      ResultsListView.Line(id: "editor", height: height)
     }
   }
 }

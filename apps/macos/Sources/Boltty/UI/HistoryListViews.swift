@@ -16,12 +16,16 @@ enum HistoryListMetrics {
   static let stripBottomGap: CGFloat = 2
   static var stripAreaHeight: CGFloat { stripTopInset + stripHeight + stripBottomGap }
 
-  static let suggestionTilesGap: CGFloat = 20
-  static let suggestionWhenGap: CGFloat = 3
-  static let suggestionTilePadding: CGFloat = 8
-  /// Under this a tile's words go a size down, or its schedule and long names would not fit.
-  static let suggestionNarrow: CGFloat = 145
-  static let suggestionRowGap: CGFloat = 12
+  static let suggestionsGap: CGFloat = 16
+  static let suggestionRowHeight: CGFloat = 58
+  static let suggestionCorner: CGFloat = 22
+  static let suggestionIcon: CGFloat = 22
+  static let suggestionIconInset: CGFloat = 18
+
+  static let editorFace: CGFloat = 40
+  static let editorPaddingY: CGFloat = 16
+  static let editorChipsGap: CGFloat = 12
+  static let editorChipGap: CGFloat = 6
 
   static let cardCorner: CGFloat = 30
   static let cardPaddingX: CGFloat = 16
@@ -35,7 +39,7 @@ enum HistoryListMetrics {
   static let ringTextLeading: CGFloat = 90
   static let ringRowHeight: CGFloat = 78
   static let figureGap: CGFloat = 16
-  static let switchGap: CGFloat = 18
+  static let tickGap: CGFloat = 18
   static let commandLineHeight: CGFloat = 19
   static let commandMaxLines = 3
   static let questionMaxLines = 2
@@ -404,128 +408,4 @@ final class HistoryRestPage: NSView, FillsResultsViewport {
     self.woken = woken
   }
   private weak var woken: MascotNSView?
-}
-
-/// A switch of Boltty's own: the system's takes the person's accent, and an automation that is on
-/// wears Boltty's (BRAND.md).
-@MainActor
-final class HistorySwitch: NSView {
-  static let size = NSSize(width: 38, height: 22)
-  var onFlip: ((Bool) -> Void)?
-  private(set) var isOn = false
-  private let track = CALayer()
-  private let knob = CALayer()
-  private var isHovered = false { didSet { renderTrack(animated: true) } }
-  private var trackingArea: NSTrackingArea?
-
-  override var isFlipped: Bool { true }
-  override var acceptsFirstResponder: Bool { true }
-
-  override init(frame frameRect: NSRect) {
-    super.init(frame: frameRect)
-    wantsLayer = true
-    layer?.addSublayer(track)
-    knob.backgroundColor = NSColor.white.cgColor
-    knob.shadowColor = NSColor.black.cgColor
-    knob.shadowOpacity = 0.25
-    knob.shadowRadius = 1.5
-    knob.shadowOffset = CGSize(width: 0, height: -0.5)
-    layer?.addSublayer(knob)
-    setAccessibilityElement(true)
-    setAccessibilityRole(.checkBox)
-    setAccessibilitySubrole(.switch)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  func setOn(_ on: Bool, animated: Bool) {
-    guard on != isOn || track.backgroundColor == nil else { return }
-    isOn = on
-    setAccessibilityValue(on ? 1 : 0)
-    renderTrack(animated: animated)
-    placeKnob(animated: animated)
-  }
-
-  private var trackColour: NSColor {
-    if isOn { return isHovered ? BolttyBrand.accentHover : BolttyBrand.accent }
-    return isHovered ? PaletteInk.fill : PaletteInk.secondaryFill
-  }
-
-  private func renderTrack(animated: Bool) {
-    CATransaction.begin()
-    CATransaction.setDisableActions(!animated || MotionPreferences.reduceMotion)
-    CATransaction.setAnimationDuration(Motion.quick)
-    track.paint(trackColour)
-    CATransaction.commit()
-  }
-
-  private func placeKnob(animated: Bool) {
-    let inset: CGFloat = 2
-    let side = bounds.height - inset * 2
-    guard side > 0 else { return }
-    let x = isOn ? bounds.width - inset - side : inset
-    CATransaction.begin()
-    CATransaction.setDisableActions(!animated || MotionPreferences.reduceMotion)
-    CATransaction.setAnimationDuration(Motion.quick)
-    CATransaction.setAnimationTimingFunction(Motion.standardCurve)
-    knob.frame = NSRect(x: x, y: inset, width: side, height: side)
-    CATransaction.commit()
-  }
-
-  override func layout() {
-    super.layout()
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    track.frame = bounds
-    track.applyPaletteCorner(radius: bounds.height / 2)
-    knob.cornerRadius = (bounds.height - 4) / 2
-    CATransaction.commit()
-    placeKnob(animated: false)
-    renderTrack(animated: false)
-  }
-
-  func flip() {
-    setOn(!isOn, animated: true)
-    onFlip?(isOn)
-  }
-
-  override func mouseDown(with event: NSEvent) {}
-
-  override func mouseUp(with event: NSEvent) {
-    if bounds.contains(convert(event.locationInWindow, from: nil)) { flip() }
-  }
-
-  override func keyDown(with event: NSEvent) {
-    if event.charactersIgnoringModifiers == " " { flip() } else { super.keyDown(with: event) }
-  }
-
-  override func accessibilityPerformPress() -> Bool {
-    flip()
-    return true
-  }
-
-  override func updateTrackingAreas() {
-    super.updateTrackingAreas()
-    if let trackingArea { removeTrackingArea(trackingArea) }
-    let area = NSTrackingArea(rect: bounds, options: [.activeAlways, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect],
-                              owner: self, userInfo: nil)
-    addTrackingArea(area)
-    trackingArea = area
-  }
-
-  override func mouseEntered(with event: NSEvent) { isHovered = true }
-  override func mouseExited(with event: NSEvent) {
-    isHovered = false
-    NSCursor.arrow.set()
-  }
-
-  override func cursorUpdate(with event: NSEvent) {
-    guard !AppDelegate.isHostingUnitTests else { return }
-    NSCursor.pointingHand.set()
-  }
-}
-
-extension HistorySwitch: KeyStopping {
-  var keyStops: [KeyStop] { [KeyStop(self)] }
 }

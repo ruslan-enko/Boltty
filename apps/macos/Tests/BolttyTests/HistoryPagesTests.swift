@@ -12,9 +12,9 @@ final class HistoryPagesTests: XCTestCase {
     return row
   }
 
-  // MARK: Now
+  // MARK: Active
 
-  func testNowPutsWhatWaitsFirstThenFailedThenWorkingThenDone() {
+  func testActivePutsWhatWaitsFirstThenFailedThenWorkingThenDone() {
     let waits = item("waits", state: .blocked)
     let failed = item("failed", state: .failed, unread: true)
     let works = item("works", state: .running)
@@ -36,7 +36,7 @@ final class HistoryPagesTests: XCTestCase {
     XCTAssertEqual(AgentHistory.sections(items).map(\.lead?.title), [nil, nil])
   }
 
-  func testNowBadgeCountsWaitingAndUnreadNotWorking() {
+  func testActiveBadgeCountsWaitingAndUnreadNotWorking() {
     let items = [item("a", state: .blocked), item("b", state: .running), item("c", unread: true), item("d")]
     XCTAssertEqual(NowFeed.badge(items), 2)
   }
@@ -48,34 +48,34 @@ final class HistoryPagesTests: XCTestCase {
 
   // MARK: Pages
 
-  func testTheListOpensOnNowOnlyWhenSomethingWantsThePerson() {
+  func testTheListOpensOnActiveOnlyWhenSomethingWantsThePerson() {
     XCTAssertEqual(HistoryPage.opening(for: [item("a"), item("b", state: .running)]), .chats)
-    XCTAssertEqual(HistoryPage.opening(for: [item("a"), item("b", state: .blocked)]), .now)
-    XCTAssertEqual(HistoryPage.opening(for: [item("a", unread: true)]), .now)
+    XCTAssertEqual(HistoryPage.opening(for: [item("a"), item("b", state: .blocked)]), .active)
+    XCTAssertEqual(HistoryPage.opening(for: [item("a", unread: true)]), .active)
   }
 
   func testSteppingStopsAtTheEnds() {
-    XCTAssertEqual(HistoryPage.now.stepped(by: -1), .now)
-    XCTAssertEqual(HistoryPage.now.stepped(by: 1), .chats)
-    XCTAssertEqual(HistoryPage.automations.stepped(by: 1), .automations)
+    XCTAssertEqual(HistoryPage.active.stepped(by: -1), .active)
+    XCTAssertEqual(HistoryPage.active.stepped(by: 1), .upNext)
+    XCTAssertEqual(HistoryPage.chats.stepped(by: 1), .chats)
   }
 
-  func testPickerOpensOnNowAndKeepsThePageWhileOpen() {
+  func testPickerOpensOnActiveAndKeepsThePageWhileOpen() {
     var picker = ChatPicker()
     let waits = item("waits", state: .blocked)
     picker.update([item("a"), waits], transcripts: [:])
     picker.open()
-    XCTAssertEqual(picker.page, .now)
+    XCTAssertEqual(picker.page, .active)
     XCTAssertEqual(picker.rows.map(\.id), [waits.id])
     picker.update([item("a")], transcripts: [:])
-    XCTAssertEqual(picker.page, .now)
+    XCTAssertEqual(picker.page, .active)
   }
 
   func testTypingSearchesChatsFromAnyPage() {
     var picker = ChatPicker()
     picker.update([item("alpha", state: .blocked), item("beta")], transcripts: [:])
     picker.open()
-    XCTAssertEqual(picker.page, .now)
+    XCTAssertEqual(picker.page, .active)
     picker.search("beta", keepingSelection: false)
     XCTAssertEqual(picker.page, .chats)
     XCTAssertEqual(picker.rows.map(\.title), ["beta"])
@@ -107,10 +107,10 @@ final class HistoryPagesTests: XCTestCase {
     picker.update([item("a")], transcripts: [:])
     picker.open()
     XCTAssertEqual(picker.page, .chats)
-    XCTAssertTrue(picker.stepPage(by: 1, pointer: still))
-    XCTAssertEqual(picker.page, .automations)
-    XCTAssertTrue(picker.rows.isEmpty)
     XCTAssertFalse(picker.stepPage(by: 1, pointer: still))
+    XCTAssertTrue(picker.stepPage(by: -1, pointer: still))
+    XCTAssertEqual(picker.page, .upNext)
+    XCTAssertTrue(picker.rows.isEmpty)
   }
 
   // MARK: Folders
@@ -120,9 +120,9 @@ final class HistoryPagesTests: XCTestCase {
     XCTAssertEqual(ChatFolder.label(for: "/Users/me", home: "/Users/me"), "Home")
   }
 
-  // MARK: Automations
+  // MARK: Up Next
 
-  private func automation(_ name: String, schedule: AutomationSchedule, paused: AutomationRun.Skip? = nil) -> Automation {
+  private func automation(_ name: String, schedule: AutomationSchedule?, paused: AutomationRun.Skip? = nil) -> Automation {
     var made = Automation(
       name: name, request: "do it", providerID: AgentId.claude.rawValue, workingDirectory: "/tmp",
       schedule: schedule, createdAt: Date(timeIntervalSince1970: 0))
@@ -144,22 +144,16 @@ final class HistoryPagesTests: XCTestCase {
     return automation
   }
 
-  func testAutomationsStandByWhatNeedsThePersonThenByTheSoonest() {
-    let asks = item("asks", state: .blocked), works = item("works", state: .running)
-    let failed = item("failed", state: .failed, unread: true), done = item("done", state: .finished, unread: true)
-    let chats = [asks, works, failed, done]
+  func testUpNextStandsByTheSoonestThenWhatWaitsForStartThenPaused() {
     let evening = AutomationSchedule.daily(hour: 18, minute: 0, weekdays: AutomationSchedule.everyDay)
-    let quiet = [
-      automation("off", schedule: Self.nine, paused: .byPerson), automation("evening", schedule: evening),
-      automation("paused", schedule: Self.nine, paused: .failedTooOften), automation("morning", schedule: Self.nine),
-    ]
     let rows = AutomationListRow.rows(
-      quiet + [done, works, failed, asks].map { ran(automation($0.title, schedule: Self.nine), $0) },
-      now: hour, calendar: utc
-    ) { automation in .init(run: chats.first { $0.id == automation.lastRun?.conversationID }) }
-    XCTAssertEqual(rows.map(\.name), ["asks", "failed", "works", "done", "morning", "evening", "paused", "off"])
-    XCTAssertEqual(rows.map(\.ring?.tone), [.waiting, .failed, .working, .done, .idle, .idle, .failed, nil])
-    XCTAssertEqual(rows.map(\.isOn), [true, true, true, true, true, true, false, false])
+      [automation("off", schedule: Self.nine, paused: .byPerson), automation("someday", schedule: nil),
+       automation("evening", schedule: evening), automation("once", schedule: .once(hour.addingTimeInterval(7200))),
+       automation("morning", schedule: Self.nine)],
+      now: hour, calendar: utc)
+    XCTAssertEqual(rows.map(\.name), ["morning", "once", "evening", "someday", "off"])
+    XCTAssertEqual(rows.map(\.press), [nil, nil, nil, .start, .resume])
+    XCTAssertEqual(rows.map(\.figure.repeats), [true, false, true, false, true])
   }
 
   func testAQuietAutomationCountsDownItsPeriodAndSaysWhatItsLastRunSaid() {
@@ -180,9 +174,9 @@ final class HistoryPagesTests: XCTestCase {
     let failed = item("failed", state: .failed, unread: true)
     var automation = ran(automation("prices", schedule: Self.nine), failed)
     automation.pausedBecause = .failedTooOften
-    let row = AutomationListRow.row(for: automation, chat: .init(run: failed, latest: failed.id), now: hour, calendar: utc)
+    let row = AutomationListRow.row(for: automation, latest: failed.id, now: hour, calendar: utc)
     XCTAssertEqual(row.ring?.parts, Automation.failuresBeforePause)
-    XCTAssertFalse(row.isOn)
+    XCTAssertEqual(row.press, .resume)
     XCTAssertNil(row.countdown)
     XCTAssertEqual(row.latestChat, failed.id)
   }
@@ -193,47 +187,29 @@ final class HistoryPagesTests: XCTestCase {
        automation("soon", schedule: Self.nine)], now: hour, calendar: utc)
     let reading = HistoryPagesReading.of(
       [item("a", state: .blocked), item("b", state: .finished, unread: true), item("c", state: .running)], automations: rows)
-    XCTAssertEqual(reading.now?.tone, .waiting)
+    XCTAssertEqual(reading.active?.tone, .waiting)
     XCTAssertEqual(reading.next, rows[0].countdown)
-    XCTAssertNil(HistoryPagesReading.of([item("a")], automations: []).now)
+    XCTAssertNil(HistoryPagesReading.of([item("a")], automations: []).active)
   }
 
-  func testTheKeysWalkAutomationsAndTheirSuggestions() {
+  func testTheKeysWalkToDosAndWithNoneTheReadyMadeOnes() {
     let rows = AutomationListRow.rows(
       [automation("a", schedule: Self.nine), automation("b", schedule: .hourly)], now: hour, calendar: utc)
     var picker = ChatPicker()
     picker.update([item("chat")], transcripts: [:])
     picker.open()
-    picker.setAutomations(rows, suggestions: ["disk"])
-    _ = picker.stepPage(by: 1, pointer: still)
-    XCTAssertEqual(picker.page, .automations)
-    XCTAssertEqual(picker.stops, rows.map { .automation($0.id) } + [.suggestion("disk")])
+    picker.setAutomations(rows, suggestions: ["git", "disk"])
+    _ = picker.stepPage(by: -1, pointer: still)
+    XCTAssertEqual(picker.page, .upNext)
+    XCTAssertEqual(picker.stops, rows.map { .automation($0.id) })
     XCTAssertEqual(picker.selectedStop, .automation(rows[0].id))
-    XCTAssertNil(picker.selectedID, "an automation is no chat")
-    XCTAssertEqual(picker.moveToEnd(last: true, pointer: still), .suggestion("disk"))
-    XCTAssertEqual(picker.move(by: -1, pointer: still), .automation(rows[1].id))
+    XCTAssertNil(picker.selectedID, "a to-do is no chat")
+    XCTAssertEqual(picker.moveToEnd(last: true, pointer: still), .automation(rows[1].id))
     picker.setAutomations(rows.reversed(), suggestions: [])
     XCTAssertEqual(picker.automations.map(\.id), rows.map(\.id), "the order holds while the list is open")
-    XCTAssertEqual(picker.selectedStop, .automation(rows[1].id))
-  }
 
-  func testSuggestionsAreOneStepForUpAndDownAndAreWalkedSideways() {
-    let rows = AutomationListRow.rows([automation("a", schedule: Self.nine)], now: hour, calendar: utc)
-    var picker = ChatPicker()
-    picker.update([item("chat")], transcripts: [:])
-    picker.open()
-    picker.setAutomations(rows, suggestions: ["git", "downloads", "disk"])
-    _ = picker.stepPage(by: 1, pointer: still)
-    XCTAssertNil(picker.moveAside(by: 1, pointer: still), "from an automation ← and → are the pages'")
-    XCTAssertEqual(picker.move(by: 1, pointer: still), .suggestion("git"))
-    XCTAssertEqual(picker.moveAside(by: 1, pointer: still), .suggestion("downloads"))
-    XCTAssertNil(picker.move(by: 1, pointer: still), "nothing stands under them")
-    XCTAssertEqual(picker.move(by: -1, pointer: still), .automation(rows[0].id), "↑ leaves them from any of them")
-
-    picker.setAutomations([], suggestions: ["git", "downloads", "disk"])
+    picker.setAutomations([], suggestions: ["git", "disk"])
     XCTAssertEqual(picker.selectedStop, .suggestion("git"))
-    XCTAssertNil(picker.moveAside(by: -1, pointer: still), "past the first one ← turns the page")
-    _ = picker.moveAside(by: 1, pointer: still)
-    XCTAssertTrue(picker.isAtTop)
+    XCTAssertEqual(picker.move(by: 1, pointer: still), .suggestion("disk"))
   }
 }

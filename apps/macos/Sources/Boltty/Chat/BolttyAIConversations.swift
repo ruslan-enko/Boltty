@@ -136,10 +136,20 @@ protocol BolttyAIConversations: AnyObject {
 
   func repetition(of id: UUID) -> AutomationRepetition?
   func setRepeat(_ id: UUID, question messageID: String?, to schedule: AutomationSchedule?)
-  func repeatSentRequest(_ id: UUID, named name: String?, request: String, on schedule: AutomationSchedule)
+  func repeatSentRequest(_ id: UUID, request: String, on schedule: AutomationSchedule)
   func runAutomationNow(chat id: UUID)
+
   func automationRows(now: Date) -> [AutomationListRow]
-  func setAutomation(_ id: UUID, isOn: Bool)
+  func toDo(_ id: UUID) -> Automation?
+  func toDoReturns(_ chat: UUID, now: Date) -> Date?
+  func tick(chat id: UUID, _ isTicked: Bool)
+  func tick(toDo id: UUID, _ isTicked: Bool, now: Date)
+  func letTickedGo()
+  func save(_ draft: ToDoDraft, now: Date) -> HistoryPage?
+  @discardableResult
+  func startToDo(_ id: UUID) -> HistoryPage
+  func setPaused(_ isPaused: Bool, toDo id: UUID)
+  func deleteToDo(_ id: UUID)
 }
 
 extension BolttyAIConversations {
@@ -178,7 +188,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       transcripts: store.transcripts,
       damagedIDs: store.damagedConversationIDs,
       selectedID: store.selectedConversationID,
-      repeating: automations.ids
+      toDos: toDoMarks
     )
   }
 
@@ -233,6 +243,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
   func rememberSentRequest(_ words: String) { store.rememberSentRequest(words) }
 
   func panelDidHide() {
+    letTickedGo()
     store.letColdTranscriptsGo()
   }
 

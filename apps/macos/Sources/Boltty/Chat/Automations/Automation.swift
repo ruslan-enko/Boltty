@@ -10,12 +10,14 @@ struct Automation: Codable, Identifiable, Equatable, Sendable {
   var permissionMode: String?
   var readOnly = false
   var workingDirectory: String
-  var schedule: AutomationSchedule
+  var schedule: AutomationSchedule?
   var createdAt: Date
   var handledThrough: Date?
   var runs: [AutomationRun] = []
   var pausedBecause: AutomationRun.Skip?
   var scheduledAt: Date?
+  var skips: Date?
+  var tickedAt: Date?
 
   static let keptRuns = 30
   static let failuresBeforePause = 3
@@ -30,7 +32,7 @@ struct Automation: Codable, Identifiable, Equatable, Sendable {
     permissionMode: String? = nil,
     readOnly: Bool = false,
     workingDirectory: String,
-    schedule: AutomationSchedule,
+    schedule: AutomationSchedule?,
     createdAt: Date = Date()
   ) {
     self.id = id
@@ -48,9 +50,13 @@ struct Automation: Codable, Identifiable, Equatable, Sendable {
 
   var isPaused: Bool { pausedBecause != nil }
 
+  var repeats: Bool { schedule?.repeats ?? false }
+
   var hasRequest: Bool { !request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
   var lastRun: AutomationRun? { runs.last { $0.conversationID != nil } }
+
+  var standing: UUID? { lastRun.flatMap { $0.stands == true ? $0.conversationID : nil } }
 
   var shownName: String {
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -69,9 +75,16 @@ struct Automation: Codable, Identifiable, Equatable, Sendable {
     (runs[index].said, runs[index].failed, runs[index].why) = (said, failed, why)
   }
 
+  mutating func stand(_ stands: Bool, chat: UUID) {
+    guard let index = runs.lastIndex(where: { $0.conversationID == chat }) else { return }
+    runs[index].stands = stands
+  }
+
+  private var handled: Date { max(handledThrough ?? createdAt, skips ?? .distantPast) }
+
   func next(after now: Date, calendar: Calendar = .current) -> Date? {
-    guard !isPaused else { return nil }
-    return schedule.next(after: max(handledThrough ?? createdAt, now), calendar: calendar)
+    guard !isPaused, tickedAt == nil else { return nil }
+    return schedule?.next(after: max(handled, now), calendar: calendar)
   }
 }
 
@@ -89,6 +102,8 @@ struct AutomationRun: Codable, Equatable, Sendable {
   var due: Date
   var started: Date?
   var conversationID: UUID?
+  /// A run stored before to-dos has none.
+  var stands: Bool?
   var providerID: String?
   var skipped: Skip?
   var said: String?
@@ -99,10 +114,13 @@ struct AutomationRun: Codable, Equatable, Sendable {
 enum AutomationSchedule: Codable, Equatable, Hashable, Sendable {
   case daily(hour: Int, minute: Int, weekdays: Set<Int>)
   case every(minutes: Int)
+  case once(Date)
 
   static let everyDay: Set<Int> = Set(1...7)
   static let weekdays: Set<Int> = Set(2...6)
   static let hourly = AutomationSchedule.every(minutes: 60)
+
+  var repeats: Bool { if case .once = self { false } else { true } }
 
   var time: (hour: Int, minute: Int)? {
     if case let .daily(hour, minute, _) = self { return (hour, minute) }
@@ -133,6 +151,8 @@ enum AutomationSchedule: Codable, Equatable, Hashable, Sendable {
       let start = calendar.startOfDay(for: date)
       let elapsed = calendar.dateComponents([.minute], from: start, to: date).minute ?? 0
       return calendar.date(byAdding: .minute, value: (elapsed / minutes + 1) * minutes, to: start)
+    case let .once(at):
+      return at > date ? at : nil
     }
   }
 
@@ -152,6 +172,8 @@ enum AutomationSchedule: Codable, Equatable, Hashable, Sendable {
     case let .every(minutes):
       return next(after: date.addingTimeInterval(-1), calendar: calendar)
         .flatMap { calendar.date(byAdding: .minute, value: -minutes, to: $0) }
+    case .once:
+      return nil
     }
   }
 
@@ -159,6 +181,7 @@ enum AutomationSchedule: Codable, Equatable, Hashable, Sendable {
     switch self {
     case .daily: 12 * 60 * 60
     case let .every(minutes): TimeInterval(minutes * 60) / 2
+    case .once: .infinity
     }
   }
 }
@@ -171,8 +194,9 @@ enum AutomationDue: Equatable {
 
 extension Automation {
   func due(at now: Date, calendar: Calendar = .current) -> AutomationDue {
-    guard !isPaused, hasRequest else { return .later(nil) }
-    guard var latest = schedule.next(after: handledThrough ?? createdAt, calendar: calendar) else { return .later(nil) }
+    guard !isPaused, tickedAt == nil, hasRequest, let schedule,
+          var latest = schedule.next(after: handled, calendar: calendar)
+    else { return .later(nil) }
     guard latest <= now else { return .later(latest) }
     var steps = 0
     while let following = schedule.next(after: latest, calendar: calendar), following <= now, steps < 10_000 {

@@ -17,12 +17,14 @@ final class BolttyAISessionRowView: NSView {
     /// Its step says it all: no word stands at the end.
     var saysWhy = false
     var retries = false
+    var ticked: Bool?
   }
 
   var onActivate: (() -> Void)?
   var onContextMenu: ((NSEvent) -> Void)?
   var onHover: (() -> Void)?
   var onRetry: (() -> Void)?
+  var onTick: ((Bool) -> Void)?
   private(set) var isHighlightedRow = false
 
   private(set) var item: BolttyAISessionItem
@@ -44,6 +46,8 @@ final class BolttyAISessionRowView: NSView {
   private let besideMark = SearchMarkView()
   private var figureView: RowFigureView?
   private var retryButton: GlassPillLabelButton?
+  private var tickBox: HistoryTickBox?
+  private var strike: HistoryStrike?
   private(set) var beside = Beside()
   private let region = NSView()
   private var shownRegionPath: String?
@@ -192,6 +196,13 @@ final class BolttyAISessionRowView: NSView {
       width: build.size.width, height: build.size.height)
     let leading = H.ringTextLeading
     var right = pill.width - H.cardPaddingX
+    defer { strike?.lie(on: titleLabel) }
+    if let tickBox {
+      let side = HistoryTickBox.frameSide
+      tickBox.frame = NSRect(
+        x: right - HistoryTickBox.side - HistoryTickBox.reach, y: ((pill.height - side) / 2).rounded(), width: side, height: side)
+      right -= HistoryTickBox.side + H.tickGap
+    }
     if let retryButton, !retryButton.isHidden {
       let size = retryButton.intrinsicContentSize
       retryButton.frame = NSRect(
@@ -271,6 +282,8 @@ final class BolttyAISessionRowView: NSView {
     syncState()
     syncFigure(next.figure)
     syncRetry(next.retries)
+    syncTick(next.ticked)
+    setAccessibilityCustomActions(customActions)
     setAccessibilityLabel(accessibilityText)
     needsLayout = true
   }
@@ -304,10 +317,55 @@ final class BolttyAISessionRowView: NSView {
       return made
     }()
     button.isHidden = !retries
-    setAccessibilityCustomActions(retries ? [NSAccessibilityCustomAction(name: button.title) { [weak self] in
-      self?.onRetry?()
-      return true
-    }] : nil)
+  }
+
+  private func syncTick(_ ticked: Bool?) {
+    let moves = window != nil && tickBox != nil
+    guard let ticked else {
+      tickBox?.removeFromSuperview()
+      tickBox = nil
+      strike?.draw(false, animated: moves)
+      return syncTitleInk(animated: moves)
+    }
+    let box = tickBox ?? {
+      let made = HistoryTickBox()
+      made.onTick = { [weak self] in self?.onTick?($0) }
+      background.addSubview(made)
+      tickBox = made
+      return made
+    }()
+    box.setAccessibilityLabel(HistoryTickBox.name(item.title))
+    box.setTicked(ticked, animated: moves)
+    if ticked, strike == nil {
+      let line = HistoryStrike()
+      background.addSubview(line)
+      line.lie(on: titleLabel)
+      strike = line
+    }
+    strike?.draw(ticked, animated: moves)
+    syncTitleInk(animated: moves)
+  }
+
+  func flipTick() -> Bool {
+    guard let tickBox else { return false }
+    tickBox.tick()
+    return true
+  }
+
+  private var customActions: [NSAccessibilityCustomAction]? {
+    var actions: [NSAccessibilityCustomAction] = []
+    if beside.retries {
+      actions.append(NSAccessibilityCustomAction(name: String(localized: "Retry")) { [weak self] in
+        self?.onRetry?()
+        return true
+      })
+    }
+    if beside.ticked != nil {
+      actions.append(NSAccessibilityCustomAction(name: HistoryTickBox.name(item.title)) { [weak self] in
+        self?.flipTick() ?? false
+      })
+    }
+    return actions.isEmpty ? nil : actions
   }
 
   @objc private func retry() { onRetry?() }
@@ -496,7 +554,7 @@ final class BolttyAISessionRowView: NSView {
 
   private func syncTitleInk(animated: Bool) {
     let lit = isHighlightedRow || (isHovered && !hoverIsQuiet) || item.hasUnread
-    let ink = lit ? PaletteInk.primary : AgentPaletteMetrics.historyRowRestingInk
+    let ink = beside.ticked == true ? PaletteInk.secondary : lit ? PaletteInk.primary : AgentPaletteMetrics.historyRowRestingInk
     guard titleLabel.textColor != ink else { return }
     if animated, window != nil, !MotionPreferences.reduceMotion {
       let fade = CATransition()

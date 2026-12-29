@@ -68,7 +68,9 @@ final class AutomationScheduler {
 
   func runNow(_ id: UUID) {
     guard let automation = automations.automation(id: id), automation.hasRequest else { return }
-    launch(automation, due: clock())
+    // Started before its time, a one-off does not run again when that comes.
+    let due: Date = if case let .once(at)? = automation.schedule { max(at, clock()) } else { clock() }
+    launch(automation, due: due)
   }
 
   func check() {

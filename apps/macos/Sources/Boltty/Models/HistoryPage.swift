@@ -1,23 +1,21 @@
 import Foundation
 
-/// The chat list's three pages: what wants the person now, every chat, and the chats that repeat.
-/// `ChatPicker` holds which one is shown (AGENTS.md, *The chat list*).
 enum HistoryPage: Int, CaseIterable, Sendable {
-  case now
+  case active
+  case upNext
   case chats
-  case automations
 
   var title: String {
     switch self {
-    case .now:
-      String(localized: "history.page.now", defaultValue: "Now",
-             comment: "The chat list's page of what waits for the person, what works and what finished unread")
+    case .active:
+      String(localized: "history.page.active", defaultValue: "Active",
+             comment: "The list's page of to-dos and chats that wait for the person, work, or are done and not ticked off")
+    case .upNext:
+      String(localized: "history.page.upNext", defaultValue: "Up Next",
+             comment: "The list's page of to-dos that wait for their time or to be started")
     case .chats:
       String(localized: "history.page.chats", defaultValue: "Chats",
              comment: "The chat list's page of every chat")
-    case .automations:
-      String(localized: "history.page.automations", defaultValue: "Automations",
-             comment: "The chat list's page of chats that repeat on a schedule")
     }
   }
 
@@ -26,10 +24,10 @@ enum HistoryPage: Int, CaseIterable, Sendable {
     return HistoryPage(rawValue: index) ?? self
   }
 
-  /// The list opens on Now when something waits for the person or finished unread, else on Chats,
+  /// The list opens on Active when something waits for the person or finished unread, else on Chats,
   /// so nobody lands on an empty page.
   static func opening(for items: [BolttyAISessionItem]) -> HistoryPage {
-    items.contains { NowFeed.waits($0) || NowFeed.isDoneUnread($0) } ? .now : .chats
+    items.contains { NowFeed.waits($0) || NowFeed.isDoneUnread($0) } ? .active : .chats
   }
 }
 
@@ -40,14 +38,14 @@ struct HistoryPagesReading: Equatable {
     var chats: Int
   }
 
-  var now: Count?
+  var active: Count?
   var next: ChatRing.Share?
 
   var beat: TimeInterval? { next == nil ? nil : 20 }
 
   static func of(_ items: [BolttyAISessionItem], automations: [AutomationListRow]) -> HistoryPagesReading {
     HistoryPagesReading(
-      now: count(items), next: automations.filter { $0.next != nil }.min { $0.next! < $1.next! }?.countdown)
+      active: count(items), next: automations.filter { $0.next != nil }.min { $0.next! < $1.next! }?.countdown)
   }
 
   private static func count(_ items: [BolttyAISessionItem]) -> Count? {

@@ -60,6 +60,7 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
   func conversation(id: UUID) -> Conversation? { conversationsByID[id] }
 
   var automations: [AutomationListRow] = []
+  var toDosReturn: [UUID: Date] = [:]
   func automationRows(now: Date) -> [AutomationListRow] { automations }
 
   var pinnedChats: [UUID] = []

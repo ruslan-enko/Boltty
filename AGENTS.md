@@ -95,7 +95,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Agents' installers | `Services/AgentInstaller.swift`, `UI/Settings/AgentInstallButton.swift` |
 | Panel ↔ conversations | `Chat/BolttyAIConversations.swift` (implemented by `ChatWorkspaceCoordinator`, no default no-ops; a seam with two adapters, the coordinator and the tests' fake, kept whole; what a chat can do now is one `ChatOffers`); a card and its typed `CardAnswer`: `Chat/PendingCards.swift` |
 | Panel | `UI/AgentPalette*`, metrics in `UI/AgentPaletteMetrics.swift`; what the shell is, the chat beside a region (`RegionChat`, one value held by `RegionSession`, which the view only draws), what the field is for (`ComposerUse`) and what every key does in `UI/PaletteSurface.swift` (`PaletteSurface.steps(for:in:)`: the view turns a selector into a `PaletteKey` and carries out the `PaletteKeyStep`s, a rule of keys is added there); every chord in `Models/PanelChord.swift`; the composer's foot (Send and Stop, which chips stand, the placeholder and the key hints) is one value, `Models/ComposerFoot.swift`, applied in the view's one `syncFoot`; a dictation take's words in the field: `Models/DictationTake.swift` |
-| Chat list: which rows, which page, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); `UI/ChatListView.swift` holds the picker and draws it, its pages, rows and foot, reads what it lacks through `ChatListReads` and says what was done as one `ChatListEvent`; what a chat's turn has come to (its plan's share, time, files) `Models/ChatProgress.swift` (`ChatProgress`, `ChatRing`); the ring `UI/RingView.swift`, its five colours `Models/RingInk.swift` (the island's too), round a face with its badge `UI/ChatRingFaceView.swift` (`RingBadge`); a number at a row's end and what it counts `UI/RowFigureView.swift`, words that say a time `Models/LiveWords.swift` (`LiveWords`, `RowFigure`); a row of the Automations page: what it says `Models/AutomationListRow.swift`, drawn `UI/HistoryAutomationRows.swift`; the tabs `Models/HistoryPage.swift`, `UI/HistoryPageStripView.swift`; the limits at the foot `UI/HistoryLimitsCapsule.swift` |
+| Chat list: which rows, which page, which row is chosen | `Models/ChatPicker.swift` (`AgentHistory` and `BolttyAISessionList` beneath it); `UI/ChatListView.swift` holds the picker and draws it, its pages, rows and foot, reads what it lacks through `ChatListReads` and says what was done as one `ChatListEvent`; what a chat's turn has come to (its plan's share, time, files) `Models/ChatProgress.swift` (`ChatProgress`, `ChatRing`); the ring `UI/RingView.swift`, its five colours `Models/RingInk.swift` (the island's too), round a face with its badge `UI/ChatRingFaceView.swift` (`RingBadge`); a number at a row's end and what it counts `UI/RowFigureView.swift`, words that say a time `Models/LiveWords.swift` (`LiveWords`, `RowFigure`); a row of Up Next: what it says `Models/AutomationListRow.swift`, drawn `UI/HistoryAutomationRows.swift`; a row's box `UI/HistoryTickBox.swift`; a to-do being written `Models/ToDoDraft.swift`, `UI/HistoryToDoEditor.swift`, its menus `UI/ToDoMenu.swift`; the tabs `Models/HistoryPage.swift`, `UI/HistoryPageStripView.swift`; the limits at the foot `UI/HistoryLimitsCapsule.swift` |
 | A card that says something happened | `UI/SignalCard.swift` (`SignalCardView`, its strip of ticks `SignalStrip`), its colours `Models/SignalInk.swift`; who wears it: `UI/BolttyAIFailureCard.swift`, and in `UI/BolttyAIPreviewCard.swift` the card that asks, the queued message and background work; the notice `UI/PaletteNoticeView.swift` |
 | Where the keys stand | the round of places Tab makes: `UI/PaletteKeyPlaces.swift`; the lines the arrows walk: `Models/KeyWalk.swift`; what can be stood on (`KeyStop`, `KeyStopping`) and its mark: `UI/PaletteKeyWalk.swift` |
 | Answering a card from the keys: the lit answer, chosen options, what Return does | `Models/CardAnswering.swift` (its `Step`; the card and the composer both ask it) |
@@ -118,7 +118,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort and mode as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyMarks.swift` (the pointer, drawings and step hints on the screen), `UI/AskBolttyDrawingLayer.swift`; the region, from the drag to its one ending (`end(_:)`), with its chat, its frozen screen (`Services/ScreenGrab.swift`), the draft it put aside and the question on its way, is `Chat/AskBoltty/RegionSession.swift`, which hands questions over through one seam, `RegionAsking` |
 | One agent checking another's work | the request, the verdict and what the chat is told: `Models/WorkCheck.swift`; starting one, sending its findings back: `Chat/ChatWorkspaceCoordinator+Checks.swift`; its card: `UI/PaletteWorkCheckView.swift` |
-| Automations | `Chat/Automations/` (`Automation`, `AutomationSchedule`, `AutomationStore`, `AutomationScheduler`, `AutomationWords`, the coordinator's `startAutomationRun`), `UI/RepeatMenu.swift`, `UI/Settings/AutomationsSettings.swift` |
+| To-dos and automations | `Chat/Automations/` (`Automation`, `AutomationSchedule`, `AutomationStore`, `AutomationScheduler`, `AutomationWords`, the coordinator's `startAutomationRun`; adding, starting and ticking off in `ChatWorkspaceCoordinator+AutomationList.swift`), `UI/RepeatMenu.swift`, `UI/Settings/AutomationsSettings.swift` |
 | Dictation, speech, sounds | `Services/` (`BilingualDictationEngine`, `SpeechOutput`, `InterfaceSounds`), sounds rendered by `scripts/render-sounds.py` |
 | Local voice models | `Services/LocalVoice/` (`LocalModelStore`, `LocalVoiceModel`, `LocalVoiceCatalog` written by `scripts/pin-local-model.py`); Supertonic in `Supertonic/` (`SupertonicText`, `SupertonicSynthesizer`, `SupertonicSpeaker`) |
 | Strings and translations | `Resources/Localizable.xcstrings`, `Resources/InfoPlist.xcstrings`, `scripts/sync-strings.sh` (*Languages*) |
@@ -514,7 +514,7 @@ The loop that must keep working:
   Question (the one stood on, else the last answer), This Chat (the chat's menu, or the chosen row's in the list), Composer
   (Choose Files…, Change Model…, Choose Folder…, Branch…, Dictate, Ask About the Screen…,
   Find in Chat), and
-  Boltty AI (New Chat, Settings…), each with its keys. A row that opens more (Change
+  Boltty AI (New Chat, New To-Do, Settings…), each with its keys. A row that opens more (Change
   Model…, Repeat, Fork Chat In) opens a page of its own with its own search; Escape or
   Backspace on an empty search goes back a page. The rows are made from the same
   `NSMenu`s the right click and the chips open, so the two never disagree. A chat's own
@@ -1124,22 +1124,22 @@ The loop that must keep working:
 
 ### The chat list
 
-- **Three pages: Now · Chats · Automations** (`HistoryPage`, held by `ChatPicker.page`), in one
+- **Three pages: Active · Up Next · Chats**, a to-do list the agents work through (`HistoryPage`, held by `ChatPicker.page`), in one
   glass capsule centred over the list, the limits' twin (`HistoryPageStripView`, `HistoryPageTab`): 36 high,
   each page a circle of 30, and a lens of brighter glass that opens to the chosen page's name. **A tab
-  says what its page has to say** (`HistoryPagesReading`): Now wears a disc in the most urgent
+  says what its page has to say** (`HistoryPagesReading`): Active wears a disc in the most urgent
   chat's colour with the count of what waits and what is unread, not what works (`NowFeed`), 20 wide in the tab's 30, so the glass stands evenly round it: at the tab's full height it stuck out of the capsule;
-  Automations a ring round its clock, how long until the next run; with nothing to say each is its
+  Up Next a ring round its clock, how long until the next run; with nothing to say each is its
   icon. On a change the lens slides, one name closes as the other opens and the capsule draws round
-  them on one spring; under Reduce Motion it jumps. Three names in a strip, a badge beside Now,
-  were there before. ←/→ on an empty field walk the pages. The list opens on
-  **Now** when a chat waits for the person or finished unread, else on Chats
+  them on one spring; under Reduce Motion it jumps. Three names in a strip, a badge beside the first,
+  were there before, and so were pages named Now and Automations with Chats between them. ←/→ on an empty field walk the pages. The list opens on
+  **Active** when a chat waits for the person or finished unread, else on Chats
   (`HistoryPage.opening`), and never changes page by itself while open; typing searches Chats
   from any page.
 - **The colour is the state, the face is who** (`RingTone`, `RingInk`), on the island, on every page
   and in the tabs alike: blue works, orange needs the person (it asks, or its turn stopped at a spent
   limit), green is done (and lines added), red failed, and a neutral ink is a plain measure: a countdown,
-  a context, a turn cut off. The accent's yellow is only the switch that is on and the plus that turns one on. Rings in each
+  a context, a turn cut off. The accent's yellow is on none of them. Rings in each
   agent's own colour, with blue, violet and yellow for kinds of work, were there: nobody could tell what a
   colour meant. Each tone is written twice, for dark and for light, and is one flat colour, with no gradient along the arc or across it; **what is not done is a dark or pale shade of the same hue**, never grey; a plain
   measure's and Waiting's is see-through, as the composer's ring's is (`planRingTrack`): a grey of its own was lost on
@@ -1161,9 +1161,9 @@ The loop that must keep working:
   at its lower right (`RingBadge`) with a solid sign on it: a
   lock or a question mark for what asks, a check, an exclamation mark, an hourglass (`ChatRing.badge`). **The sign is only for what wants the person**: work and a
   countdown have none, since the ring, the thinking face and the words say them; a sign of what the agent does now (a pencil, a terminal) was there and was removed. A whole ring round a chat that had no plan was there and was refused: nobody could
-  tell what it measured. Large (56, on Now and Automations) the ring is open at the lower right,
-  280°, with the badge of 23 in the gap, and closed where there is none (`RingView.Look.closes`); only the suggestions' empty rings open at the foot. Small (36, on Chats and folders) it is closed, from twelve o'clock, and has the badge (17) only where
-  there is no ring. An automation paused by three failures is three red arcs. A state turns into the next: the arc runs on from where it stood
+  tell what it measured. Large (56, on Active and Up Next) the ring is open at the lower right,
+  280°, with the badge of 23 in the gap, and closed where there is none (`RingView.Look.closes`). Small (36, on Chats and folders) it is closed, from twelve o'clock, and has the badge (17) only where
+  there is no ring. A to-do paused by three failures is three red arcs. A state turns into the next: the arc runs on from where it stood
   on a spring, colours cross in Oklab, the badge's icon changes; under Reduce Motion it
   fades. Beads for work with no plan were there and were refused, on light above all: small marks that
   said nothing. No light runs round a ring: moving light on an edge was refused as cheap.
@@ -1173,9 +1173,9 @@ The loop that must keep working:
   refused as too large. Words that say a time go on by themselves, each second or each 20 s
   (`LiveWords.beat`), and only while one is in sight. One figure a row, and none where the line already says it
   (`NowFeed.saysWhy`): no "Asks" beside the question, no "Failed" beside why, no count of how long it has waited.
-- **Now with nothing on it is the agents asleep** (`HistoryRestPage`), leaning on one another over "Nothing needs you right now", with
+- **Active with nothing on it is the agents asleep** (`HistoryRestPage`), leaning on one another over "Nothing needs you right now", with
   no full stop and nothing to press. A face under the pointer wakes and dozes off 1.2 s after it leaves.
-- **Now** (`NowFeed.rows`): what asks, what failed, what works, what finished unread, newest first
+- **Active** (`NowFeed.rows`): what asks, what failed, what works, what is done and unread or not yet ticked off, newest first
   in each, with no headings: the rings say it. Rows of 78: the title over the step, and at the end the
   chat's one number (`ChatRing.figure`). A failed chat
   has Retry there. A waiting chat is a card
@@ -1209,29 +1209,34 @@ The loop that must keep working:
   the row's end ("3 of 7", "Asks", "Failed", "Stopped", "49m", "Done"), and before it, in secondary ink, what it
   does, asks or why it failed (`AgentFailureReport.brief`); read, a chat has none: most rows are quiet, and
   rings on all of them would say nothing.
-- **Automations' rows open their chat**: the latest run, else the chat the automation was made
-  from (`AutomationListRow.latestChat`). A row and a suggestion take the press themselves
-  (`HistoryPressRow`; left to the list, the press never came back), light as a chat row does and give
-  a little under it.
-- **Automations** (`AutomationListRow`) is Now's twin: the agent's face in its ring, the name over
-  **what its last run said** (its answer's start, why it failed, what it asks, or why it was skipped),
-  the number, and a switch of Boltty's own (`HistorySwitch`: the system's takes the person's accent). A quiet
-  automation counts down: a neutral ring of what is left of its schedule's period
-  (`AutomationSchedule.last(before:)`) and the time to its next run over its schedule. While its
-  last run works, asks, failed or is done and unread, the row is that chat's. What a run came to is kept
+- **A to-do is an `Automation`** whose schedule may be none (`Automation.repeats`): it repeats, runs once at a day and
+  time (`AutomationSchedule.once`), or waits for Start. It stands on one page at a time: on Active from its run's start until it is
+  ticked off (`AutomationRun.stands`, `Automation.standing`), read or not, else on Up Next.
+- **Up Next** (`AutomationListRow`) is Active's twin: the agent's face in its ring, the name over
+  **what its last run said** (its answer's start, why it failed, or why it was skipped), or "Once"; the number and a box.
+  A to-do with a time counts down: a neutral ring of what is left of its schedule's period
+  (`AutomationSchedule.last(before:)`) and the time to its next run over its schedule, the sync sign before one that
+  comes round again (`RowFigure.repeats`). One with no time has a Start button, a paused one Resume and no box. What a run came to is kept
   with the run (`AutomationRun.said`, `failed`, `why`; `recordAutomationOutcome`, from Attention's notice), since
-  its chat may be gone. What asks stands first, then what failed, works and is done, then the soonest, then
-  paused by failures, and off last, faint with no ring; the order holds while the list is open. Off is
-  `AutomationRun.Skip.byPerson`; on goes on from now. The rest is in
-  the row's menu. **Suggestions are tiles side by side** (`AutomationSuggestion`, `HistorySuggestionTile`): a ring still
-  empty with the suggestion's icon in it, a plus in the accent in its gap, the name and the schedule. With no automation they
-  are the page (`HistorySuggestionsPage`): "No automations yet", centred as
-  everything in a tile is, then the three tiles, what each does on its help tag, the whole in the middle of the page. Under automations
-  they are small, with no heading, two of them half the width each. Rows with a plus under a heading were there and were
-  refused, and so was one sentence at the left over centred tiles. The page's rows are stops
-  of the keys as chats are (`ChatPicker.Stop`): ↑ ↓, ⌘↑ ⌘↓, Return opens the chat, **Space flips the
-  switch**; the tiles are one step of ↑ ↓, and ← → walk them, turning the page past either end
-  (`ChatPicker.moveAside`). A heading "Scheduled", and the schedule and next run as one caption, were there before.
+  its chat may be gone. The soonest stands first, then what waits for Start, then paused, faint with no ring when the person
+  paused it; the order holds while the list is open. With no agent of its own a to-do wears the face of who would get it. A press opens its latest chat
+  (`AutomationListRow.latestChat`), or, never run, its line to change it; the row takes the press itself
+  (`HistoryPressRow`; left to the list, the press never came back). Its right click (`ToDoMenu`): Open Chat, Start Now, Edit…,
+  Pause or Resume, Delete To-Do ⌘⌫, with Undo Delete as a chat has.
+- **A box ticks a row off** (`HistoryTickBox`), on Active and Up Next, by a press or **Space**: green with a check, a line drawn through
+  the name (`HistoryStrike`), and the row holds its place until the list closes, so the same press takes it back
+  (`ChatPicker.tick`; `letTickedGo` as the panel hides). On Active a one-time to-do is then gone, its chat kept on Chats; a repeating one says
+  "Back tomorrow at 9:00" and is on Up Next again; a chat that is no to-do is read, as opening it reads it. Ticked at work it goes on
+  and ends in silence, but a failure is news (`ChatWorkspaceCoordinator.settle`). On Up Next a one-time to-do is done with, and a repeating one
+  lets its next run go by (`Automation.skips`). A chat that asks has no box: it is answered. A switch of Boltty's own on each row was there and
+  gave way to the box; pausing is the menu's.
+- **+ writes a to-do on a line at the top of the page** (`HistoryToDoEditor`, `ToDoDraft`), on Active and Up Next: the words, and under them
+  Start Now, Later, At a Time… (Once ▸ a day and time, or Repeat's rows) and the folder; the face at its head chooses the agent, automatic until then. On Active Start Now is chosen,
+  on Up Next Later. Return adds it and the list goes to the page it stands on, Tab walks the choices, Escape puts the line away, its words kept for
+  the next + (`ChatListView.unfinished`). A time already past starts at once. Edit… opens the same line filled.
+- **With no to-do, Up Next offers ready-made ones** (`HistorySuggestionsPage`, `AutomationSuggestion`) under "Nothing to do yet": an icon, the name, what it
+  does and Add, a line each. Add opens the line filled, since added by a press it ran words the person never read. Tiles side by side
+  with empty rings, under the automations too, were there before.
 - Boltty's conversations only, grouped by folder. The agents that are switched on and on this Mac
   (`AgentHistory.listed`; signed out still counts) have no tabs. An agent not listed is gone
   from the rows and the search, and from Limits, until it is switched on
@@ -1286,10 +1291,10 @@ The loop that must keep working:
   first row brings its heading, and a chosen row never stands under the strip
   or the foot's discs. ⌘↑/⌘↓ (Home/End) take the ends, Page Up/Down a page;
   Tab goes to the row's buttons and the foot's (*Everything from the keyboard*); ⌘⌫
-  deletes the chosen chat while nothing is searched for, and ⌘Z presses Undo Delete while
+  deletes the chosen chat or to-do while nothing is searched for, and ⌘Z presses Undo Delete while
   it stands. A new page starts at its top.
 - The foot holds two glass discs, apart on purpose (a shared capsule would
-  say they act on one thing): **New Chat** (+, ⌘N) lower right opens the first
+  say they act on one thing): **+** (⌘N) lower right is New To-Do on Active and Up Next, and on Chats New Chat, the first
   screen on automatic routing, disabled while no agent can take a prompt — and **Settings** (hex nut) lower
   left, 18 from the foot and side (`historyFootDiscInset`). Between them, alone in the middle,
   a glass capsule of the discs' height holds **every listed agent's limit**
@@ -1620,7 +1625,7 @@ is recognised.
 ## Automations
 
 A chat can repeat: its request runs again by itself on a schedule (`Automation`,
-`AutomationSchedule`: daily at a time on chosen weekdays, or every hour). One menu does it all,
+`AutomationSchedule`: daily at a time on chosen weekdays, or every hour; `once` is a to-do's). One menu does it all,
 the system's, as Boltty's menus are (`RepeatMenu`): **Repeat ▸** on a chat row's right click, on
 a question's (that question is what repeats; from the row, the chat's last), and in ⌘K. **The schedule is a
 chip in the composer** (`RepeatChipButton`: Boltty's clock and "Weekdays 9:00", "Fri 15:47", "Hourly",
@@ -1636,16 +1641,13 @@ chat that already repeats takes the new schedule). Not in a region's chat or Ask
 Every Day, Every Weekday, Every Week on <the request's weekday>, Every Hour, the chosen one
 checked, then Time, a time field in the menu itself (`RepeatTimeView`, an `NSDatePicker`): a
 list of hours there was refused. The time first offered is when the question was asked. Once a
-chat repeats: Run Now and Don't Repeat. Settings › Automations lists the same, one row each:
+chat repeats: Run Now and Don't Repeat. Settings › To-Dos lists what repeats, one row each:
 name and schedule (a press opens its latest chat), the frequency menu with Don't Repeat, and the
 time. A form per automation, with request, agent, folder and access, was built and refused as too
 much. Under them, **Suggestions** (`AutomationSuggestion`): ready-made requests (Unfinished
-Work, Downloads Clean-Up, Disk Space). **A suggestion starts a chat**, as Raycast Agents' do: a
-press opens the panel's first screen with its request in the composer and the Repeat chip
-"Weekdays 18:00" in it (`AgentPaletteController.startAutomation`), and only the send makes it repeat
-(`repeatNewChat`), with the words as sent, the suggestion's name and the chat's own agent, folder
-and mode; emptied, the field lets the schedule go. Added by a press, it ran words the person never
-read. Gone from the list once a chat repeats its request.
+Work, Downloads Clean-Up, Disk Space). A press opens Up Next with the suggestion on the new to-do's line
+(`AgentPaletteController.write(_:)`), where it is read, changed and added. Gone from the list once a chat repeats its request.
+To-dos with no schedule, and those that run once, are the list's alone (*The chat list*).
 
 - **A run is a new chat** (`ChatWorkspaceCoordinator.startAutomationRun`), as its chat was: the
   same agent, model, effort, mode, read-only and folder, sent through `ChatOutbox.start`, so
@@ -1655,9 +1657,9 @@ read. Gone from the list once a chat repeats its request.
 - **`AutomationScheduler`**, owned by AppDelegate: one timer to the next run (at most a minute),
   checked again on wake, clock, time-zone and day changes, and once the agents are probed. Runs
   due together start 20 s apart. After a sleep only the latest due run goes, and only within
-  half its period (12 h for daily, `grace`); else it is recorded as missed. A run is skipped
+  half its period (12 h for daily, `grace`); else it is recorded as missed. A to-do that runs once runs however late. A run is skipped
   while the last one still works or its agent is not ready or spent; a gone folder or three
-  failures in a row pause it (`pausedBecause`, said in the menu), and choosing a schedule again
+  failures in a row pause one that repeats (`pausedBecause`, said in the menu), and choosing a schedule again
   goes on from then (`reschedule`), so nothing missed meanwhile runs. While a run works the Mac
   is kept from idle sleep (a `BackgroundActivityAssertion` of its own).
 - **The chat list shows one row per repeating chat**, its latest run, with a clock where Ask
@@ -1766,10 +1768,10 @@ Codex's own is still never offered (*Adapter facts*).
   stands still. Moves of its own, blinks and glances, were tried and removed; work is
   the notch island's to show. Any click opens one system menu (`StatusBarController`),
   its live part `TrayMenuItems`, from `TrayMenu` (`ChatWorkspaceCoordinator.trayMenu`), read again each second while
-  it is open: what the rows say changes, the rows themselves hold, or another would come under the pointer. First the chats Now lists but Ask Boltty's, at most five, then "2 More…" (the list on Now): a ring of the
+  it is open: what the rows say changes, the rows themselves hold, or another would come under the pointer. First the chats Active lists but Ask Boltty's, at most five, then "2 More…" (the list on Active): a ring of the
   state's colour where something is measured, else a disc of it with the state's sign, the name, and one word at the end ("Asks", "3 of 7", "1h to reset"); a press opens the chat, and the
-  agent and the step are on its help tag. Then Open Boltty AI with the chord applied now, Automations with the time to the
-  soonest run (its page; not there while nothing repeats), and Show Agents by the Notch with its check. Then Settings,
+  agent and the step are on its help tag. Then Open Boltty AI with the chord applied now, Up Next with the time to the
+  soonest run (its page; not there while it is empty, and no time while nothing has one), and Show Agents by the Notch with its check. Then Settings,
   Check for Updates (or the update that is out) and Quit. With nothing going on there are no chats and it is short.
   - **One grid** (`TrayRow`): every row is one line, 28 high, a mark of 16, the name, and what stands at its end on one
     right edge, in secondary ink. Faces in rings of 30 over two lines were there and were refused: too many
@@ -1781,7 +1783,7 @@ Codex's own is still never offered (*Adapter facts*).
     foot, on the island, by the composer and in Settings. A panel of its own on panel glass with the menu behind a More
     disc was there and was removed: two layers to reach Quit.
 - **Settings**: a sidebar of pages (General, Agents, Voice,
-  Automations, Shortcuts, Privacy: the chats on disk, Keep chats and Permissions, which
+  To-Dos, Shortcuts, Privacy: the chats on disk, Keep chats and Permissions, which
   stood as a group at General's foot), standard parts but for what is selected: the sidebar's rows and
   the segments are drawn here, since a `List`'s selection and a segmented
   `Picker` take the person's accent. The sidebar wears the page's grey: the

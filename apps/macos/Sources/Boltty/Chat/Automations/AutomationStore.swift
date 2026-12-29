@@ -12,7 +12,7 @@ final class AutomationStore: ObservableObject {
     save = { [weak conversations] in conversations?.saveAutomations($0) }
     isReadOnly = conversations.isReadOnly
     let stored = conversations.storedAutomations()
-    automations = stored.filter(\.hasRequest)
+    automations = stored.filter { $0.hasRequest && $0.tickedAt == nil }
     if automations.count != stored.count, !isReadOnly { save(automations) }
   }
 
@@ -22,7 +22,7 @@ final class AutomationStore: ObservableObject {
     self.automations = automations
   }
 
-  var ids: Set<UUID> { Set(automations.map(\.id)) }
+  var repeating: Set<UUID> { Set(automations.filter(\.repeats).map(\.id)) }
 
   func automation(id: UUID) -> Automation? {
     automations.first { $0.id == id }
@@ -44,10 +44,12 @@ final class AutomationStore: ObservableObject {
     save(automations)
   }
 
-  func reschedule(_ id: UUID, to schedule: AutomationSchedule, now: Date = Date()) {
+  func reschedule(_ id: UUID, to schedule: AutomationSchedule?, now: Date = Date()) {
     update(id) {
       $0.schedule = schedule
       $0.pausedBecause = nil
+      $0.skips = nil
+      $0.tickedAt = nil
       $0.handledThrough = now
       $0.scheduledAt = now
     }
@@ -57,9 +59,12 @@ final class AutomationStore: ObservableObject {
     update(id) { $0.pausedBecause = reason }
   }
 
-  func delete(_ id: UUID) {
-    guard automations.contains(where: { $0.id == id }) else { return }
-    automations.removeAll { $0.id == id }
+  func delete(_ id: UUID) { delete { $0.id == id } }
+
+  func delete(where isGone: (Automation) -> Bool) {
+    let kept = automations.filter { !isGone($0) }
+    guard kept.count != automations.count else { return }
+    automations = kept
     save(automations)
   }
 

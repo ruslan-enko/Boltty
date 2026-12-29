@@ -60,7 +60,9 @@ final class ResultsListView: NSView {
     invalidateArrangement()
   }
 
-  func setLines(_ newLines: [Line], view: @escaping (Int) -> NSView) {
+  func setLines(_ newLines: [Line], gliding: Bool = false, view: @escaping (Int) -> NSView) {
+    isGliding = gliding
+    defer { isGliding = false }
     releasePins()
     isRearranging = true
     measuredViews.forEach { $0.removeFromSuperview() }
@@ -189,7 +191,9 @@ final class ResultsListView: NSView {
         view.frame = frame
         addSubview(view)
       } else if view.frame != frame {
+        let offset = view.frame.minY - frame.minY
         view.frame = frame
+        if isGliding, offset != 0, !view.isHidden { glide(view, from: offset) }
       }
       if view.isHidden { view.isHidden = false }
       placed.append(view)
@@ -199,6 +203,20 @@ final class ResultsListView: NSView {
       view.isHidden = true
     }
     shownLines = placed
+  }
+
+  private var isGliding = false
+
+  private func glide(_ view: NSView, from offset: CGFloat) {
+    guard !MotionPreferences.reduceMotion, window?.isVisible == true, let layer = view.layer else { return }
+    let move = CASpringAnimation(perceptualDuration: Motion.scaled(AgentPaletteMetrics.surfaceResponse), bounce: 0)
+    move.keyPath = "position.y"
+    move.isAdditive = true
+    move.fromValue = offset
+    move.toValue = 0
+    move.duration = move.settlingDuration
+    move.preferringHighFrameRate()
+    layer.add(move, forKey: "glide")
   }
 
   private func linesInReach() -> Range<Int> {

@@ -18,26 +18,23 @@ struct TrayMenu: Equatable {
   var chats: [Chat] = []
   /// Chats that have something to say and no room in the menu.
   var more = 0
-  /// Whether any automation is there, on or off, and when the soonest one runs.
-  var repeats = false
+  var hasUpNext = false
   var next: Date?
   var showsNotchIsland = true
 
-  /// The chats Now lists but Ask Boltty's, whose answers stand beside their region.
-  static func chats(among conversations: [Conversation]) -> [BolttyAISessionItem] {
+  /// The chats Active lists but Ask Boltty's, whose answers stand beside their region.
+  static func chats(among conversations: [Conversation], toDos: ToDoMarks = ToDoMarks()) -> [BolttyAISessionItem] {
     let candidates = conversations.filter { chat in
-      !chat.isAskBoltty && (chat.hasUnread || chat.lastKnownState.blocksSending)
+      !chat.isAskBoltty && (chat.hasUnread || chat.lastKnownState.blocksSending || toDos.standing.contains(chat.id))
     }
-    return NowFeed.rows(BolttyAISessionList.items(conversations: candidates, selectedID: nil))
+    return NowFeed.rows(BolttyAISessionList.items(conversations: candidates, selectedID: nil, toDos: toDos))
   }
 
-  /// "Off" once none of them will run.
   func nextRun(now: Date = Date()) -> String? {
-    guard repeats else { return nil }
-    guard let next else { return AutomationListRow.offWords }
+    guard let next else { return nil }
     let time = LiveWords.left(until: next).said(now: now)
     return String(localized: "tray.next", defaultValue: "in \(time)",
-                  comment: "At the end of Automations in the menu bar's menu: when the next one runs, as in 'in 22m'")
+                  comment: "At the end of Up Next in the menu bar's menu: when the next one runs, as in 'in 22m'")
   }
 }
 

@@ -64,7 +64,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   var onVisibilityChange: ((_ visible: Bool, _ screen: NSScreen?, _ conversationID: UUID?) -> Void)?
   private var observingPreviewID: UUID?
   private var newPromptDraft = PromptDraft()
-  private var startingAutomation: (name: String?, schedule: AutomationSchedule, chat: UUID?)? {
+  private var startingAutomation: (schedule: AutomationSchedule, chat: UUID?)? {
     didSet { showStartingAutomation() }
   }
   private var pendingWorkingDirectory: String?
@@ -148,7 +148,14 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     panelView.chatList.reads = ChatListReads(
       question: { [weak self] in self?.conversations?.preview(for: $0)?.question },
-      automations: { [weak self] in self?.conversations?.automationRows(now: Date()) ?? [] },
+      automations: { [weak self] in
+        let deleting = self?.pendingDeletion?.id
+        return (self?.conversations?.automationRows(now: Date()) ?? []).filter { $0.id != deleting }
+      },
+      draft: { [weak self] in self?.toDoDraft($0) },
+      planned: { [weak self] in self?.panelView.plannedAgent },
+      returns: { [weak self] in self?.conversations?.toDoReturns($0, now: Date()) },
+      toDoMenu: { [weak self] in self?.toDoMenu(for: $0) },
       usage: { [weak self] in self?.conversations?.usage(providerID: $0.rawValue) },
       canRetry: { [weak self] in self?.retryPrompt(for: $0) != nil })
     panelView.onCancelQueuedPrompt = { [weak self] sessionID in
@@ -266,6 +273,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       perform(.delete, on: id)
       return true
     }
+    panelView.onDeleteToDo = { [weak self] in self?.delete($0, isToDo: true) }
     panelView.onSurfaceSizesChange = { sizes in
       sizes.save()
     }
@@ -627,11 +635,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
       window.orderFrontRegardless()
       window.makeKeyAndOrderFront(nil)
-      _ = self.panelView.focusField()
+      self.panelView.focusWriting()
 
       DispatchQueue.main.async {
         guard self.visibilityGeneration == generation, self.isShowing else { return }
-        _ = self.panelView.focusField()
+        self.panelView.focusWriting()
       }
 
       self.suppressResignHideWorkItem?.cancel()
@@ -1265,9 +1273,17 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
   private func panelActions() -> [PaletteAction] {
     let section = Self.panelSection
+    let addsToDos = panelView.isShowingList && panelView.chatList.addsToDos
     return [
-      PaletteAction(String(localized: "New Chat"), icon: .plus, section: section, keys: PanelChord.newChat.display) { [weak self] in
+      PaletteAction(
+        String(localized: "New Chat"), icon: .plus, section: section, keys: addsToDos ? nil : PanelChord.newChat.display
+      ) { [weak self] in
         self?.panelView.newChatFromActions()
+      },
+      PaletteAction(
+        HistoryToDoEditor.placeholder, icon: .checkCircle, section: section, keys: addsToDos ? PanelChord.newChat.display : nil
+      ) { [weak self] in
+        self?.panelView.newToDo()
       },
       PaletteAction(String(localized: "Settings…"), icon: .settings, section: section, keys: "⌘,") { [weak self] in
         self?.onOpenSettings?()
@@ -1305,7 +1321,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case .delete:
       guard conversations.offers(id).deletes else { return }
       if panelView.addressedSessionID == id { panelView.leaveChatForList() }
-      deleteChat(id)
+      delete(id)
     }
   }
 
@@ -1517,18 +1533,22 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     return response
   }
 
-  private var pendingDeletion: (id: UUID, commit: DispatchWorkItem)?
+  private var pendingDeletion: (id: UUID, isToDo: Bool, commit: DispatchWorkItem)?
   static let undoDeleteDelay: TimeInterval = 6
 
-  private func deleteChat(_ id: UUID) {
+  private func delete(_ id: UUID, isToDo: Bool = false) {
     commitPendingDeletion()
     let commit = DispatchWorkItem { [weak self] in
       MainActor.assumeIsolated { self?.commitPendingDeletion(timedOut: true) }
     }
-    pendingDeletion = (id, commit)
+    pendingDeletion = (id, isToDo, commit)
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoDeleteDelay, execute: commit)
     syncSessionsToPanel()
-    panelView.chatList.showUndoDelete { [weak self] in self?.undoDeletion() }
+    panelView.chatList.showUndoDelete(
+      saying: isToDo
+        ? String(localized: "todo.deleted", defaultValue: "To-do deleted", comment: "VoiceOver: a to-do was deleted; Undo Delete is shown")
+        : String(localized: "Chat moved to the Trash")
+    ) { [weak self] in self?.undoDeletion() }
   }
 
   private func commitPendingDeletion(timedOut: Bool = false) {
@@ -1536,6 +1556,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     pendingDeletion = nil
     pending.commit.cancel()
     panelView.chatList.hideUndoDelete(fading: timedOut)
+    guard !pending.isToDo else {
+      conversations?.deleteToDo(pending.id)
+      return
+    }
     Task { [weak conversations] in await conversations?.deleteChat(id: pending.id) }
   }
 
@@ -1967,7 +1991,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       conversations.recordSentFiles(files.map(\.file), in: conversationID)
       conversations.rememberSentRequest(sendingDraft.separated.words)
       if let starting = startingAutomation, starting.chat == nil {
-        conversations.repeatSentRequest(conversationID, named: starting.name, request: prompt, on: starting.schedule)
+        conversations.repeatSentRequest(conversationID, request: prompt, on: starting.schedule)
         startingAutomation = nil
       }
       promptSent(to: conversationID)
@@ -1990,17 +2014,86 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
   }
 
-  func startAutomation(named name: String, request: String, repeating schedule: AutomationSchedule) {
-    startingAutomation = (name, schedule, nil)
-    newPromptDraft = PromptDraft(request)
-    if !isShowing { show() }
-    if panelView.addressedSessionID != nil { panelView.leaveAddressing(animated: true) }
-    panelView.setChatDraft(newPromptDraft)
-    _ = panelView.focusField(caretAtEnd: true)
+  func write(_ suggestion: AutomationSuggestion) {
+    showList(on: .upNext)
+    panelView.chatList.write(suggestion)
+  }
+
+  private func toDoDraft(_ id: UUID?) -> ToDoDraft? {
+    guard let conversations else { return nil }
+    if let id { return conversations.toDo(id).map { ToDoDraft($0) } }
+    return ToDoDraft(
+      agent: panelView.chosenAgent, folder: pendingWorkingDirectory ?? conversations.defaultWorkingDirectory(), when: .later)
+  }
+
+  private func toDoMenu(for id: UUID) -> NSMenu? {
+    guard let toDo = conversations?.toDo(id) else { return nil }
+    let chat = panelView.chatList.picker.automations.first { $0.id == id }?.latestChat
+    return ToDoMenu.toDo(toDo, ToDoMenu.Actions(
+      openChat: chat.map { chat in { [weak self] in self?.confirmSession(chat) } },
+      start: { [weak self] in self?.start(toDo: id) },
+      edit: { [weak self] in self?.toDoDraft(id).map { self?.panelView.chatList.write($0) } },
+      delete: { [weak self] in self?.delete(id, isToDo: true) },
+      setPaused: { [weak self] in self?.setPaused($0, toDo: id) }))
+  }
+
+  private func start(toDo id: UUID) {
+    guard let page = conversations?.startToDo(id) else { return }
+    turnList(to: page)
+  }
+
+  private func setPaused(_ isPaused: Bool, toDo id: UUID) {
+    conversations?.setPaused(isPaused, toDo: id)
+    syncSessionsToPanel()
+  }
+
+  private func save(_ draft: ToDoDraft) {
+    guard let page = conversations?.save(draft, now: Date()) else { return NSSound.beep() }
+    panelView.chatList.endWriting(isSaved: true)
+    turnList(to: page)
+  }
+
+  private func turnList(to page: HistoryPage) {
+    syncSessionsToPanel()
+    panelView.chatList.pages.onSelect?(page)
+  }
+
+  private func showEditorMenu(_ choice: HistoryToDoEditor.Choice, for editor: HistoryToDoEditor, under source: NSView) {
+    guard let conversations else { return }
+    let menu: NSMenu
+    switch choice {
+    case .now, .later: return
+    case .time:
+      menu = ToDoMenu.when(editor.draft.when.schedule) { [weak editor] in editor?.choose(.at($0)) }
+    case .agent:
+      menu = ToDoMenu.agents(
+        conversations.launchableProviderIDs().compactMap(AgentId.init(rawValue:)), chosen: editor.draft.agent
+      ) { [weak editor] in editor?.choose(agent: $0) }
+    case .folder:
+      let home = conversations.defaultWorkingDirectory(), current = editor.draft.folder
+      menu = WorkingDirectoryMenu.make(
+        current: current, home: home,
+        recent: RecentFolders.offered(recent: conversations.recentWorkingDirectories(), current: current, home: home),
+        choose: { [weak editor] in editor?.choose(folder: $0) },
+        openFolder: { [weak self, weak editor] in
+          guard let self, let chosen = (directoryPicker ?? { self.runOpenPanel(startingAt: $0) })(current) else { return }
+          editor?.choose(folder: chosen)
+          editor?.focus()
+        })
+    }
+    popUp { panelView.showMenu(menu, under: source) }
+  }
+
+  private func popUp(_ show: () -> Void) {
+    PaletteHelpPresenter.shared.dismiss()
+    suppressResignHideWorkItem?.cancel()
+    suppressResignHide = true
+    show()
+    suppressResignHide = false
   }
 
   private func chooseRepeat(_ schedule: AutomationSchedule) {
-    startingAutomation = (nil, schedule, panelView.addressedSessionID)
+    startingAutomation = (schedule, panelView.addressedSessionID)
   }
 
   private func showRepeatMenu(under source: NSView) {
@@ -2009,7 +2102,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if let starting = startingAutomation, starting.chat == here {
       let repetition = AutomationRepetition(schedule: starting.schedule, anchor: Date(), pausedBecause: nil)
       menu = RepeatMenu.menu(repetition, choose: { [weak self] schedule in
-        self?.startingAutomation = schedule.map { (starting.name, $0, starting.chat) }
+        self?.startingAutomation = schedule.map { ($0, starting.chat) }
       }, runNow: nil)
     } else if let here {
       menu = repeatItem(for: here, question: nil)?.submenu
@@ -2023,7 +2116,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private func repeatIfChosen(_ prompt: String, in sessionID: UUID) {
     guard let starting = startingAutomation, starting.chat == sessionID else { return }
     startingAutomation = nil
-    conversations?.repeatSentRequest(sessionID, named: nil, request: prompt, on: starting.schedule)
+    conversations?.repeatSentRequest(sessionID, request: prompt, on: starting.schedule)
   }
 
   private func showStartingAutomation() {
@@ -2233,13 +2326,22 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case let .menu(id, event, row): showSessionMenu(for: id, with: event, from: row)
     case let .answer(question, answer): answerFromList(question, with: answer)
     case .retry(let id): retryFromList(id)
-    case let .toggleAutomation(id, isOn):
-      conversations?.setAutomation(id, isOn: isOn)
+    case let .tick(stop, isTicked):
+      switch stop {
+      case .chat(let id): conversations?.tick(chat: id, isTicked)
+      case .automation(let id): conversations?.tick(toDo: id, isTicked, now: Date())
+      case .folder, .suggestion: break
+      }
       syncSessionsToPanel()
-    case .startSuggestion(let suggestion):
-      startAutomation(named: suggestion.name, request: suggestion.request, repeating: suggestion.schedule)
+    case .start(let id): start(toDo: id)
+    case .resume(let id): setPaused(false, toDo: id)
+    case let .toDoMenu(id, event, row):
+      if let menu = toDoMenu(for: id) { popUp { panelView.showSessionMenu(menu, with: event, for: row) } }
+    case .save(let draft): save(draft)
+    case let .editorMenu(choice, editor, source): showEditorMenu(choice, for: editor, under: source)
+    case .closed: conversations?.letTickedGo()
     case .newChat(let folder): folder.map { useWorkingDirectory($0) }
-    case .changed, .choiceChanged, .announce, .openSettings: break
+    case .changed, .choiceChanged, .announce, .openSettings, .endedWriting: break
     }
   }
 

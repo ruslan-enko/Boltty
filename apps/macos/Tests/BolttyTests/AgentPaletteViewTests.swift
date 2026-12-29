@@ -463,41 +463,40 @@ final class AgentPaletteViewTests: XCTestCase {
     let view = makeView()
     let chat = BolttyAISessionItem.row("First")
     view.setSessions([chat], activeSessionID: nil)
-    view.openList(on: .automations)
+    view.openList(on: .upNext)
     XCTAssertTrue(view.isShowingSessions)
-    XCTAssertEqual(view.chatList.picker.page, .automations)
+    XCTAssertEqual(view.chatList.picker.page, .upNext)
 
-    view.openList(on: .now)
-    XCTAssertEqual(view.chatList.picker.page, .now, "with the list open only the page turns")
+    view.openList(on: .active)
+    XCTAssertEqual(view.chatList.picker.page, .active, "with the list open only the page turns")
 
     view.closeSwitcher()
     view.enterAddressing(BolttyAISessionPreview(id: chat.id, title: "First", agent: .claude, state: .finished, body: "Done."))
-    view.openList(on: .automations)
+    view.openList(on: .upNext)
     XCTAssertNil(view.addressedSessionID)
-    XCTAssertEqual(view.chatList.picker.page, .automations)
+    XCTAssertEqual(view.chatList.picker.page, .upNext)
   }
 
-  func testAnEmptyAutomationsPageOffersTilesAndTheArrowsWalkThem() {
+  func testAnEmptyUpNextOffersReadyMadeToDosThatAreReadBeforeTheyAreAdded() throws {
     let view = makeView()
-    var started: [String] = []
-    view.onListEvent = { if case let .startSuggestion(suggestion) = $0 { started.append(suggestion.id) } }
+    var saved = 0
+    view.onListEvent = { if case .save = $0 { saved += 1 } }
+    view.chatList.reads.draft = { _ in ToDoDraft(folder: "/tmp", when: .later) }
     view.setSessions([.row("First")], activeSessionID: nil)
-    view.openList(on: .automations)
-    XCTAssertEqual(tiles(in: view.chatList).count, AutomationSuggestion.all.count)
+    view.openList(on: .upNext)
+    XCTAssertEqual(suggestions(in: view.chatList).count, AutomationSuggestion.all.count)
 
-    view.chatList.stepPage(by: 1)
+    view.chatList.move(by: 1)
     XCTAssertEqual(view.chatList.picker.selectedStop, .suggestion(AutomationSuggestion.all[1].id))
-    XCTAssertTrue(tiles(in: view.chatList)[2].accessibilityPerformPress())
-    XCTAssertEqual(started, [AutomationSuggestion.all[2].id])
-
-    view.chatList.stepPage(by: -1)
-    view.chatList.stepPage(by: -1)
-    XCTAssertEqual(view.chatList.picker.page, .chats, "past the first tile ← turns the page")
-    XCTAssertTrue(tiles(in: view.chatList).isEmpty)
+    XCTAssertTrue(suggestions(in: view.chatList)[2].accessibilityPerformPress())
+    let draft = try XCTUnwrap(view.chatList.editor?.draft)
+    XCTAssertEqual(draft.words, AutomationSuggestion.all[2].request)
+    XCTAssertEqual(draft.when, .at(AutomationSuggestion.all[2].schedule))
+    XCTAssertEqual(saved, 0)
   }
 
-  private func tiles(in view: NSView) -> [HistorySuggestionTile] {
-    view.subviews.flatMap { ($0 as? HistorySuggestionTile).map { [$0] } ?? tiles(in: $0) }
+  private func suggestions(in view: NSView) -> [HistorySuggestionRowView] {
+    view.subviews.flatMap { ($0 as? HistorySuggestionRowView).map { [$0] } ?? suggestions(in: $0) }
   }
 
   func testEscapeReturnsToTheChosenRowThenToPrompt() {
@@ -1989,12 +1988,13 @@ extension AgentPaletteViewTests {
     openHistory(view)
     XCTAssertEqual(view.chatList.pages.page, .chats)
 
-    XCTAssertTrue(press(#selector(NSResponder.moveRight(_:)), in: view))
-    XCTAssertEqual(view.chatList.pages.page, .automations)
+    XCTAssertTrue(press(#selector(NSResponder.moveLeft(_:)), in: view))
+    XCTAssertEqual(view.chatList.pages.page, .upNext)
+    XCTAssertTrue(press(#selector(NSResponder.moveLeft(_:)), in: view))
+    XCTAssertEqual(view.chatList.pages.page, .active)
 
-    XCTAssertTrue(press(#selector(NSResponder.moveLeft(_:)), in: view))
-    XCTAssertTrue(press(#selector(NSResponder.moveLeft(_:)), in: view))
-    XCTAssertEqual(view.chatList.pages.page, .now)
+    XCTAssertTrue(press(#selector(NSResponder.moveRight(_:)), in: view))
+    XCTAssertEqual(view.chatList.pages.page, .upNext)
   }
 
   func testArrowsMoveTheCaretInASearch() {

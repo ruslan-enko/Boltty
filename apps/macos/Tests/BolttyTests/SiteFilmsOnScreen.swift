@@ -171,7 +171,7 @@ final class SiteFilmsOnScreen: XCTestCase {
     try await Task.sleep(for: .seconds(1.2))
     view.expandResultsForTesting()
     try await Task.sleep(for: .seconds(1.8))
-    for page in [HistoryPage.now, .automations, .chats] {
+    for page in [HistoryPage.active, .upNext, .chats] {
       view.chatList.pages.onSelect?(page)
       try await Task.sleep(for: .seconds(1.4))
     }

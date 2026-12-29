@@ -28,9 +28,19 @@ struct BolttyAISessionItem: Equatable, Identifiable, Sendable {
   var askedRegionPath: String? = nil
   var automationID: UUID? = nil
   var repeats = false
+  var stands = false
+  var isTicked = false
   var pinnedAt: Date? = nil
   var workingDirectory: String? = nil
   var progress = ChatProgress()
+
+  var isNews: Bool { hasUnread || stands }
+}
+
+struct ToDoMarks: Equatable {
+  var repeating: Set<UUID> = []
+  var standing: Set<UUID> = []
+  var ticked: Set<UUID> = []
 }
 
 enum BolttyAISessionList {
@@ -40,7 +50,7 @@ enum BolttyAISessionList {
     damagedIDs: Set<UUID> = [],
     selectedID: UUID?,
     query: String = "",
-    repeating: Set<UUID> = []
+    toDos: ToDoMarks = ToDoMarks()
   ) -> [BolttyAISessionItem] {
     let rows = conversations.filter {
       !$0.isAskBoltty || transcripts[$0.id]?.messages.isEmpty == false
@@ -48,6 +58,7 @@ enum BolttyAISessionList {
     }.map { conversation in
       let agent = AgentId(rawValue: conversation.providerID) ?? .custom
       let transcript = transcripts[conversation.id] ?? ConversationTranscript()
+      let stands = toDos.standing.contains(conversation.id)
       return BolttyAISessionItem(
         id: conversation.id,
         title: ChatTitle.forRow(conversation, transcript: transcript),
@@ -66,10 +77,12 @@ enum BolttyAISessionList {
         askedRegionPath: conversation.isAskBoltty
           ? conversation.sentFiles.last { $0.asked != nil }?.path : nil,
         automationID: conversation.automationID,
-        repeats: conversation.automationID.map(repeating.contains) ?? false,
+        repeats: conversation.automationID.map(toDos.repeating.contains) ?? false,
+        stands: stands,
+        isTicked: conversation.lastKnownState.blocksSending && toDos.ticked.contains(conversation.id),
         pinnedAt: conversation.pinnedAt,
         workingDirectory: conversation.workingDirectory,
-        progress: ChatProgress.of(conversation, transcript)
+        progress: ChatProgress.of(conversation, transcript, stands: stands)
       )
     }
     let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

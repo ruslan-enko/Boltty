@@ -1,6 +1,5 @@
 import AppKit
 
-/// A row or a tile of the Automations page: lit while chosen, giving a little under a press.
 class HistoryPressRow: NSView {
   let pill: NSView = HistoryRowPill()
   var onPress: (() -> Void)?
@@ -101,69 +100,96 @@ private final class HistoryRowPill: NSView {
   override var isFlipped: Bool { true }
 }
 
-/// One automation: who runs it in its ring, what the last run said, the number that matters now,
-/// and the switch that pauses it.
 final class HistoryAutomationRowView: HistoryPressRow {
   private typealias H = HistoryListMetrics
   private static let offWords: CGFloat = 0.6
   private static let offFigure: CGFloat = 0.45
 
-  var onToggle: ((Bool) -> Void)?
+  var onTick: ((Bool) -> Void)?
+  var onAct: ((AutomationListRow.Press) -> Void)?
   var onContextMenu: ((NSEvent) -> Void)?
 
   private(set) var row: AutomationListRow
+  private(set) var isTicked = false
   private let face: ChatRingFaceView
   private let name = historyLabel("", size: AgentPaletteMetrics.typeSecondary, weight: .medium)
   private let says = historyLabel("", size: AgentPaletteMetrics.typeMeta, colour: PaletteInk.secondary)
   private let figure = RowFigureView()
-  private let toggle = HistorySwitch()
+  private let box = HistoryTickBox()
+  private let strike = HistoryStrike()
+  private let button = GlassPillLabelButton(frame: .zero)
 
-  init(row: AutomationListRow) {
+  init(row: AutomationListRow, isTicked: Bool) {
     self.row = row
+    self.isTicked = isTicked
     face = ChatRingFaceView(build: .now, identity: row.id)
     super.init(corner: H.cardCorner)
     for label in [name, says] {
       label.wantsLayer = true
       label.setAccessibilityElement(false)
     }
-    [face, name, says, figure, toggle].forEach(pill.addSubview)
-    toggle.onFlip = { [weak self] isOn in self?.onToggle?(isOn) }
+    [face, name, strike, says, figure, button, box].forEach(pill.addSubview)
+    box.onTick = { [weak self] in self?.onTick?($0) }
+    button.cornerRadius = nil
+    button.target = self
+    button.action = #selector(act)
     setAccessibilityIdentifier("boltty.ask.automation.\(row.id.uuidString)")
     draw(animated: false)
   }
 
-  func apply(row newRow: AutomationListRow) {
-    guard newRow != row else { return }
-    row = newRow
+  func apply(row newRow: AutomationListRow, isTicked ticked: Bool) {
+    guard newRow != row || ticked != isTicked else { return }
+    (row, isTicked) = (newRow, ticked)
     draw(animated: window != nil)
   }
 
-  /// Space on the chosen row, as a press on its switch.
-  func flip() { toggle.flip() }
+  func flip() {
+    if box.isHidden { act() } else { box.tick() }
+  }
 
   func tick() {
     face.tick()
     figure.tick()
   }
 
+  @objc private func act() {
+    if let press = row.press { onAct?(press) }
+  }
+
   private func draw(animated: Bool) {
-    let isOff = !row.isOn && row.ring == nil
-    face.show(row.ring, agent: row.agent, isFaint: isOff, animated: animated)
+    let isOff = row.isPaused && row.ring == nil
+    let back = isTicked ? row.next : nil
+    face.show(isTicked ? nil : row.ring, agent: row.agent, isFaint: isOff, animated: animated)
     say(row.name, in: name, animated: animated)
-    say(row.says, in: says, animated: animated)
-    fade(name, to: isOff ? Self.offWords : 1, animated: animated)
-    figure.show(row.figure, animated: animated)
+    say(back.map { AutomationWords.back($0) } ?? row.says, in: says, animated: animated)
+    fade(name, to: isOff || isTicked ? Self.offWords : 1, animated: animated)
+    strike.draw(isTicked, animated: animated)
+    figure.show(isTicked ? RowFigure("") : row.figure, animated: animated)
     fade(figure, to: isOff ? Self.offFigure : 1, animated: animated)
-    toggle.setOn(row.isOn, animated: animated)
-    let flips = row.isOn
-      ? String(localized: "history.automation.pause", defaultValue: "Pause \(row.name)", comment: "VoiceOver: the switch that pauses an automation")
-      : String(localized: "history.automation.resume", defaultValue: "Resume \(row.name)", comment: "VoiceOver: the switch that resumes an automation")
-    toggle.setAccessibilityLabel(flips)
-    setAccessibilityLabel([row.name, row.says, row.figure.spoken()].filter { !$0.isEmpty }.joined(separator: ", "))
-    setAccessibilityCustomActions([NSAccessibilityCustomAction(name: flips) { [weak self] in
-      self?.flip()
-      return true
-    }])
+    box.isHidden = row.isPaused
+    box.setTicked(isTicked, animated: animated)
+    box.setAccessibilityLabel(HistoryTickBox.name(row.name))
+    button.isHidden = row.press == nil || isTicked
+    switch row.press {
+    case .start: button.title = AutomationWords.start
+    case .resume: button.title = AutomationWords.resume
+    case nil: break
+    }
+    setAccessibilityLabel([row.name, says.stringValue, isTicked ? "" : row.figure.spoken()].filter { !$0.isEmpty }.joined(separator: ", "))
+    var actions: [NSAccessibilityCustomAction] = []
+    if !button.isHidden {
+      actions.append(NSAccessibilityCustomAction(name: button.title) { [weak self] in
+        self?.act()
+        return true
+      })
+    }
+    if !box.isHidden {
+      actions.append(NSAccessibilityCustomAction(name: HistoryTickBox.name(row.name)) { [weak self] in
+        self?.box.tick()
+        return true
+      })
+    }
+    setAccessibilityCustomActions(actions)
     needsLayout = true
   }
 
@@ -187,200 +213,119 @@ final class HistoryAutomationRowView: HistoryPressRow {
     let size = pill.bounds.size, build = face.build.size
     face.frame = NSRect(
       x: H.ringColumnInset, y: ((size.height - build.height) / 2).rounded(), width: build.width, height: build.height)
-    toggle.frame = NSRect(
-      x: size.width - H.cardPaddingX - HistorySwitch.size.width,
-      y: ((size.height - HistorySwitch.size.height) / 2).rounded(),
-      width: HistorySwitch.size.width, height: HistorySwitch.size.height)
-    let wide = figure.width, right = toggle.frame.minX - H.switchGap
+    var right = size.width - H.cardPaddingX
+    if !box.isHidden {
+      let side = HistoryTickBox.frameSide
+      box.frame = NSRect(
+        x: right - HistoryTickBox.side - HistoryTickBox.reach, y: ((size.height - side) / 2).rounded(), width: side, height: side)
+      right -= HistoryTickBox.side + H.tickGap
+    }
+    if !button.isHidden {
+      let wide = button.intrinsicContentSize
+      button.frame = NSRect(
+        x: right - wide.width, y: ((size.height - wide.height) / 2).rounded(), width: wide.width, height: wide.height)
+      right = button.frame.minX - H.figureGap
+    }
+    let wide = figure.width
     figure.frame = NSRect(x: right - wide, y: 0, width: wide, height: size.height)
-    let width = right - wide - H.figureGap - H.ringTextLeading
-    let title = ceil(name.intrinsicContentSize.height), words = ceil(says.intrinsicContentSize.height)
+    if wide > 0 { right -= wide + H.figureGap }
+    let width = right - H.ringTextLeading
+    let title = ceil(name.intrinsicContentSize.height)
+    let words = says.stringValue.isEmpty ? 0 : ceil(says.intrinsicContentSize.height)
     let top = (size.height - title - words) / 2
     place(name, x: H.ringTextLeading, width: width, y: top)
     place(says, x: H.ringTextLeading, width: width, y: top + title)
+    strike.lie(on: name)
   }
 
   override func rightMouseDown(with event: NSEvent) { onContextMenu?(event) }
 }
 
-/// A ready-made automation: a ring still empty and the plus that turns it on. A press opens the first
-/// screen with its words and schedule, and only the send makes it repeat (`AgentPaletteController.startAutomation`).
-final class HistorySuggestionTile: HistoryPressRow {
+final class HistorySuggestionRowView: HistoryPressRow {
   private typealias H = HistoryListMetrics
+  static let addTitle = String(localized: "todo.add", defaultValue: "Add", comment: "Button that adds a to-do; also the hint after its typed words, where Return adds it")
 
-  /// Large while they are the whole page, small under automations.
-  struct Build: Equatable {
-    let ring, line, icon, badge, top, nameGap, bottom: CGFloat
-
-    static let large = Build(ring: 80, line: 6.5, icon: 34, badge: 28, top: 22, nameGap: 14, bottom: 20)
-    static let small = Build(ring: 56, line: 5, icon: 24, badge: 23, top: 14, nameGap: 8, bottom: 14)
-
-    var ringFoot: CGFloat { top + (ring * 66 / 56).rounded() }
-  }
-
-  private static let badgeIcon: CGFloat = 0.7
-  private static let iconLift: CGFloat = 2
-
-  let build: Build
-  /// The most room a name takes in any tile, so every schedule stands on one line.
-  var tallest: CGFloat = 0 { didSet { if tallest != oldValue { needsLayout = true } } }
-  private var isNarrow = false { didSet { if isNarrow != oldValue { syncFonts() } } }
-  private let ring: RingView
   private let icon = NSImageView()
-  private let badge = NSView()
-  private let plus = NSImageView()
   private let name: NSTextField
-  private let when: NSTextField
+  private let says: NSTextField
+  private let add = GlassPillLabelButton(frame: .zero)
 
-  init(_ suggestion: AutomationSuggestion, build: Build) {
-    self.build = build
-    ring = RingView(line: build.line, gap: RingView.foot, isBare: true)
-    let unbroken = suggestion.name.replacingOccurrences(of: "-", with: "\u{2011}")
-    name = historyLabel(unbroken, size: AgentPaletteMetrics.typeSecondary, weight: .medium)
-    when = historyLabel(
-      AutomationWords.chip(suggestion.schedule), size: AgentPaletteMetrics.typeMeta, colour: PaletteInk.secondary)
-    super.init(corner: H.cardCorner, inset: 0, restingFill: PaletteInk.surface)
-    ring.show(RingView.Look(tone: .idle, share: 0), animated: false)
-    icon.image = suggestion.icon.image(size: build.icon)
-    icon.contentTintColor = PaletteInk.primary
-    badge.wantsLayer = true
-    badge.layer?.paint(BolttyBrand.accent)
-    plus.image = BolttyIcon.plus.heavyImage(size: (build.badge * Self.badgeIcon).rounded())
-    plus.contentTintColor = .black
-    badge.addSubview(plus)
-    for label in [name, when] {
-      label.alignment = .center
-      label.setAccessibilityElement(false)
-    }
-    name.lineBreakMode = .byWordWrapping
-    name.maximumNumberOfLines = 4
-    for picture in [icon, plus] {
-      picture.imageScaling = .scaleNone
-      picture.setAccessibilityElement(false)
-    }
-    [ring, icon, badge, name, when].forEach(pill.addSubview)
-    toolTip = suggestion.says
+  init(_ suggestion: AutomationSuggestion) {
+    name = historyLabel(suggestion.name, size: AgentPaletteMetrics.typeSecondary, weight: .medium)
+    says = historyLabel(suggestion.says, size: AgentPaletteMetrics.typeMeta, colour: PaletteInk.secondary)
+    super.init(corner: H.suggestionCorner)
+    icon.image = suggestion.icon.image(size: H.suggestionIcon)
+    icon.contentTintColor = PaletteInk.secondary
+    icon.imageScaling = .scaleNone
+    for part in [icon, name, says] { part.setAccessibilityElement(false) }
+    add.title = Self.addTitle
+    add.cornerRadius = nil
+    add.target = self
+    add.action = #selector(pressAdd)
+    add.setAccessibilityElement(false)
+    [icon, name, says, add].forEach(pill.addSubview)
     setAccessibilityIdentifier("boltty.ask.suggestion.\(suggestion.id)")
-    setAccessibilityLabel(String(localized: "history.suggestion.try", defaultValue: "Try \(suggestion.name)",
-                                 comment: "VoiceOver: starts a ready-made automation from the chat list"))
+    setAccessibilityLabel("\(Self.addTitle) \(suggestion.name)")
     setAccessibilityHelp(suggestion.says)
   }
 
-  private func syncFonts() {
-    name.font = appFont(
-      size: isNarrow ? AgentPaletteMetrics.typeMeta : AgentPaletteMetrics.typeSecondary, weight: .medium)
-    when.font = appFont(
-      size: isNarrow ? AgentPaletteMetrics.typeFootnote : AgentPaletteMetrics.typeMeta)
-  }
-
-  func nameHeight(at width: CGFloat) -> CGFloat {
-    isNarrow = width < H.suggestionNarrow
-    let room = max(1, width - 2 * H.suggestionTilePadding)
-    return ceil(name.sizeThatFits(NSSize(width: room, height: .greatestFiniteMagnitude)).height)
-  }
-
-  func height(name: CGFloat) -> CGFloat {
-    build.ringFoot + build.nameGap + name + H.suggestionWhenGap + ceil(when.intrinsicContentSize.height) + build.bottom
-  }
+  @objc private func pressAdd() { onPress?() }
 
   override func layout() {
     super.layout()
-    let size = pill.bounds.size, middle = size.width / 2
-    ring.frame = NSRect(x: middle - build.ring / 2, y: build.top, width: build.ring, height: build.ring)
-    icon.frame = NSRect(
-      x: middle - build.icon / 2, y: ring.frame.midY - build.icon / 2 - Self.iconLift, width: build.icon, height: build.icon)
-    badge.frame = NSRect(
-      x: middle - build.badge / 2, y: build.ringFoot - build.badge, width: build.badge, height: build.badge)
-    badge.layer?.applyPaletteCorner(radius: build.badge / 2)
-    plus.frame = badge.bounds
-    let nameTop = build.ringFoot + build.nameGap
-    place(name, height: nameHeight(at: size.width), y: nameTop)
-    place(when, height: ceil(when.intrinsicContentSize.height), y: nameTop + tallest + H.suggestionWhenGap)
-  }
-
-  private func place(_ label: NSTextField, height: CGFloat, y: CGFloat) {
-    let inset = H.suggestionTilePadding
-    label.frame = NSRect(x: inset, y: y.rounded(), width: max(0, pill.bounds.width - 2 * inset), height: height)
+    let size = pill.bounds.size
+    icon.frame = NSRect(x: H.suggestionIconInset, y: 0, width: H.suggestionIcon, height: size.height)
+    let wide = add.intrinsicContentSize
+    add.frame = NSRect(
+      x: size.width - H.cardPaddingX - wide.width, y: ((size.height - wide.height) / 2).rounded(),
+      width: wide.width, height: wide.height)
+    let leading = icon.frame.maxX + H.suggestionIconInset
+    let width = add.frame.minX - H.figureGap - leading
+    let title = ceil(name.intrinsicContentSize.height), words = ceil(says.intrinsicContentSize.height)
+    let top = (size.height - title - words) / 2
+    place(name, x: leading, width: width, y: top)
+    place(says, x: leading, width: width, y: top + title)
   }
 }
 
-/// The suggestions side by side: a third of the page each, half of it when two are left.
-final class HistorySuggestionTiles: NSView {
-  private static let columns = 3
-
-  let ids: [String]
-  let tiles: [HistorySuggestionTile]
-
-  override var isFlipped: Bool { true }
-
-  init(_ suggestions: [AutomationSuggestion], build: HistorySuggestionTile.Build) {
-    ids = suggestions.map(\.id)
-    tiles = suggestions.map { HistorySuggestionTile($0, build: build) }
-    super.init(frame: .zero)
-    tiles.forEach(addSubview)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  private func tileWidth(in width: CGFloat) -> CGFloat {
-    let columns = CGFloat(tiles.count == 1 ? Self.columns : tiles.count), gap = HistoryListMetrics.cardSpacing
-    return max(0, (width - 2 * AgentPaletteMetrics.resultsRowHorizontalInset - gap * (columns - 1)) / columns)
-  }
-
-  private func nameHeight(at width: CGFloat) -> CGFloat {
-    tiles.map { $0.nameHeight(at: width) }.max() ?? 0
-  }
-
-  func height(in width: CGFloat) -> CGFloat {
-    tiles.first?.height(name: nameHeight(at: tileWidth(in: width))) ?? 0
-  }
-
-  override func layout() {
-    super.layout()
-    let width = tileWidth(in: bounds.width), gap = HistoryListMetrics.cardSpacing, name = nameHeight(at: width)
-    let count = CGFloat(tiles.count), height = tiles.first?.height(name: name) ?? 0
-    var x = (bounds.width - count * width - (count - 1) * gap) / 2
-    for tile in tiles {
-      tile.tallest = name
-      tile.frame = NSRect(x: x, y: bounds.height - height, width: width, height: height)
-      x += width + gap
-    }
-  }
-}
-
-/// The Automations page while nothing repeats: a title and the suggestions, in the middle of the page.
 final class HistorySuggestionsPage: NSView, FillsResultsViewport {
   private typealias H = HistoryListMetrics
-  let tiles: HistorySuggestionTiles
+  let ids: [String]
+  let rows: [HistorySuggestionRowView]
   private let title = historyLabel(
-    String(localized: "history.automations.empty", defaultValue: "No automations yet",
-           comment: "Title of the Automations page while there is no automation, over ready-made ones"),
+    String(localized: "todo.empty", defaultValue: "Nothing to do yet",
+           comment: "Title of the Up Next page while there is no to-do, over ready-made ones"),
     size: AgentPaletteMetrics.typePrimary, weight: .medium)
-  private lazy var least = heightAnchor.constraint(greaterThanOrEqualToConstant: 0)
 
   override var isFlipped: Bool { true }
 
   init(_ suggestions: [AutomationSuggestion]) {
-    tiles = HistorySuggestionTiles(suggestions, build: .large)
+    ids = suggestions.map(\.id)
+    rows = suggestions.map(HistorySuggestionRowView.init)
     super.init(frame: .zero)
     let hug = heightAnchor.constraint(equalToConstant: 0)
     hug.priority = .defaultLow
-    NSLayoutConstraint.activate([least, hug])
+    NSLayoutConstraint.activate([heightAnchor.constraint(greaterThanOrEqualToConstant: contentHeight), hug])
     title.alignment = .center
-    [title, tiles].forEach(addSubview)
+    ([title] + rows).forEach(addSubview)
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  private var titleHeight: CGFloat { ceil(title.intrinsicContentSize.height) }
+  private var contentHeight: CGFloat {
+    titleHeight + H.suggestionsGap + CGFloat(rows.count) * H.suggestionRowHeight
+  }
+
   override func layout() {
     super.layout()
-    let name = ceil(title.intrinsicContentSize.height), tall = tiles.height(in: bounds.width)
-    let head = name + H.suggestionTilesGap
-    if least.constant != head + tall { least.constant = head + tall }
-    let top = max(0, ((bounds.height - head - tall) / 2).rounded())
-    title.frame = NSRect(x: 0, y: top, width: bounds.width, height: name)
-    tiles.frame = NSRect(x: 0, y: top + head, width: bounds.width, height: tall)
+    var y = max(0, ((bounds.height - contentHeight) / 2).rounded())
+    title.frame = NSRect(x: 0, y: y, width: bounds.width, height: titleHeight)
+    y += titleHeight + H.suggestionsGap
+    for row in rows {
+      row.frame = NSRect(x: 0, y: y, width: bounds.width, height: H.suggestionRowHeight)
+      y += H.suggestionRowHeight
+    }
   }
 }

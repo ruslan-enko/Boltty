@@ -142,7 +142,7 @@ half, Needs you's orange at 20%, Failed's red at none. What is used is see-throu
 | A shortcut's key while it listens for a new one | A darkened yellow or brown, anywhere |
 | A chosen name under a face: a yellow capsule | Button and menu labels (they stay in label colour) |
 | | Large backgrounds and page washes (the dark greys' drop of honey is not seen as yellow) |
-| A switch that is on, and the plus that turns an automation on | A warning or an error (those have their own two colours, above) |
+| A switch that is on | A warning or an error (those have their own two colours, above) |
 | A chosen ring or outline | Agents' faces and chat backdrops |
 | | The selected page in the sidebar (grey) and a chosen segment (glass) |
 | | A plan limit's meter (green, yellow, orange, red by what is left) |

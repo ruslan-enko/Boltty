@@ -137,7 +137,7 @@ enum BuiltInKeyCatalog {
         ),
         BuiltInKey(id: "listOpen", title: String(localized: "Open the chat"), keys: "↩", detail: nil),
         BuiltInKey(
-          id: "listSwitch", title: String(localized: "Pause or resume the automation"), keys: "Space",
+          id: "listSwitch", title: String(localized: "Tick off the to-do"), keys: "Space",
           detail: String(localized: "While the search field is empty")
         ),
         BuiltInKey(
