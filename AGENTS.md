@@ -708,8 +708,11 @@ The loop that must keep working:
 - **One background everywhere** (`bolttyAIPrompt`, `bolttyAIPromptRamp`): the first screen,
   the orb, the list, the chat, the `@`, `/` and ⌘K lists and setup stand on the system's regular
   glass, the one it calls Tinted, under one ramp: on dark alpha 0.96, 0.9 at 0.4, 0.78 at 0.7, 0.52 at the foot (at 0.88 there the glass was not felt and Glass read as Solid), the foot
-  showing what is behind. **On light it is opaque, white to the foot**: open there (0.5), a warm
-  desktop turned the foot and the composer cream (#FFF1E6), which read as a yellow panel. Dark opened to 0.34 at the foot before, and the desktop through the glass turned the lower half grey: refused. Only the Solid, Sky and Space backdrops put another under the chat and the
+  showing what is behind. **On light it is open over its whole height, most at the
+  foot**, 0.82, 0.64 at 0.4, 0.42 at 0.7, 0.2 at the foot, the ground white: the least white that keeps secondary words at
+  4.5:1 with a dark window behind (measured; it goes grey there, as any glass does).
+  At 0.88 to 0.74 the glass was still taken for Solid; with none at the foot it was too clear. Open at the foot
+  alone (1 to 0.5) a warm desktop gathered there. Dark opened to 0.34 at the foot before, and the desktop through the glass turned the lower half grey: refused. Only the Solid, Sky and Space backdrops put another under the chat and the
   list (`bolttyAISolidRamp`, 1 to 0.97 on dark, blending as the shell changes). It is
   in `OKLCH(0.17, 0.01, 75)`, with a drop of honey in it (*Colour*), on the light theme #FAFAFA, white with no honey (`PaletteGlassVerticalOverlay.ground`, the rim's shade too): `OKLCH(0.96, 0.014, 83)` there read as yellow and was refused; #0D0D0D stood on dark, plain grey as any app's, and before them #161616, #060606 and pure black. Regular glass blurs what is behind it past reading; on clear glass, which
   was there and was refused, a white page's words stood among the chat's own at 0.5. A choice of
@@ -719,7 +722,8 @@ The loop that must keep working:
   denser over the rim, at the foot and fading up the corners (`rimShade`). Shaded
   all the way round, with the glass half a point inside the ramp, the edge was a
   black line: the glass runs to the shell's very edge. On light the system's glass draws a dark hairline
-  of its own along that edge, so there it stands 1 in, under the opaque ground (`glassInset`). Over the shade lies a light
+  of its own along that edge, so there it stands 1 in (`glassInset`), under a point of the opaque ground all the
+  way round (`rimCover`). Over the shade lies a light
   rim of Boltty's own, as Siri's panel has (`rimLight`: white at 0.18 and 0.065, on light 0.9 and 0.4, half a
   point and a point): full at the top and the foot, fading over about a corner's
   radius to nothing down the sides, the same whether the panel is key or not. Only
@@ -2174,7 +2178,7 @@ Codex's own is still never offered (*Adapter facts*).
 - The listening orb is the shell's glass and draws no light of its own.
 - **Backdrops** (`AgentBackdropView`): what the chat list and the open chat
   wear behind their content, one choice for every agent in Settings › General ›
-  Appearance (`boltty.backdrop`): Glass (stored `standard`: the panel's one background, the desktop seen through its foot, blurred, on dark; on light it is white, as Solid is), Solid (stored `dark`, its name until there was a dark theme), Sky, Space (Black was removed; stored, it reads as Glass). The first
+  Appearance (`boltty.backdrop`): Glass (stored `standard`: the panel's one background, the desktop seen through it, blurred: at its foot on dark, all over on light), Solid (stored `dark`, its name until there was a dark theme), Sky, Space (Black was removed; stored, it reads as Glass). The first
   screen and the listening orb stay glass: a sky squeezed into them read as
   flattened. Its colours are the face shown (the chat's agent);
   the list wears a neutral grey sky (`AgentBackdropSky.slots(for: nil)`),
@@ -2367,7 +2371,7 @@ Codex's own is still never offered (*Adapter facts*).
   since what is under them varies; the faces, the backdrops and code's colours are their own.
 - **The dark theme's greys are warm, the light one's are plain.** On dark every ground of Boltty's own, the panel, a card, the bubble, a help tag, the
   pages of Settings and the permissions window (`SettingsSurfacePalette.background`), holds a drop of honey: a chroma of about 0.01 at a hue of
-  75, too little to be seen as a colour. On light the same drop, on a panel's whole ground, read as yellow: the ground is white and the cards on it grey.
+  75, too little to be seen as a colour. On light the same drop, on a panel's whole ground, read as yellow: the ground is white, whatever the glass lets through it, and the cards on it grey.
   Words stay the system's label colour and the notch island black.
 - **The accent is Boltty's, not the system's** (`BolttyBrand`, off the app icon;
   [BRAND.md](BRAND.md) says where it goes). `controlAccentColor` and

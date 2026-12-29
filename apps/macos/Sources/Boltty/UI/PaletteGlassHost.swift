@@ -162,7 +162,7 @@ struct PaletteGlassVerticalOverlay: Equatable {
   static let ground = (dark: OKLCH(0.17, 0.01, 75), light: OKLCH(0.985, 0, 0))
 
   static let bolttyAIPromptRamp = panelRamp(
-    dark: [(0, 0.96), (0.4, 0.9), (0.7, 0.78), (1, 0.52)], light: [(0, 1), (1, 1)])
+    dark: [(0, 0.96), (0.4, 0.9), (0.7, 0.78), (1, 0.52)], light: [(0, 0.82), (0.4, 0.64), (0.7, 0.42), (1, 0.2)])
 
   static let bolttyAISolidRamp = panelRamp(dark: [(0, 1), (1, 0.97)], light: [(0, 1), (1, 1)])
 
@@ -388,6 +388,7 @@ final class PaletteGlassHost: NSView {
   private let rimShadeLayers = PaletteGlassHost.rimShade.map { _ in CALayer() }
   static let rimShade: [(width: CGFloat, alpha: CGFloat)] = [(0.5, 0.25), (1, 0.23), (1.5, 0.07)]
   static let rimOpacity: Float = 0.7
+  private let rimCover = CALayer()
   private let rimLight = CALayer()
   private let rimLightFade = CAGradientLayer()
   private let rimLightLayers = PaletteGlassHost.rimLight.map { _ in CALayer() }
@@ -439,7 +440,7 @@ final class PaletteGlassHost: NSView {
   private func layoutVerticalOverlayGradient() {
     let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
     let bounds = verticalOverlayView.bounds
-    for layer in [verticalOverlayGradientLayer, rimShade, rimLight] + rimShadeLayers + rimLightLayers {
+    for layer in [verticalOverlayGradientLayer, rimCover, rimShade, rimLight] + rimShadeLayers + rimLightLayers {
       layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
       layer.frame = bounds
       layer.contentsScale = scale
@@ -543,6 +544,9 @@ final class PaletteGlassHost: NSView {
 
     applyVerticalOverlayColors()
     verticalOverlayView.layer?.addSublayer(verticalOverlayGradientLayer)
+    rimCover.borderWidth = Self.lightGlassInset
+    rimCover.paint(.themed(light: PaletteGlassVerticalOverlay.ground.light.color(alpha: 1), dark: .clear), .borderColor)
+    verticalOverlayView.layer?.addSublayer(rimCover)
     for (layer, shade) in zip(rimShadeLayers, Self.rimShade) {
       layer.borderWidth = shade.width
       layer.paint(PaletteGlassVerticalOverlay.groundColor(alpha: shade.alpha), .borderColor)
@@ -600,9 +604,11 @@ final class PaletteGlassHost: NSView {
     return edges
   }
 
-  // On light the system's glass draws a dark hairline along its edge: it goes under the opaque ground.
+  // On light the system's glass draws a dark hairline along its edge: it goes under `rimCover`.
+  private static let lightGlassInset: CGFloat = 1
+
   private var glassInset: CGFloat {
-    verticalOverlay?.isPanelRamp == true && !effectiveAppearance.isDark ? 1 : 0
+    verticalOverlay?.isPanelRamp == true && !effectiveAppearance.isDark ? Self.lightGlassInset : 0
   }
 
   private func syncGlassInset() {
@@ -646,7 +652,7 @@ final class PaletteGlassHost: NSView {
     }
     applyContinuousCorner(to: colorLayerView.layer, radius: radius, masksToBounds: true)
     applyContinuousCorner(to: verticalOverlayView.layer, radius: radius, masksToBounds: true)
-    for rim in rimShadeLayers + rimLightLayers { applyContinuousCorner(to: rim, radius: radius) }
+    for rim in [rimCover] + rimShadeLayers + rimLightLayers { applyContinuousCorner(to: rim, radius: radius) }
     applyContinuousCorner(to: layer, radius: radius, masksToBounds: false)
   }
 
@@ -724,7 +730,7 @@ final class PaletteGlassHost: NSView {
   }
 
   private func applyAppearance() {
-    for layer in rimShadeLayers + rimLightLayers { layer.repaint() }
+    for layer in [rimCover] + rimShadeLayers + rimLightLayers { layer.repaint() }
     colorLayerView.layer?.repaint()
     applyVerticalOverlayColors()
     syncGlassInset()
@@ -750,6 +756,7 @@ final class PaletteGlassHost: NSView {
 
     rimShade.isHidden = !shadesRim || !verticalOverlay.isPanelRamp
     rimShade.opacity = Self.rimOpacity
+    rimCover.isHidden = !verticalOverlay.isPanelRamp
     rimLight.isHidden = rimShade.isHidden
     rimLight.opacity = Self.rimOpacity
 

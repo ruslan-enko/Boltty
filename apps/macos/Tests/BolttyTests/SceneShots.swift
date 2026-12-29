@@ -1735,8 +1735,11 @@ final class SceneShots: XCTestCase {
     window.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
     window.collectionBehavior = [.canJoinAllSpaces, .stationary]
     let sunset = SunsetView(frame: CGRect(origin: .zero, size: screen.frame.size))
-    window.contentView = ProcessInfo.processInfo.environment["BOLTTY_SCENE_GROUND"] == "page"
-      ? Self.page(screen.frame.size) : sunset
+    window.contentView = switch ProcessInfo.processInfo.environment["BOLTTY_SCENE_GROUND"] {
+    case "page": Self.page(screen.frame.size, isDark: false)
+    case "terminal": Self.page(screen.frame.size, isDark: true)
+    default: sunset
+    }
     window.setFrame(screen.frame, display: true)
     window.orderFrontRegardless()
     sunset.dawn()
@@ -1745,9 +1748,9 @@ final class SceneShots: XCTestCase {
     try await Task.sleep(for: .seconds(1.5))
   }
 
-  private static func page(_ size: CGSize) -> NSView {
+  private static func page(_ size: CGSize, isDark: Bool) -> NSView {
     let view = NSTextView(frame: CGRect(origin: .zero, size: size))
-    view.appearance = NSAppearance(named: .aqua)
+    view.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
     view.font = .systemFont(ofSize: 15)
     view.string = String(repeating: "A white page of black words stands behind the panel, and the chat is read over it. ", count: 400)
     return view

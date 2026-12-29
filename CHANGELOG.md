@@ -24,6 +24,8 @@ What changed from release to release. The newest is at the top.
 - A TypeScript file an agent changed is among its changes; it stood there as a video.
 - A file OpenCode writes shows how many lines it added at once; it said +0 −0 until the chat was read again.
 - Quitting in Boltty's first seconds no longer hangs when OpenCode is on.
+- Glass is glass on the light theme again: the desktop shows through the whole panel, most at its foot,
+  with enough white under the words to read them over anything. Since 0.29.0 it looked the same as Solid.
 
 ## 0.29.1
 
