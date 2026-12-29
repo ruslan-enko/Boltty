@@ -67,6 +67,8 @@ final class ConversationPersistence {
 
   private var sentRequestsURL: URL { root.appendingPathComponent("sent-requests.json") }
 
+  private var planRefusalsURL: URL { root.appendingPathComponent("plan-refusals.json") }
+
   private var automationsURL: URL { root.appendingPathComponent("automations.json") }
   private var groupsURL: URL { root.appendingPathComponent("groups.json") }
 
@@ -96,6 +98,11 @@ final class ConversationPersistence {
   private struct SentRequestsFile: Codable {
     var version: Int
     var requests: [String]
+  }
+
+  private struct PlanRefusalsFile: Codable {
+    var version: Int
+    var refusals: [String: PlanRefusal]
   }
 
   private struct AutomationsFile: Codable {
@@ -232,6 +239,19 @@ final class ConversationPersistence {
   func saveSentRequests(_ requests: [String]) {
     guard isPrimary else { return }
     write(SentRequestsFile(version: Self.formatVersion, requests: requests), to: sentRequestsURL)
+  }
+
+  func loadPlanRefusals() -> [String: PlanRefusal] {
+    guard let data = try? Data(contentsOf: planRefusalsURL),
+          let file = try? decoder.decode(PlanRefusalsFile.self, from: data),
+          file.version <= Self.formatVersion
+    else { return [:] }
+    return file.refusals
+  }
+
+  func savePlanRefusals(_ refusals: [String: PlanRefusal]) {
+    guard isPrimary else { return }
+    write(PlanRefusalsFile(version: Self.formatVersion, refusals: refusals), to: planRefusalsURL)
   }
 
   func loadAutomations() -> [Automation] {

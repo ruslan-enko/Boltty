@@ -28,7 +28,7 @@ really offers:
 | **OpenCode** | the user's `opencode serve --service` when running, else a managed `opencode serve`; HTTP for requests, SSE for events |
 | **Claude Code** | one `claude --print` process per conversation, stream-json both ways, the SDK control channel for permissions |
 | **Codex** | one `codex app-server`, JSON-RPC over stdio, threads and turns |
-| **Grok** | one `grok --permission-mode default agent stdio`, ACP JSON-RPC over stdio |
+| **Grok** | one `grok --permission-mode default agent stdio`, ACP JSON-RPC over stdio, for each of its two accounts, xAI and Cursor (`GrokAccounts`) |
 | **Antigravity** | one `agy acp` (ACP JSON-RPC over stdio), a second `agy acp --dangerously-skip-permissions` for Skip Permissions chats |
 
 **Every adapter reads history from the CLI's own record** — Claude Code's
@@ -191,7 +191,7 @@ the question again there (`ConversationEngine.branch`, `ChatTimeline.edits` /
 model and mode. Not while a turn runs or a card waits.
 
 **One agent checks another's work** (`check(_:with:)`): Check With on the last answer's right
-click and in ⌘K, and an eye beside its Copy where the turn changed files, each of the other
+click and in ⌘K, and a magnifier beside its Copy (the check's card has the same; an eye is Quick Look) where the turn changed files, each of the other
 ready agents, the one with the most of its plan left first. It is a chat of its own,
 **read-only** and in the same folder, named "Check: …", given the conversation
 (`CarriedHistory.reference`), the turn's diffs (24 000 characters, the rest named) and what to
@@ -1057,7 +1057,7 @@ The loop that must keep working:
   marker's colour (the answer's tags, laid over the region's thousandths;
   `ChatWorkspaceCoordinator.withAnswers`). Drawn again, the drawings stand still;
   ones that arrive while it is open are drawn. A press is Quick Look; the expand disc in its corner
-  (Whole Screen, `BolttyIcon.expand`) shows the picture the agent was sent.
+  (Whole Screen, `BolttyIcon.expand`, in ⌘K too; `region` is an area or a window) shows the picture the agent was sent.
 - A tool cut off with its turn (OpenCode's `error.type` `aborted`) is
   `AgentActivity.State.interrupted`: no warning and none of "Tool execution
   interrupted", since the turn's "Stopped" says it.
@@ -1068,7 +1068,7 @@ The loop that must keep working:
   black words (`SignalInk.press`), the brightest thing in the chat; elsewhere its fill is that hue's dark (on light, pale) step
   under words in the hue. Orange words on dark orange were there for the waiting ones too, and Allow Once was no louder than Deny; the other buttons are grey (L 0.385, on light 0.88) with white (black) words, all capsules of 34. The rest of the
   words are white (black), the second line at 64% (60%). On light the panel is white and the card stands out by its own grey, with no shadow: white cards needed a grey or a
-  cream panel under them, or a shadow, which read as dirt round the card. On light, words in the hue are a step deeper than the sign (`accent`, `mark`): black cards there were refused. Orange waits on the person or on time, red broke, blue works or goes on by itself, white is
+  cream panel under them, or a shadow, which read as dirt round the card. On light, the sign and the words in the hue are a step deeper than the ticks and the bright button (`accent`, `mark`; at `mark` the sign stood under 3:1 on the card): black cards there were refused. Orange waits on the person or on time, red broke, blue works or goes on by itself, white is
   only a hint. One line where the words and the buttons fit beside each other (64 high, corner 30); else the buttons
   stand across the foot, the main one last; one button never does. An answer's buttons always stand across the foot
   (`Content.answersAtFoot`). A limit whose reset is known has a strip of ticks in place of the sign (`SignalStrip`): what is left of the wait in the hue, what
@@ -1986,6 +1986,10 @@ Codex's own is still never offered (*Adapter facts*).
   hiding it from a chat's model menu, was there and was removed: a list of switches to
   find a model in; `boltty.hiddenModelsByProvider` is inert on disk. Never expand every agent on
   the list again. `-boltty.settings.agent claude` opens an agent's page.
+- **An agent with two accounts shows both** (`AgentAccount`, `AgentAccountsSection`; Grok's xAI and Cursor): over the
+  model, a row each with its plan, its meter and a check on the one that takes new chats, in place of Limits. One
+  not installed has Install, one signed out Copy Command. Chats stay with the account they began on. There is no choice
+  where `grok` is 1.x. A row naming the account alone, and segments over the page, were drawn and not chosen.
 - **Installing an agent** (`AgentInstaller`): one not here has Install in place of
   its switch (setup's first step, Settings › Agents). A press downloads the maker's
   own script, the one its site gives for `curl | sh`, over HTTPS and runs it off
@@ -2253,7 +2257,7 @@ Codex's own is still never offered (*Adapter facts*).
   fifth over the point size its symbol had, since the ink stops short of the
   box), and its stroke grows with the box. In the panel every icon's box then
   goes through `AgentPaletteMetrics.iconSide` (15% larger, `iconScale`), the
-  buttons round them keeping their size. A small round mark is solid:
+  buttons round them keeping their size. A chevron that opens what is under or beside it is `iconSide(12)` wherever it stands in the panel. A small round mark is solid:
   stroked, it reads as a ring round a pinhole. So is Stop's square, which
   stroked read as an empty frame on the Send disc. So are the stars of `sparkles`, which
   stroked only fill up; that icon is the maintainer's own drawing, curves and all, kept

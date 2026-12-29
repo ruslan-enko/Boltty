@@ -5,7 +5,9 @@ struct ACPAgent: Sendable {
   let provider: AgentId
   let displayName: String
   var arguments: [String]
-  let capabilities: AgentCapabilities
+  var capabilities: AgentCapabilities
+  var executable: (@Sendable () -> String?)? = nil
+  var environment: [String: String] = [:]
   var history: (@Sendable (String) throws -> DiskTranscript?)?
   var recordedName: (@Sendable (String) -> String?)? = nil
   var usage: (method: String, read: @Sendable (JSONObject) -> AgentUsage?)? = nil
@@ -778,6 +780,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
     let process = JSONLineProcess(
       executable: executable,
       arguments: lane == .apart ? agent.apart?.arguments ?? agent.arguments : agent.arguments,
+      environment: agent.environment,
       category: agent.provider.rawValue
     )
     let peer = JSONRPCPeer(process, name: agent.displayName)
@@ -1311,6 +1314,7 @@ final class ACPClient: AgentClient, @unchecked Sendable {
 
   private func locate() async -> String? {
     if let executableOverride { return executableOverride }
+    if let executable = agent.executable { return executable() }
     return await JSONLineProcess.locate(provider.program)
   }
 

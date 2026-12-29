@@ -57,7 +57,8 @@ enum AgentId: String, CaseIterable, Codable, Sendable, Equatable {
     switch self {
     case .claude: "claude auth login"
     case .codex: "codex login"
-    case .grok: "grok login"
+    case .grok:
+      GrokAccounts.chosen(in: .standard) == GrokAccounts.xai ? GrokXAI.signInCommand : "grok login"
     default: nil
     }
   }

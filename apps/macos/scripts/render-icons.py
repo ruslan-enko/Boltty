@@ -127,7 +127,7 @@ w("chevron-down", P(poly(CHEV)))
 w("chevron-left", P(poly(rot(CHEV, 1))))
 w("chevron-up", P(poly(rot(CHEV, 2))))
 w("chevron-right", P(poly(rot(CHEV, 3))))
-w("chevrons-up-down", P(poly([(5, 6.438), (8, 3.5), (11, 6.438)]), poly([(5, 9.562), (8, 12.5), (11, 9.562)])))
+w("chevrons-up-down", P(poly([(4, 6.625), (8, 2.625), (12, 6.625)]), poly([(4, 9.375), (8, 13.375), (12, 9.375)])))
 
 w("arrow-down", P(line((8, 2.25), (8, 13.5 - APEX)), poly([(3.25, 8.75), (8, 13.5), (12.75, 8.75)])))
 
@@ -145,24 +145,20 @@ w("pin", P(line((5, 2), (11, 2))),
 w("power", P(line((8, 2), (8, 7.25))), P(arc(8, 8.5, 5.75, -50, 230)))
 w("magnifier", C(7, 7, 5), P(line(pol(7, 7, 5, 45), (14, 14))))
 
-def reload_head(a, r=6.25):
-    ax, ay = pol(8, 8, r, a)
-    tx, ty = -math.sin(math.radians(a)), math.cos(math.radians(a))
-    return ax, ay, tx, ty
-
-
-SYNC_HEADS = [(12.386, 1.407), (13.081, 3.547), (10.942, 4.243)], [(3.704, 14.635), (2.875, 12.543), (4.967, 11.715)]
-SYNC_HEADS = [[(8 + (x - 8) * 0.94, 8 + (y - 8) * 0.94) for x, y in h] for h in SYNC_HEADS]
-w("sync", P(arc(8, 8, 5.875, 175, 315)), P(arc(8, 8, 5.875, -5, 135)),
-  *[P(poly(h)) for h in SYNC_HEADS])
+# A turning arrow's head is a right angle, upright, its corner on the arc's end: tangent to the arc it closed to a blob.
+TURN_HEAD, TURN = [(13.5, 2), (13.5, 5.5), (10, 5.5)], 6
+TURN_END = math.degrees(math.asin((5.5 - 8) / TURN))
+corner = lambda q: P(line(*q[:2]) + line(*q[1:]))
+w("sync", P(arc(8, 8, TURN, 184, 360 + TURN_END)), P(arc(8, 8, TURN, 4, 180 + TURN_END)),
+  corner(TURN_HEAD), corner(rot(TURN_HEAD, 2)))
+w("reload", P(arc(8, 8, TURN, 12, 360 + TURN_END)), corner(TURN_HEAD))
 
 w("code", BOX(), P(poly([(6.75, 5.75), (4.5, 8), (6.75, 10.25)]), poly([(9.25, 5.75), (11.5, 8), (9.25, 10.25)])))
 w("terminal", BOX(), P(poly([(5, 5.5), (7.5, 8), (5, 10.5)]), line((8.75, 10.5), (11, 10.5))))
-w("film", BOX(), P(poly([(6.5, 5.25), (10.75, 8), (6.5, 10.75)], closed=True)))
 w("sort", P(line((2.75, 4.5), (13.25, 4.5))), P(line((2.75, 8), (10.25, 8))), P(line((2.75, 11.5), (7.25, 11.5))))
 w("photo", BOX(), P(poly([(2.25, 10.25), (5.5, 7, M), (9, 10.5, J), (11.5, 8, J), (13.75, 10.25)])), D(10.25, 4.75, 1.25))
-w("keyboard", R(1.75, 3.25, 12.5, 9.5, B), D(5, 6.5, 0.85), D(8, 6.5, 0.85), D(11, 6.5, 0.85),
-  P(line((5.75, 9.75), (10.25, 9.75))))
+w("keyboard", R(1.75, 3.25, 12.5, 9.5, B), *[D(x, 6.5, 0.7) for x in (4.7, 6.9, 9.1, 11.3)],
+  P(line((5, 9.6), (11, 9.6))))
 w("copy", R(1.75, 5, 9.25, 9.25, 2.5), P(arc(11.75, 8.75, 2.5, 90, 0), "L14.25 4.5A2.5 2.5 0 0 0 11.75 2L7.5 2A2.5 2.5 0 0 0 5 4.5"))
 w("folder", P(poly([(1.75, 2.5, M), (6.25, 2.5), (8.25, 4.75), (14.25, 4.75, B), (14.25, 13.5, B), (1.75, 13.5, B)], closed=True)))
 w("git-branch", C(12.25, 3.75, 2.25), C(3.75, 12.25, 2.25), P(line((3.75, 1.5), (3.75, 10))), P(arc(6, 6, 6.25, 0, 90)))
@@ -288,9 +284,6 @@ w("undo", P(line((2.5, 5.5), (9.875, 5.5)), "A3.625 3.625 0 0 1 9.875 12.75", "L
 w("plus-minus", P(line((8, 2.25), (8, 9.25)), line((4.5, 5.75), (11.5, 5.75)), line((4.5, 13), (11.5, 13))))
 w("ask", P(poly([(2, 2.5, B), (14, 2.5, B), (14, 11.25, B), (8.75, 11.25, J), (5.5, 14.25, S), (5.5, 11.25, S), (2, 11.25, 2.5)],
                 closed=True)))
-RELOAD_END = -62
-reload_tip = pol(8, 8.75, 5.25, RELOAD_END)
-w("reload", P(arc(8, 8.75, 5.25, -8, 360 + RELOAD_END)), P(head(reload_tip, RELOAD_END + 90 - 8, 2.4)))
 PENCIL_AXIS, PENCIL_SIDE = (math.sqrt(0.5), -math.sqrt(0.5)), (math.sqrt(0.5), math.sqrt(0.5))
 pencil_at = lambda along, side: (2.25 + PENCIL_AXIS[0] * along + PENCIL_SIDE[0] * side,
                                  13.75 + PENCIL_AXIS[1] * along + PENCIL_SIDE[1] * side)
@@ -299,8 +292,7 @@ w("pencil", P(poly([pencil_at(0, 0) + (S,), pencil_at(3.5, 2) + (J,), pencil_at(
   P(line(pencil_at(11.25, 2), pencil_at(11.25, -2))))
 w("doc", P(poly([(3.25, 1.75, 2.5), (9.5, 1.75, 2.5), (12.75, 5, 2.5), (12.75, 14.25, 2.5), (3.25, 14.25, 2.5)], closed=True)),
   P(line((5.75, 8.5), (10.25, 8.5)), line((5.75, 11.25), (8.5, 11.25))))
-BOLT = [(10, -1.25, 1.25), (0.5, 10.5, 1.25), (6.25, 10.5, 1)]
-BOLT = [(8 + (x - 8) * 0.92, 8 + (y - 8) * 0.92, r) for x, y, r in BOLT]
+BOLT = [(9.6, -0.6, 0.75), (2.7, 9.4, 0.9), (7.3, 9.4, 0.75)]
 w("bolt", P(poly(BOLT + [(16 - x, 16 - y, r) for x, y, r in BOLT], closed=True)))
 # The maintainer's own drawing, kept to the letter: its stars are curves, which is why
 # check-icons.py passes this file over. Change it by replacing these, not by redrawing.
@@ -325,6 +317,9 @@ w("brain", P(chain(OUTLINE)), P(line((8, 3.25), (8, 12.75))))
 # Solid marks, for a disc of colour: filled shapes with their marks cut out, or strokes as wide as a letter's.
 def fill(*ds):
     return f'<path d="{"".join(ds)}" fill="#000" stroke="none" fill-rule="evenodd"/>'
+
+
+w("film", BOX(), fill(poly([(6, 4.6, 0.9), (11.6, 8, 0.9), (6, 11.4, 0.9)], closed=True)))
 
 
 def disc(cx, cy, r):
@@ -386,6 +381,7 @@ w("solid-folder", fill(poly([(1.25, 2.25, 2), (6.4, 2.25, 1.25), (8.2, 4.25, 1.2
 w("solid-person", D(8, 4.7, 3.2), fill(poly([(2, 14.5, 1.5), (2, 9.2, 3.75), (14, 9.2, 3.75), (14, 14.5, 1.5)], closed=True)))
 w("solid-power", heavy(line((8, 2.4), (8, 7.4)), 2.3), heavy(arc(8, 8.6, 5.1, -48, 228), 2.2))
 w("solid-arrow-up", heavy(line((8, 13), (8, 3.4)) + poly([(3.9, 7.1), (8, 3), (12.1, 7.1)], r=0.5), 2.3))
+w("solid-arrow-down", heavy(line((8, 3), (8, 12.6)) + poly([(3.9, 8.9), (8, 13), (12.1, 8.9)], r=0.5), 2.3))
 w("solid-link", f'<g stroke-width="2.1">{P(f"M{p2(*uv(1.6, 2.5))}L{p2(*uv(3.6, 2.5))}A2.5 2.5 0 0 0 {p2(*uv(3.6, -2.5))}L{p2(*uv(1.6, -2.5))}", f"M{p2(*uv(-1.6, -2.5))}L{p2(*uv(-3.6, -2.5))}A2.5 2.5 0 0 0 {p2(*uv(-3.6, 2.5))}L{p2(*uv(-1.6, 2.5))}", line(uv(-1.7, 0), uv(1.7, 0)))}</g>')
 w("solid-pencil", fill(poly([pencil_at(-0.6, 0) + (0.9,), pencil_at(3.6, 2.45) + (J,), pencil_at(14.6, 2.45) + (1.7,),
                              pencil_at(14.6, -2.45) + (1.7,), pencil_at(3.6, -2.45) + (J,)], closed=True),

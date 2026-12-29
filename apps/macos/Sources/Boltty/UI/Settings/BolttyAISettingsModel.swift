@@ -86,6 +86,10 @@ final class BolttyAISettingsModel: ObservableObject {
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in self?.objectWillChange.send() }
       .store(in: &cancellables)
+    engine.installer.$grokXAI
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in self?.objectWillChange.send() }
+      .store(in: &cancellables)
     engine.$modelsByProvider
       .receive(on: RunLoop.main)
       .sink { [weak self] models in self?.modelsByProvider = models }
@@ -150,6 +154,7 @@ final class BolttyAISettingsModel: ObservableObject {
     }
     await refreshAgents()
     await engine.refreshUsage(force: true)
+    await engine.refreshAccounts()
   }
 
   func refreshUsageIfStale() async {
@@ -292,6 +297,22 @@ final class BolttyAISettingsModel: ObservableObject {
         appModel.updateSettings { $0.setProvider(agent.rawValue, enabled: true) }
         appModel.agentCatalog.scan()
       }
+    }
+  }
+
+  func accounts(of agent: AgentId) -> [AgentAccount] { engine.accountsByProvider[agent.rawValue] ?? [] }
+
+  func choose(_ account: AgentAccount, for agent: AgentId) {
+    Task { await engine.choose(account: account.id, for: agent) }
+  }
+
+  var accountInstall: AgentSettingsRow.Install? {
+    AgentInstaller.grokXAIRecipe.map { .init(command: $0.command, state: engine.installer.grokXAI) }
+  }
+
+  func installAccount(of agent: AgentId) {
+    Task { [engine] in
+      await engine.installer.installGrokXAI { await engine.refreshAccounts(of: agent.rawValue) }
     }
   }
 

@@ -63,6 +63,11 @@ protocol AgentClient: AnyObject, Sendable {
 
   func usageLimits() async -> AgentUsage?
 
+  var account: String? { get }
+  func accounts() async -> [AgentAccount]
+  func choose(account: String)
+  func account(of sessionID: String) -> String?
+
   func contextUsage(sessionID: String) async -> AgentContextUsage?
 
   func compact(sessionID: String) async throws
@@ -93,6 +98,10 @@ extension AgentClient {
   var modelListLifetime: TimeInterval { ConversationEngine.modelListLifetime }
   func prepareSession(_ id: String, options: AgentSessionOptions) async throws {}
   func usageLimits() async -> AgentUsage? { nil }
+  var account: String? { nil }
+  func accounts() async -> [AgentAccount] { [] }
+  func choose(account: String) {}
+  func account(of sessionID: String) -> String? { account }
   func commands(folder: String) async -> [AgentCommand] { [] }
   func stopBackgroundWork(_ taskIDs: [String], sessionID: String) async throws {
     throw AgentClientError.transport(String(localized: "This agent can't stop its background work."))

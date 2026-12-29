@@ -69,6 +69,8 @@ final class NewChatRouting {
       ?? now.addingTimeInterval(Self.spentWithoutReset)
   }
 
+  func forgetSpent(_ providerID: String) { spentUntil[providerID] = nil }
+
   func isSpent(_ providerID: String, now: Date = Date()) -> Bool {
     AgentRouting.standing(
       of: providerID, usage: engine.usageByProvider[providerID],

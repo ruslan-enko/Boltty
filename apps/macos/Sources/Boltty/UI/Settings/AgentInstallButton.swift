@@ -2,9 +2,10 @@ import AppKit
 import SwiftUI
 
 struct AgentInstallButton: View {
-  @ObservedObject var model: BolttyAISettingsModel
-  let agent: AgentId
+  let name: String
+  let id: String
   let install: AgentSettingsRow.Install
+  let press: () -> Void
 
   var body: some View {
     if install.isRunning {
@@ -15,14 +16,18 @@ struct AgentInstallButton: View {
           .foregroundStyle(.secondary)
       }
     } else {
-      Button(install.failure == nil ? String(localized: "Install") : String(localized: "Try Again")) {
-        model.install(agent)
-      }
+      Button(install.failure == nil ? String(localized: "Install") : String(localized: "Try Again"), action: press)
       .bolttyQuietButton()
       .help(install.command)
-      .accessibilityLabel("Install \(agent.displayName)")
-      .accessibilityIdentifier("boltty.agent.\(agent.rawValue).install")
+      .accessibilityLabel("Install \(name)")
+      .accessibilityIdentifier("boltty.agent.\(id).install")
     }
+  }
+}
+
+extension AgentInstallButton {
+  init(model: BolttyAISettingsModel, agent: AgentId, install: AgentSettingsRow.Install) {
+    self.init(name: agent.displayName, id: agent.rawValue, install: install) { model.install(agent) }
   }
 }
 

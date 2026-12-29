@@ -565,7 +565,7 @@ struct Scene {
     Scene(name: "chat-check", summary: "another agent checking the turn's work: the card at the chat's end") { stage in
       SceneCheck.open(in: stage, state: .checking)
     },
-    Scene(name: "chat-check-problems", summary: "a check that found problems: Open Check, Ask Claude to Fix, the eye beside Copy") { stage in
+    Scene(name: "chat-check-problems", summary: "a check that found problems: Open Check, Ask Claude to Fix, the magnifier beside Copy") { stage in
       SceneCheck.open(in: stage, state: .problems(2))
     },
     Scene(name: "chat-check-clean", summary: "a check that found nothing") { stage in
@@ -855,6 +855,23 @@ struct Scene {
     },
     Scene(name: "settings-limits", summary: "an agent's page in Settings: its plan's windows and how much of each is left") { stage in
       let model = await SceneLimits.settings(in: stage)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(
+        model: model, navigation: SettingsNavigation(defaults: stage.defaults))),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      try await Task.sleep(for: .seconds(2.5))
+    },
+    Scene(name: "settings-accounts", summary: "Grok's page in Settings: the xAI and the Cursor account, each with what is left of its plan") { stage in
+      let model = await SceneLimits.settings(in: stage, agent: .grok, accounts: SceneLimits.grokAccounts)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(
+        model: model, navigation: SettingsNavigation(defaults: stage.defaults))),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      try await Task.sleep(for: .seconds(2.5))
+    },
+    Scene(name: "settings-accounts-install", summary: "Grok's page in Settings before the xAI account's Grok is installed") { stage in
+      var accounts = SceneLimits.grokAccounts
+      (accounts[0].state, accounts[0].usage, accounts[0].isChosen) = (.notInstalled, nil, false)
+      accounts[1].isChosen = true
+      let model = await SceneLimits.settings(in: stage, agent: .grok, accounts: accounts)
       stage.show(NSHostingView(rootView: BolttyAISettingsView(
         model: model, navigation: SettingsNavigation(defaults: stage.defaults))),
         size: SettingsWindowController.defaultContentSize, titled: true)
@@ -1414,11 +1431,29 @@ enum SceneLimits {
      row(.antigravity, [(.weekly, 100, 96)])]
   }
 
-  static func settings(in stage: SceneStage) async -> BolttyAISettingsModel {
+  static var grokAccounts: [AgentAccount] {
+    [
+      AgentAccount(
+        id: GrokAccounts.xai, name: "xAI", serves: "SuperGrok, X Premium", state: .ready,
+        usage: AgentUsage(windows: [
+          AgentUsageWindow(kind: .weekly, usedPercent: 4, resetsAt: Date().addingTimeInterval(47 * 3600 + 30))
+        ], plan: "X Premium"), isChosen: true),
+      AgentAccount(
+        id: GrokAccounts.cursor, name: "Cursor", state: .ready,
+        usage: AgentUsage(windows: [
+          AgentUsageWindow(kind: .named("Free", order: 3), usedPercent: 100, resetsAt: Date().addingTimeInterval(26 * 86_400 + 30))
+        ], plan: "Free"), isChosen: false),
+    ]
+  }
+
+  static func settings(
+    in stage: SceneStage, agent: AgentId = .codex, accounts: [AgentAccount] = []
+  ) async -> BolttyAISettingsModel {
     stage.defaults.set(SettingsPage.agents.rawValue, forKey: SettingsNavigation.lastPageKey)
-    stage.defaults.set(AgentId.codex.rawValue, forKey: SettingsNavigation.agentArgumentKey)
+    stage.defaults.set(agent.rawValue, forKey: SettingsNavigation.agentArgumentKey)
     let client = FakeAgentClient()
-    client.provider = .codex
+    client.provider = agent
+    client.listedAccounts = accounts
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("boltty-scene-\(UUID().uuidString)")
     let model = BolttyAISettingsModel(
       appModel: AppModel(settings: AppSettings(), defaults: stage.defaults),
@@ -1427,6 +1462,7 @@ enum SceneLimits {
         registry: AgentRegistry(clients: [client])))
     model.usageRow = { agent in rows.first { $0.agent == agent } }
     await model.refreshAgents()
+    await model.engine.refreshAccounts()
     return model
   }
 }

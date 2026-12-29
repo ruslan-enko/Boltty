@@ -561,7 +561,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       queuedPrompt: outbox.queuedPrompt(id),
       canFork: room == nil && canFork(id),
       forkAgents: room == nil ? forkAgents(for: id) : [],
-      nextAgent: room == nil && conversation.lastKnownState == .rateLimited || conversation.lastKnownState == .failed
+      nextAgent: room == nil && (conversation.lastKnownState == .rateLimited || conversation.lastKnownState == .failed)
         ? routing.nextWithPlanLeft(among: forkAgents(for: id).map(\.rawValue)).flatMap(AgentId.init(rawValue:))
         : nil,
       canResume: !conversation.isAskBoltty && broken == nil,

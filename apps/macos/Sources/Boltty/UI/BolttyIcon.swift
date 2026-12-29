@@ -81,6 +81,7 @@ enum BolttyIcon: String, CaseIterable {
   case solidPerson = "solid-person"
   case solidPower = "solid-power"
   case solidArrowUp = "solid-arrow-up"
+  case solidArrowDown = "solid-arrow-down"
   case solidLink = "solid-link"
   case solidPencil = "solid-pencil"
   case solidAgent = "solid-agent"

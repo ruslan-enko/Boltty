@@ -375,7 +375,7 @@ final class PaletteChatMessageView: NSView {
     regenerateButton.action = #selector(regenerate(_:))
     regenerateButton.isHidden = true
     bubble.addSubview(regenerateButton)
-    Self.styleAction(checkButton, icon: .eye, label: String(localized: "Check with Another Agent"))
+    Self.styleAction(checkButton, icon: .magnifier, label: String(localized: "Check with Another Agent"))
     checkButton.target = self
     checkButton.action = #selector(chooseChecker(_:))
     checkButton.isHidden = true
