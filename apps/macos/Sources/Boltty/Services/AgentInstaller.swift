@@ -10,6 +10,7 @@ final class AgentInstaller: ObservableObject {
   struct Recipe: Equatable {
     let script: URL
     let shell: String
+    var environment: [String: String] = [:]
 
     var command: String {
       "curl -fsSL \(script.absoluteString) | \((shell as NSString).lastPathComponent)"
@@ -21,6 +22,7 @@ final class AgentInstaller: ObservableObject {
   typealias Locate = @Sendable (String) async -> Bool
 
   @Published private(set) var states: [AgentId: State] = [:]
+  @Published private(set) var grokXAI: State?
 
   private let fetch: Fetch
   private let run: Run
@@ -56,7 +58,7 @@ final class AgentInstaller: ObservableObject {
   func install(_ agent: AgentId, then: @MainActor () async -> Void) async {
     guard !isInstalling(agent), let recipe = Self.recipe(for: agent) else { return }
     states[agent] = .installing
-    if let failure = await attempt(agent, recipe) {
+    if let failure = await attempt(recipe, name: agent.displayName, isHere: { await locate(agent.program) }) {
       states[agent] = .failed(failure)
       return
     }
@@ -64,7 +66,7 @@ final class AgentInstaller: ObservableObject {
     states[agent] = nil
   }
 
-  private func attempt(_ agent: AgentId, _ recipe: Recipe) async -> String? {
+  private func attempt(_ recipe: Recipe, name: String, isHere: () async -> Bool) async -> String? {
     let script: String
     do {
       script = try await fetch(recipe.script)
@@ -78,10 +80,30 @@ final class AgentInstaller: ObservableObject {
       return Self.lastLine(of: result.output)
         ?? String(localized: "The installer failed.")
     }
-    guard await locate(agent.program) else {
-      return String(localized: "The installer finished, but \(agent.displayName) wasn't found.")
+    guard await isHere() else {
+      return String(localized: "The installer finished, but \(name) wasn't found.")
     }
     return nil
+  }
+
+  /// A home of its own, and a PATH the script finds no folder to link `grok` into.
+  nonisolated static var grokXAIRecipe: Recipe? {
+    guard var recipe = recipe(for: .grok) else { return nil }
+    recipe.environment = ["HOME": GrokXAI.root.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+    return recipe
+  }
+
+  func installGrokXAI(
+    isHere: @Sendable () -> Bool = { GrokXAI.executable() != nil }, then: @MainActor () async -> Void
+  ) async {
+    guard grokXAI != .installing, let recipe = Self.grokXAIRecipe else { return }
+    grokXAI = .installing
+    if let failure = await attempt(recipe, name: "Grok", isHere: { isHere() }) {
+      grokXAI = .failed(failure)
+      return
+    }
+    await then()
+    grokXAI = nil
   }
 
   nonisolated static func lastLine(of output: String) -> String? {
@@ -105,10 +127,14 @@ final class AgentInstaller: ObservableObject {
   }
 
   nonisolated static func execute(_ recipe: Recipe, script: String) async -> OneShotCommand.Result? {
-    await OneShotCommand.run(
+    if let home = recipe.environment["HOME"] {
+      try? FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+    }
+    return await OneShotCommand.run(
       recipe.shell, ["-s"], deadline: deadline, includeStandardError: true,
       searchPath: false, input: script,
-      directory: FileManager.default.homeDirectoryForCurrentUser
+      directory: FileManager.default.homeDirectoryForCurrentUser,
+      environment: recipe.environment
     )
   }
 

@@ -15,11 +15,13 @@ final class ConversationEngine: ObservableObject {
   @Published private(set) var backgroundWork: [UUID: [BackgroundTask]] = [:]
   @Published private(set) var modelsByProvider: [String: [AgentModelOption]] = [:]
   @Published private(set) var usageByProvider: [String: AgentUsage] = [:]
+  @Published private(set) var accountsByProvider: [String: [AgentAccount]] = [:]
   @Published private(set) var contextByConversation: [UUID: AgentContextUsage] = [:]
   @Published private(set) var usageAnswered: Set<String> = []
   @Published private(set) var usageReadAtByProvider: [String: Date] = [:]
   @Published private(set) var usageMissed: Set<String> = []
   private var usageStale: Set<String> = []
+  private lazy var planRefusals = store.storedPlanRefusals()
   private var usageTriedAt: [String: Date] = [:]
   private var resetWatch: Task<Void, Never>?
   static let usageRefreshInterval: TimeInterval = 5 * 60
@@ -323,7 +325,7 @@ final class ConversationEngine: ObservableObject {
       }
       for await (providerID, usage) in group {
         if let usage {
-          usageByProvider[providerID] = usage
+          usageByProvider[providerID] = asRefused(usage, under: refusalKey(providerID))
           usageReadAtByProvider[providerID] = Date()
           usageMissed.remove(providerID)
         } else {
@@ -334,6 +336,60 @@ final class ConversationEngine: ObservableObject {
     }
     clearPassedWindows()
     watchForResets()
+  }
+
+  func refreshAccounts(of only: String? = nil) async {
+    for client in registry.clients
+    where (only == nil || only == client.providerID) && routing.isEnabled(client.providerID) {
+      let accounts = await client.accounts().map { account in
+        var account = account
+        account.usage = account.usage.map { asRefused($0, under: refusalKey(client.providerID, account: account.id)) }
+        return account
+      }
+      if accountsByProvider[client.providerID] ?? [] != accounts { accountsByProvider[client.providerID] = accounts }
+    }
+  }
+
+  func choose(account id: String, for provider: AgentId) async {
+    guard let client = registry.client(for: provider), client.account != id else { return }
+    let providerID = client.providerID
+    client.choose(account: id)
+    routing.forgetSpent(providerID)
+    accountsByProvider[providerID] = accountsByProvider[providerID]?.map {
+      var account = $0
+      account.isChosen = account.id == id
+      return account
+    }
+    usageByProvider[providerID] = accountsByProvider[providerID]?.first(where: \.isChosen)?.usage
+    await registry.refresh(provider)
+    if case let .available(version?) = registry.installation(for: provider)?.availability {
+      seenVersions[providerID] = version
+    }
+    await loadModels(only: [providerID])
+    await refreshUsage(force: true, of: providerID)
+    await refreshAccounts(of: providerID)
+  }
+
+  private func refusalKey(_ providerID: String, account: String? = nil) -> String {
+    guard let account = account ?? registry.client(forProviderID: providerID)?.account else { return providerID }
+    return "\(providerID)/\(account)"
+  }
+
+  private func refusalKey(_ providerID: String, session: String) -> String {
+    refusalKey(providerID, account: registry.client(forProviderID: providerID)?.account(of: session))
+  }
+
+  private func asRefused(_ usage: AgentUsage, under key: String) -> AgentUsage {
+    guard let refusal = planRefusals[key] else { return usage }
+    let applied = refusal.applied(to: usage)
+    setPlanRefusal(applied?.refusal, under: key)
+    return applied?.usage ?? usage
+  }
+
+  private func setPlanRefusal(_ refusal: PlanRefusal?, under key: String) {
+    guard planRefusals[key] != refusal else { return }
+    planRefusals[key] = refusal
+    store.savePlanRefusals(planRefusals)
   }
 
   func awaitsUsage(providerID: String) -> Bool {
@@ -475,7 +531,15 @@ final class ConversationEngine: ObservableObject {
       readModelsAfterFailure(of: envelope.providerID)
     }
     if case let .sessionFailed(sessionID, failure) = envelope.event, var hit = failure.rateLimit {
-      if hit.resetsAt == nil, let providerID = envelope.providerID {
+      if hit.usesUpPlan == true, let providerID = envelope.providerID {
+        let key = refusalKey(providerID, session: sessionID)
+        setPlanRefusal(PlanRefusal(at: Date()), under: key)
+        if key == refusalKey(providerID), let usage = usageByProvider[providerID] {
+          usageByProvider[providerID] = asRefused(usage, under: key)
+        }
+      }
+      if hit.resetsAt == nil, let providerID = envelope.providerID,
+         refusalKey(providerID, session: sessionID) == refusalKey(providerID) {
         hit.resetsAt = usageByProvider[providerID]?.windows
           .filter { $0.severity == .exhausted }.compactMap(\.resetsAt).max()
         var filled = failure
@@ -505,6 +569,12 @@ final class ConversationEngine: ObservableObject {
       if notes[conversation.id] != nil { notes[conversation.id] = nil }
       if state == .idle { nameIfDue(conversation.id) }
       usageStale.insert(conversation.providerID)
+      let key = refusalKey(conversation.providerID, session: sessionID)
+      if state == .idle, planRefusals[key]?.isOver(after: store.transcript(id: conversation.id).messages) == true {
+        setPlanRefusal(nil, under: key)
+        let providerID = conversation.providerID
+        Task { [weak self] in await self?.refreshUsage(force: true, of: providerID) }
+      }
       let id = conversation.id
       Task { [weak self] in await self?.refreshContext(conversationID: id) }
     }

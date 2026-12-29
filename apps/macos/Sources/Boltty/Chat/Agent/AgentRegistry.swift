@@ -29,7 +29,7 @@ final class AgentRegistry: ObservableObject {
       OpenCodeClient(),
       ClaudeCodeClient(),
       CodexClient(),
-      ACPClient(agent: .grok),
+      GrokAccounts(),
       AntigravityClient.make(),
     ])
   }

@@ -18,7 +18,8 @@ enum OneShotCommand {
     includeStandardError: Bool = false,
     searchPath: Bool = true,
     input: String? = nil,
-    directory: URL? = nil
+    directory: URL? = nil,
+    environment: [String: String] = [:]
   ) async -> Result? {
     await withCheckedContinuation { continuation in
       start(
@@ -27,7 +28,8 @@ enum OneShotCommand {
         includeStandardError: includeStandardError,
         searchPath: searchPath,
         input: input,
-        directory: directory
+        directory: directory,
+        environment: environment
       ) { continuation.resume(returning: $0) }
     }
   }
@@ -65,15 +67,17 @@ enum OneShotCommand {
     searchPath: Bool,
     input: String? = nil,
     directory: URL? = nil,
+    environment extra: [String: String] = [:],
     completion: @escaping @Sendable (Result?) -> Void
   ) {
     let run = Run(completion: completion)
     let process = Process()
     process.executableURL = URL(fileURLWithPath: executable)
     process.arguments = arguments
-    if searchPath {
+    if searchPath || !extra.isEmpty {
       var environment = ProcessInfo.processInfo.environment
-      environment["PATH"] = JSONLineProcess.searchPath(adding: environment["PATH"])
+      if searchPath { environment["PATH"] = JSONLineProcess.searchPath(adding: environment["PATH"]) }
+      environment.merge(extra) { $1 }
       process.environment = environment
     }
     let pipe = Pipe()

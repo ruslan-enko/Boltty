@@ -17,6 +17,11 @@ What changed from release to release. The newest is at the top.
 - A finished to-do stays on Active until you tick it off, with its box or Space. One that repeats
   says when it is back. Your automations are on Up Next as to-dos that repeat.
 - Pausing a to-do is in its right click now, with Edit, Start Now and Delete.
+- Once Grok refuses a turn because its limit is used up, Boltty shows the limit as used up until it resets.
+  Grok itself went on reporting half of it left, so new chats kept going to it.
+- Grok can run on your xAI account again. The new Grok spends a Cursor account's limit; Settings › Agents ›
+  Grok shows both, each with what is left, and the one you choose takes new chats. For xAI Boltty installs
+  the earlier Grok beside yours, and `grok` in a terminal stays as it was.
 
 ## 0.29.1
 
