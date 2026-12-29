@@ -82,6 +82,10 @@ final class PaletteActivityRowView: NSView {
     switch activity.state {
     case .failed: return quietFact(String(localized: "Failed"), ink: M.previewDiffRemovedInk)
     case .interrupted: return quietFact(String(localized: "Stopped"))
+    case .completed where !activity.subagentDiffs.isEmpty:
+      return PaletteChangeSummaryView.counts(
+        added: activity.subagentDiffs.reduce(0) { $0 + $1.added },
+        removed: activity.subagentDiffs.reduce(0) { $0 + $1.removed })
     case .completed:
       return ChatDeck.seconds(of: activity).map { quietFact(PaletteTurnWork.duration($0)) } ?? NSAttributedString()
     case .pending, .running: return NSAttributedString()
@@ -108,7 +112,7 @@ final class PaletteActivityRowView: NSView {
     let opens = Self.opens(value)
     let isOpen = opens && expanded || Self.showsSteps(value, isExpanded: expanded)
     line.show(PaletteWorkLine.Content(
-      icon: Self.icon(for: value),
+      icon: Self.icon(for: value), agent: value.subagent?.agent.flatMap(AgentId.init(rawValue:)),
       iconInk: value.state == .failed ? M.failureCardAccent : PaletteInk.secondary,
       words: ChatDeck.words(of: value, isOpen: isOpen),
       fact: isOpen && ChatDeck.showsDiff(value) ? NSAttributedString() : Self.fact(of: value),

@@ -201,8 +201,10 @@ extension AgentActivity {
 
   var saysOnlyItsName: Bool { (summary ?? "").isEmpty && files.isEmpty }
 
+  var subagentDiffs: [FileDiff] { subagent == nil ? [] : fileDiffs.map { Array($0.values) } ?? [] }
+
   var perFile: [AgentActivity] {
-    guard let fileDiffs, files.count > 1, state != .failed else { return [self] }
+    guard let fileDiffs, files.count > 1, state != .failed, subagent == nil else { return [self] }
     return files.map { path in
       AgentActivity(
         id: "\(id)#\(path)", name: name, state: state, files: [path],
@@ -217,10 +219,33 @@ struct PaletteTurnWork: Equatable {
   let endedAt: Date
   let steps: [AgentActivity]
   let isOpen: Bool
+  /// In a group: whose turn it is and how it stands.
+  var turn: GroupRoom.Turn?
+
+  var opens: Bool { turn == nil || !steps.isEmpty }
 
   var text: String {
+    if let turn {
+      switch turn.state {
+      case .works: return Self.running(turn.doing)
+      case .waits: return Self.running(String(localized: "Comes next"))
+      case .broke: return String(localized: "didn't finish")
+      case .stopped: return Self.running(String(localized: "Stopped"))
+      case .over where steps.isEmpty: return ""
+      case .over: break
+      }
+      let seconds = max(1, Int(endedAt.timeIntervalSince(startedAt).rounded()))
+      return String(
+        localized: "group.turn.worked", defaultValue: "worked for \(Self.duration(seconds))",
+        comment: "After an agent's name in a group chat: Claude worked for 1m 12s")
+    }
     let seconds = max(1, Int(endedAt.timeIntervalSince(startedAt).rounded()))
     return String(localized: "Worked for \(Self.duration(seconds))")
+  }
+
+  private static func running(_ words: String) -> String {
+    guard let first = words.first, !words.dropFirst().prefix(1).contains(where: \.isUppercase) else { return words }
+    return first.lowercased() + words.dropFirst()
   }
 
   static func duration(_ seconds: Int) -> String {
@@ -352,7 +377,8 @@ enum PaletteTranscript {
     for messages: [ConversationMessage],
     isBusy: Bool,
     openTurns: Set<String> = [],
-    agent: String? = nil
+    agent: String? = nil,
+    room: GroupRoom? = nil
   ) -> [PaletteTranscriptItem] {
     var items: [PaletteTranscriptItem] = []
     var lastSpeaker: String?
@@ -369,6 +395,16 @@ enum PaletteTranscript {
         return
       }
       let steps = PaletteTurnWork.steps(of: work)
+      if let turn = room?.turns[request.id] {
+        let isOpen = openTurns.contains(request.id)
+        items.append(.turnWork(PaletteTurnWork(
+          id: request.id, startedAt: request.createdAt, endedAt: turn.isLive ? request.createdAt : ended ?? request.createdAt,
+          steps: steps, isOpen: isOpen, turn: turn)))
+        let shown = isOpen ? work
+          : turn.isLive ? work.compactMap(PaletteTurnWork.words(of:)) : [PaletteTurnWork.answer(of: work)].compactMap { $0 }
+        items += shown.map { .message($0, folded: false) }
+        return
+      }
       guard !(isLast && isBusy), !steps.isEmpty else {
         items += work.compactMap(PaletteTurnWork.words(of:)).map { .message($0, folded: false) }
         return
@@ -385,7 +421,7 @@ enum PaletteTranscript {
     }
 
     for message in messages {
-      let speaker = message.carriedFrom ?? agent
+      let speaker = room == nil ? message.carriedFrom ?? agent : nil
       defer {
         lastSpeaker = speaker
         lastAt = message.completedAt ?? message.createdAt

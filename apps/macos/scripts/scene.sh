@@ -5,7 +5,7 @@ set -euo pipefail
 #   ./scripts/scene.sh --list                 # the scenes and what each shows
 #   ./scripts/scene.sh chat permission        # those scenes, into .scratch/scenes
 #   ./scripts/scene.sh -o /tmp/before all     # every scene, into a folder of your own
-# TEST_RUNNER_BOLTTY_SCENE_GROUND=page puts a white page of words behind the panel, not the sunset.
+# TEST_RUNNER_BOLTTY_SCENE_GROUND=page puts a white page of words behind the panel, terminal a dark one, not the sunset.
 # TEST_RUNNER_BOLTTY_SCENE_BACKDROP=dark wears that backdrop (standard, dark, sky, space).
 # TEST_RUNNER_BOLTTY_SCENE_THEME=light wears the light theme; switch turns dark to light with the panel open.
 # nightfall turns light to dark with the panel hidden, as Auto does in the evening.

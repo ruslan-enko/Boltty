@@ -20,6 +20,7 @@ struct ComposerFoot: Equatable {
     var findWords: String?
     var foundChats: Int?
     var newChatAgent: AgentId?
+    var named: [AgentId] = []
   }
 
   struct Send: Equatable {
@@ -73,7 +74,7 @@ struct ComposerFoot: Equatable {
   private static func send(_ facts: Facts, in chat: BolttyAISessionPreview, canStop: Bool) -> Send {
     let listens = facts.surface.isProcessingVoice
     if facts.surface.dictatesInChat {
-      return Send(isEnabled: !listens && facts.hasDraft, help: chat.isBusy ? queueHelp : sendHelp)
+      return Send(isEnabled: !listens && facts.hasDraft, help: waits(facts, in: chat) ? queueHelp : sendHelp)
     }
     let answering = facts.answering
     if canStop, answering == nil, !facts.hasDraft {
@@ -84,7 +85,7 @@ struct ComposerFoot: Equatable {
         help: facts.stopIsPending ? String(localized: "Stopping…") : help,
         shortcut: facts.stopIsPending ? nil : PanelChord.stop.display)
     }
-    let queues = answering == nil && chat.isBusy
+    let queues = answering == nil && waits(facts, in: chat)
     var send = Send(
       isEnabled: !listens && (facts.hasDraft || answering != nil),
       isProminent: facts.hasDraft,
@@ -108,13 +109,17 @@ struct ComposerFoot: Equatable {
     if facts.surface.dictatesInChat { return String(localized: "Listening…") }
     if facts.notesPlanStep { return String(localized: "Add a note to this step…") }
     if let question = chat.question {
-      let agent = chat.agent.shortDisplayName
+      let agent = (chat.group?.asking ?? chat.agent).shortDisplayName
       if question.planWordsOption != nil { return String(localized: "Or tell \(agent) what to change") }
       if question.takesWordsAsRefusal { return String(localized: "Or tell \(agent) what to do instead") }
       if question.takesWordsAsAnswer { return String(localized: "Or type your own answer") }
-    } else if chat.isBusy {
-      return String(localized: "Steer the next step…")
     }
+    if chat.group != nil {
+      return String(
+        localized: "composer.group", defaultValue: "Message everyone, or @ one of them…",
+        comment: "A group chat's empty composer: words go to all agents, or to the one chosen after typing @")
+    }
+    if chat.question == nil, chat.isBusy { return String(localized: "Steer the next step…") }
     return facts.teachesLists
       ? String(
         localized: "composer.replyTaught", defaultValue: "Reply… @ for files, / for skills",
@@ -136,10 +141,24 @@ struct ComposerFoot: Equatable {
       if let answering = facts.answering {
         return answering.wordsRefuse ? [PromptKeyHint(words: answering.question.refusalWords, key: "↵")] : []
       }
-      return chat.isBusy ? [PromptKeyHint(words: queueHelp, key: "↵")] : []
+      if waits(facts, in: chat) { return [PromptKeyHint(words: queueHelp, key: "↵")] }
+      if !facts.named.isEmpty {
+        let names = ListFormatter.localizedString(byJoining: facts.named.map(\.shortDisplayName))
+        return [PromptKeyHint(words: String(localized: "Ask \(names)"), key: "↵")]
+      }
+      return chat.group == nil ? [] : [PromptKeyHint(words: String(localized: "Ask the Group"), key: "↵")]
     }
     guard let agent = facts.newChatAgent else { return [] }
     return [PromptKeyHint(words: String(localized: "Ask \(agent.shortDisplayName)"), key: "↵")]
+  }
+
+  /// What is sent now waits its turn: the chat's, or that of everyone it names.
+  private static func waits(_ facts: Facts, in chat: BolttyAISessionPreview) -> Bool {
+    guard let group = chat.group else { return facts.named.isEmpty && chat.isBusy }
+    guard !facts.named.isEmpty else { return chat.isBusy && !group.leadIsFree }
+    return facts.named.allSatisfy { agent in
+      group.members.contains { $0.agent == agent && [.atWork, .asks].contains($0.mood) }
+    }
   }
 
   private static let sendHelp = String(localized: "Send")

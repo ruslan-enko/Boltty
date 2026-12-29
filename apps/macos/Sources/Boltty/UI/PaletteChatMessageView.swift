@@ -28,6 +28,8 @@ enum ChatAction {
   case openChat(UUID)
   case stopCheck(UUID)
   case expand
+  case toggleMember(AgentId)
+  case stopMember(AgentId)
 }
 
 final class PaletteChatMessageView: NSView {
@@ -278,6 +280,9 @@ final class PaletteChatMessageView: NSView {
       userMaxWidth = limit
     }
     let bubbleTop = bubble.topAnchor.constraint(equalTo: topAnchor)
+    let bodyLeading = bodyStack.leadingAnchor.constraint(
+      equalTo: bubble.leadingAnchor, constant: side + Self.memberInset(of: message))
+    showMember(of: message)
     bubbleBottom = bubble.bottomAnchor.constraint(
       equalTo: bottomAnchor, constant: -Self.questionMetaHeight(for: message))
     NSLayoutConstraint.activate([
@@ -287,7 +292,7 @@ final class PaletteChatMessageView: NSView {
       user
         ? bubble.trailingAnchor.constraint(equalTo: trailingAnchor)
         : bubble.leadingAnchor.constraint(equalTo: leadingAnchor),
-      bodyStack.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: side),
+      bodyLeading,
       bodyStack.trailingAnchor.constraint(equalTo: bubble.trailingAnchor, constant: -side),
       bodyStack.topAnchor.constraint(equalTo: bubble.topAnchor, constant: top),
     ])
@@ -311,6 +316,29 @@ final class PaletteChatMessageView: NSView {
     setUpCopyButton(user: user)
   }
   required init?(coder: NSCoder) { nil }
+
+  static func memberInset(of message: ConversationMessage) -> CGFloat {
+    message.role == .user && message.member != nil
+      ? AgentPaletteMetrics.bubbleFace + AgentPaletteMetrics.bubbleFaceGap - 2 : 0
+  }
+
+  private func showMember(of message: ConversationMessage) {
+    guard message.role == .user, let agent = message.member.flatMap(AgentId.init(rawValue:)) else { return }
+    let side = AgentPaletteMetrics.bubbleFace
+    let face = NSImageView(image: ForkInMenu.face(of: agent, side: side) ?? NSImage())
+    face.translatesAutoresizingMaskIntoConstraints = false
+    face.setAccessibilityElement(true)
+    face.setAccessibilityLabel(String(localized: "To \(agent.shortDisplayName)"))
+    bubble.addSubview(face)
+    NSLayoutConstraint.activate([
+      face.widthAnchor.constraint(equalToConstant: side), face.heightAnchor.constraint(equalToConstant: side),
+      face.leadingAnchor.constraint(
+        equalTo: bubble.leadingAnchor, constant: AgentPaletteMetrics.previewUserBubbleHorizontalPadding - 2),
+      face.centerYAnchor.constraint(
+        equalTo: bubble.topAnchor,
+        constant: AgentPaletteMetrics.previewUserBubbleVerticalPadding + AgentPaletteMetrics.previewBodyLineHeight / 2 + 2),
+    ])
+  }
 
   private func setUpCopyButton(user: Bool) {
     copyButton.isHidden = true
@@ -1089,7 +1117,7 @@ final class PaletteChatMessageView: NSView {
   static func textWidth(for message: ConversationMessage, in width: CGFloat) -> CGFloat {
     guard message.role == .user else { return width }
     return AgentPaletteMetrics.previewBubbleMaxWidth(in: width)
-      - AgentPaletteMetrics.previewUserBubbleHorizontalPadding * 2
+      - AgentPaletteMetrics.previewUserBubbleHorizontalPadding * 2 - memberInset(of: message)
   }
   static func textHeight(_ message: ConversationMessage, width: CGFloat) -> CGFloat {
     height(of: attributed(message), width: width)

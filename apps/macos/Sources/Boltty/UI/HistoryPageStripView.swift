@@ -1,6 +1,6 @@
 import AppKit
 
-/// Active · Up Next · Chats over the list: a glass capsule of the limits' height, each page
+/// Active · Up Next · Chats · Groups over the list: a glass capsule of the limits' height, each page
 /// an icon or a ring with what it has to say, and a lens of brighter glass that opens to the chosen
 /// page's name.
 @MainActor
@@ -10,6 +10,13 @@ final class HistoryPageStripView: NSView {
   var onSelect: ((HistoryPage) -> Void)?
   private(set) var page: HistoryPage = .chats
   private(set) var reading = HistoryPagesReading()
+  var offered = HistoryPage.allCases {
+    didSet {
+      guard offered != oldValue else { return }
+      for tab in tabs { tab.isHidden = !offered.contains(tab.page) }
+      needsLayout = true
+    }
+  }
 
   private let track = PaletteGlassCircle.makeCapsule(height: HistoryListMetrics.stripHeight, interactive: false)
   private let lens = PaletteGlassCircle.makeCapsule(height: HistoryListMetrics.tabHeight, interactive: false)
@@ -36,7 +43,7 @@ final class HistoryPageStripView: NSView {
     setAccessibilityElement(true)
     setAccessibilityRole(.tabGroup)
     setAccessibilityLabel(String(localized: "history.pages", defaultValue: "Pages",
-                                 comment: "VoiceOver name of the Active, Up Next and Chats strip"))
+                                 comment: "VoiceOver name of the Active, Up Next, Chats and Groups strip"))
     heightAnchor.constraint(equalToConstant: H.stripAreaHeight).isActive = true
     for tab in tabs { tab.show(reading, isChosen: tab.page == page, animated: false) }
     place(at: 1)
@@ -79,13 +86,14 @@ final class HistoryPageStripView: NSView {
       let from = leaves?.openness[index] ?? target
       tab.openness = from + (target - from) * done
     }
-    let widths = tabs.map { $0.width }
-    let whole = widths.reduce(0, +) + H.stripGap * CGFloat(tabs.count - 1) + 2 * H.stripPadding
+    let shown = tabs.filter { !$0.isHidden }
+    let widths = shown.map { $0.width }
+    let whole = widths.reduce(0, +) + H.stripGap * CGFloat(shown.count - 1) + 2 * H.stripPadding
     let left = (bounds.width - whole) / 2
     track.frame = NSRect(x: left, y: H.stripTopInset, width: whole, height: H.stripHeight)
     var x = left + H.stripPadding
     let y = H.stripTopInset + (H.stripHeight - H.tabHeight) / 2
-    for (tab, width) in zip(tabs, widths) {
+    for (tab, width) in zip(shown, widths) {
       tab.frame = NSRect(x: x, y: y, width: width, height: H.tabHeight)
       x += width + H.stripGap
     }
@@ -148,6 +156,7 @@ final class HistoryPageTab: PaletteIconButton {
     case .active: .bolt
     case .upNext: .clock
     case .chats: .ask
+    case .groups: .agents
     }
   }
 

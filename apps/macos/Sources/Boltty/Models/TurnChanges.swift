@@ -8,6 +8,7 @@ struct TurnChanges: Equatable {
     var diff: FileDiff?
     var added = 0
     var removed = 0
+    var agent: String?
 
     var language: String { (path as NSString).pathExtension.lowercased() }
   }
@@ -26,17 +27,19 @@ struct TurnChanges: Equatable {
     var added = 0
     var removed = 0
     for message in messages where message.role == .agent {
-      for case let .activity(activity) in message.parts where activity.state == .completed {
+      for case let .activity(activity) in message.parts where activity.state == .completed || activity.subagent != nil {
         let paths = Self.changed(by: activity)
         guard !paths.isEmpty else { continue }
-        added += activity.diff?.added ?? 0
-        removed += activity.diff?.removed ?? 0
+        let diffs = activity.diff.map { [$0] } ?? activity.subagentDiffs
+        added += diffs.reduce(0) { $0 + $1.added }
+        removed += diffs.reduce(0) { $0 + $1.removed }
         for path in paths {
           let index = place[path] ?? {
             files.append(File(path: path))
             place[path] = files.count - 1
             return files.count - 1
           }()
+          files[index].agent = activity.subagent?.agent ?? files[index].agent
           guard let diff = activity.fileDiffs?[path] ?? (paths.count == 1 ? activity.diff : nil) else { continue }
           files[index].added += diff.added
           files[index].removed += diff.removed
@@ -85,6 +88,9 @@ struct TurnChanges: Equatable {
     }
   }
 
+  /// macOS takes these for an MPEG transport stream.
+  static let typeScript: Set<String> = ["ts", "mts"]
+
   private enum FileKind { case picture, text, document }
 
   private static let kinds = Mutex<[String: FileKind]>([:])
@@ -92,7 +98,9 @@ struct TurnChanges: Equatable {
   private static func kind(of pathExtension: String) -> FileKind {
     if let known = kinds.withLock({ $0[pathExtension] }) { return known }
     let kind: FileKind
-    if let type = UTType(filenameExtension: pathExtension), !type.isDynamic {
+    if typeScript.contains(pathExtension) {
+      kind = .text
+    } else if let type = UTType(filenameExtension: pathExtension), !type.isDynamic {
       kind = [UTType.image, .audiovisualContent, .pdf].contains(where: type.conforms(to:)) ? .picture
         : type.conforms(to: .text) ? .text : .document
     } else {
@@ -103,14 +111,14 @@ struct TurnChanges: Equatable {
   }
 
   static func byRow(
-    items: [PaletteTranscriptItem], messages: [ConversationMessage], isBusy: Bool
+    items: [PaletteTranscriptItem], messages: [ConversationMessage], isBusy: Bool, live: Set<String>? = nil
   ) -> [String: TurnChanges] {
     var work: [String: [ConversationMessage]] = [:]
     var request = ""
     for message in messages {
       if message.role == .user { request = message.id } else { work[request, default: []].append(message) }
     }
-    let running = isBusy ? request : nil
+    let running = live ?? (isBusy ? [request] : [])
     var lastRow: [String: String] = [:]
     var order: [String] = []
     request = ""
@@ -124,7 +132,7 @@ struct TurnChanges: Equatable {
       }
     }
     var changes: [String: TurnChanges] = [:]
-    for turn in order where turn != running {
+    for turn in order where !running.contains(turn) {
       guard let row = lastRow[turn], let made = TurnChanges(id: turn, messages: work[turn] ?? []) else { continue }
       changes[row] = made
     }

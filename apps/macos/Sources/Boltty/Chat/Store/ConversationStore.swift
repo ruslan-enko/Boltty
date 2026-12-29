@@ -10,6 +10,7 @@ final class ConversationStore: ObservableObject {
 
   var transcripts: [UUID: ConversationTranscript] { warmTranscripts }
   @Published var selectedConversationID: UUID?
+  var groupState: (UUID) -> ConversationExecutionState? = { _ in nil }
   @Published private(set) var damagedConversationIDs: Set<UUID> = []
   private(set) var sentRequests: [String] = []
   static let sentRequestLimit = 100
@@ -84,7 +85,18 @@ final class ConversationStore: ObservableObject {
   }
 
   var orderedConversations: [Conversation] {
-    conversations.sorted { $0.updatedAt > $1.updatedAt }
+    conversations.filter { !$0.isGroupHelper }.map(asListed).sorted { $0.updatedAt > $1.updatedAt }
+  }
+
+  func asListed(_ conversation: Conversation) -> Conversation {
+    guard conversation.groupID != nil, let state = groupState(conversation.id) else { return conversation }
+    var conversation = conversation
+    conversation.lastKnownState = state
+    return conversation
+  }
+
+  func helpers(of id: UUID) -> [Conversation] {
+    conversations.filter { $0.groupID == id && $0.isGroupHelper }
   }
 
   func conversations(matching query: String) -> [Conversation] {
@@ -180,15 +192,18 @@ final class ConversationStore: ObservableObject {
   func trashConversation(id: UUID) {
     guard let conversation = conversations.first(where: { $0.id == id }) else { return }
     flushPendingSaves()
-    conversations.removeAll { $0.id == id }
-    forgetTranscript(id)
-    damagedConversationIDs.remove(id)
+    let helpers = helpers(of: id)
+    for gone in [conversation] + helpers {
+      conversations.removeAll { $0.id == gone.id }
+      forgetTranscript(gone.id)
+      damagedConversationIDs.remove(gone.id)
+    }
     if selectedConversationID == id {
       selectedConversationID = orderedConversations.first?.id
     }
     let title = conversation.title.trimmingCharacters(in: .whitespacesAndNewlines)
     persistence.trashConversations(
-      [conversation],
+      [conversation] + helpers,
       named: String(localized: "Boltty Chat – \(title.isEmpty ? String(localized: "Untitled") : String(title.prefix(60)))")
     )
     saveIndexNow()
@@ -215,6 +230,15 @@ final class ConversationStore: ObservableObject {
 
   func setAutomation(_ automationID: UUID?, for id: UUID) {
     updateWithoutTouching(id) { $0.automationID = automationID }
+    saveIndexNow()
+  }
+
+  func storedGroups() -> [GroupChat] { persistence.loadGroups() }
+
+  func saveGroups(_ groups: [GroupChat]) { persistence.saveGroups(groups) }
+
+  func setGroup(_ group: UUID, for id: UUID) {
+    updateWithoutTouching(id) { $0.groupID = group }
     saveIndexNow()
   }
 
@@ -246,7 +270,7 @@ final class ConversationStore: ObservableObject {
   }
 
   func chats(untouchedSince cutoff: Date) -> [Conversation] {
-    conversations.filter {
+    orderedConversations.filter {
       $0.updatedAt < cutoff && $0.pinnedAt == nil && !$0.lastKnownState.blocksSending
         && $0.id != selectedConversationID
     }
@@ -258,14 +282,15 @@ final class ConversationStore: ObservableObject {
     let old = chats(untouchedSince: cutoff)
     guard !old.isEmpty else { return 0 }
     flushPendingSaves()
-    let ids = Set(old.map(\.id))
+    let gone = old + old.flatMap { helpers(of: $0.id) }
+    let ids = Set(gone.map(\.id))
     conversations.removeAll { ids.contains($0.id) }
     for id in ids {
       forgetTranscript(id)
       damagedConversationIDs.remove(id)
     }
     if let selected = selectedConversationID, ids.contains(selected) { selectedConversationID = nil }
-    persistence.trashConversations(old, named: String(localized: "Boltty History, older chats"))
+    persistence.trashConversations(gone, named: String(localized: "Boltty History, older chats"))
     saveIndexNow()
     return old.count
   }
@@ -889,6 +914,8 @@ final class ConversationStore: ObservableObject {
   func letColdTranscriptsGo() {
     coldTranscripts.removeAll()
   }
+
+  func touchGroup(_ id: UUID) { touch(id) }
 
   private func touch(_ id: UUID) {
     updateWithoutTouching(id) { $0.updatedAt = clock() }

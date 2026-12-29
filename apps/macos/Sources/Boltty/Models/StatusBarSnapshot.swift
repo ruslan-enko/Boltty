@@ -18,7 +18,7 @@ struct StatusBarSnapshot: Equatable, Sendable {
 struct BolttyAISessionItem: Equatable, Identifiable, Sendable {
   let id: UUID
   let title: String
-  let subtitle: String
+  var subtitle: String
   let agent: AgentId
   let isCurrent: Bool
   var updatedAt: Date
@@ -33,7 +33,11 @@ struct BolttyAISessionItem: Equatable, Identifiable, Sendable {
   var pinnedAt: Date? = nil
   var workingDirectory: String? = nil
   var progress = ChatProgress()
+  var members: [GroupRoom.Member] = []
 
+  var isGroup: Bool { members.count > 1 }
+  var isLive: Bool { state == .running || state == .blocked }
+  var isOnCard: Bool { isLive || isNews }
   var isNews: Bool { hasUnread || stands }
 }
 

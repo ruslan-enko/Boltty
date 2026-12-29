@@ -218,7 +218,9 @@ enum OpenCodeMapper {
   /// `session.tool.called` carries no tool name since 2.4; its input still tells a shell call.
   static func toolName(_ name: String?, input: JSONValue?) -> String? {
     if let name, !name.isEmpty { return name }
-    return input?["command"]?.stringValue != nil ? "shell" : nil
+    if input?["command"]?.stringValue != nil { return "shell" }
+    let isFile = (input?["path"] ?? input?["filePath"])?.stringValue != nil
+    return isFile && input?["content"]?.stringValue != nil ? "write" : nil
   }
 
   static func kind(forTool name: String?) -> AgentActivity.Kind? {

@@ -244,7 +244,7 @@ final class BolttyAISessionRowView: NSView {
     }
     let old = face.ring
     let ring = ChatRing.of(newItem)
-    face.show(ring, agent: newItem.agent)
+    face.show(ring, agent: newItem.agent, group: newItem.members)
     if old?.tone != ring?.tone, window != nil { MotionPreferences.crossfade(stateLabel, over: Motion.standard) }
     titleLabel.font = titleFont
     syncState()

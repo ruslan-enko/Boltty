@@ -499,6 +499,69 @@ struct Scene {
       stage.press(#selector(NSResponder.moveUp(_:)))
       _ = stage.controller.showActions(for: chat.0)
     },
+    Scene(name: "group-add", summary: "⌘K › Add Agent: who is in the chat and who can join") { stage in
+      let chat = stage.chat(state: .finished, reply: SceneText.answer, done: true)
+      stage.conversations.members = GroupMembers(with: [.codex], addable: [.opencode, .grok, .antigravity])
+      stage.open(chat)
+      let menu = try XCTUnwrap(stage.controller.sessionMenu(for: chat.0, inChat: true))
+      let add = try XCTUnwrap(MenuActions.actions(from: menu, section: "", icon: { _ in .agent })
+        .first { $0.title == ForkInMenu.membersTitle })
+      stage.view.showActionPalette(try XCTUnwrap(add.page)(), placeholder: ForkInMenu.membersTitle)
+    },
+    Scene(name: "group-new", summary: "a new group: its faces, one left out, an empty composer") { stage in
+      SceneGroup.open(in: stage, .new)
+    },
+    Scene(name: "group-work", summary: "a group: one done, two at work, each with its own task") { stage in
+      SceneGroup.open(in: stage, .work)
+    },
+    Scene(name: "group-at", summary: "@ in a group: its members first in the list") { stage in
+      SceneGroup.open(in: stage, .done)
+      stage.view.beginMention()
+      try await Task.sleep(for: .seconds(0.5))
+    },
+    Scene(name: "group-tasks", summary: "two tasks in one message, a line for each agent") { stage in
+      SceneGroup.open(in: stage, .done)
+      stage.view.speak(to: .claude)
+      stage.view.field.insertText("Fix the header on a phone", replacementRange: stage.view.field.selectedRange())
+      stage.view.speak(to: .antigravity)
+      stage.view.field.insertText("Draw a new logo", replacementRange: stage.view.field.selectedRange())
+      try await Task.sleep(for: .seconds(1.2))
+    },
+    Scene(name: "group-asks", summary: "a group with one agent asking for permission while another works") { stage in
+      SceneGroup.open(in: stage, .asks)
+    },
+    Scene(name: "group-failed", summary: "a group with one task broken") { stage in
+      SceneGroup.open(in: stage, .failed)
+    },
+    Scene(name: "group-done", summary: "a group at rest from its start: each task with its answer") { stage in
+      SceneGroup.open(in: stage, .done)
+      try await Task.sleep(for: .seconds(0.4))
+      let scroll = stage.view.previewCardForTesting.transcriptScroll
+      scroll.contentView.scroll(to: NSPoint(x: 0, y: -scroll.contentInsets.top))
+      scroll.reflectScrolledClipView(scroll.contentView)
+      try await Task.sleep(for: .seconds(0.3))
+    },
+    Scene(name: "group-divided", summary: "a request to everyone, divided by the first agent") { stage in
+      SceneGroup.open(in: stage, .divided)
+    },
+    Scene(name: "list-groups", summary: "the list on Groups: two at work, two at rest") { stage in
+      SceneGroup.list(in: stage)
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.chatList.pages.onSelect?(.groups)
+    },
+    Scene(name: "list-groups-active", summary: "Active with those groups among chats") { stage in
+      SceneGroup.list(in: stage)
+      let groups = stage.conversations.rows
+      SceneRings.set(in: stage)
+      stage.conversations.rows = groups + stage.conversations.rows
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.chatList.pages.onSelect?(.active)
+    },
+    Scene(name: "list-groups-empty", summary: "Groups with none yet") { stage in
+      stage.conversations.rows = stage.conversations.rows.filter { !$0.isGroup }
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.chatList.pages.onSelect?(.groups)
+    },
     Scene(name: "chat-check", summary: "another agent checking the turn's work: the card at the chat's end") { stage in
       SceneCheck.open(in: stage, state: .checking)
     },
@@ -1016,18 +1079,161 @@ final class SceneStage {
   func open(
     _ chat: (UUID, [ConversationMessage], AgentReportedState),
     question: AgentQuestion? = nil, canStop: Bool = false, queued: String? = nil,
-    notice: String? = nil, retry: String? = nil,
+    notice: String? = nil, retry: String? = nil, title: String = "Rename the screenshots",
     adjust: (inout BolttyAISessionPreview) -> Void = { _ in }
   ) {
     let (id, messages, state) = chat
     var preview = BolttyAISessionPreview(
-      id: id, title: "Rename the screenshots", agent: .claude, state: state,
+      id: id, title: title, agent: .claude, state: state,
       body: question?.prompt ?? "", question: question, messages: messages, canStop: canStop,
       modelChip: BolttyAIModelChip(name: "Opus", effort: "High", help: ""),
       notice: notice, retryPrompt: retry, queuedPrompt: queued)
     adjust(&preview)
     conversations.previews[id] = preview
     controller.addressConversation(id)
+  }
+}
+
+@MainActor
+enum SceneGroup {
+  enum State { case new, work, asks, failed, done, divided }
+
+  private static let start = Date().addingTimeInterval(-140)
+
+  private static func text(_ text: String, _ id: String) -> ConversationPart {
+    .text(TextPart(id: id + "-text", kind: .text, text: text))
+  }
+
+  private static func edit(_ id: String, _ file: String, _ added: Int, _ removed: Int) -> ConversationPart {
+    var step = AgentActivity(
+      id: id, name: "edit", summary: "Edited", state: .completed, files: ["/tmp/site/" + file],
+      startedAt: start, endedAt: start, kind: .edit)
+    step.diff = FileDiff(lines: "+a\n-b", added: added, removed: removed, hunks: [.init(old: 1, new: 1)])
+    return .activity(step)
+  }
+
+  private static func step(_ id: String, _ kind: AgentActivity.Kind, _ file: String) -> ConversationPart {
+    .activity(AgentActivity(
+      id: id, name: "\(kind)", state: .running, files: ["/tmp/site/" + file], startedAt: Date().addingTimeInterval(-9), kind: kind))
+  }
+
+  private static func asked(_ id: String, _ to: AgentId?, _ words: String, at: TimeInterval) -> ConversationMessage {
+    var message = ConversationMessage(id: id, role: .user, createdAt: start.addingTimeInterval(at), parts: [text(words, id)])
+    message.member = to?.rawValue
+    return message
+  }
+
+  private static func said(_ id: String, _ by: AgentId, at: TimeInterval, for seconds: TimeInterval?, _ parts: [ConversationPart]) -> ConversationMessage {
+    var message = ConversationMessage(
+      id: id, role: .agent, createdAt: start.addingTimeInterval(at),
+      completedAt: seconds.map { start.addingTimeInterval(at + $0) }, parts: parts)
+    message.member = by.rawValue
+    return message
+  }
+
+  static func open(in stage: SceneStage, _ state: State) {
+    let id = UUID()
+    var room = GroupRoom(), messages: [ConversationMessage] = []
+    typealias Member = GroupRoom.Member
+    var title = "Shop Before the Sale", question: AgentQuestion?
+    let answer = "Fixed. Safari dropped the cookie, since it had no `SameSite`, so every page asked to sign in again."
+    switch state {
+    case .new:
+      title = "New Group"
+      room.isNew = true
+      room.members = [
+        Member(agent: .claude), Member(agent: .codex), Member(agent: .antigravity),
+        Member(agent: .opencode, mood: .asleep, isIn: false),
+      ]
+    case .divided:
+      messages = [
+        asked("u1", nil, "Redo the landing page: new words, new pictures, and make it work on a phone", at: 0),
+        said("a1", .claude, at: 3, for: 9, [text("Codex takes the layout. Antigravity draws the pictures.", "a1")]),
+      ]
+      room.turns = ["u1": .init(agent: .claude, state: .works, doing: "Waiting for the others")]
+      room.members = [
+        Member(agent: .claude), Member(agent: .codex, mood: .atWork, line: "Editing index.css"),
+        Member(agent: .antigravity, mood: .atWork, line: "Drawing the second picture"),
+      ]
+      room.leadIsFree = false
+    case .work, .asks, .failed, .done:
+      let isOver = state == .done || state == .failed
+      messages = [
+        asked("job-1", .claude, "Fix the login on Safari", at: 0),
+        said("job-1-1", .claude, at: 1, for: 72, [edit("e1", "login.ts", 24, 6), edit("e2", "cookies.ts", 7, 2), text(answer, "a1")]),
+        asked("job-2", .antigravity, "Draw three pictures for the pricing page", at: 0.001),
+        asked("job-3", .opencode, "Write tests for the cart", at: 80),
+      ]
+      if isOver {
+        messages.insert(said("job-2-1", .antigravity, at: 2, for: 95, [text("Three pictures are in `assets/pricing`, each under 90 KB.", "a2")]), at: 3)
+        messages.append(said("job-3-1", .opencode, at: 81, for: 50, [text(state == .failed ? "" : "14 tests, all of them pass.", "a3")]))
+        if state == .failed { messages[messages.count - 1].failure = MessageFailure(name: "Error", message: "The model is overloaded") }
+      } else {
+        messages.insert(said("job-2-1", .antigravity, at: 2, for: nil, [step("s2", .command, "")]), at: 3)
+        messages.append(said("job-3-1", .opencode, at: 81, for: nil, [step("s3", .read, "cart.ts")]))
+      }
+      room.turns = [
+        "job-1": .init(agent: .claude),
+        "job-2": .init(agent: .antigravity, state: isOver ? .over : .works, doing: isOver ? "" : "Drawing the second picture"),
+        "job-3": .init(agent: .opencode, state: state == .failed ? .broke : isOver ? .over : .works, doing: isOver ? "" : "Reading cart.ts"),
+      ]
+      room.members = isOver ? [Member(agent: .claude), Member(agent: .antigravity), Member(agent: .opencode)] : [
+        Member(agent: .claude, mood: .done, line: "Done"),
+        Member(agent: .antigravity, mood: .atWork, line: "Drawing the second picture"),
+        Member(agent: .opencode, mood: .atWork, line: "Reading cart.ts"),
+      ]
+      if state == .failed {
+        room.members[2] = Member(agent: .opencode, mood: .failed, line: "Failed")
+        room.failing = .opencode
+      }
+      if state == .asks {
+        room.members[1] = Member(agent: .antigravity, mood: .asks, line: "Asks you", ask: .approval)
+        for (id, turn) in room.turns where turn.agent == .antigravity { room.turns[id]?.doing = "Asks you" }
+        question = AgentQuestion(
+          kind: .permission, requestID: "ask", header: "Permission", prompt: "Run this command?",
+          detail: "npm install --save-dev playwright", options: [
+            .init(label: "Allow Once", detail: nil, value: "once"), .init(label: "Always Allow", detail: nil, value: "always"),
+            .init(label: "Deny", detail: nil, value: "reject"),
+          ], allowsMultiple: false, allowsCustom: false)
+      }
+    }
+    stage.conversations.conversationsByID[id] = Conversation(
+      id: id, providerID: AgentId.claude.rawValue, title: title, workingDirectory: "/tmp/site")
+    let isBusy = state == .work || state == .divided
+    stage.open(
+      (id, messages, isBusy ? .running : question != nil ? .blocked : state == .failed ? .failed : .finished),
+      question: question, canStop: isBusy, notice: state == .failed ? "The model is overloaded" : nil,
+      retry: state == .failed ? "@OpenCode Write tests for the cart" : nil, title: title
+    ) { preview in
+      preview.folder = "/tmp/site"
+      preview.modelChip = nil
+      preview.group = room
+    }
+  }
+
+  static func list(in stage: SceneStage) {
+    typealias Member = GroupRoom.Member
+    func row(_ title: String, _ state: AgentReportedState?, _ said: String, _ members: [Member], ago: TimeInterval) -> BolttyAISessionItem {
+      var item = BolttyAISessionItem(
+        id: UUID(), title: title, subtitle: said, agent: members[0].agent, isCurrent: false,
+        updatedAt: Date().addingTimeInterval(-ago), state: state)
+      item.progress = ChatProgress(startedAt: state == .running ? Date().addingTimeInterval(-ago) : nil)
+      return item.gathering(members)
+    }
+    stage.conversations.rows = [
+      row("Shop Before the Sale", .running, "", [
+        Member(agent: .claude, mood: .done), Member(agent: .antigravity, mood: .atWork, line: "Drawing the second picture"),
+        Member(agent: .opencode, mood: .atWork, line: "Reading cart.ts"),
+      ], ago: 68),
+      row("Move the Shop to Stripe", .blocked, "", [
+        Member(agent: .codex, mood: .asks, ask: .answer), Member(agent: .grok, mood: .atWork, line: "Editing pay.ts"),
+        Member(agent: .claude, mood: .asleep),
+      ], ago: 520),
+      row("Lisbon in April", .finished, "Nine days, two hotels, and the trains", [
+        Member(agent: .claude), Member(agent: .grok), Member(agent: .opencode),
+      ], ago: 9_000),
+      row("Three Names for the App", .finished, "Boltty, Volt and Spark", [Member(agent: .codex), Member(agent: .antigravity)], ago: 90_000),
+    ]
   }
 }
 
@@ -1565,8 +1771,11 @@ final class SceneShots: XCTestCase {
     window.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
     window.collectionBehavior = [.canJoinAllSpaces, .stationary]
     let sunset = SunsetView(frame: CGRect(origin: .zero, size: screen.frame.size))
-    window.contentView = ProcessInfo.processInfo.environment["BOLTTY_SCENE_GROUND"] == "page"
-      ? Self.page(screen.frame.size) : sunset
+    window.contentView = switch ProcessInfo.processInfo.environment["BOLTTY_SCENE_GROUND"] {
+    case "page": Self.page(screen.frame.size, isDark: false)
+    case "terminal": Self.page(screen.frame.size, isDark: true)
+    default: sunset
+    }
     window.setFrame(screen.frame, display: true)
     window.orderFrontRegardless()
     sunset.dawn()
@@ -1575,9 +1784,9 @@ final class SceneShots: XCTestCase {
     try await Task.sleep(for: .seconds(1.5))
   }
 
-  private static func page(_ size: CGSize) -> NSView {
+  private static func page(_ size: CGSize, isDark: Bool) -> NSView {
     let view = NSTextView(frame: CGRect(origin: .zero, size: size))
-    view.appearance = NSAppearance(named: .aqua)
+    view.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
     view.font = .systemFont(ofSize: 15)
     view.string = String(repeating: "A white page of black words stands behind the panel, and the chat is read over it. ", count: 400)
     return view

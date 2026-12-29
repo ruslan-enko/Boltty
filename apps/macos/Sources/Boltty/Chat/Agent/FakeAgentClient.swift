@@ -197,7 +197,10 @@ final class FakeAgentClient: AgentClient, @unchecked Sendable {
     }
   }
 
+  var answerDelay: Duration?
+
   func answerQuestion(requestID: String, sessionID: String, answers: [[String]]) async throws {
+    if let answerDelay { try await Task.sleep(for: answerDelay) }
     if let questionError { throw questionError }
     lock.withLock { questionReplies.append((requestID, answers)) }
   }

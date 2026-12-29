@@ -70,6 +70,7 @@ final class ConversationPersistence {
   private var planRefusalsURL: URL { root.appendingPathComponent("plan-refusals.json") }
 
   private var automationsURL: URL { root.appendingPathComponent("automations.json") }
+  private var groupsURL: URL { root.appendingPathComponent("groups.json") }
 
   private func conversationDirectory(_ id: UUID) -> URL {
     root.appendingPathComponent(id.uuidString, isDirectory: true)
@@ -107,6 +108,11 @@ final class ConversationPersistence {
   private struct AutomationsFile: Codable {
     var version: Int
     var automations: [Automation]
+  }
+
+  private struct GroupsFile: Codable {
+    var version: Int
+    var groups: [GroupChat]
   }
 
   private struct TranscriptFile: Codable {
@@ -259,6 +265,19 @@ final class ConversationPersistence {
   func saveAutomations(_ automations: [Automation]) {
     guard isPrimary else { return }
     write(AutomationsFile(version: Self.formatVersion, automations: automations), to: automationsURL)
+  }
+
+  func loadGroups() -> [GroupChat] {
+    guard let data = try? Data(contentsOf: groupsURL),
+          let file = try? decoder.decode(GroupsFile.self, from: data),
+          file.version <= Self.formatVersion
+    else { return [] }
+    return file.groups
+  }
+
+  func saveGroups(_ groups: [GroupChat]) {
+    guard isPrimary else { return }
+    write(GroupsFile(version: Self.formatVersion, groups: groups), to: groupsURL)
   }
 
   func saveTranscript(_ transcript: ConversationTranscript, for id: UUID) {

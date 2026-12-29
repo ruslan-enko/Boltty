@@ -4,6 +4,7 @@ enum HistoryPage: Int, CaseIterable, Sendable {
   case active
   case upNext
   case chats
+  case groups
 
   var title: String {
     switch self {
@@ -16,12 +17,16 @@ enum HistoryPage: Int, CaseIterable, Sendable {
     case .chats:
       String(localized: "history.page.chats", defaultValue: "Chats",
              comment: "The chat list's page of every chat")
+    case .groups:
+      String(localized: "history.page.groups", defaultValue: "Groups",
+             comment: "The chat list's page of chats with several agents in each")
     }
   }
 
-  func stepped(by delta: Int) -> HistoryPage {
-    let index = min(max(rawValue + delta, 0), Self.allCases.count - 1)
-    return HistoryPage(rawValue: index) ?? self
+  static func offered(groups: Bool) -> [HistoryPage] { groups ? allCases : allCases.filter { $0 != .groups } }
+
+  func stepped(by delta: Int, among pages: [HistoryPage] = allCases) -> HistoryPage {
+    pages.firstIndex(of: self).map { pages[min(max($0 + delta, 0), pages.count - 1)] } ?? self
   }
 
   /// The list opens on Active when something waits for the person or finished unread, else on Chats,

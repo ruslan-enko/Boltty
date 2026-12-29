@@ -52,6 +52,7 @@ enum BolttyIcon: String, CaseIterable {
   case region
   case sparkles
   case agent
+  case agents
   case slash
   case film
   case photo
@@ -151,6 +152,7 @@ enum BolttyIcon: String, CaseIterable {
 extension BolttyIcon {
   static func file(_ url: URL, isDirectory: Bool) -> BolttyIcon {
     if isDirectory { return .folder }
+    if TurnChanges.typeScript.contains(url.pathExtension.lowercased()) { return .code }
     guard let type = UTType(filenameExtension: url.pathExtension) else { return .doc }
     if type.conforms(to: .image) { return .photo }
     if type.conforms(to: .audiovisualContent) { return .film }

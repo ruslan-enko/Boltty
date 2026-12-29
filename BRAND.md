@@ -74,6 +74,7 @@ holds, and colours are mixed in Oklab.
 
 On the dark theme a drop of honey in every ground, too little to be seen as a colour: chroma about 0.01,
 hue 75. On the light theme the ground is white and the greys are plain: the same drop there read as yellow.
+The panel's colour is what lies over its glass, which lets a little of the desktop through.
 
 | Ground | Light | Dark |
 |---|---|---|
