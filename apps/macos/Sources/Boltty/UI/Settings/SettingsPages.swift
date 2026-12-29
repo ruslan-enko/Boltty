@@ -506,6 +506,13 @@ private struct AgentSettingsDetail: View {
     Form {
       Section { header }
 
+      let accounts = model.accounts(of: row.agent)
+      if row.enabled, !accounts.isEmpty {
+        AgentAccountsSection(
+          model: model, agent: row.agent, accounts: accounts,
+          isStale: model.usageRow(row.agent)?.isStale == true)
+      }
+
       if row.enabled {
         Section {
           if row.isReady, row.offersModels { modelRows }
@@ -517,7 +524,7 @@ private struct AgentSettingsDetail: View {
         }
       }
 
-      if row.enabled, row.isReady, let usage = model.usageRow(row.agent) {
+      if row.enabled, row.isReady, accounts.isEmpty, let usage = model.usageRow(row.agent) {
         AgentLimitsSection(usage: usage, isReading: model.isRefreshingUsage || model.awaitsUsage(row.agent))
       }
 
@@ -566,7 +573,7 @@ private struct AgentSettingsDetail: View {
         }
       }
       Spacer(minLength: 12)
-      if row.needsLogin, let command = row.agent.signInCommand {
+      if row.needsLogin, model.accounts(of: row.agent).isEmpty, let command = row.agent.signInCommand {
         CopyCommandButton(command: command)
           .bolttyQuietButton()
           .help("Copy “\(command)”")
@@ -696,6 +703,75 @@ private struct SettingsRowPressStyle: ButtonStyle {
   }
 }
 
+private struct AgentAccountsSection: View {
+  @ObservedObject var model: BolttyAISettingsModel
+  let agent: AgentId
+  let accounts: [AgentAccount]
+  let isStale: Bool
+
+  var body: some View {
+    Section {
+      ForEach(accounts) { account in
+        if account.state == .ready {
+          Button { model.choose(account, for: agent) } label: { line(account).contentShape(Rectangle()) }
+            .buttonStyle(SettingsRowPressStyle())
+            .accessibilityAddTraits(account.isChosen ? .isSelected : [])
+            .accessibilityIdentifier("boltty.settings.account.\(account.id)")
+        } else {
+          line(account)
+        }
+      }
+    } header: {
+      SettingsSectionHeader(String(localized: "Account"))
+    } footer: {
+      if case let .failed(why)? = model.accountInstall?.state { SettingsNote(why) }
+    }
+  }
+
+  private func line(_ account: AgentAccount) -> some View {
+    HStack(spacing: 10) {
+      mark(account)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(verbatim: account.name).lineLimit(1)
+        if let detail = account.detail {
+          Text(verbatim: detail)
+            .font(BolttyInterfaceTypography.callout)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+      }
+      Spacer(minLength: 8)
+      switch account.state {
+      case .ready:
+        if let window = account.usage?.pressing { UsageWindowFigures(window: window, isStale: isStale) }
+      case .notInstalled:
+        if let install = model.accountInstall {
+          AgentInstallButton(
+            name: "\(agent.shortDisplayName), \(account.name)", id: account.id, install: install
+          ) { model.installAccount(of: agent) }
+        }
+      case let .signedOut(command):
+        CopyCommandButton(command: command)
+          .bolttyQuietButton()
+          .help("Copy “\(command)”")
+      case .unavailable:
+        EmptyView()
+      }
+    }
+  }
+
+  private func mark(_ account: AgentAccount) -> some View {
+    ZStack {
+      Circle().fill(account.isChosen ? Color(nsColor: BolttyBrand.accent) : Color.primary.opacity(0.14))
+      if account.isChosen { BolttyIconView(icon: .check, size: 14).foregroundStyle(.black) }
+    }
+    .frame(width: 18, height: 18)
+    .opacity(account.isChosen || account.state == .ready ? 1 : 0)
+    .animation(SettingsMotion.quick, value: account.isChosen)
+    .accessibilityHidden(true)
+  }
+}
+
 private struct AgentLimitsSection: View {
   let usage: UsageGlanceRow
   let isReading: Bool
@@ -738,7 +814,7 @@ private struct AgentLimitsSection: View {
   }
 }
 
-private struct UsageWindowLine: View {
+private struct UsageWindowFigures: View {
   let window: AgentUsageWindow
   let isStale: Bool
 
@@ -767,9 +843,6 @@ private struct UsageWindowLine: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      Text(window.title)
-        .lineLimit(1)
-      Spacer(minLength: 8)
       UsageMeter(window: window)
         .frame(width: Self.meter)
         .opacity(isStale ? 0.4 : 1)
@@ -777,20 +850,33 @@ private struct UsageWindowLine: View {
         .fontWeight(.medium)
         .lineLimit(1)
         .frame(width: Self.percent, alignment: .trailing)
-      Text(countdown ?? "")
+      Text(UsageGlanceText.reset(window) ?? "")
         .font(BolttyInterfaceTypography.callout)
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .frame(width: Self.time, alignment: .trailing)
     }
     .monospacedDigit()
+  }
+}
+
+private struct UsageWindowLine: View {
+  let window: AgentUsageWindow
+  let isStale: Bool
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Text(window.title)
+        .lineLimit(1)
+      Spacer(minLength: 8)
+      UsageWindowFigures(window: window, isStale: isStale)
+    }
     .help(UsagePillText.windowDetails(for: AgentUsage(windows: [window])))
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(window.title)
     .accessibilityValue(UsagePillText.windowDetails(for: AgentUsage(windows: [window])))
   }
 
-  private var countdown: String? { UsageGlanceText.reset(window) }
 }
 
 private struct UsageChip: View {

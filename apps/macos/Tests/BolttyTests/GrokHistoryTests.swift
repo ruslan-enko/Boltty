@@ -672,3 +672,79 @@ final class CodexDirectiveTests: XCTestCase {
     XCTAssertEqual(InjectedText.withoutCodexDirectives(text), text)
   }
 }
+
+final class GrokAccountsTests: XCTestCase {
+  private var root: URL!
+  private let cursor = FakeAgentClient()
+  private let xai = FakeAgentClient()
+
+  override func setUp() async throws {
+    root = FileManager.default.temporaryDirectory.appendingPathComponent("grok-accounts-\(UUID().uuidString)")
+    cursor.provider = .grok
+    xai.provider = .grok
+  }
+
+  override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+
+  private func grok(_ defaults: UserDefaults, isUnified: Bool = true) -> GrokAccounts {
+    GrokAccounts(
+      cursor: cursor, xai: xai, defaults: defaults, sessionsRoot: root,
+      commandIsUnified: { isUnified }, update: {})
+  }
+
+  func testAChatStaysWithTheAccountItBeganOn() async throws {
+    let defaults = isolatedDefaults()
+    let grok = grok(defaults)
+    grok.choose(account: GrokAccounts.xai)
+    let session = try await grok.createSession(id: "a", options: AgentSessionOptions(directory: "/tmp"))
+    XCTAssertEqual(xai.createdSessions.count, 1)
+
+    grok.choose(account: GrokAccounts.cursor)
+    try await grok.send(messageID: "m", text: "hi", attachments: [], to: session.id)
+    XCTAssertEqual(xai.sentMessages.map(\.text), ["hi"])
+    XCTAssertTrue(cursor.sentMessages.isEmpty)
+  }
+
+  func testAfterARelaunchTheRecordSaysWhoseChatItIs() throws {
+    try FileManager.default.createDirectory(
+      at: root.appendingPathComponent("%2Ftmp/recorded"), withIntermediateDirectories: true)
+    let grok = grok(isolatedDefaults())
+    XCTAssertEqual(grok.account(of: "recorded"), GrokAccounts.xai)
+    XCTAssertEqual(grok.account(of: "another"), GrokAccounts.cursor)
+  }
+
+  func testTheChoiceIsOfferedOnlyWhereTheCommandSpendsCursorsPlan() async {
+    let defaults = isolatedDefaults()
+    let earlier = await grok(defaults, isUnified: false).accounts()
+    XCTAssertTrue(earlier.isEmpty)
+    xai.availability = .notInstalled
+    let accounts = await grok(defaults).accounts()
+    XCTAssertEqual(accounts.map(\.id), [GrokAccounts.xai, GrokAccounts.cursor])
+    XCTAssertEqual(accounts.map(\.state), [.notInstalled, .ready])
+    XCTAssertEqual(accounts.map(\.isChosen), [false, true])
+  }
+
+  func testTheUnifiedGrokIsToldByItsVersion() {
+    XCTAssertTrue(GrokXAI.isUnified(version: "grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]"))
+    XCTAssertFalse(GrokXAI.isUnified(version: "grok 1.0.122 (d45bc0d81417) [stable]"))
+    XCTAssertFalse(GrokXAI.isUnified(version: nil))
+  }
+
+  func testTheInstallerGetsAHomeOfItsOwnAndNoFolderToLinkInto() {
+    let recipe = AgentInstaller.grokXAIRecipe
+    XCTAssertEqual(recipe?.environment["HOME"], GrokXAI.root.path)
+    XCTAssertEqual(recipe?.environment["PATH"], "/usr/bin:/bin:/usr/sbin:/sbin")
+  }
+
+  func testTheXAIPlanIsNamed() {
+    let usage = AgentUsage.grok(JSONObject([
+      "config": [
+        "creditUsagePercent": 4.0,
+        "currentPeriod": ["start": "2026-12-24T15:27:03.926825+00:00", "end": "2026-12-31T15:27:03.926825+00:00"],
+      ], "subscription_tier": "X Premium",
+    ]))
+    XCTAssertEqual(usage?.plan, "X Premium")
+    XCTAssertEqual(usage?.windows.first?.kind, .weekly)
+    XCTAssertEqual(usage?.windows.first?.usedPercent, 4)
+  }
+}

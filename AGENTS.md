@@ -28,7 +28,7 @@ really offers:
 | **OpenCode** | the user's `opencode serve --service` when running, else a managed `opencode serve`; HTTP for requests, SSE for events |
 | **Claude Code** | one `claude --print` process per conversation, stream-json both ways, the SDK control channel for permissions |
 | **Codex** | one `codex app-server`, JSON-RPC over stdio, threads and turns |
-| **Grok** | one `grok --permission-mode default agent stdio`, ACP JSON-RPC over stdio |
+| **Grok** | one `grok --permission-mode default agent stdio`, ACP JSON-RPC over stdio, for each of its two accounts, xAI and Cursor (`GrokAccounts`) |
 | **Antigravity** | one `agy acp` (ACP JSON-RPC over stdio), a second `agy acp --dangerously-skip-permissions` for Skip Permissions chats |
 
 **Every adapter reads history from the CLI's own record** — Claude Code's
@@ -1910,6 +1910,10 @@ Codex's own is still never offered (*Adapter facts*).
   hiding it from a chat's model menu, was there and was removed: a list of switches to
   find a model in; `boltty.hiddenModelsByProvider` is inert on disk. Never expand every agent on
   the list again. `-boltty.settings.agent claude` opens an agent's page.
+- **An agent with two accounts shows both** (`AgentAccount`, `AgentAccountsSection`; Grok's xAI and Cursor): over the
+  model, a row each with its plan, its meter and a check on the one that takes new chats, in place of Limits. One
+  not installed has Install, one signed out Copy Command. Chats stay with the account they began on. There is no choice
+  where `grok` is 1.x. A row naming the account alone, and segments over the page, were drawn and not chosen.
 - **Installing an agent** (`AgentInstaller`): one not here has Install in place of
   its switch (setup's first step, Settings › Agents). A press downloads the maker's
   own script, the one its site gives for `curl | sh`, over HTTPS and runs it off

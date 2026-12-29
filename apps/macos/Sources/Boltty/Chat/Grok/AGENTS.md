@@ -102,6 +102,16 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   found"): `{status, plan, period, usedPercent, resetsAt}`, `period` null on Free, so
   that window is named by the plan (`AgentUsage.grok`); when `grok usage --json` exits
   non-zero or without JSON (1.x), `ACPClient.usageLimits` falls back to `_x.ai/billing`.
+- **Two accounts, two Groks** (`GrokAccounts`, one `AgentClient` over two `ACPClient`s). `grok` 2.x spends
+  the Cursor account; 1.x, still released (`x.ai/cli/stable`, 1.0.122 on 2026-12-29), the xAI one, where X Premium and
+  SuperGrok count (`_x.ai/billing`: `subscription_tier`). The xAI one lives in `~/.grok-classic` (`GROK_HOME`) with its own
+  login and sessions, since 2.x clears earlier builds out of `~/.grok/downloads`. The maker's installer puts it there
+  with `HOME` set to that folder, and with a bare `PATH`: it links `grok` into any writable `~/.local/bin` or
+  `/usr/local/bin` on it. `grok update` under `GROK_HOME` writes to `$GROK_HOME/bin` and leaves `~/.grok` alone;
+  Boltty runs it daily while that account is chosen, unless the CLI's `auto_update` is off. Chosen by
+  `boltty.grokAccount` (`xai`, absent is Cursor), for new chats: a session belongs to the account
+  whose record holds it. 1.x takes `reasoning_effort`; signed out, it initializes and lists models,
+  and `session/new` says "Authentication required", so signed in is read off `auth.json`.
 - Skills reach only a session: `available_commands_update` after `session/new`
   or a load lists them with `_meta.path` and `scope`, beside the CLI's own
   commands (no `_meta`; `/always-approve` among them). `initialize` names only
@@ -115,3 +125,10 @@ whole app are in the repository's AGENTS.md (*Adapter facts*, *Reading the CLIs'
   `data` (`JSONRPCPeer.Failure.reason`, `detail`) and `RateLimitHit.acp` reads it, so the turn
   fails as a limit and the agent counts as spent; read as a transport error, the chat was a
   plain failure and an `.idle` after it hid even that.
+- **`usedPercent` is not to be believed on Grok 2's Free plan.** Grok 2 spends the Cursor
+  account it signs in to (`grok models`: "logged in with cursor.com"; `auth.json`'s
+  `cursor::session`), not the xAI plan of 1.x. Every turn was refused at 50.5 % in one period and at
+  50.0 % in the next (2.0.25, 2.0.30; `~/.grok/logs/unified.jsonl` has the refusals). So a
+  refusal that says "usage limit" (`RateLimitHit.usesUpPlan`) outweighs the reading:
+  `PlanRefusal` shows the plan's one window as used up until its reset, another plan's name,
+  or a turn that is answered, and is kept in `plan-refusals.json` over a relaunch.

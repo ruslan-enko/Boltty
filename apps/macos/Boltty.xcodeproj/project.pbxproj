@@ -332,8 +332,10 @@
 		AB09CDEC6F6B0ADFA78D270E /* first-run.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 4E731ED39F454F543CCB5F7A /* first-run.mp4 */; };
 		AB1ADFB29FD2528D7BB8AA4A /* AgentInstallerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5DD2964F6DF183C0E423E68 /* AgentInstallerTests.swift */; };
 		AB4A1A5BBB70D625E68F036F /* RateLimitHit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02E56EABFB61E15FC5589CC0 /* RateLimitHit.swift */; };
+		DBF421957C6846A5ABA23F08 /* AgentAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68F52730B6C94ED9BC638EE2 /* AgentAccount.swift */; };
 		ADC006F32B223AD83989AAE5 /* WordArrival.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC0CEF6FB5C8717161AEB77 /* WordArrival.swift */; };
 		AE6924139F699EF1A2E2EFAA /* GrokClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F3DFB4C9F5A768EEF725A2A /* GrokClient.swift */; };
+		825789E1B4C24D298A6AF68E /* GrokAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 994390663DAC4A9BA0B204B4 /* GrokAccounts.swift */; };
 		AF9D8126C7AE26646CF7C3D7 /* ScreenGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A902F2B5BAE583F829483CA /* ScreenGateTests.swift */; };
 		AFD5E0941D3806D8969D935A /* DictationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C707DA5487FD08582E16A8D6 /* DictationEngine.swift */; };
 		B1E737AB2753D9A575BA8AC2 /* PaletteGlassCircle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04F8311C32B93655D0F83F14 /* PaletteGlassCircle.swift */; };
@@ -520,6 +522,7 @@
 		02A58DE1BEE4BF2ECDC9A605 /* agent-a3fb37ac7896a0fe0.meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "agent-a3fb37ac7896a0fe0.meta.json"; sourceTree = "<group>"; };
 		02C0F92311D62750D24F18B5 /* StatusBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarController.swift; sourceTree = "<group>"; };
 		02E56EABFB61E15FC5589CC0 /* RateLimitHit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RateLimitHit.swift; sourceTree = "<group>"; };
+		68F52730B6C94ED9BC638EE2 /* AgentAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAccount.swift; sourceTree = "<group>"; };
 		02EDC45361E3324C37C3A72C /* AutomationsSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationsSettings.swift; sourceTree = "<group>"; };
 		0428A2C9958A073A1D04E949 /* GrokHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokHistoryTests.swift; sourceTree = "<group>"; };
 		04F8311C32B93655D0F83F14 /* PaletteGlassCircle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteGlassCircle.swift; sourceTree = "<group>"; };
@@ -584,6 +587,7 @@
 		1E4DD49E64B920778A551453 /* PaletteGlassHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteGlassHostTests.swift; sourceTree = "<group>"; };
 		1E6570A188056D99CC773FC2 /* ChatWorkspaceCoordinator+Checks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatWorkspaceCoordinator+Checks.swift"; sourceTree = "<group>"; };
 		1F3DFB4C9F5A768EEF725A2A /* GrokClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokClient.swift; sourceTree = "<group>"; };
+		994390663DAC4A9BA0B204B4 /* GrokAccounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokAccounts.swift; sourceTree = "<group>"; };
 		1FC783473CC48062E37C126C /* AgentIconProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentIconProviderTests.swift; sourceTree = "<group>"; };
 		1FF6DC03931ECF758E364B3F /* AgentPaletteViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPaletteViewTests.swift; sourceTree = "<group>"; };
 		200978181FDA086EE4DC3CD9 /* AgentHistoryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHistoryViews.swift; sourceTree = "<group>"; };
@@ -1563,6 +1567,7 @@
 			isa = PBXGroup;
 			children = (
 				1F3DFB4C9F5A768EEF725A2A /* GrokClient.swift */,
+				994390663DAC4A9BA0B204B4 /* GrokAccounts.swift */,
 			);
 			path = Grok;
 			sourceTree = "<group>";
@@ -1609,6 +1614,7 @@
 				557C96A8B7A9E2B182CF79CD /* JSONRPCPeer.swift */,
 				ADFA7855DFFD4B28A7D6ED1D /* OneShotCommand.swift */,
 				02E56EABFB61E15FC5589CC0 /* RateLimitHit.swift */,
+				68F52730B6C94ED9BC638EE2 /* AgentAccount.swift */,
 			);
 			path = Agent;
 			sourceTree = "<group>";
@@ -2168,6 +2174,7 @@
 				824D514240FB10D5C7343404 /* GlobalHotkeyService.swift in Sources */,
 				1C747CE305746503C55676F6 /* GrokChatHistoryTranscript.swift in Sources */,
 				AE6924139F699EF1A2E2EFAA /* GrokClient.swift in Sources */,
+				825789E1B4C24D298A6AF68E /* GrokAccounts.swift in Sources */,
 				BB5C3DA43EFB1322910C7136 /* GrokSessionRecord.swift in Sources */,
 				D1215D8ABEBDF663E72E5035 /* GrokSessionStore.swift in Sources */,
 				834CBCCB626372A470344AFB /* HistoryAutomationRows.swift in Sources */,
@@ -2278,6 +2285,7 @@
 				50F07FA5D1E5F670A522E376 /* PromptDraft.swift in Sources */,
 				0B224491546142805CB32E0F /* PromptTextView.swift in Sources */,
 				AB4A1A5BBB70D625E68F036F /* RateLimitHit.swift in Sources */,
+				DBF421957C6846A5ABA23F08 /* AgentAccount.swift in Sources */,
 				F4CBE8BAB9D5CCDF9BA25191 /* RecentFolders.swift in Sources */,
 				1E97AC4F5435CCE15E97F888 /* RegionAsking.swift in Sources */,
 				F48B7AF13BF6C1392DA41550 /* RegionQuestion.swift in Sources */,

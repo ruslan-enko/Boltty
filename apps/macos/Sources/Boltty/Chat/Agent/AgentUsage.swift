@@ -3,6 +3,7 @@ import Foundation
 struct AgentUsage: Equatable, Sendable {
   var windows: [AgentUsageWindow]
   var notes: [String] = []
+  var plan: String? = nil
 
   var pressing: AgentUsageWindow? {
     windows.max { lhs, rhs in
@@ -152,7 +153,7 @@ extension AgentUsage {
       let used = config.double("creditUsagePercent") ?? 0
       return AgentUsage(windows: [
         AgentUsageWindow(kind: period.kind, usedPercent: Int(used.rounded()), resetsAt: period.end)
-      ])
+      ], plan: result.string("subscription_tier"))
     }
     guard result.string("status") == "ok", let used = result.double("usedPercent") else { return nil }
     let resetsAt = result.string("resetsAt").flatMap(ISO8601Stamp.date(from:))
@@ -164,7 +165,9 @@ extension AgentUsage {
     } else {
       return nil
     }
-    return AgentUsage(windows: [AgentUsageWindow(kind: kind, usedPercent: Int(used.rounded()), resetsAt: resetsAt)])
+    return AgentUsage(
+      windows: [AgentUsageWindow(kind: kind, usedPercent: Int(used.rounded()), resetsAt: resetsAt)],
+      plan: result.string("plan"))
   }
 }
 

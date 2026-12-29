@@ -206,7 +206,10 @@ final class AgentContextTests: XCTestCase {
     let grok = JSONRPCPeer.Failure(
       code: -32003, message: "Rate limited", reason: "rate_limited_changeable",
       detail: "You've hit your usage limit: Premium gives you more Agent usage, plus Grok Bot, Grok, and X.")
-    XCTAssertNotNil(RateLimitHit.acp(grok))
+    XCTAssertEqual(RateLimitHit.acp(grok)?.usesUpPlan, true)
+    XCTAssertEqual(
+      RateLimitHit.acp(JSONRPCPeer.Failure(code: -32003, message: "Rate limited", reason: "rate_limited")),
+      RateLimitHit(), "too many requests is not a spent plan")
     XCTAssertNil(RateLimitHit.acp(JSONRPCPeer.Failure(code: -32603, message: "Internal error")))
   }
 
@@ -450,6 +453,59 @@ final class AgentUsageEngineTests: XCTestCase {
 
     await engine.compact(conversationID: conversation)
     XCTAssertEqual(client.compacted, [remote])
+  }
+
+  func testARefusedPlanIsSpentWhateverTheCLIStillReports() async throws {
+    let root = URL(fileURLWithPath: NSTemporaryDirectory())
+      .appendingPathComponent("boltty-usage-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ConversationStore(persistence: ConversationPersistence(root: root))
+    let client = FakeAgentClient()
+    client.provider = .grok
+    client.capabilities.insert(.usageLimits)
+    let reset = Date().addingTimeInterval(27 * 86_400)
+    client.usage = AgentUsage(windows: [
+      AgentUsageWindow(kind: .named("Free", order: 3), usedPercent: 50, resetsAt: reset)
+    ])
+    let engine = ConversationEngine(store: store, client: client)
+    await engine.refreshAvailability()
+    await engine.refreshUsage(force: true)
+    XCTAssertFalse(engine.routing.isSpent("grok"))
+
+    let conversation = store.createConversation(workingDirectory: NSHomeDirectory(), providerID: "grok").id
+    await engine.send(text: "hi", in: conversation)
+    let remote = try XCTUnwrap(store.conversation(id: conversation)?.remoteSessionID)
+    client.emit(.messageUpdated(sessionID: remote, message: ConversationMessage(id: "a", role: .agent, createdAt: Date())))
+    client.emit(.sessionFailed(sessionID: remote, failure: MessageFailure(
+      name: "rate_limited_changeable", message: "limit", rateLimit: RateLimitHit(usesUpPlan: true))))
+    client.emit(.executionStateChanged(sessionID: remote, state: .rateLimited))
+    for _ in 0..<100 where store.conversation(id: conversation)?.lastKnownState != .rateLimited {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    await engine.refreshUsage(force: true)
+    XCTAssertEqual(engine.usageByProvider["grok"]?.pressing?.leftPercent, 0)
+    XCTAssertTrue(engine.routing.isSpent("grok"))
+    XCTAssertEqual(store.transcripts[conversation]?.messages.last?.failure?.rateLimit?.resetsAt, reset)
+
+    client.emit(.messageUpdated(sessionID: remote, message: ConversationMessage(
+      id: "b", role: .agent, createdAt: Date(), completedAt: Date(),
+      parts: [.text(TextPart(id: "t", kind: .text, text: "Done"))])))
+    client.emit(.executionStateChanged(sessionID: remote, state: .idle))
+    for _ in 0..<100 where engine.usageByProvider["grok"]?.pressing?.usedPercent != 50 {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(engine.usageByProvider["grok"]?.pressing?.usedPercent, 50, "an answer says the plan is back")
+  }
+
+  func testARefusalHoldsForItsPlanAndPeriodOnly() throws {
+    let now = Date(), reset = now.addingTimeInterval(27 * 86_400)
+    func usage(_ plan: String, _ resetsAt: Date) -> AgentUsage {
+      AgentUsage(windows: [AgentUsageWindow(kind: .named(plan, order: 3), usedPercent: 50, resetsAt: resetsAt)])
+    }
+    let refusal = try XCTUnwrap(PlanRefusal(at: now).applied(to: usage("Free", reset), now: now)).refusal
+    XCTAssertEqual(refusal.applied(to: usage("Free", reset), now: now)?.usage.pressing?.usedPercent, 100)
+    XCTAssertNil(refusal.applied(to: usage("Premium", reset), now: now))
+    XCTAssertNil(refusal.applied(to: usage("Free", reset.addingTimeInterval(30 * 86_400)), now: now))
   }
 }
 

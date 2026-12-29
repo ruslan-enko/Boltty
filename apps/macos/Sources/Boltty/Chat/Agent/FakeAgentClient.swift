@@ -22,6 +22,7 @@ final class FakeAgentClient: AgentClient, @unchecked Sendable {
   ]
 
   func usageLimits() async -> AgentUsage? { usage }
+  func accounts() async -> [AgentAccount] { listedAccounts }
   func contextUsage(sessionID: String) async -> AgentContextUsage? { context }
   func compact(sessionID: String) async throws {
     lock.withLock { compacted.append(sessionID) }
@@ -62,6 +63,7 @@ final class FakeAgentClient: AgentClient, @unchecked Sendable {
     )
   ]
   var usage: AgentUsage?
+  var listedAccounts: [AgentAccount] = []
   var context: AgentContextUsage?
   @Locked private(set) var compacted: [String] = []
   @Locked private(set) var steered: [(id: String, text: String, sessionID: String)] = []

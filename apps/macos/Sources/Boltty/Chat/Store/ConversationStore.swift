@@ -205,6 +205,10 @@ final class ConversationStore: ObservableObject {
     persistence.saveSentRequests(sentRequests)
   }
 
+  func storedPlanRefusals() -> [String: PlanRefusal] { persistence.loadPlanRefusals() }
+
+  func savePlanRefusals(_ refusals: [String: PlanRefusal]) { persistence.savePlanRefusals(refusals) }
+
   func storedAutomations() -> [Automation] { persistence.loadAutomations() }
 
   func saveAutomations(_ automations: [Automation]) { persistence.saveAutomations(automations) }
