@@ -517,6 +517,8 @@ private struct AgentSettingsDetail: View {
         Section {
           if row.isReady, row.offersModels { modelRows }
           if row.isReady, !row.permissionModes.isEmpty { permissions }
+        } header: {
+          if row.isReady, !accounts.isEmpty { SettingsSectionHeader(String(localized: "New Chats")) }
         } footer: {
           if row.isReady, let mode = row.permissionMode, mode != row.permissionModes.first {
             SettingsNote(mode.summary)
@@ -716,7 +718,7 @@ private struct AgentAccountsSection: View {
           Button { model.choose(account, for: agent) } label: { line(account).contentShape(Rectangle()) }
             .buttonStyle(SettingsRowPressStyle())
             .accessibilityAddTraits(account.isChosen ? .isSelected : [])
-            .accessibilityIdentifier("boltty.settings.account.\(account.id)")
+            .accessibilityIdentifier("boltty.settings.account.\(account.id.rawValue)")
         } else {
           line(account)
         }
@@ -724,7 +726,9 @@ private struct AgentAccountsSection: View {
     } header: {
       SettingsSectionHeader(String(localized: "Account"))
     } footer: {
-      if case let .failed(why)? = model.accountInstall?.state { SettingsNote(why) }
+      ForEach(accounts) { account in
+        if let why = model.install(of: account)?.failure { SettingsNote(why) }
+      }
     }
   }
 
@@ -743,12 +747,17 @@ private struct AgentAccountsSection: View {
       Spacer(minLength: 8)
       switch account.state {
       case .ready:
-        if let window = account.usage?.pressing { UsageWindowFigures(window: window, isStale: isStale) }
+        if let window = account.usage?.pressing {
+          UsageWindowFigures(window: window, isStale: isStale)
+            .help(UsagePillText.windowDetails(for: AgentUsage(windows: [window])))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(UsagePillText.windowDetails(for: AgentUsage(windows: [window])))
+        }
       case .notInstalled:
-        if let install = model.accountInstall {
+        if let install = model.install(of: account) {
           AgentInstallButton(
-            name: "\(agent.shortDisplayName), \(account.name)", id: account.id, install: install
-          ) { model.installAccount(of: agent) }
+            name: "\(agent.shortDisplayName), \(account.name)", id: account.id.rawValue, install: install
+          ) { model.install(account, of: agent) }
         }
       case let .signedOut(command):
         CopyCommandButton(command: command)

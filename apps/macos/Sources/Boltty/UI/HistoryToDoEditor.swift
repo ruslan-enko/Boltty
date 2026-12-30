@@ -8,7 +8,7 @@ final class HistoryToDoEditor: NSView {
 
   static let placeholder = String(localized: "todo.new", defaultValue: "New To-Do", comment: "The + under the to-do list, and what its empty line says")
   static let saveTitle = String(localized: "todo.save", defaultValue: "Save", comment: "The hint after the words of a to-do being changed, where Return keeps them")
-  static let nowTitle = String(localized: "todo.now", defaultValue: "Start Now", comment: "When a new to-do is done: an agent starts at once")
+  private static let editing = String(localized: "todo.editing", defaultValue: "Edit To-Do", comment: "VoiceOver: the line where a to-do's words are changed")
   static let laterTitle = String(localized: "todo.later", defaultValue: "Later", comment: "When a new to-do is done: it waits until the person presses Start")
   static let timeTitle = String(localized: "todo.time", defaultValue: "At a Time…", comment: "When a new to-do is done: opens a menu with one day and time, or a repeating schedule")
   private static let mostLines: CGFloat = 5
@@ -56,7 +56,7 @@ final class HistoryToDoEditor: NSView {
     }
     text.onMouseDown = { [weak self] in self?.lit = nil }
     text.setAccessibilityIdentifier("boltty.ask.todo.text")
-    text.setAccessibilityLabel(Self.placeholder)
+    text.setAccessibilityLabel(draft.id == nil ? Self.placeholder : Self.editing)
     addSubview(scroll)
     for choice in Self.chipOrder {
       guard let chip = chips[choice] else { continue }
@@ -128,7 +128,7 @@ final class HistoryToDoEditor: NSView {
 
   private func look(of choice: Choice) -> (title: String, icon: BolttyIcon?, isChosen: Bool) {
     switch choice {
-    case .now: (Self.nowTitle, nil, draft.when == .now)
+    case .now: (AutomationWords.start, nil, draft.when == .now)
     case .later: (Self.laterTitle, nil, draft.when == .later)
     case .scheduled:
       if let schedule = draft.when.schedule {

@@ -152,6 +152,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         let deleting = self?.pendingDeletion?.id
         return (self?.conversations?.automationRows(now: Date()) ?? []).filter { $0.id != deleting }
       },
+      toDos: { [weak self] in
+        let deleting = self?.pendingDeletion?.id
+        return (self?.conversations?.toDos ?? []).filter { $0.id != deleting }
+      },
       draft: { [weak self] in self?.toDoDraft($0) },
       planned: { [weak self] in self?.panelView.plannedAgent },
       returns: { [weak self] in self?.conversations?.toDoReturns($0, now: Date()) },
@@ -203,7 +207,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
               ?? conversations.plannedProviderID(),
             let agent = AgentId(rawValue: providerID)
       else { return nil }
-      let commands = await conversations.commands(providerID: providerID, folder: folder)
+      let commands = await conversations.commands(
+        providerID: providerID, chat: panelView.addressedSessionID, folder: folder)
       return commands.isEmpty ? nil : (agent, commands)
     }
     panelView.onChatAction = { [weak self] in self?.perform($0) }
@@ -1060,11 +1065,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
   private func showSessionMenu(for id: UUID, with event: NSEvent, from row: NSView) {
     guard let menu = sessionMenu(for: id) else { return }
-    PaletteHelpPresenter.shared.dismiss()
-    suppressResignHideWorkItem?.cancel()
-    suppressResignHide = true
-    panelView.showSessionMenu(menu, with: event, for: row)
-    suppressResignHide = false
+    popUp { panelView.showSessionMenu(menu, with: event, for: row) }
   }
 
   static let markUnreadTitle = String(localized: "Mark as Unread")
@@ -1595,20 +1596,12 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
 
   private func showWorkingDirectoryMenu() {
     guard let menu = workingDirectoryMenu() else { return }
-    PaletteHelpPresenter.shared.dismiss()
-    suppressResignHideWorkItem?.cancel()
-    suppressResignHide = true
-    panelView.showWorkingDirectoryMenu(menu)
-    suppressResignHide = false
+    popUp { panelView.showWorkingDirectoryMenu(menu) }
   }
 
   private func showBranchMenu() {
     guard let menu = branchMenu() else { return }
-    PaletteHelpPresenter.shared.dismiss()
-    suppressResignHideWorkItem?.cancel()
-    suppressResignHide = true
-    panelView.showBranchMenu(menu)
-    suppressResignHide = false
+    popUp { panelView.showBranchMenu(menu) }
   }
 
   private func showModelMenu() {
@@ -1623,19 +1616,11 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     }
     guard let menu = modelMenu() else { return }
     conversations?.refreshModelsIfStale()
-    PaletteHelpPresenter.shared.dismiss()
-    suppressResignHideWorkItem?.cancel()
-    suppressResignHide = true
-    panelView.showModelMenu(menu)
-    suppressResignHide = false
+    popUp { panelView.showModelMenu(menu) }
   }
 
   private func show(_ menu: NSMenu, under source: NSView) {
-    PaletteHelpPresenter.shared.dismiss()
-    suppressResignHideWorkItem?.cancel()
-    suppressResignHide = true
-    panelView.showMenu(menu, under: source)
-    suppressResignHide = false
+    popUp { panelView.showMenu(menu, under: source) }
   }
 
   func modelMenu(nestsModels: Bool = true) -> NSMenu? {
@@ -1747,7 +1732,8 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       ?? conversations.plannedProviderID()
     let agent = providerID.flatMap(AgentId.init(rawValue:))
     panelView.setUsage(
-      providerID.flatMap(conversations.usage(providerID:)), agent: agent,
+      panelView.addressedSessionID.map(conversations.usage(for:)) ?? providerID.flatMap(conversations.usage(providerID:)),
+      agent: agent,
       awaiting: providerID.map(conversations.awaitsUsage(providerID:)) ?? false)
   }
 
@@ -2069,6 +2055,16 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     syncSessionsToPanel()
   }
 
+  private func chooseFolder(toDo id: UUID) {
+    guard let conversations, let folder = pickFolder(from: conversations.defaultWorkingDirectory()) else { return }
+    conversations.move(toDo: id, to: folder, now: Date())
+    syncSessionsToPanel()
+  }
+
+  private func pickFolder(from current: String) -> String? {
+    (directoryPicker ?? { self.runOpenPanel(startingAt: $0) })(current)
+  }
+
   private func save(_ draft: ToDoDraft) {
     guard let page = conversations?.save(draft, now: Date()) else { return NSSound.beep() }
     panelView.chatList.endWriting(isSaved: true)
@@ -2098,13 +2094,13 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         recent: RecentFolders.offered(recent: conversations.recentWorkingDirectories(), current: current, home: home),
         choose: { [weak editor] in editor?.choose(folder: $0) },
         openFolder: { [weak self, weak editor] in
-          guard let self, let chosen = (directoryPicker ?? { self.runOpenPanel(startingAt: $0) })(current) else { return }
+          guard let self, let chosen = pickFolder(from: current) else { return }
           editor?.choose(folder: chosen)
           editor?.focus()
         })
     }
     let before = editor.draft.when
-    popUp { panelView.showMenu(menu, under: source) }
+    show(menu, under: source)
     // The chosen item's action can come after the menu has closed.
     DispatchQueue.main.async { [weak editor] in
       if let editor, editor.window != nil, editor.draft.when != before { editor.save() }
@@ -2377,6 +2373,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     case .resume(let id): setPaused(false, toDo: id)
     case let .toDoMenu(id, event, row):
       if let menu = toDoMenu(for: id) { popUp { panelView.showSessionMenu(menu, with: event, for: row) } }
+    case .chooseFolder(let id): chooseFolder(toDo: id)
     case .save(let draft): save(draft)
     case let .editorMenu(choice, editor, source): showEditorMenu(choice, for: editor, under: source)
     case .closed: conversations?.letTickedGo()

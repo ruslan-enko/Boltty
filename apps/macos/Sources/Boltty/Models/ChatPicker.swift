@@ -14,6 +14,7 @@ struct ChatPicker {
   private(set) var isFirstChoice = true
   private(set) var automations: [AutomationListRow] = []
   private(set) var suggestions: [String] = []
+  private(set) var hasToDos = false
   private(set) var tickedToDos: Set<UUID> = []
   private var tickedChats: [UUID: NowFeed.Urgency] = [:]
   private(set) var folderOrder: AgentHistory.FolderOrder = .mostChats
@@ -101,13 +102,14 @@ struct ChatPicker {
     if isOpen { refresh(keepingSelection: true) }
   }
 
-  mutating func setAutomations(_ next: [AutomationListRow], suggestions offered: [String]) {
+  mutating func setAutomations(_ next: [AutomationListRow], suggestions offered: [String], hasToDos: Bool = false) {
     let order = isOpen ? heldAutomations ?? [] : []
     let place = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
     automations = next.enumerated()
       .sorted { a, b in (place[a.element.id] ?? -1, a.offset) < (place[b.element.id] ?? -1, b.offset) }
       .map(\.element)
     suggestions = offered
+    self.hasToDos = hasToDos
     heldAutomations = isOpen ? automations.map(\.id) : nil
     if isOpen, query == nil, page == .upNext, !(selectedStop.map(stops.contains) ?? false) {
       selectedStop = stops.first

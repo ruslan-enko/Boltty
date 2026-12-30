@@ -16,6 +16,7 @@ struct ToDoDraft: Equatable {
   var folder: String
   var when: When
 
+  var isSuggested: Bool { id == nil && !name.isEmpty }
   var isEmpty: Bool { words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 

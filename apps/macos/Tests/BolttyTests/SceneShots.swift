@@ -172,6 +172,11 @@ struct Scene {
       SceneToDos.write("Check our dependencies for updates and open a pull request with the ones that are safe to take", in: stage)
       stage.view.chatList.editor?.choose(.at(.daily(hour: 9, minute: 0, weekdays: AutomationSchedule.weekdays)))
     },
+    Scene(name: "list-upnext-waiting", summary: "Up Next: one-time to-dos waiting for a limit and an agent, two whose folder is gone") { stage in
+      SceneRings.set(in: stage)
+      stage.conversations.automations = SceneToDos.waiting
+      SceneToDos.open(.upNext, in: stage)
+    },
     Scene(name: "list-upnext-empty", summary: "Up Next with nothing in it: the ready-made to-dos") { stage in
       stage.conversations.automations = []
       SceneToDos.open(.upNext, in: stage)
@@ -882,10 +887,10 @@ struct Scene {
         size: SettingsWindowController.defaultContentSize, titled: true)
       try await Task.sleep(for: .seconds(2.5))
     },
-    Scene(name: "settings-accounts-install", summary: "Grok's page in Settings before the xAI account's Grok is installed") { stage in
+    Scene(name: "settings-accounts-install", summary: "Grok's page in Settings before the xAI account's Grok is installed, Cursor signed out") { stage in
       var accounts = SceneLimits.grokAccounts
-      (accounts[0].state, accounts[0].usage, accounts[0].isChosen) = (.notInstalled, nil, false)
-      accounts[1].isChosen = true
+      (accounts[0].state, accounts[0].usage, accounts[0].isChosen) = (.notInstalled(GrokXAI.recipe), nil, false)
+      (accounts[1].state, accounts[1].usage, accounts[1].isChosen) = (.signedOut(command: "grok login"), nil, true)
       let model = await SceneLimits.settings(in: stage, agent: .grok, accounts: accounts)
       stage.show(NSHostingView(rootView: BolttyAISettingsView(
         model: model, navigation: SettingsNavigation(defaults: stage.defaults))),
@@ -1591,7 +1596,9 @@ enum SceneToDos {
   }
 
   private static func rows(_ all: [Automation]) -> [AutomationListRow] {
-    AutomationListRow.rows(all, planned: .claude, now: now) { $0.lastRun?.conversationID }
+    AutomationListRow.rows(
+      all, planned: .claude, now: now, comesBack: { _ in now.addingTimeInterval(49 * 60) },
+      latest: { $0.lastRun?.conversationID })
   }
 
   static var repeating: [Automation] {
@@ -1618,6 +1625,15 @@ enum SceneToDos {
       made("Tidy the Downloads folder every single evening before the Mac sleeps", .claude, daily(in: 340), skipped: .missed),
       made("Compare the prices", .antigravity, daily(in: 700), why: .signedOut, paused: .failedTooOften),
       made("Weekly notes", .grok, daily(in: 500), paused: .byPerson),
+    ])
+  }
+
+  static var waiting: [AutomationListRow] {
+    rows([
+      made("Send the September report", .claude, .once(now.addingTimeInterval(-60)), skipped: .agentSpent),
+      made("Prepare the slides", .codex, .once(now.addingTimeInterval(-60)), skipped: .noAgent),
+      made("Rename the screenshots by what they show", .grok, nil, skipped: .folderGone),
+      made("Check the site's links", .grok, daily(in: 90), skipped: .folderGone, paused: .folderGone),
     ])
   }
 }

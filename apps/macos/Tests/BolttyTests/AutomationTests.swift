@@ -154,5 +154,7 @@ extension FakeBolttyAIConversations {
   func save(_ draft: ToDoDraft, now: Date) -> HistoryPage? { .upNext }
   func startToDo(_ id: UUID) -> HistoryPage { .active }
   func setPaused(_ isPaused: Bool, toDo id: UUID) {}
+  func move(toDo id: UUID, to folder: String, now: Date) {}
+  var toDos: [Automation] { [] }
   func deleteToDo(_ id: UUID) {}
 }

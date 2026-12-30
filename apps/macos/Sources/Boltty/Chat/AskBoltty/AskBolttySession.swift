@@ -77,7 +77,7 @@ final class AskBolttySession: ObservableObject {
   static let lookAgainAfter: TimeInterval = 0.7
   static let lookDeadline: TimeInterval = 2
   var findPlace: (@MainActor (FinderSpot) async -> FinderPlace?)?
-  var onSpent: ((String, Date?) -> Void)?
+  var onSpent: ((Conversation, Date?) -> Void)?
 
   typealias HandOverReason = AgentHandOver.Reason
 
@@ -353,7 +353,7 @@ final class AskBolttySession: ObservableObject {
       state: conversation.lastKnownState, failure: failure,
       turn: coordinator.store.transcript(id: conversation.id).messages.dropFirst(baseline),
       readOnly: conversation.readOnly,
-      markSpent: { [weak self] in self?.onSpent?(conversation.providerID, $0) },
+      markSpent: { [weak self] in self?.onSpent?(conversation, $0) },
       next: { [weak self] in self?.fallbacks.first?.providerID })
     let why = decision.verdict.reason
     guard let asked, case .moves = decision else {

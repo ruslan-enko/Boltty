@@ -198,10 +198,7 @@ final class BolttyAISessionRowView: NSView {
     var right = pill.width - H.cardPaddingX
     defer { strike?.lie(on: titleLabel) }
     if let tickBox {
-      let side = HistoryTickBox.frameSide
-      tickBox.frame = NSRect(
-        x: right - HistoryTickBox.side - HistoryTickBox.reach, y: ((pill.height - side) / 2).rounded(), width: side, height: side)
-      right -= HistoryTickBox.side + H.tickGap
+      right = tickBox.place(in: pill, before: right)
     }
     if let retryButton, !retryButton.isHidden {
       let size = retryButton.intrinsicContentSize
@@ -334,7 +331,7 @@ final class BolttyAISessionRowView: NSView {
       tickBox = made
       return made
     }()
-    box.setAccessibilityLabel(HistoryTickBox.name(item.title))
+    box.name(for: item.title)
     box.setTicked(ticked, animated: moves)
     if ticked, strike == nil {
       let line = HistoryStrike()
@@ -360,11 +357,7 @@ final class BolttyAISessionRowView: NSView {
         return true
       })
     }
-    if beside.ticked != nil {
-      actions.append(NSAccessibilityCustomAction(name: HistoryTickBox.name(item.title)) { [weak self] in
-        self?.flipTick() ?? false
-      })
-    }
+    if beside.ticked != nil, let tickBox { actions.append(tickBox.accessibilityAction) }
     return actions.isEmpty ? nil : actions
   }
 

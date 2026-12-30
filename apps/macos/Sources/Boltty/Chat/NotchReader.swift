@@ -29,14 +29,14 @@ final class NotchReader {
   private func facts(of one: NotchChat, in chat: ChatWorkspaceCoordinator) -> NotchFacts {
     var facts = NotchFacts(turn: turn(of: one, in: chat))
     facts.contextLeft = chat.contextUsage(for: one.id)?.leftPercent
-    facts.limitLeft = one.agent.flatMap { chat.usage(providerID: $0.rawValue)?.pressing }?.leftPercent
+    facts.limitLeft = chat.usage(for: one.id)?.pressing?.leftPercent
     switch one.badge {
     case .approval, .answer:
       facts.question = chat.preview(for: one.id)?.question
       facts.askedAt = chat.store.transcripts[one.id]?.openInteraction?.askedAt
     case .limit, .failed:
       facts.failure = chat.preview(for: one.id).flatMap(AgentFailureReport.make).map {
-        NotchFacts.Failure($0, windows: chat.usage(providerID: one.agent?.rawValue ?? "")?.windows ?? [])
+        NotchFacts.Failure($0, windows: chat.usage(for: one.id)?.windows ?? [])
       }
     case .working, .stopped, .done: break
     }

@@ -16,8 +16,14 @@ struct Automation: Codable, Identifiable, Equatable, Sendable {
   var runs: [AutomationRun] = []
   var pausedBecause: AutomationRun.Skip?
   var scheduledAt: Date?
-  var skips: Date?
+  var tickedThrough: Date?
   var tickedAt: Date?
+
+  private enum CodingKeys: String, CodingKey {
+    case id, name, request, providerID, model, reasoningEffort, permissionMode, readOnly, workingDirectory, schedule
+    case createdAt, handledThrough, runs, pausedBecause, scheduledAt, tickedAt
+    case tickedThrough = "skips"
+  }
 
   static let keptRuns = 30
   static let failuresBeforePause = 3
@@ -63,10 +69,40 @@ struct Automation: Codable, Identifiable, Equatable, Sendable {
     return trimmed.isEmpty ? ChatTitle.clean(request) : trimmed
   }
 
+  /// A one-off that could not start still has its time to come.
   mutating func record(_ run: AutomationRun) {
+    if repeats || run.started != nil { handledThrough = max(handledThrough ?? .distantPast, run.due) }
+    if run.skipped != nil, let last = runs.last, last.skipped == run.skipped, last.due == run.due { return }
     runs.append(run)
     if runs.count > Self.keptRuns { runs.removeFirst(runs.count - Self.keptRuns) }
-    handledThrough = max(handledThrough ?? .distantPast, run.due)
+  }
+
+  func isOverdue(at now: Date) -> Bool {
+    guard !repeats, case .run = due(at: now) else { return false }
+    return true
+  }
+
+  var hasRunAsScheduled: Bool {
+    guard let started = lastRun?.started else { return lastRun != nil }
+    return started >= scheduledAt ?? .distantPast
+  }
+
+  var lacksFolder: Bool { pausedBecause == .folderGone || !repeats && runs.last?.skipped == .folderGone }
+
+  mutating func move(to folder: String) {
+    workingDirectory = folder
+    if pausedBecause == .folderGone { pausedBecause = nil }
+    runs.removeAll { $0.skipped == .folderGone }
+  }
+
+  mutating func tickOff(_ isTicked: Bool, now: Date, calendar: Calendar = .current) {
+    guard repeats else { return tickedAt = isTicked ? now : nil }
+    if isTicked {
+      tickedThrough = next(after: now, calendar: calendar)
+    } else {
+      let before = tickedThrough.flatMap { schedule?.last(before: $0, calendar: calendar) }
+      tickedThrough = before.flatMap { $0 > now ? $0 : nil }
+    }
   }
 
   /// What a run came to is kept with it: its chat may be gone, or not read yet.
@@ -80,7 +116,7 @@ struct Automation: Codable, Identifiable, Equatable, Sendable {
     runs[index].stands = stands
   }
 
-  private var handled: Date { max(handledThrough ?? createdAt, skips ?? .distantPast) }
+  private var handled: Date { max(handledThrough ?? createdAt, tickedThrough ?? .distantPast) }
 
   func next(after now: Date, calendar: Calendar = .current) -> Date? {
     guard !isPaused, tickedAt == nil else { return nil }

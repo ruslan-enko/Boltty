@@ -17,6 +17,15 @@ What changed from release to release. The newest is at the top.
 - A paused to-do is as easy to read as any other: only its face is pale.
 - Setup says how large a voice is right beside its circle.
 - Show Agents by the Notch has an icon of its own in the menu, and Settings is a plain grey on the dark theme.
+- A to-do set for a day and time is no longer lost when its agent's limit is used up just then: it says what it
+  waits for and starts once it can.
+- A to-do whose folder is gone says so, with Choose Folder… to go on in another.
+- Keep Chats leaves a finished to-do alone until you tick it off.
+- Unticking a to-do brings its chat back unread, if it was. Ticking off one that repeats again lets one more run go by.
+- Pressing Add on a ready-made to-do keeps the one you were writing for the next +.
+- A Grok chat keeps the models, commands and limit of the account it began on after you choose the other one,
+  and one account's used-up limit no longer holds back the other.
+- Settings says when Grok's Cursor account is signed out, and why an account can't be used.
 
 ## 0.30.0
 

@@ -15,10 +15,12 @@ extension ChatWorkspaceCoordinator {
       newest[automation] = chat
     }
     let waiting = automations.automations.filter { !isOnActive($0) }
-    return AutomationListRow.rows(waiting, planned: routing.next().flatMap(AgentId.init(rawValue:)), now: now) {
-      newest[$0.id]?.id
-    }
+    return AutomationListRow.rows(
+      waiting, planned: routing.next().flatMap(AgentId.init(rawValue:)), now: now,
+      comesBack: { self.routing.comesBack($0.providerID, now: now) }, latest: { newest[$0.id]?.id })
   }
+
+  var toDos: [Automation] { automations.automations }
 
   private func isOnActive(_ automation: Automation) -> Bool {
     guard let chat = automation.lastRun?.conversationID.flatMap({ store.conversation(id: $0) }).map(store.asListed)
@@ -35,6 +37,7 @@ extension ChatWorkspaceCoordinator {
       if isTicked { settled.insert(id) } else { settled.remove(id) }
       return store.objectWillChange.send()
     }
+    let wasUnread = chat.hasUnread
     if isTicked { store.markRead(id) }
     guard let automation = automation(forChat: id), automation.lastRun?.conversationID == id else {
       if !isTicked { store.markUnread(id) }
@@ -44,21 +47,20 @@ extension ChatWorkspaceCoordinator {
       $0.stand(!isTicked, chat: id)
       if !$0.repeats { $0.tickedAt = isTicked ? Date() : nil }
     }
-  }
-
-  func tick(toDo id: UUID, _ isTicked: Bool, now: Date = Date()) {
-    guard !store.isReadOnly, let automation = automations.automation(id: id) else { return }
-    automations.update(id) {
-      if automation.repeats {
-        $0.skips = nil
-        if isTicked { $0.skips = $0.next(after: now) }
-      } else {
-        $0.tickedAt = isTicked ? now : nil
-      }
+    if isTicked {
+      if wasUnread { readByTick.insert(id) }
+    } else if readByTick.remove(id) != nil {
+      store.markUnread(id)
     }
   }
 
+  func tick(toDo id: UUID, _ isTicked: Bool, now: Date = Date()) {
+    guard !store.isReadOnly else { return }
+    automations.update(id) { $0.tickOff(isTicked, now: now) }
+  }
+
   func letTickedGo() {
+    readByTick = []
     guard !store.isReadOnly else { return }
     automations.delete { $0.tickedAt != nil }
   }
@@ -76,11 +78,11 @@ extension ChatWorkspaceCoordinator {
       automations.update(id) {
         if $0.request != words, $0.name == ChatTitle.clean($0.request) { $0.name = "" }
         $0.request = words
-        $0.workingDirectory = draft.folder
         if $0.providerID != draft.agent?.rawValue {
           ($0.providerID, $0.model, $0.reasoningEffort, $0.permissionMode) = (draft.agent?.rawValue, nil, nil, nil)
         }
       }
+      if draft.folder != old.workingDirectory { move(toDo: id, to: draft.folder, now: now) }
       if schedule != old.schedule { automations.reschedule(id, to: schedule, now: now) }
     } else {
       id = automations.add(Automation(
@@ -101,8 +103,18 @@ extension ChatWorkspaceCoordinator {
     guard !store.isReadOnly, let automation = automations.automation(id: id) else { return }
     if isPaused {
       automations.pause(id, because: .byPerson)
-    } else {
+    } else if automation.repeats {
       automations.reschedule(id, to: automation.schedule)
+    } else {
+      automations.update(id) { $0.pausedBecause = nil }
+    }
+  }
+
+  func move(toDo id: UUID, to folder: String, now: Date = Date()) {
+    guard !store.isReadOnly, let automation = automations.automation(id: id) else { return }
+    automations.update(id) { $0.move(to: folder) }
+    if automation.repeats, automation.pausedBecause == .folderGone {
+      automations.reschedule(id, to: automation.schedule, now: now)
     }
   }
 
@@ -112,7 +124,7 @@ extension ChatWorkspaceCoordinator {
   }
 
   func letOneOffsGo(withChats gone: Set<UUID>) {
-    automations.delete { !$0.repeats && $0.lastRun?.conversationID.map(gone.contains) == true }
+    automations.delete { !$0.repeats && $0.hasRunAsScheduled && $0.lastRun?.conversationID.map(gone.contains) == true }
   }
 
   func settle(_ notice: Attention.Notice) -> Bool {

@@ -143,7 +143,7 @@ final class HistoryAutomationRowView: HistoryPressRow {
   }
 
   func flip() {
-    if box.isHidden { act() } else { box.tick() }
+    if box.isHidden { NSSound.beep() } else { box.tick() }
   }
 
   func tick() {
@@ -166,11 +166,12 @@ final class HistoryAutomationRowView: HistoryPressRow {
     figure.show(isTicked ? RowFigure("") : row.figure, animated: animated)
     box.isHidden = row.isPaused
     box.setTicked(isTicked, animated: animated)
-    box.setAccessibilityLabel(HistoryTickBox.name(row.name))
+    box.name(for: row.name)
     button.isHidden = row.press == nil || isTicked
     switch row.press {
     case .start: button.title = AutomationWords.start
     case .resume: button.title = AutomationWords.resume
+    case .chooseFolder: button.title = String(localized: "Choose Folder…")
     case nil: break
     }
     setAccessibilityLabel([row.name, says.stringValue, isTicked ? "" : row.figure.spoken()].filter { !$0.isEmpty }.joined(separator: ", "))
@@ -181,12 +182,7 @@ final class HistoryAutomationRowView: HistoryPressRow {
         return true
       })
     }
-    if !box.isHidden {
-      actions.append(NSAccessibilityCustomAction(name: HistoryTickBox.name(row.name)) { [weak self] in
-        self?.box.tick()
-        return true
-      })
-    }
+    if !box.isHidden { actions.append(box.accessibilityAction) }
     setAccessibilityCustomActions(actions)
     needsLayout = true
   }
@@ -212,12 +208,7 @@ final class HistoryAutomationRowView: HistoryPressRow {
     face.frame = NSRect(
       x: H.ringColumnInset, y: ((size.height - build.height) / 2).rounded(), width: build.width, height: build.height)
     var right = size.width - H.cardPaddingX
-    if !box.isHidden {
-      let side = HistoryTickBox.frameSide
-      box.frame = NSRect(
-        x: right - HistoryTickBox.side - HistoryTickBox.reach, y: ((size.height - side) / 2).rounded(), width: side, height: side)
-      right -= HistoryTickBox.side + H.tickGap
-    }
+    if !box.isHidden { right = box.place(in: size, before: right) }
     if !button.isHidden {
       let wide = button.intrinsicContentSize
       button.frame = NSRect(
@@ -263,7 +254,8 @@ final class HistorySuggestionRowView: HistoryPressRow {
     add.setAccessibilityElement(false)
     [icon, name, says, add].forEach(pill.addSubview)
     setAccessibilityIdentifier("boltty.ask.suggestion.\(suggestion.id)")
-    setAccessibilityLabel("\(Self.addTitle) \(suggestion.name)")
+    setAccessibilityLabel(String(
+      localized: "todo.add.named", defaultValue: "Add \(suggestion.name)", comment: "VoiceOver: a ready-made to-do; a press opens it to be added"))
     setAccessibilityHelp(suggestion.says)
   }
 
@@ -290,14 +282,22 @@ final class HistorySuggestionsPage: NSView, FillsResultsViewport {
   private typealias H = HistoryListMetrics
   let ids: [String]
   let rows: [HistorySuggestionRowView]
-  private let title = historyLabel(
-    String(localized: "todo.empty", defaultValue: "Nothing to do yet",
-           comment: "Title of the Up Next page while there is no to-do, over ready-made ones"),
-    size: AgentPaletteMetrics.typePrimary, weight: .medium)
+  private let title: NSTextField
+
+  var words: String { title.stringValue }
+
+  static func title(hasToDos: Bool) -> String {
+    hasToDos
+      ? String(localized: "todo.empty.next", defaultValue: "Nothing up next",
+               comment: "Title of the empty Up Next page while to-dos stand on Active")
+      : String(localized: "todo.empty", defaultValue: "Nothing to do yet",
+               comment: "Title of the Up Next page while there is no to-do, over ready-made ones")
+  }
 
   override var isFlipped: Bool { true }
 
-  init(_ suggestions: [AutomationSuggestion]) {
+  init(_ suggestions: [AutomationSuggestion], title words: String) {
+    title = historyLabel(words, size: AgentPaletteMetrics.typePrimary, weight: .medium)
     ids = suggestions.map(\.id)
     rows = suggestions.map(HistorySuggestionRowView.init)
     super.init(frame: .zero)

@@ -2111,7 +2111,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     case .newChat(let folder):
       guard startNewChatFromKeyboard() else { return }
       if folder != nil { onListEvent?(event) }
-    case .open, .menu, .answer, .retry, .tick, .start, .resume, .toDoMenu, .save, .editorMenu, .newGroup, .closed:
+    case .open, .menu, .answer, .retry, .tick, .start, .resume, .chooseFolder, .toDoMenu, .save, .editorMenu, .newGroup, .closed:
       onListEvent?(event)
     }
   }

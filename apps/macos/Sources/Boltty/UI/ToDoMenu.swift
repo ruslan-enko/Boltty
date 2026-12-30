@@ -98,8 +98,7 @@ enum ToDoMenu {
     if let open = actions.openChat {
       menu.addItem(WorkingDirectoryMenuItem(title: AgentPaletteController.openChatTitle, handler: open))
     }
-    menu.addItem(WorkingDirectoryMenuItem(
-      title: toDo.repeats ? AutomationWords.runNow : AutomationWords.start, handler: actions.start))
+    menu.addItem(WorkingDirectoryMenuItem(title: AutomationWords.start, handler: actions.start))
     menu.addItem(WorkingDirectoryMenuItem(title: editTitle, handler: actions.edit))
     if toDo.repeats || toDo.isPaused {
       let pauses = !toDo.isPaused

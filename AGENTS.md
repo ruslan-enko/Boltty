@@ -316,7 +316,7 @@ no adapter; never offer a toggle for them.
 | Agent choice | Tab on the first screen walks ready, enabled agents (`AgentHistory.tabOrder`); `nil` is automatic routing: the agent with the most of its plan left (*Who takes a new chat*), or always one agent when Settings › Agents says so. Fixed once the conversation has a session. An agent the person chose that stops being ready is refused out loud, never swapped |
 | Tab and ⇧Tab | Where an agent can be chosen (the first screen, the chat beside a region) Tab is the next agent and ⇧Tab goes round the controls: cards → folder → branch (in a repository) → microphone → text. The other way round was there and was changed. With one agent, in an open chat and in the list Tab goes round (*Everything from the keyboard*). Space presses the focused icon, which stands on a flat fill (`keyboardTargetFill`): a brighter ink alone was not seen |
 | Working folder | New chats start in `$HOME`, or, opened over Finder, in its front window's folder (`FinderSelectionService.frontFolder`, with Settings › General's Finder switch). Boltty is a Siri replacement first, not a tool for one repository. Chosen with the folder chip; once the session exists, changed only where the agent declares `.folderMoving` (all but Grok), applied before the next send |
-| Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › Privacy › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting, pinned or open in the panel stays. Only chats touched in the last 3 days,
+| Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › Privacy › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting, pinned or open in the panel stays, and so does a to-do's not yet ticked off (`ConversationStore.standing`). Only chats touched in the last 3 days,
 or working, waiting or chosen, are read at launch (`ConversationStore.warmAge`); the
 rest are read from disk when asked for and let go when the panel hides
 (`letColdTranscriptsGo`). A transcript keeps only what is shown: 4 000 characters of
@@ -1293,7 +1293,10 @@ The loop that must keep working:
   **what its last run said** (its answer's start, why it failed, or why it was skipped), or "Once"; the number and a box.
   A to-do with a time counts down: a neutral ring of what is left of its schedule's period
   (`AutomationSchedule.last(before:)`) and the time to its next run over its schedule, the sync sign before one that
-  comes round again (`RowFigure.repeats`). One with no time has a Start button, a paused one Resume and no box. What a run came to is kept
+  comes round again (`RowFigure.repeats`). One with no time has a Start Now button, a paused one Resume and no box, and Space does nothing on it.
+  A one-time to-do whose time came while it could not start says what it waits for ("Waits for the limit to reset", its ring the time to it;
+  `AutomationWords.waiting`) with Start Now where no time is known. One whose folder is gone has Choose Folder… (`Press.chooseFolder`), and a
+  folder chosen, there or in Edit…, lets it go on (`move(toDo:to:)`). What a run came to is kept
   with the run (`AutomationRun.said`, `failed`, `why`; `recordAutomationOutcome`, from Attention's notice), since
   its chat may be gone. The soonest stands first, then what waits for Start, then paused, with no ring and its face alone faint when the person
   paused it (its words fainter too, the schedule could not be read); the order holds while the list is open. With no agent of its own a to-do wears the face of who would get it. A press opens its latest chat
@@ -1305,14 +1308,14 @@ The loop that must keep working:
   (`ChatPicker.tick`; `letTickedGo` as the panel hides). On Active a one-time to-do is then gone, its chat kept on Chats; a repeating one says
   "Back tomorrow at 9:00" and is on Up Next again; a chat that is no to-do is read, as opening it reads it. Ticked at work it goes on
   and ends in silence, but a failure is news (`ChatWorkspaceCoordinator.settle`). On Up Next a one-time to-do is done with, and a repeating one
-  lets its next run go by (`Automation.skips`). A chat that asks has no box: it is answered. A switch of Boltty's own on each row was there and
+  lets its next run go by, one more with each tick (`Automation.tickedThrough`, stored as `skips`). Unticked, a chat that was unread is unread again (`readByTick`). A chat that asks has no box: it is answered. A switch of Boltty's own on each row was there and
   gave way to the box; pausing is the menu's.
 - **+ writes a to-do on a line at the top of the page** (`HistoryToDoEditor`, `ToDoDraft`), on Active and Up Next: the words, and under them
   Start Now, Later, At a Time… (Once ▸ a day and time, or Repeat's rows) and the folder; the face at its head chooses the agent, automatic until then. **Choosing when adds it**: a press on Start Now, Later or a time sends the to-do as it is, and Return does what the lit one says ("— Start Now"), Start Now on Active,
   Later on Up Next; with no words yet they are off. Chosen first and added by Return alone, Start Now looked like a button that did nothing. The list goes to the page it stands on, Tab walks the choices, Escape puts the line away, its words kept for
   the next + (`ChatListView.unfinished`). A time already past starts at once. Edit… opens the same line filled.
-- **With no to-do, Up Next offers ready-made ones** (`HistorySuggestionsPage`, `AutomationSuggestion`) under "Nothing to do yet": an icon, the name, what it
-  does and Add, a line each. Add opens the line filled, since added by a press it ran words the person never read. Tiles side by side
+- **With nothing on it, Up Next offers ready-made to-dos** not yet added (`HistorySuggestionsPage`, `AutomationSuggestion`) under "Nothing to do yet", or "Nothing up next" while others stand on Active: an icon, the name, what it
+  does and Add, a line each. Add opens the line filled, since added by a press it ran words the person never read; a to-do half written waits for the next +. Tiles side by side
   with empty rings, under the automations too, were there before.
 - Boltty's conversations only, grouped by folder. The agents that are switched on and on this Mac
   (`AgentHistory.listed`; signed out still counts) have no tabs. An agent not listed is gone
@@ -1718,7 +1721,7 @@ chat that already repeats takes the new schedule). Not in a region's chat or Ask
 Every Day, Every Weekday, Every Week on <the request's weekday>, Every Hour, the chosen one
 checked, then Time, a time field in the menu itself (`RepeatTimeView`, an `NSDatePicker`): a
 list of hours there was refused. The time first offered is when the question was asked. Once a
-chat repeats: Run Now and Don't Repeat. Settings › To-Dos lists what repeats, one row each:
+chat repeats: Start Now and Don't Repeat. Settings › To-Dos lists what repeats, one row each:
 name and schedule (a press opens its latest chat), the frequency menu with Don't Repeat, and the
 time. A form per automation, with request, agent, folder and access, was built and refused as too
 much. Under them, **Suggestions** (`AutomationSuggestion`): ready-made requests (Unfinished
@@ -1734,9 +1737,10 @@ To-dos with no schedule, and those that run once, are the list's alone (*The cha
 - **`AutomationScheduler`**, owned by AppDelegate: one timer to the next run (at most a minute),
   checked again on wake, clock, time-zone and day changes, and once the agents are probed. Runs
   due together start 20 s apart. After a sleep only the latest due run goes, and only within
-  half its period (12 h for daily, `grace`); else it is recorded as missed. A to-do that runs once runs however late. A run is skipped
-  while the last one still works or its agent is not ready or spent; a gone folder or three
-  failures in a row pause one that repeats (`pausedBecause`, said in the menu), and choosing a schedule again
+  half its period (12 h for daily, `grace`); else it is recorded as missed. A to-do that runs once runs however late: while the last
+  run still works, its agent is not ready or spent, or its folder is gone, it waits, checked each minute, and is noted once
+  (`Automation.isOverdue`). For one that repeats that run is skipped; a gone folder or three
+  failures in a row pause it (`pausedBecause`, said in the menu), and choosing a schedule again
   goes on from then (`reschedule`), so nothing missed meanwhile runs. While a run works the Mac
   is kept from idle sleep (a `BackgroundActivityAssertion` of its own).
 - **The chat list shows one row per repeating chat**, its latest run, with a clock where Ask
@@ -1989,7 +1993,11 @@ Codex's own is still never offered (*Adapter facts*).
   the list again. `-boltty.settings.agent claude` opens an agent's page.
 - **An agent with two accounts shows both** (`AgentAccount`, `AgentAccountsSection`; Grok's xAI and Cursor): over the
   model, a row each with its plan, its meter and a check on the one that takes new chats, in place of Limits. One
-  not installed has Install, one signed out Copy Command. Chats stay with the account they began on. There is no choice
+  not installed has Install, one signed out Copy Command, one that can't be used says why. The row says the plan; its window is on the
+  meter's help tag. **An open chat stays with the account it began on, and shows that one's**: its models and efforts, its commands, its ring
+  (`ConversationEngine.models(for:)`, `usage(for:)`, `clientServing`), and a limit met in it is that account's alone
+  (`accountKey`, `NewChatRouting.markSpent(_:in:until:)`). What an account is, how it is installed and signed in to is the adapter's to say
+  (`AgentAccount.State`); the engine and Settings name no account. There is no choice
   where `grok` is 1.x. A row naming the account alone, and segments over the page, were drawn and not chosen.
 - **Installing an agent** (`AgentInstaller`): one not here has Install in place of
   its switch (setup's first step, Settings › Agents). A press downloads the maker's

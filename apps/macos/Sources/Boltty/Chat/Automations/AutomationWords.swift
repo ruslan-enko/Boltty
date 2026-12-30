@@ -6,12 +6,11 @@ enum AutomationWords {
   static let everyWeekday = String(localized: "Every Weekday")
   static let everyHour = String(localized: "Every Hour")
   static let dontRepeat = String(localized: "Don't Repeat")
-  static let runNow = String(localized: "Run Now")
   static let timeTitle = String(localized: "Time")
   static let once = String(localized: "todo.once", defaultValue: "Once",
                            comment: "A to-do that runs one time, at a day and time: a choice in its When menu, and the line under its name")
-  static let start = String(localized: "todo.start", defaultValue: "Start",
-                            comment: "Button on a to-do that waits: an agent starts on it now")
+  static let start = String(localized: "todo.now", defaultValue: "Start Now",
+                            comment: "An agent starts on a to-do at once: its button, its menu item, and the choice for a new one")
   static let resume = String(localized: "todo.resume", defaultValue: "Resume",
                              comment: "Button on a paused repeating to-do, and its menu item: it runs again on its schedule")
 
@@ -107,6 +106,22 @@ enum AutomationWords {
     case .byPerson: String(localized: "automation.paused.byPerson", defaultValue: "Paused", comment: "An automation the person switched off in the chat list")
     }
   }
+
+  static func waiting(_ skip: AutomationRun.Skip) -> String {
+    switch skip {
+    case .noAgent: String(localized: "todo.waits.agent", defaultValue: "Waits for an agent",
+                          comment: "Under a one-time to-do whose time has come while no agent is ready")
+    case .agentSpent: String(localized: "todo.waits.limit", defaultValue: "Waits for the limit to reset",
+                             comment: "Under a one-time to-do whose time has come while its agent's limit is used up")
+    case .stillWorking: String(localized: "todo.waits.run", defaultValue: "Waits for its last run to end",
+                               comment: "Under a one-time to-do whose time has come while its last run still works")
+    case .folderGone: folderGone
+    case .missed, .failedTooOften, .byPerson: Self.skip(skip)
+    }
+  }
+
+  static let folderGone = String(localized: "todo.folderGone", defaultValue: "Its folder is gone",
+                                 comment: "Under a to-do that can't start, beside Choose Folder…")
 
   static func orderedWeekdays(_ weekdays: Set<Int>, calendar: Calendar = .current) -> [Int] {
     (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }.filter(weekdays.contains)
