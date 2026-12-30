@@ -9,6 +9,7 @@ final class ToDoTests: XCTestCase {
   private var chat: ChatWorkspaceCoordinator!
   private var scheduler: AutomationScheduler!
   private let now = Date()
+  private var clock = Date()
 
   override func setUp() async throws {
     try await super.setUp()
@@ -21,7 +22,7 @@ final class ToDoTests: XCTestCase {
     let engine = ConversationEngine(store: store, registry: AgentRegistry(clients: [client]))
     await engine.refreshAvailability()
     chat = ChatWorkspaceCoordinator(store: store, engine: engine)
-    let scheduler = AutomationScheduler(automations: chat.automations, coordinator: chat)
+    let scheduler = AutomationScheduler(automations: chat.automations, coordinator: chat, clock: { [unowned self] in clock })
     chat.onRunAutomationNow = { scheduler.runNow($0) }
     self.scheduler = scheduler
   }
@@ -107,6 +108,45 @@ final class ToDoTests: XCTestCase {
     XCTAssertEqual(upNext[0].next, first)
   }
 
+  func testTickedOffAgainItLetsTheRunAfterGoByAndGivesOnlyThatOneBack() throws {
+    _ = chat.save(draft("Check the build", .at(Self.daily)), now: now)
+    let id = upNext[0].id
+    chat.tick(toDo: id, true, now: now)
+    let second = try XCTUnwrap(upNext[0].next)
+    chat.tick(toDo: id, true, now: now)
+    let third = try XCTUnwrap(upNext[0].next)
+    XCTAssertGreaterThan(third, second)
+    chat.tick(toDo: id, false, now: now)
+    XCTAssertEqual(upNext[0].next, second)
+  }
+
+  func testTheTickedRunIsStoredUnderItsOldName() throws {
+    var automation = Automation(name: "", request: "Check", workingDirectory: "/tmp/work", schedule: Self.daily)
+    automation.tickOff(true, now: now)
+    let stored = try JSONEncoder().encode(automation)
+    let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: stored) as? [String: Any]).keys
+    XCTAssertTrue(keys.contains("skips"))
+    XCTAssertEqual(try JSONDecoder().decode(Automation.self, from: stored), automation)
+  }
+
+  func testTheSamePressBringsBackAToDosUnread() throws {
+    _ = chat.save(draft("Rename the screenshots", .now), now: now)
+    let id = try finishedRun()
+    store.markUnread(id)
+    chat.tick(chat: id, true)
+    XCTAssertEqual(store.conversation(id: id)?.hasUnread, false)
+    chat.tick(chat: id, false)
+    XCTAssertEqual(store.conversation(id: id)?.hasUnread, true)
+  }
+
+  func testKeepChatsSparesAToDoNotTickedOff() throws {
+    _ = chat.save(draft("Rename the screenshots", .now), now: now)
+    let id = try finishedRun()
+    XCTAssertTrue(store.chats(untouchedSince: .distantFuture).isEmpty)
+    chat.tick(chat: id, true)
+    XCTAssertEqual(store.chats(untouchedSince: .distantFuture).map(\.id), [id])
+  }
+
   func testAnOrdinaryChatIsTickedOffByReadingIt() {
     let id = store.createConversation(title: "Parser", workingDirectory: "/tmp/work", providerID: "claude").id
     store.markUnread(id)
@@ -147,6 +187,62 @@ final class ToDoTests: XCTestCase {
     XCTAssertEqual(chat.automations.automations[0].due(at: at.addingTimeInterval(60)), .later(nil))
   }
 
+  func testAStartThatIsSkippedLeavesTheTimeToCome() throws {
+    let at = now.addingTimeInterval(3600)
+    _ = chat.save(draft("Send the report", .at(.once(at))), now: now)
+    let id = upNext[0].id
+    chat.routing.markSpent("claude", until: now.addingTimeInterval(7200))
+    XCTAssertEqual(chat.startToDo(id), .upNext)
+    XCTAssertEqual(upNext[0].next, at)
+    XCTAssertEqual(chat.toDo(id)?.due(at: at), .run(due: at))
+  }
+
+  func testAOneTimeToDoWaitsForItsAgentAndThenRunsOnce() throws {
+    let at = now.addingTimeInterval(3600), reset = now.addingTimeInterval(7200)
+    _ = chat.save(draft("Send the report", .at(.once(at))), now: now)
+    let id = upNext[0].id
+    chat.routing.markSpent("claude", until: reset)
+    clock = at.addingTimeInterval(60)
+    for _ in 0..<3 { scheduler.check() }
+    XCTAssertEqual(chat.toDo(id)?.runs.map(\.skipped), [.agentSpent], "one wait is one entry")
+    let row = try XCTUnwrap(chat.automationRows(now: clock).first)
+    XCTAssertEqual(row.says, "Waits for the limit to reset")
+    XCTAssertEqual(row.figure.value, .left(until: reset))
+
+    clock = reset.addingTimeInterval(60)
+    scheduler.check()
+    XCTAssertNotNil(chat.toDo(id)?.standing)
+    XCTAssertEqual(chat.toDo(id)?.due(at: .distantFuture), .later(nil))
+  }
+
+  func testAOneTimeToDoWhoseFolderIsGoneWaitsForAnother() throws {
+    let at = now.addingTimeInterval(3600)
+    var gone = draft("Send the report", .at(.once(at)))
+    gone.folder = "/tmp/boltty-no-such-folder"
+    _ = chat.save(gone, now: now)
+    let id = upNext[0].id
+    clock = at.addingTimeInterval(60)
+    scheduler.check()
+    XCTAssertEqual(chat.toDo(id)?.isPaused, false)
+    XCTAssertEqual(chat.automationRows(now: clock).map(\.press), [.chooseFolder])
+    chat.move(toDo: id, to: "/tmp/work", now: clock)
+    scheduler.check()
+    XCTAssertNotNil(chat.toDo(id)?.standing)
+  }
+
+  func testARepeatingToDoPausedForItsFolderGoesOnInAnother() throws {
+    var gone = draft("Check the build", .at(Self.daily))
+    gone.folder = "/tmp/boltty-no-such-folder"
+    _ = chat.save(gone, now: now)
+    let id = upNext[0].id
+    chat.startToDo(id)
+    XCTAssertEqual(upNext.map(\.press), [.chooseFolder])
+    XCTAssertEqual(chat.toDo(id)?.isPaused, true)
+    chat.move(toDo: id, to: "/tmp/work", now: now)
+    XCTAssertEqual(chat.toDo(id)?.isPaused, false)
+    XCTAssertNil(upNext[0].press)
+  }
+
   func testATimeAlreadyPastStartsAtOnce() {
     XCTAssertEqual(chat.save(draft("Send the report", .at(.once(now.addingTimeInterval(-60)))), now: now), .active)
   }
@@ -182,6 +278,21 @@ final class ToDoTests: XCTestCase {
     await chat.deleteChat(id: once)
     try await waitUntil { self.chat.automations.automations.count == 1 }
     XCTAssertEqual(upNext.map(\.name), ["Check the build"])
+  }
+
+  func testAToDoWithItsTimeStillToComeOutlivesItsLastChat() async throws {
+    _ = chat.save(draft("Send the report", .at(Self.daily)), now: now)
+    let id = upNext[0].id
+    chat.startToDo(id)
+    let run = try finishedRun()
+    chat.tick(chat: run, true)
+    var changed = ToDoDraft(try XCTUnwrap(chat.toDo(id)))
+    changed.when = .at(.once(now.addingTimeInterval(86_400)))
+    _ = chat.save(changed, now: Date())
+    await chat.deleteChat(id: run)
+    try await waitUntil { self.store.conversation(id: run) == nil }
+    try await Task.sleep(for: .milliseconds(50))
+    XCTAssertEqual(upNext.map(\.id), [id])
   }
 
   func testAutomationsFromBeforeReadAsRepeatingToDos() throws {
@@ -249,7 +360,7 @@ final class ToDoTests: XCTestCase {
   }
 
   func testTabWalksTheChoicesAndSpacePressesTheLitOne() throws {
-    let (list, _) = makeList(.active)
+    let (list, events) = makeList(.active)
     XCTAssertTrue(list.beginToDo())
     let editor = try XCTUnwrap(list.editor)
     editor.text.insertPlainText("Call")
@@ -257,6 +368,8 @@ final class ToDoTests: XCTestCase {
     editor.text.insertText(" ", replacementRange: editor.text.selectedRange())
     XCTAssertEqual(editor.draft.when, .later)
     XCTAssertEqual(editor.draft.words, "Call", "Space pressed the choice and typed nothing")
+    let saved = events().compactMap { if case .save(let draft) = $0 { draft } else { nil } }
+    XCTAssertEqual(saved.map(\.when), [.later], "a choice of when adds the to-do")
     editor.text.insertText("s", replacementRange: editor.text.selectedRange())
     XCTAssertEqual(editor.draft.words, "Calls", "a letter goes on with the words")
   }
@@ -272,6 +385,30 @@ final class ToDoTests: XCTestCase {
     list.endWriting(isSaved: true)
     XCTAssertTrue(list.beginToDo())
     XCTAssertEqual(list.editor?.draft.words, "")
+  }
+
+  func testASuggestionLeavesAHalfWrittenToDoAlone() throws {
+    let (list, _) = makeList(.upNext)
+    XCTAssertTrue(list.beginToDo())
+    list.editor?.text.insertPlainText("Rename")
+    list.endWriting()
+    list.write(AutomationSuggestion.all[0])
+    XCTAssertEqual(list.editor?.draft.words, AutomationSuggestion.all[0].request)
+    list.endWriting(isSaved: true)
+    XCTAssertTrue(list.beginToDo())
+    XCTAssertEqual(list.editor?.draft.words, "Rename")
+  }
+
+  func testUpNextOffersOnlyWhatIsNotAddedYet() {
+    let (list, _) = makeList(.upNext)
+    let suggestion = AutomationSuggestion.all[0]
+    XCTAssertFalse(list.picker.hasToDos)
+    list.reads.toDos = {
+      [Automation(name: suggestion.name, request: suggestion.request, workingDirectory: "/tmp/work", schedule: nil)]
+    }
+    list.show(.pages(hasFoot: true, agent: nil))
+    XCTAssertEqual(list.picker.suggestions, AutomationSuggestion.all.dropFirst().map(\.id))
+    XCTAssertTrue(list.picker.hasToDos)
   }
 
   func testOnChatsPlusStartsAChat() {

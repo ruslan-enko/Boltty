@@ -127,15 +127,12 @@ struct SettingsPopUpIndicator: View {
     BolttyIconView(icon: icon, size: 13)
       .foregroundStyle(isHovered || isPressed ? .primary : .secondary)
       .frame(width: 20, height: 20)
-      .background(Circle().fill(Color.primary.opacity(fill)))
+      .background(Circle().fill(fill))
       .animation(SettingsMotion.quick, value: isHovered)
       .animation(isPressed ? nil : SettingsMotion.quick, value: isPressed)
   }
 
-  private var fill: Double {
-    if isPressed { return 0.24 }
-    return isHovered ? 0.16 : 0.08
-  }
+  private var fill: Color { isPressed ? .paletteTrack : isHovered ? .paletteSelectedFill : .paletteFill }
 }
 
 struct SettingsAgentTitle: View {
@@ -216,7 +213,7 @@ struct GlassSegments<Value: Hashable>: View {
     .padding(Self.inset)
     .coordinateSpace(.named(Self.space))
     .background(alignment: .leading) { thumb }
-    .background(Color.primary.opacity(0.08), in: Capsule())
+    .background(Color.paletteFill, in: Capsule())
     .textSelection(.disabled)
     .highPriorityGesture(press)
     .pointerStyle(.link)

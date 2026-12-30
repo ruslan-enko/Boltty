@@ -41,6 +41,7 @@ struct Scene {
       var rows = stage.conversations.rows
       @MainActor func waits(_ index: Int, _ question: AgentQuestion) {
         rows[index].state = .blocked
+        rows[index].progress.ask = question.kind == .question ? .answer : .approval
         stage.conversations.previews[rows[index].id] = BolttyAISessionPreview(
           id: rows[index].id, title: rows[index].title, agent: rows[index].agent, state: .blocked,
           body: question.prompt, question: question)
@@ -51,6 +52,13 @@ struct Scene {
       if rows.count > 3 { rows[3].state = .finished; rows[3].hasUnread = true }
       stage.conversations.rows = rows
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+    },
+    Scene(name: "list-active-chosen", summary: "Active with the arrows on a permission: the card lit, its buttons clear of it") { stage in
+      SceneRings.set(in: stage)
+      _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
+      stage.view.chatList.pages.onSelect?(.active)
+      stage.view.chatList.move(by: 1)
+      stage.view.chatList.move(by: -1)
     },
     Scene(name: "list-chats", summary: "the chat list on Chats: rows by day") { stage in
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
@@ -163,6 +171,11 @@ struct Scene {
       SceneToDos.open(.upNext, in: stage)
       SceneToDos.write("Check our dependencies for updates and open a pull request with the ones that are safe to take", in: stage)
       stage.view.chatList.editor?.choose(.at(.daily(hour: 9, minute: 0, weekdays: AutomationSchedule.weekdays)))
+    },
+    Scene(name: "list-upnext-waiting", summary: "Up Next: one-time to-dos waiting for a limit and an agent, two whose folder is gone") { stage in
+      SceneRings.set(in: stage)
+      stage.conversations.automations = SceneToDos.waiting
+      SceneToDos.open(.upNext, in: stage)
     },
     Scene(name: "list-upnext-empty", summary: "Up Next with nothing in it: the ready-made to-dos") { stage in
       stage.conversations.automations = []
@@ -552,6 +565,13 @@ struct Scene {
     Scene(name: "list-groups-active", summary: "Active with those groups among chats") { stage in
       SceneGroup.list(in: stage)
       let groups = stage.conversations.rows
+      let question = AgentQuestion(
+        kind: .question, requestID: "scene", header: "", prompt: "Which plan should the shop use?",
+        options: [.init(label: "Monthly", detail: nil, value: "monthly"), .init(label: "Yearly", detail: nil, value: "yearly")],
+        allowsMultiple: false, allowsCustom: false)
+      let asks = groups[1]
+      stage.conversations.previews[asks.id] = BolttyAISessionPreview(
+        id: asks.id, title: asks.title, agent: asks.agent, state: .blocked, body: question.prompt, question: question)
       SceneRings.set(in: stage)
       stage.conversations.rows = groups + stage.conversations.rows
       _ = stage.view.textView(stage.view.field, doCommandBy: #selector(NSResponder.moveDown(_:)))
@@ -791,7 +811,7 @@ struct Scene {
         words: AgentFailureReport.words(for: .busy, agent: .grok, signIn: nil), retry: "Again", next: .codex)
       try stage.notchCard(facts, state: .failed, agent: .grok)
     },
-    Scene(name: "notch-waits", summary: "the drop once the card has folded: its orange ring says it still waits") { stage in
+    Scene(name: "notch-waits", summary: "the drop once the card has folded: its yellow lock says it still waits") { stage in
       let desk = try stage.desk()
       desk.dock.wordsDuration = 0.1
       let ask = NotchDesk.chat(.codex, .waiting)
@@ -904,10 +924,10 @@ struct Scene {
         size: SettingsWindowController.defaultContentSize, titled: true)
       try await Task.sleep(for: .seconds(2.5))
     },
-    Scene(name: "settings-accounts-install", summary: "Grok's page in Settings before the xAI account's Grok is installed") { stage in
+    Scene(name: "settings-accounts-install", summary: "Grok's page in Settings before the xAI account's Grok is installed, Cursor signed out") { stage in
       var accounts = SceneLimits.grokAccounts
-      (accounts[0].state, accounts[0].usage, accounts[0].isChosen) = (.notInstalled, nil, false)
-      accounts[1].isChosen = true
+      (accounts[0].state, accounts[0].usage, accounts[0].isChosen) = (.notInstalled(GrokXAI.recipe), nil, false)
+      (accounts[1].state, accounts[1].usage, accounts[1].isChosen) = (.signedOut(command: "grok login"), nil, true)
       let model = await SceneLimits.settings(in: stage, agent: .grok, accounts: accounts)
       stage.show(NSHostingView(rootView: BolttyAISettingsView(
         model: model, navigation: SettingsNavigation(defaults: stage.defaults))),
@@ -947,6 +967,19 @@ struct Scene {
         status: { $0 == .dictation ? .allowed : .notAsked }, request: { _ in .notAsked }, openPane: { _ in }))
       stage.show(SetupWindowController(model: await SceneLimits.settings(in: stage), access: access, startingAt: step))
       try await Task.sleep(for: .seconds(1))
+    }
+  } + settingsPages
+
+  private static let settingsPages: [Scene] = SettingsPage.allCases.filter { $0 != .general }.map { page in
+    Scene(name: "settings-\(page.rawValue)", summary: "Settings' \(page.rawValue) page from its top") { stage in
+      let model = await SceneLimits.settings(in: stage)
+      stage.defaults.removeObject(forKey: SettingsNavigation.agentArgumentKey)
+      stage.defaults.set(page.rawValue, forKey: SettingsNavigation.lastPageKey)
+      model.automations = AutomationStore(automations: SceneToDos.repeating)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(
+        model: model, navigation: SettingsNavigation(defaults: stage.defaults))),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      try await Task.sleep(for: .seconds(1.5))
     }
   }
 
@@ -1600,7 +1633,16 @@ enum SceneToDos {
   }
 
   private static func rows(_ all: [Automation]) -> [AutomationListRow] {
-    AutomationListRow.rows(all, planned: .claude, now: now) { $0.lastRun?.conversationID }
+    AutomationListRow.rows(
+      all, planned: .claude, now: now, comesBack: { _ in now.addingTimeInterval(49 * 60) },
+      latest: { $0.lastRun?.conversationID })
+  }
+
+  static var repeating: [Automation] {
+    [
+      made("Check the build", .opencode, .hourly), made("Morning inbox summary", .claude, daily(in: 1_080)),
+      made("Weekly notes", .grok, daily(in: 500), paused: .byPerson),
+    ]
   }
 
   static var page: [AutomationListRow] {
@@ -1620,6 +1662,15 @@ enum SceneToDos {
       made("Tidy the Downloads folder every single evening before the Mac sleeps", .claude, daily(in: 340), skipped: .missed),
       made("Compare the prices", .antigravity, daily(in: 700), why: .signedOut, paused: .failedTooOften),
       made("Weekly notes", .grok, daily(in: 500), paused: .byPerson),
+    ])
+  }
+
+  static var waiting: [AutomationListRow] {
+    rows([
+      made("Send the September report", .claude, .once(now.addingTimeInterval(-60)), skipped: .agentSpent),
+      made("Prepare the slides", .codex, .once(now.addingTimeInterval(-60)), skipped: .noAgent),
+      made("Rename the screenshots by what they show", .grok, nil, skipped: .folderGone),
+      made("Check the site's links", .grok, daily(in: 90), skipped: .folderGone, paused: .folderGone),
     ])
   }
 }

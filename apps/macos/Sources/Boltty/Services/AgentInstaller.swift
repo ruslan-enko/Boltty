@@ -7,7 +7,7 @@ final class AgentInstaller: ObservableObject {
     case failed(String)
   }
 
-  struct Recipe: Equatable {
+  struct Recipe: Equatable, Sendable {
     let script: URL
     let shell: String
     var environment: [String: String] = [:]
@@ -22,7 +22,7 @@ final class AgentInstaller: ObservableObject {
   typealias Locate = @Sendable (String) async -> Bool
 
   @Published private(set) var states: [AgentId: State] = [:]
-  @Published private(set) var grokXAI: State?
+  @Published private(set) var accountStates: [AgentAccount.ID: State] = [:]
 
   private let fetch: Fetch
   private let run: Run
@@ -40,11 +40,13 @@ final class AgentInstaller: ObservableObject {
     self.locate = locate
   }
 
+  nonisolated static let grok = Recipe(script: URL(string: "https://x.ai/cli/install.sh")!, shell: "/bin/bash")
+
   nonisolated static func recipe(for agent: AgentId) -> Recipe? {
     switch agent {
     case .claude: Recipe(script: URL(string: "https://claude.ai/install.sh")!, shell: "/bin/bash")
     case .codex: Recipe(script: URL(string: "https://chatgpt.com/codex/install.sh")!, shell: "/bin/sh")
-    case .grok: Recipe(script: URL(string: "https://x.ai/cli/install.sh")!, shell: "/bin/bash")
+    case .grok: grok
     case .antigravity: Recipe(script: URL(string: "https://antigravity.google/cli/install.sh")!, shell: "/bin/bash")
     case .opencode: Recipe(script: URL(string: "https://opencode.ai/v2/install")!, shell: "/bin/bash")
     default: nil
@@ -56,14 +58,28 @@ final class AgentInstaller: ObservableObject {
   /// `then` finds the agent before the installing state goes, so its button does
   /// not come back for a moment.
   func install(_ agent: AgentId, then: @MainActor () async -> Void) async {
-    guard !isInstalling(agent), let recipe = Self.recipe(for: agent) else { return }
-    states[agent] = .installing
-    if let failure = await attempt(recipe, name: agent.displayName, isHere: { await locate(agent.program) }) {
-      states[agent] = .failed(failure)
+    guard let recipe = Self.recipe(for: agent) else { return }
+    await install(
+      recipe, name: agent.displayName, noting: \.states, at: agent, isHere: { await locate(agent.program) }, then: then)
+  }
+
+  func install(_ account: AgentAccount.ID, of agent: AgentId, by recipe: Recipe, isHere: () async -> Bool) async {
+    await install(
+      recipe, name: agent.displayName, noting: \.accountStates, at: account, isHere: isHere, then: {})
+  }
+
+  private func install<Key: Hashable>(
+    _ recipe: Recipe, name: String, noting states: ReferenceWritableKeyPath<AgentInstaller, [Key: State]>, at key: Key,
+    isHere: () async -> Bool, then: @MainActor () async -> Void
+  ) async {
+    guard self[keyPath: states][key] != .installing else { return }
+    self[keyPath: states][key] = .installing
+    if let failure = await attempt(recipe, name: name, isHere: isHere) {
+      self[keyPath: states][key] = .failed(failure)
       return
     }
     await then()
-    states[agent] = nil
+    self[keyPath: states][key] = nil
   }
 
   private func attempt(_ recipe: Recipe, name: String, isHere: () async -> Bool) async -> String? {
@@ -84,26 +100,6 @@ final class AgentInstaller: ObservableObject {
       return String(localized: "The installer finished, but \(name) wasn't found.")
     }
     return nil
-  }
-
-  /// A home of its own, and a PATH the script finds no folder to link `grok` into.
-  nonisolated static var grokXAIRecipe: Recipe? {
-    guard var recipe = recipe(for: .grok) else { return nil }
-    recipe.environment = ["HOME": GrokXAI.root.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
-    return recipe
-  }
-
-  func installGrokXAI(
-    isHere: @Sendable () -> Bool = { GrokXAI.executable() != nil }, then: @MainActor () async -> Void
-  ) async {
-    guard grokXAI != .installing, let recipe = Self.grokXAIRecipe else { return }
-    grokXAI = .installing
-    if let failure = await attempt(recipe, name: "Grok", isHere: { isHere() }) {
-      grokXAI = .failed(failure)
-      return
-    }
-    await then()
-    grokXAI = nil
   }
 
   nonisolated static func lastLine(of output: String) -> String? {

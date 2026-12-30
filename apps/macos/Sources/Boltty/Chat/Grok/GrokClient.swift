@@ -8,6 +8,7 @@ struct ACPAgent: Sendable {
   var capabilities: AgentCapabilities
   var executable: (@Sendable () -> String?)? = nil
   var environment: [String: String] = [:]
+  var signInCommand: (@Sendable () -> String)? = nil
   var history: (@Sendable (String) throws -> DiskTranscript?)?
   var recordedName: (@Sendable (String) -> String?)? = nil
   var usage: (method: String, read: @Sendable (JSONObject) -> AgentUsage?)? = nil
@@ -73,6 +74,7 @@ struct ACPAgent: Sendable {
 final class ACPClient: AgentClient, @unchecked Sendable {
   let agent: ACPAgent
   var provider: AgentId { agent.provider }
+  var signInCommand: String? { agent.signInCommand?() ?? provider.signInCommand }
 
   func chatTitle(sessionID: String, material: ChatNaming.Material) async -> String? {
     if let title = agent.reads.title {
@@ -199,11 +201,12 @@ final class ACPClient: AgentClient, @unchecked Sendable {
       let result = try await connect()
       _ = result
       guard let version = await version() else {
-        return .unavailable("`\(provider.program)` is installed but did not answer `--version`.")
+        return .unavailable(AgentAvailability.silent(agent.displayName))
       }
       return .available(version: version)
     } catch {
-      return .unavailable("`\(([provider.program] + agent.arguments).joined(separator: " "))` did not answer: \(error.localizedDescription)")
+      log.notice("\(self.agent.displayName, privacy: .public) did not start: \(error.localizedDescription, privacy: .public)")
+      return .unavailable(AgentAvailability.silent(agent.displayName))
     }
   }
 

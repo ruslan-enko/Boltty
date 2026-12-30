@@ -189,7 +189,7 @@ final class GroupChats: ObservableObject {
         let why = failure?.message ?? engine.notices[chat]?.text
         outbox.forget(chat)
         if failure?.isAbort == true || state == .interrupted { end(job, as: .stopped, in: id); continue }
-        if let hit = failure?.rateLimit { engine.routing.markSpent(job.to, until: hit.resetsAt) }
+        if let hit = failure?.rateLimit { engine.routing.markSpent(job.to, in: chat, until: hit.resetsAt) }
         end(job, as: .failed, why: why, isLimit: state == .rateLimited, in: id)
       }
     }
@@ -570,7 +570,7 @@ final class GroupChats: ObservableObject {
       return update(id) { $0.run?.stop() }
     }
     let tried = Set(run.leadsTried + [group.lead])
-    if let hit = failure?.rateLimit { engine.routing.markSpent(group.lead, until: hit.resetsAt) }
+    if let hit = failure?.rateLimit { engine.routing.markSpent(group.lead, in: id, until: hit.resetsAt) }
     guard engine.notices[id]?.folderIsGone != true,
           let next = engine.routing.nextWithPlanLeft(among: group.members, excluding: tried),
           engine.canSwitchAgent(id, to: next)
@@ -610,7 +610,7 @@ final class GroupChats: ObservableObject {
     if failure?.isAbort == true || state == .interrupted { return update(id) { $0.run?.stop(part.id) } }
     let decision = AgentHandOver.decide(
       state: state, failure: failure, turn: messages, readOnly: false,
-      markSpent: { engine.routing.markSpent(part.to, until: $0) },
+      markSpent: { engine.routing.markSpent(part.to, in: chat, until: $0) },
       next: { engine.routing.nextWithPlanLeft(among: group.members, excluding: Set(part.tried + [part.to])) })
     outbox.forget(chat)
     if case let .moves(next, _) = decision { return update(id) { $0.run?.pass(part.id, to: next) } }

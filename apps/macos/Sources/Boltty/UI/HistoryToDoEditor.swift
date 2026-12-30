@@ -4,11 +4,11 @@ import AppKit
 final class HistoryToDoEditor: NSView {
   private typealias H = HistoryListMetrics
 
-  enum Choice: CaseIterable { case now, later, time, folder, agent }
+  enum Choice: CaseIterable { case now, later, scheduled, time, folder, agent }
 
   static let placeholder = String(localized: "todo.new", defaultValue: "New To-Do", comment: "The + under the to-do list, and what its empty line says")
   static let saveTitle = String(localized: "todo.save", defaultValue: "Save", comment: "The hint after the words of a to-do being changed, where Return keeps them")
-  static let nowTitle = String(localized: "todo.now", defaultValue: "Start Now", comment: "When a new to-do is done: an agent starts at once")
+  private static let editing = String(localized: "todo.editing", defaultValue: "Edit To-Do", comment: "VoiceOver: the line where a to-do's words are changed")
   static let laterTitle = String(localized: "todo.later", defaultValue: "Later", comment: "When a new to-do is done: it waits until the person presses Start")
   static let timeTitle = String(localized: "todo.time", defaultValue: "At a Time…", comment: "When a new to-do is done: opens a menu with one day and time, or a repeating schedule")
   private static let mostLines: CGFloat = 5
@@ -37,7 +37,7 @@ final class HistoryToDoEditor: NSView {
     super.init(frame: .zero)
     wantsLayer = true
     pill.wantsLayer = true
-    pill.layer?.paint(PaletteInk.surface)
+    pill.layer?.paint(PaletteInk.card)
     addSubview(pill)
     face.isBordered = false
     face.imagePosition = .imageOnly
@@ -51,13 +51,12 @@ final class HistoryToDoEditor: NSView {
     scroll.translatesAutoresizingMaskIntoConstraints = true
     text.setChatComposerStyle(true)
     text.delegate = self
-    text.trailingHint = [PromptKeyHint(words: draft.id == nil ? HistorySuggestionRowView.addTitle : Self.saveTitle, key: "↩")]
     text.onPaste = { [weak self] _ in
       if let words = NSPasteboard.general.string(forType: .string) { self?.text.insertPlainText(words) }
     }
     text.onMouseDown = { [weak self] in self?.lit = nil }
     text.setAccessibilityIdentifier("boltty.ask.todo.text")
-    text.setAccessibilityLabel(Self.placeholder)
+    text.setAccessibilityLabel(draft.id == nil ? Self.placeholder : Self.editing)
     addSubview(scroll)
     for choice in Self.chipOrder {
       guard let chip = chips[choice] else { continue }
@@ -74,7 +73,7 @@ final class HistoryToDoEditor: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  private static let chipOrder: [Choice] = [.now, .later, .time, .folder]
+  private static let chipOrder: [Choice] = [.now, .later, .scheduled, .time, .folder]
 
   @discardableResult
   func focus() -> Bool {
@@ -103,6 +102,9 @@ final class HistoryToDoEditor: NSView {
     face.setAccessibilityLabel(face.toolTip)
     for (choice, chip) in chips {
       let (title, icon, isChosen) = look(of: choice)
+      chip.isHidden = choice == .scheduled && draft.when.schedule == nil
+      let canPress = choice == .folder || !draft.isEmpty
+      if chip.isEnabled != canPress { chip.isEnabled = canPress }
       guard chip.title != title || chip.isPrimary != isChosen || chip.leadingIcon != icon else { continue }
       MotionPreferences.crossfade(chip, over: Motion.standard)
       chip.title = title
@@ -111,20 +113,30 @@ final class HistoryToDoEditor: NSView {
       chip.setAccessibilityValue(isChosen ? 1 : 0)
     }
     hint.isHidden = !draft.words.isEmpty
+    text.trailingHint = [PromptKeyHint(words: draft.id == nil ? look(of: chosen).title : Self.saveTitle, key: "↩")]
     needsLayout = true
     reportHeight()
   }
 
+  private var chosen: Choice {
+    switch draft.when {
+    case .now: .now
+    case .later: .later
+    case .at: .scheduled
+    }
+  }
+
   private func look(of choice: Choice) -> (title: String, icon: BolttyIcon?, isChosen: Bool) {
     switch choice {
-    case .now: (Self.nowTitle, nil, draft.when == .now)
+    case .now: (AutomationWords.start, nil, draft.when == .now)
     case .later: (Self.laterTitle, nil, draft.when == .later)
-    case .time:
+    case .scheduled:
       if let schedule = draft.when.schedule {
         (AutomationWords.chip(schedule), schedule.repeats ? .sync : .clock, true)
       } else {
-        (Self.timeTitle, nil, false)
+        ("", nil, false)
       }
+    case .time: (Self.timeTitle, nil, false)
     case .folder: (ChatFolder.label(for: draft.folder), .folder, false)
     case .agent: ("", nil, false)
     }
@@ -137,16 +149,19 @@ final class HistoryToDoEditor: NSView {
   }
 
   private func press(_ choice: Choice) {
+    guard choice == .agent || chips[choice]?.isEnabled == true else { return NSSound.beep() }
     switch choice {
-    case .now: choose(.now)
-    case .later: choose(.later)
+    case .now, .later:
+      choose(choice == .now ? .now : .later)
+      return save()
+    case .scheduled: return save()
     case .time, .folder: if let chip = chips[choice] { onMenu?(choice, chip) }
     case .agent: onMenu?(.agent, face)
     }
     focus()
   }
 
-  private func save() {
+  func save() {
     guard !draft.isEmpty else { return NSSound.beep() }
     onSave?(draft)
   }
@@ -162,7 +177,7 @@ final class HistoryToDoEditor: NSView {
   }
 
   private func step(by delta: Int) {
-    let round: [Choice?] = [nil] + Self.chipOrder + [.agent]
+    let round: [Choice?] = [nil] + Self.chipOrder.filter { chips[$0]?.isHidden == false } + [.agent]
     let at = round.firstIndex(of: lit) ?? 0
     lit = round[(at + delta + round.count) % round.count]
   }
@@ -183,7 +198,7 @@ final class HistoryToDoEditor: NSView {
   private func chipRows(in width: CGFloat) -> [[(GlassPillLabelButton, NSSize)]] {
     var rows: [[(GlassPillLabelButton, NSSize)]] = [[]]
     var used: CGFloat = 0
-    for chip in Self.chipOrder.compactMap({ chips[$0] }) {
+    for chip in Self.chipOrder.compactMap({ chips[$0] }) where !chip.isHidden {
       var size = chip.intrinsicContentSize
       size.width = min(size.width, width)
       if used > 0, used + size.width > width {
@@ -252,9 +267,7 @@ final class HistoryToDoEditor: NSView {
 extension HistoryToDoEditor: NSTextViewDelegate {
   func textDidChange(_ notification: Notification) {
     draft.words = text.string
-    hint.isHidden = !draft.words.isEmpty
-    needsLayout = true
-    reportHeight()
+    sync()
   }
 
   func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {

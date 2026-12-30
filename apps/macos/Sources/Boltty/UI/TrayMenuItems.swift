@@ -73,7 +73,7 @@ final class TrayMenuItems: NSObject {
       action(.upNext, HistoryPage.upNext.title, icon: .clock, end: says.nextRun(now: now).map { .init(string: $0) }) { .upNext }
     }
     let island = action(
-      .notch, Self.islandTitle, icon: .bolt, end: says.showsNotchIsland ? TrayRow.check : nil
+      .notch, Self.islandTitle, icon: .notch, end: says.showsNotchIsland ? TrayRow.check : nil
     ) { .notchIsland(!says.showsNotchIsland) }
     island.setAccessibilityLabel("\(Self.islandTitle), \(Self.words(isOn: says.showsNotchIsland))")
     for row in [Row.afterChats, .foot] { _ = item(row) { .separator() } }
@@ -254,7 +254,7 @@ enum TrayRow {
         if let share = look.share {
           drawRing(share, ink, in: rect, isLit: isLit)
         } else {
-          drawSign(look.sign, ink, in: rect, isLit: isLit)
+          drawSign(look, ink, in: rect, isLit: isLit)
         }
       }
     }
@@ -266,13 +266,13 @@ enum TrayRow {
       share: share, fill: ink, track: isLit ? .white.withAlphaComponent(0.3) : RingInk.idle.track)
   }
 
-  private static func drawSign(_ sign: BolttyIcon, _ ink: NSColor, in rect: NSRect, isLit: Bool) {
+  private static func drawSign(_ look: Ring, _ ink: NSColor, in rect: NSRect, isLit: Bool) {
     ink.setFill()
     NSBezierPath(ovalIn: rect).fill()
-    let box = NSRect(x: 0, y: 0, width: signSide, height: signSide), drawn = RingBadge.image(of: sign, side: signSide)
+    let box = NSRect(x: 0, y: 0, width: signSide, height: signSide), drawn = RingBadge.image(of: look.sign, side: signSide)
     let mark = NSImage(size: box.size, flipped: false) { rect in
       drawn?.draw(in: rect)
-      (isLit ? NSColor.black : RingInk.mark).setFill()
+      (isLit ? NSColor.black : RingInk.of(look.tone).onFill).setFill()
       rect.fill(using: .sourceIn)
       return true
     }

@@ -89,25 +89,23 @@ final class AutomationScheduler {
         if started {
           soonest = min(soonest, (lastStarted ?? now).addingTimeInterval(Self.stagger))
         } else {
-          launch(automation, due: due)
-          started = true
+          started = launch(automation, due: due)
         }
       }
     }
     wait(max(soonest.timeIntervalSince(now), 1))
   }
 
-  private func launch(_ automation: Automation, due: Date) {
-    guard let coordinator else { return }
+  @discardableResult
+  private func launch(_ automation: Automation, due: Date) -> Bool {
+    guard let coordinator else { return false }
     let run = coordinator.startAutomationRun(automation, due: due, now: clock())
     if run.started != nil { lastStarted = run.started }
     automations.record(run, for: automation.id)
-    switch run.skipped {
-    case .folderGone?, .failedTooOften?:
-      automations.pause(automation.id, because: run.skipped!)
-    default:
-      break
+    if automation.repeats, let skipped = run.skipped, skipped == .folderGone || skipped == .failedTooOften {
+      automations.pause(automation.id, because: skipped)
     }
+    return run.started != nil
   }
 
   private func wait(_ seconds: TimeInterval) {

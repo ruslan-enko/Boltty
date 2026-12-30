@@ -319,6 +319,8 @@ def fill(*ds):
     return f'<path d="{"".join(ds)}" fill="#000" stroke="none" fill-rule="evenodd"/>'
 
 
+w("notch", R(1.75, 3.25, 12.5, 9.5, B),
+  fill(poly([(5.25, 3), (10.75, 3), (10.75, 6.25), (5.25, 6.25)], r=1.25, closed=True)))
 w("film", BOX(), fill(poly([(6, 4.6, 0.9), (11.6, 8, 0.9), (6, 11.4, 0.9)], closed=True)))
 
 

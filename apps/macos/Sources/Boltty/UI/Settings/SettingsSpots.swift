@@ -271,7 +271,7 @@ private struct SettingsSpotMark: ViewModifier {
     content
       .background {
         RoundedRectangle(cornerRadius: 8, style: .continuous)
-          .fill(Color.primary.opacity(isLit ? 0.12 : 0))
+          .fill(isLit ? Color.paletteSelectedFill : .clear)
           .padding(.horizontal, -6)
           .padding(.vertical, -5)
           .animation(.easeOut(duration: Motion.standard), value: isLit)

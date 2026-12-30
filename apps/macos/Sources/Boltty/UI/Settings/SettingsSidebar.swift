@@ -151,7 +151,7 @@ struct SettingsSidebar: View {
     }
     .padding(.horizontal, 9)
     .frame(height: 28)
-    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .background(Color.paletteFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 
   private func lit(in results: SettingsSearchResults) -> String? {
@@ -217,7 +217,7 @@ private struct SettingsSidebarRow<Icon: View>: View {
       .padding(.trailing, Self.inset)
       .frame(minHeight: isInside ? Self.insideHeight : Self.height)
       .background(
-        Color.primary.opacity(isSelected ? 0.08 : (isHovered ? 0.04 : 0)),
+        isSelected ? Color.paletteFill : isHovered ? .paletteFaintFill : .clear,
         in: RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
       )
       .contentShape(Rectangle())

@@ -26,7 +26,7 @@ final class HistoryTickBox: NSView {
     addSubview(ground)
     check.wantsLayer = true
     check.image = BolttyIcon.solidCheck.image(size: Self.iconSide)
-    check.contentTintColor = RingInk.mark
+    check.contentTintColor = RingInk.done.onFill
     check.imageScaling = .scaleNone
     check.alphaValue = 0
     check.setAccessibilityElement(false)
@@ -55,6 +55,25 @@ final class HistoryTickBox: NSView {
     NSAnimationContext.runAnimationGroup { context in
       context.duration = Motion.scaled(Motion.quick)
       check.animator().alphaValue = ticked ? 1 : 0
+    }
+  }
+
+  func place(in row: NSSize, before right: CGFloat) -> CGFloat {
+    let side = Self.frameSide
+    frame = NSRect(
+      x: right - Self.side - Self.reach, y: ((row.height - side) / 2).rounded(), width: side, height: side)
+    return right - Self.side - HistoryListMetrics.tickGap
+  }
+
+  func name(for title: String) {
+    setAccessibilityLabel(
+      String(localized: "todo.tick", defaultValue: "Tick off \(title)", comment: "VoiceOver: the box that marks a to-do or chat as done"))
+  }
+
+  var accessibilityAction: NSAccessibilityCustomAction {
+    NSAccessibilityCustomAction(name: accessibilityLabel() ?? "") { [weak self] in
+      self?.tick()
+      return self != nil
     }
   }
 
@@ -119,10 +138,6 @@ final class HistoryTickBox: NSView {
   override func accessibilityPerformPress() -> Bool {
     tick()
     return true
-  }
-
-  static func name(_ title: String) -> String {
-    String(localized: "todo.tick", defaultValue: "Tick off \(title)", comment: "VoiceOver: the box that marks a to-do or chat as done")
   }
 }
 

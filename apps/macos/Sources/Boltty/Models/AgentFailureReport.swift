@@ -187,7 +187,7 @@ struct AgentFailureReport: Equatable, Sendable {
     }
     let cause = reason(in: evidence)
     let signIn = latestHit == nil && !modelGone && !freeLimit && cause == .signedOut
-      ? agent.signInCommand : nil
+      ? preview.signInCommand ?? agent.signInCommand : nil
     let armed = preview.resumesAt
     let resumeAt = armed ?? (preview.canResume ? reset : nil)
     let waitEnds = armed ?? reset
