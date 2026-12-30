@@ -2,9 +2,14 @@ import AppKit
 import SwiftUI
 
 enum BolttyBrand {
-  static let accent = NSColor.themed(light: NSColor(oklch: 0.845, 0.2, 82.7), dark: ColorScale.yellow.color(300))
+  static let accentOnLight = OKLCH(0.845, 0.2, 82.7)
+  static let accentOnDark = ColorScale.yellow.step(300)
+  static let accent = NSColor.themed(light: accentOnLight.color, dark: accentOnDark.color)
 
   static let onAccent = NSColor.black
+
+  static let accentHover = NSColor.themed(
+    light: NSColor(oklch: 0.8, 0.19, 80), dark: NSColor(oklch: 0.9, 0.17, 87.2))
 
   static let failure = NSColor.themed(light: ColorScale.red.color(500), dark: ColorScale.red.color(400))
 

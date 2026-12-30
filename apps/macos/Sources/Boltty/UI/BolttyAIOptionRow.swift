@@ -97,6 +97,7 @@ final class BolttyAIOptionRow: NSView {
 
     text.translatesAutoresizingMaskIntoConstraints = false
     text.isSelectable = false
+    text.attributedStringValue = Self.attributed(option)
     text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     text.setAccessibilityRole(.staticText)
     end.translatesAutoresizingMaskIntoConstraints = false
@@ -146,17 +147,11 @@ final class BolttyAIOptionRow: NSView {
     return true
   }
 
-  private var wasLit = false
-
   private func refreshFill(animated: Bool = false) {
     guard let layer else { return }
     let lit = isFocused || isPressed
     let previous = layer.presentation()?.backgroundColor ?? layer.backgroundColor
-    if text.stringValue.isEmpty || lit != wasLit {
-      text.attributedStringValue = Self.attributed(option, label: lit ? ink.buttonWords : SignalInk.words)
-      wasLit = lit
-    }
-    layer.paint(lit ? ink.dim : isHovered ? SignalInk.button : SignalInk.option)
+    layer.paint(lit ? PaletteInk.selectedFill : isHovered ? PaletteInk.fill : PaletteInk.faintFill)
     let target = layer.backgroundColor
     guard animated, !MotionPreferences.reduceMotion else {
       layer.removeAnimation(forKey: "hover")
@@ -171,7 +166,7 @@ final class BolttyAIOptionRow: NSView {
   }
 
   static func height(for option: AgentQuestion.Option, width: CGFloat) -> CGFloat {
-    let bounds = attributed(option, label: SignalInk.words).boundingRect(
+    let bounds = attributed(option).boundingRect(
       with: CGSize(width: max(textWidth(in: width), 1), height: .greatestFiniteMagnitude),
       options: [.usesLineFragmentOrigin, .usesFontLeading]
     )
@@ -185,7 +180,7 @@ final class BolttyAIOptionRow: NSView {
 
   private static var labelLineHeight: CGFloat { AgentPaletteMetrics.signalTitleLine }
 
-  private static func attributed(_ option: AgentQuestion.Option, label: NSColor) -> NSAttributedString {
+  private static func attributed(_ option: AgentQuestion.Option) -> NSAttributedString {
     let labelParagraph = NSMutableParagraphStyle()
     labelParagraph.minimumLineHeight = labelLineHeight
     labelParagraph.maximumLineHeight = labelLineHeight
@@ -195,7 +190,7 @@ final class BolttyAIOptionRow: NSView {
       string: option.label,
       attributes: [
         .font: appFont(size: AgentPaletteMetrics.previewBodyFontSize, weight: .medium),
-        .foregroundColor: label,
+        .foregroundColor: PaletteInk.solid,
         .paragraphStyle: labelParagraph,
       ]
     )
@@ -205,7 +200,7 @@ final class BolttyAIOptionRow: NSView {
       detailParagraph.paragraphSpacingBefore = AgentPaletteMetrics.previewOptionDetailSpacing
       let attributes: [NSAttributedString.Key: Any] = [
         .font: appFont(size: AgentPaletteMetrics.typeMeta),
-        .foregroundColor: SignalInk.detail,
+        .foregroundColor: PaletteInk.secondary,
         .paragraphStyle: detailParagraph,
       ]
       string.append(NSAttributedString(string: "\n", attributes: attributes))
@@ -247,12 +242,12 @@ private final class OptionEndView: NSView {
   init(multiple: Bool, number: Int?, ink: SignalInk) {
     self.multiple = multiple
     self.ink = ink
-    key = number.map { PaletteKeycapView(key: String($0), side: Self.side, ink: SignalInk.detail) }
-    enter = PaletteKeycapView(key: "↵", side: Self.side, ink: ink.buttonWords)
+    key = number.map { PaletteKeycapView(key: String($0), side: Self.side, ink: PaletteInk.secondary) }
+    enter = PaletteKeycapView(key: "↵", side: Self.side, lit: ink)
     super.init(frame: .zero)
     wantsLayer = true
     check.image = BolttyIcon.solidCheck.image(size: 14)
-    check.contentTintColor = RingInk.mark
+    check.contentTintColor = ink.pressWords
     check.imageScaling = .scaleNone
     check.translatesAutoresizingMaskIntoConstraints = false
     for part in [key, enter, check].compactMap({ $0 }) {
@@ -274,7 +269,7 @@ private final class OptionEndView: NSView {
     check.isHidden = !multiple || !isChosen
     enter.isHidden = multiple || !isLit
     key?.isHidden = multiple ? isChosen : isLit
-    layer?.paint(!multiple ? .clear : isChosen ? ink.mark : key == nil ? SignalInk.buttonHover : .clear)
+    layer?.paint(!multiple ? .clear : isChosen ? ink.press : key == nil ? PaletteInk.selectedFill : .clear)
   }
 
   override func layout() {
@@ -309,7 +304,7 @@ final class BolttyAICommandWell: NSView {
     translatesAutoresizingMaskIntoConstraints = false
 
     label.font = Self.labelFont
-    label.textColor = SignalInk.detail
+    label.textColor = PaletteInk.secondary
     label.lineBreakMode = .byTruncatingTail
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -319,7 +314,7 @@ final class BolttyAICommandWell: NSView {
     text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
     more.font = Self.labelFont
-    (more.litInk, more.restingInk) = (SignalInk.words, SignalInk.detail)
+    (more.litInk, more.restingInk) = (PaletteInk.solid, PaletteInk.secondary)
     more.setAccessibilityRole(.button)
     more.onClick = { [weak self] in self?.toggle() }
     more.isHidden = true
@@ -422,7 +417,7 @@ final class BolttyAICommandWell: NSView {
     paragraph.headIndent = ceil(("  " as NSString).size(withAttributes: [.font: codeFont]).width)
     return NSAttributedString(
       string: command,
-      attributes: [.font: codeFont, .foregroundColor: SignalInk.words, .paragraphStyle: paragraph])
+      attributes: [.font: codeFont, .foregroundColor: PaletteInk.solid, .paragraphStyle: paragraph])
   }
 
   static func height(for words: String, width: CGFloat, expanded: Bool = false) -> CGFloat {

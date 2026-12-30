@@ -2080,7 +2080,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     guard let conversations else { return }
     let menu: NSMenu
     switch choice {
-    case .now, .later: return
+    case .now, .later, .scheduled: return
     case .time:
       menu = ToDoMenu.when(editor.draft.when.schedule) { [weak editor] in editor?.choose(.at($0)) }
     case .agent:
@@ -2099,7 +2099,12 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
           editor?.focus()
         })
     }
+    let before = editor.draft.when
     show(menu, under: source)
+    // The chosen item's action can come after the menu has closed.
+    DispatchQueue.main.async { [weak editor] in
+      if let editor, editor.window != nil, editor.draft.when != before { editor.save() }
+    }
   }
 
   private func popUp(_ show: () -> Void) {

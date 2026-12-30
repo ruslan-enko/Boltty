@@ -4,6 +4,19 @@ What changed from release to release. The newest is at the top.
 
 ## Unreleased
 
+- New colours in both themes. A card is white glass on light and pale glass on dark, so it no longer looks beige or
+  brown over your desktop, and its words are plain black or white. What waits for you is Boltty's yellow: the button
+  to press, the badge on a face and a limit's countdown.
+- Work is blue on both themes, and a plan's limit goes from green to yellow with no olive between.
+- A new to-do is added the moment you choose when: Start Now, Later or a time.
+- On the light theme Deny keeps its shape on a chosen card.
+- A group at work no longer looks chosen in the list.
+- A picture's name and the buttons under it stand on dark capsules, clear of the chat behind them.
+- In a new group the agents that are in stand on one card, so you see who is not. Press a face to take it on or off.
+- More (⋯) stands in a card's corner, apart from its answers.
+- A paused to-do is as easy to read as any other: only its face is pale.
+- Setup says how large a voice is right beside its circle.
+- Show Agents by the Notch has an icon of its own in the menu, and Settings is a plain grey on the dark theme.
 - A to-do set for a day and time is no longer lost when its agent's limit is used up just then: it says what it
   waits for and starts once it can.
 - A to-do whose folder is gone says so, with Choose Folder… to go on in another.

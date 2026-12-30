@@ -26,7 +26,7 @@ final class HistoryTickBox: NSView {
     addSubview(ground)
     check.wantsLayer = true
     check.image = BolttyIcon.solidCheck.image(size: Self.iconSide)
-    check.contentTintColor = RingInk.mark
+    check.contentTintColor = RingInk.done.onFill
     check.imageScaling = .scaleNone
     check.alphaValue = 0
     check.setAccessibilityElement(false)

@@ -381,12 +381,12 @@ final class PlanUsageRingView: PaletteIconButton {
     let stroke = ringOuterDiameter * AgentPaletteMetrics.planRingStrokeRatio
     let diameter = ringOuterDiameter - stroke
     let center = NSPoint(x: bounds.midX, y: bounds.midY)
-    let ink = limit?.ink ?? (isNearlySpent ? .waiting : nil)
+    let ink = limit?.ink ?? (isNearlySpent ? .left(Double(shownPercent) / 100) : nil)
     SegmentedUsageMeter.drawRing(
       center: center, radius: diameter / 2, stroke: stroke, flipped: isFlipped,
       share: motion.shown,
       fill: ink?.fill ?? contentTintColor ?? AgentPaletteMetrics.planRingInk,
-      track: AgentPaletteMetrics.planRingTrack)
+      track: PaletteInk.track)
     guard isNearlySpent, let ink, NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor else { return }
     let dot = stroke * 1.8
     ink.fill.setFill()

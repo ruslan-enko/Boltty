@@ -62,10 +62,6 @@ final class HistoryGroupRowView: NSView {
   private var badges: [AgentId: RingBadge] = [:]
   private var trackingArea: NSTrackingArea?
 
-  static func height(of item: BolttyAISessionItem) -> CGFloat {
-    item.isOnCard ? H.groupCardHeight + H.cardSpacing : H.groupRowHeight
-  }
-
   override var isFlipped: Bool { true }
 
   init(item: BolttyAISessionItem) {
@@ -91,7 +87,7 @@ final class HistoryGroupRowView: NSView {
     item = next
     title.stringValue = next.title
     line.stringValue = NowFeed.says(next, asks: nil)
-    line.textColor = next.state == .blocked ? SignalInk(.waiting).accent : PaletteInk.secondary
+    line.textColor = next.state == .blocked ? PaletteInk.primary : PaletteInk.secondary
     time = next.state == .running ? next.progress.startedAt.map { .clock(since: $0) } : nil
     let here = Set(next.members.map(\.agent))
     for agent in faces.keys where !here.contains(agent) { drop(agent) }
@@ -153,16 +149,15 @@ final class HistoryGroupRowView: NSView {
   }
 
   private func paint() {
-    let card = item.isOnCard
-    ground.layer?.paint(isChosen ? PaletteInk.surfaceLit : card ? PaletteInk.surface : .clear)
-    title.textColor = card || isChosen ? PaletteInk.primary : M.historyRowRestingInk
+    ground.layer?.paint(isChosen ? PaletteInk.selectedFill : .clear)
+    title.textColor = item.isLive || item.isNews || isChosen ? PaletteInk.primary : M.historyRowRestingInk
   }
 
   override func layout() {
     super.layout()
     let box = CGRect(
       x: M.resultsRowHorizontalInset, y: 0, width: bounds.width - 2 * M.resultsRowHorizontalInset,
-      height: item.isOnCard ? H.groupCardHeight : H.groupRowHeight)
+      height: H.groupRowHeight)
     ground.frame = box
     let side = H.groupFace
     var x = box.maxX - H.groupFaceInset - side - H.groupFaceStep * CGFloat(item.members.count - 1)

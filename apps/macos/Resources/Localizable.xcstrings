@@ -46822,7 +46822,7 @@
       }
     },
     "todo.add" : {
-      "comment" : "Button that adds a to-do; also the hint after its typed words, where Return adds it",
+      "comment" : "Button that adds a to-do",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {

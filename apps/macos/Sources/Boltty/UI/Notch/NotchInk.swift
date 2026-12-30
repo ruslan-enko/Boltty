@@ -3,6 +3,9 @@ import AppKit
 enum NotchInk {
   static let primary = NSColor.white.withAlphaComponent(0.95)
   static let secondary = NSColor.white.withAlphaComponent(0.62)
+  /// On pure black the panel's own fills are not seen.
+  static let fill = NSColor.white.withAlphaComponent(0.2)
+  static let fillHover = NSColor.white.withAlphaComponent(0.28)
 }
 
 /// The island is black on either theme, so its rings are always the dark ones.

@@ -37,7 +37,6 @@ struct BolttyAISessionItem: Equatable, Identifiable, Sendable {
 
   var isGroup: Bool { members.count > 1 }
   var isLive: Bool { state == .running || state == .blocked }
-  var isOnCard: Bool { isLive || isNews }
   var isNews: Bool { hasUnread || stands }
 }
 

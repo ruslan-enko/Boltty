@@ -41,7 +41,7 @@ final class RingBadge: NSView {
     if !isNew, animated { MotionPreferences.crossfade(self, over: Motion.standard) }
     shown = (tone, next)
     layer?.paint(RingInk.of(tone).fill)
-    picture.contentTintColor = RingInk.mark
+    picture.contentTintColor = RingInk.of(tone).onFill
     draw(next)
     if isNew { appear(true, animated: animated) }
   }

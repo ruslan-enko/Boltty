@@ -497,6 +497,7 @@ final class PaletteLightboxView: NSView {
   private var file: URL?
   private var name: String
   private let caption = NSTextField(labelWithString: "")
+  private let captionPill = NSView()
   private let actions = NSStackView()
   private weak var source: NSView? {
     didSet { if oldValue !== source { oldValue?.alphaValue = 1; leaveSourceEmpty() } }
@@ -576,13 +577,16 @@ final class PaletteLightboxView: NSView {
     picture.layer?.masksToBounds = true
     addSubview(picture)
     caption.font = appFont(size: AgentPaletteMetrics.typeMeta, weight: .medium)
-    caption.textColor = PaletteInk.secondary
+    caption.textColor = PaletteInk.primary
     caption.alignment = .center
     caption.lineBreakMode = .byTruncatingMiddle
     caption.maximumNumberOfLines = 1
     caption.isSelectable = false
-    caption.alphaValue = 0
-    addSubview(caption)
+    captionPill.wantsLayer = true
+    captionPill.layer?.paint(ColorScale.neutral.color(800))
+    captionPill.alphaValue = 0
+    captionPill.addSubview(caption)
+    addSubview(captionPill)
     if file != nil {
       actions.orientation = .horizontal
       actions.spacing = AgentPaletteMetrics.lightboxActionSpacing
@@ -819,7 +823,7 @@ final class PaletteLightboxView: NSView {
       CATransaction.begin()
       CATransaction.setDisableActions(true)
       picture.frame = target
-      caption.alphaValue = chrome
+      captionPill.alphaValue = chrome
       actions.alphaValue = chrome
       CATransaction.commit()
       return
@@ -829,7 +833,7 @@ final class PaletteLightboxView: NSView {
       context.timingFunction = Motion.emphasizedCurve
       context.allowsImplicitAnimation = true
       picture.animator().frame = target
-      caption.animator().alphaValue = chrome
+      captionPill.animator().alphaValue = chrome
       actions.animator().alphaValue = chrome
     }
   }
@@ -869,17 +873,24 @@ final class PaletteLightboxView: NSView {
       context.timingFunction = Motion.emphasizedCurve
       context.allowsImplicitAnimation = true
       picture.animator().frame = target
-      caption.animator().alphaValue = 1
+      captionPill.animator().alphaValue = 1
       actions.animator().alphaValue = 1
     }
     return true
   }
 
   private func placeChrome(around target: CGRect) {
+    let wordsHeight = ceil(caption.intrinsicContentSize.height), inset = AgentPaletteMetrics.lightboxCaptionInset
+    let height = AgentPaletteMetrics.lightboxCaptionHeight
+    let width = min(
+      room.width - AgentPaletteMetrics.lightboxMargin * 2, PaletteChangeSummaryView.fullWidth(of: caption) + 2 * inset)
+    captionPill.frame = CGRect(
+      x: (target.midX - width / 2).rounded(), y: (target.maxY + AgentPaletteMetrics.lightboxActionGap).rounded(),
+      width: width, height: height)
+    captionPill.layer?.applyPaletteCorner(radius: height / 2)
+    // Given only the width it measures, a label cuts a name that fits.
     caption.frame = CGRect(
-      x: room.minX + AgentPaletteMetrics.lightboxMargin,
-      y: (target.maxY + AgentPaletteMetrics.lightboxActionGap).rounded(),
-      width: room.width - AgentPaletteMetrics.lightboxMargin * 2, height: AgentPaletteMetrics.lightboxCaptionHeight)
+      x: inset / 2, y: ((height - wordsHeight) / 2).rounded(), width: width - inset, height: wordsHeight)
     if file != nil {
       let size = actions.fittingSize
       actions.frame = CGRect(
@@ -918,7 +929,7 @@ final class PaletteLightboxView: NSView {
       context.allowsImplicitAnimation = true
       backdrop.animator().alphaValue = 1
       actions.animator().alphaValue = 1
-      caption.animator().alphaValue = 1
+      captionPill.animator().alphaValue = 1
       picture.animator().alphaValue = 1
       picture.animator().frame = target
     }
@@ -941,7 +952,7 @@ final class PaletteLightboxView: NSView {
       context.allowsImplicitAnimation = true
       backdrop.animator().alphaValue = 0
       actions.animator().alphaValue = 0
-      caption.animator().alphaValue = 0
+      captionPill.animator().alphaValue = 0
       if let back { picture.animator().frame = back } else { picture.animator().alphaValue = 0 }
     } completionHandler: { [weak self] in
       MainActor.assumeIsolated { self?.finish() }

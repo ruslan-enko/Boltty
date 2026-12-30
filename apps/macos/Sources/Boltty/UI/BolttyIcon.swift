@@ -60,6 +60,7 @@ enum BolttyIcon: String, CaseIterable {
   case pointerRays = "pointer-rays"
   case code
   case bolt
+  case notch
   case hexGrid = "hex-grid"
   case keyReturn = "key-return"
   case keyCommand = "key-command"

@@ -143,10 +143,10 @@ struct GeneralSettingsPage: View {
   @ViewBuilder
   private var loginNote: some View {
     if let error = model.loginItem.lastError {
-      SettingsNote(String(localized: "macOS refused: \(error)"), color: .red)
+      SettingsNote(String(localized: "macOS refused: \(error)"), color: .paletteFailure)
     } else if model.loginItem.status == .requiresApproval {
       VStack(alignment: .leading, spacing: 8) {
-        SettingsNote(String(localized: "macOS is waiting for you to allow Boltty in System Settings › General › Login Items."), color: .orange)
+        SettingsNote(String(localized: "macOS is waiting for you to allow Boltty in System Settings › General › Login Items."), color: .paletteWaiting)
         Button("Open Login Items") { model.loginItem.openSystemSettings() }
           .bolttyQuietButton()
       }
@@ -166,13 +166,13 @@ struct GeneralSettingsPage: View {
   @ViewBuilder
   private var hotkeyNote: some View {
     if let problem = model.hotkeyProblem {
-      SettingsNote(problem.message, color: .red)
+      SettingsNote(problem.message, color: .paletteFailure)
     } else if model.bolttyAIHotkey.isModifierOnly, model.hotkeyStandInFailed {
-      SettingsNote(String(localized: "\(model.bolttyAIHotkey.displayName) needs Input Monitoring: allow Boltty in System Settings › Privacy & Security › Input Monitoring. Until then no shortcut opens Boltty — none of the others could be registered."), color: .red)
+      SettingsNote(String(localized: "\(model.bolttyAIHotkey.displayName) needs Input Monitoring: allow Boltty in System Settings › Privacy & Security › Input Monitoring. Until then no shortcut opens Boltty — none of the others could be registered."), color: .paletteFailure)
     } else if model.hotkeyRegistrationFailed {
-      SettingsNote(String(localized: "Couldn't register that shortcut — another app took it in the moment."), color: .red)
+      SettingsNote(String(localized: "Couldn't register that shortcut — another app took it in the moment."), color: .paletteFailure)
     } else if model.bolttyAIHotkey.isModifierOnly, let standIn = model.hotkeyStandIn {
-      SettingsNote(String(localized: "\(model.bolttyAIHotkey.displayName) needs Input Monitoring: allow Boltty in System Settings › Privacy & Security › Input Monitoring. Until then, \(standIn.displayName) opens Boltty."), color: .red)
+      SettingsNote(String(localized: "\(model.bolttyAIHotkey.displayName) needs Input Monitoring: allow Boltty in System Settings › Privacy & Security › Input Monitoring. Until then, \(standIn.displayName) opens Boltty."), color: .paletteFailure)
     } else if model.bolttyAIHotkey.isModifierOnly {
       SettingsNote(String(localized: "Press \(model.bolttyAIHotkey.displayName) together and let go. Uses Input Monitoring, which only this shortcut needs."))
     }
@@ -421,7 +421,7 @@ struct AgentChoiceStrip: View {
   private func stage<Face: View>(@ViewBuilder _ face: () -> Face) -> some View {
     face()
       .frame(width: Self.tile.size.width, height: Self.tile.size.height)
-      .background(RoundedRectangle(cornerRadius: Self.tile.corner, style: .continuous).fill(Color.primary.opacity(0.08)))
+      .background(RoundedRectangle(cornerRadius: Self.tile.corner, style: .continuous).fill(Color.paletteFill))
   }
 }
 
@@ -771,7 +771,7 @@ private struct AgentAccountsSection: View {
 
   private func mark(_ account: AgentAccount) -> some View {
     ZStack {
-      Circle().fill(account.isChosen ? Color(nsColor: BolttyBrand.accent) : Color.primary.opacity(0.14))
+      Circle().fill(account.isChosen ? Color.bolttyAccent : .paletteSelectedFill)
       if account.isChosen { BolttyIconView(icon: .check, size: 14).foregroundStyle(.black) }
     }
     .frame(width: 18, height: 18)
@@ -910,7 +910,7 @@ private struct UsageReadLine: View {
       if let line = line(now: context.date) {
         Text(line)
           .font(BolttyInterfaceTypography.callout)
-          .foregroundStyle(.orange)
+          .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
@@ -1173,7 +1173,7 @@ struct VoiceSettingsPage: View {
       .tint(Color.bolttyAccent)
       .accessibilityIdentifier("boltty.settings.dictationDownload")
     case let .failed(message):
-      SettingsNote(message, color: .red)
+      SettingsNote(message, color: .paletteFailure)
     }
   }
 }
@@ -1295,7 +1295,7 @@ struct ShortcutsSettingsPage: View {
         if let conflict {
           Text(conflict)
             .font(BolttyInterfaceTypography.callout)
-            .foregroundStyle(.orange)
+            .foregroundStyle(.secondary)
         }
       }
       Spacer(minLength: 0)
@@ -1371,7 +1371,7 @@ struct LocalModelProgress: View {
     case let .failed(message):
       if chosen {
         VStack(alignment: .leading, spacing: 6) {
-          SettingsNote(message, color: .red)
+          SettingsNote(message, color: .paletteFailure)
           Button("Try Again") { model.download(id) }
             .bolttyQuietButton()
         }

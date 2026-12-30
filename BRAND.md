@@ -67,20 +67,31 @@ holds, and colours are mixed in Oklab.
 |---|---|---|---|---|
 | **Honey** | `#FFEB01` | | icon only | the field's top |
 | **Amber** | `#FFA500` | | icon only | the field's foot |
-| **Accent** | `#FFBF00` `oklch(0.845 0.2 82.7)` | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accent`, `Color.bolttyAccent` | always a fill: what is selected, a switch that is on, a chosen tile's ring |
+| **Accent** | `#FFBF00` `oklch(0.845 0.2 82.7)` | `#FFC800` `oklch(0.86 0.203 87.2)` | `BolttyBrand.accent`, `Color.bolttyAccent` | always a fill: what waits on the person, what is selected, a switch that is on, a chosen tile's ring |
 | **On accent** | `#000000` | `#000000` | `BolttyBrand.onAccent`, `Color.bolttyOnAccent` | words and glyphs on an accent fill |
 
 ### Greys
 
-On the dark theme a drop of honey in every ground, too little to be seen as a colour: chroma about 0.01,
-hue 75. On the light theme the ground is white and the greys are plain: the same drop there read as yellow.
+On the dark theme a drop of honey in the panel's ground, too little to be seen as a colour: chroma about 0.01,
+hue 75. On the light theme the ground is white and the greys are plain: the same drop there read as yellow, and in
+dark Settings as olive.
 The panel's colour is what lies over its glass, which lets a little of the desktop through.
 
 | Ground | Light | Dark |
 |---|---|---|
 | **Panel** | `#FAFAFA` `oklch(0.985 0 0)` | `oklch(0.17 0.01 75)` |
-| **Card** | `oklch(0.945 0 0)` | `oklch(0.275 0.012 75)` |
-| **Settings** | `#FAFAFA` `oklch(0.985 0 0)` | `oklch(0.235 0.008 75)` |
+| **Card** | white at 68% | white at 8% |
+| **Settings** | `#FAFAFA` `oklch(0.985 0 0)` | `oklch(0.235 0 0)` |
+
+What stands on the panel's glass is see-through, so it takes the glass's own tint: an opaque grey there read as
+beige or olive. Black on light, white on dark, in four steps:
+
+| Grey | Light | Dark | For |
+|---|---|---|---|
+| **Faint** | 4% | 6% | an answer not chosen, a tag |
+| **Fill** | 8% | 12% | a button, a chip, the question's bubble |
+| **Selected** | 12% | 18% | what is chosen, a button under the pointer |
+| **Track** | 16% | 24% | what a ring or a meter has not filled |
 
 Words are the system's label colour, untinted. The notch island is black, as the notch is.
 
@@ -93,12 +104,12 @@ wallpaper and no other colour of wave.
 
 ### Errors
 
-Two colours of their own, for marks only, never fills or words, on the panel's glass:
+Two colours of their own, for a line icon or a few words, never a fill:
 
 | Token | Light | Dark | Swift | For |
 |---|---|---|---|---|
 | **Failure** | `oklch(0.556 0.24 29)` | `oklch(0.68 0.24 29)` | `BolttyBrand.failure` | something broke: a turn, a capture, a tool; a diff's removed lines |
-| **Waiting** | `oklch(0.62 0.175 45)` | `oklch(0.76 0.19 55)` | `BolttyBrand.waiting` | something waits on the person or on time: a limit, a sign-in, a permission |
+| **Waiting** | `oklch(0.62 0.175 45)` | `oklch(0.76 0.19 55)` | `BolttyBrand.waiting` | a warning, where yellow could not be read: a mode that asks nothing, a model that has gone, two shortcuts that clash |
 
 A hint that is neither keeps the secondary label colour.
 
@@ -106,26 +117,26 @@ A hint that is neither keeps the secondary label colour.
 
 A ring round an agent's face or a disc at its corner, on the notch island, in the chat list and in its tabs, says a
 state by its colour (`RingInk`); the face says who, and how it goes by its look: thinking, worried, glad, sad, asleep. Each colour is flat, with no gradient, and has one shade for either theme,
-and what is not done of a ring is a dark (on light, a pale) shade of the same hue; a plain
-measure's and Needs you's is see-through. A ring is drawn only where something is measured, and a
+and what is not done of a ring is the same hue at 24%; a plain
+measure's and Needs you's is the track's grey. A ring is drawn only where something is measured, and a
 disc only for what wants the person: work has none.
 
 | State | Light | Dark | For |
 |---|---|---|---|
-| **Works** | `oklch(0.62 0.125 220)` | `oklch(0.86 0.145 200)` | a turn at work |
-| **Needs you** | `oklch(0.67 0.19 47)` | `oklch(0.73 0.185 51)` | it asks, or its turn stopped at a spent limit |
+| **Works** | `oklch(0.62 0.17 248)` | `oklch(0.76 0.14 240)` | a turn at work |
+| **Needs you** | Accent | Accent | it asks, or its turn stopped at a spent limit |
 | **Done** | `oklch(0.61 0.17 146)` | `oklch(0.87 0.21 142)` | finished and not read yet; lines added |
 | **Failed** | `oklch(0.6 0.225 25)` | `oklch(0.69 0.2 22)` | it did not finish |
 | **Measure** | `oklch(0.42 0 0)` | `oklch(0.94 0 0)` | time, a context: nothing to tell |
 
 A card that says something happened (`SignalInk`: a permission, a question, a plan, a failure, a spent
-limit, background work, a notice) is a dark grey, a pale one on light, and black on the island, with its theme's
-colour in its title, its solid sign and its main button, bright orange under black words where it waits on the
-person and a quiet step of the hue elsewhere, and everything else white, black or grey. No gradient, no glow.
+limit, background work) is a card like any other, black on the island. Its words are black or white, and its state's
+colour is in its solid sign and, where it waits on the person, in the button to press: Accent under black words. Black on orange was refused.
+Any other main button is the primary, white on dark and near-black on light. No gradient, no glow.
 
 A plan's limit is told by how much is left, wherever it is drawn, with no step between:
-green (`oklch(0.7 0.2 143)` light, Done's on dark) from 80%, yellow (`oklch(0.82 0.17 92)` light, `oklch(0.91 0.18 103)` dark) at
-half, Needs you's orange at 20%, Failed's red at none. What is used is see-through.
+green (`oklch(0.7 0.2 143)` light, Done's on dark) from half, yellow (`oklch(0.82 0.17 92)` light, `oklch(0.91 0.18 103)` dark) at
+35%, orange (`oklch(0.735 0.185 53)`) at 20%, Failed's red at none. What is used is see-through.
 
 ### Contrast, measured
 
@@ -139,7 +150,8 @@ half, Needs you's orange at 20%, Failed's red at none. What is used is see-throu
 
 | Yes | No |
 |---|---|
-| A chosen tile's ring and its name's capsule | Words or icons in yellow, in either theme |
+| What waits on the person: the button to press, a card's solid sign, a badge | Words or line icons in yellow, in either theme |
+| A chosen tile's ring and its name's capsule | |
 | A shortcut's key while it listens for a new one | A darkened yellow or brown, anywhere |
 | A chosen name under a face: a yellow capsule | Button and menu labels (they stay in label colour) |
 | | Large backgrounds and page washes (the dark greys' drop of honey is not seen as yellow) |
@@ -147,7 +159,7 @@ half, Needs you's orange at 20%, Failed's red at none. What is used is see-throu
 | A chosen ring or outline | Agents' faces and chat backdrops |
 | | The selected page in the sidebar (grey) and a chosen segment (glass) |
 | | A plan limit's meter (green, yellow, orange, red by what is left) |
-| | Every button in a row, and a button's fill (the primary word button is white) |
+| | Every button in a row, or a button that waits for nobody (the primary is white, near-black on light) |
 
 While the window is not the one in use, a selection goes the system's quiet grey,
 as a Mac's own selections and switches do.
@@ -214,7 +226,7 @@ Dynamic Type.
   Shadows belong to the panel's glass alone.
 - Glass is the system's, and density goes over it, never into its tint. Never tint
   glass with brand yellow as a surface. A button's fill is white when it is the
-  primary (on a card that says something happened, its hue), and the accent stays off it.
+  primary, and the accent on a card that waits on the person.
 - Icons are Boltty's own (`BolttyIcon`): a 16 × 16 grid, 1.25 stroke, round ends, lines and
   true arcs only, every corner evenly round and none sharp, one colour, an outline (solid only as a card's sign or on a badge's disc), the ink nearly filling the box and broken where a small solid detail stands. Never SF Symbols.
 

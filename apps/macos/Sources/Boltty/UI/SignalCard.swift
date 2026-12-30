@@ -56,7 +56,7 @@ final class SignalStrip: NSView {
       let box = CGRect(
         x: start + CGFloat(index) * M.signalTickStep, y: M.signalTickBlur, width: M.signalTick,
         height: bounds.height - 2 * M.signalTickBlur)
-      draw(box, index < filled ? ink.mark : SignalInk.rest, blur: away * away * M.signalTickBlur, strength: 1 - 0.8 * away, in: context)
+      draw(box, index < filled ? ink.mark : PaletteInk.track, blur: away * away * M.signalTickBlur, strength: 1 - 0.8 * away, in: context)
     }
   }
 
@@ -75,8 +75,8 @@ final class SignalStrip: NSView {
   }
 }
 
-/// A card of the open chat that says something happened, and what can be done about it: a dark grey, on light a pale one,
-/// its title and sign in the hue of what kind of thing it is. The button to press wears that hue's quiet step.
+/// A card of the open chat that says something happened, and what can be done about it. Its sign is in the hue of what
+/// kind of thing it is.
 final class SignalCardView: NSView {
   private typealias M = AgentPaletteMetrics
 
@@ -124,9 +124,10 @@ final class SignalCardView: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    layer?.paint(SignalInk.ground)
+    layer?.paint(PaletteInk.card)
     sign.imageScaling = .scaleNone
     number.font = appFont(size: M.signalNumberFontSize, weight: .light)
+    number.textColor = PaletteInk.solid
     sign.setAccessibilityElement(false)
     number.setAccessibilityElement(false)
     number.alignment = .right
@@ -149,7 +150,7 @@ final class SignalCardView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  /// The main button is last; the extras are the quiet ones that stay in the head.
+  /// The main button is last; the extras answer nothing, so they stand apart in the corner, as bare icons.
   func show(
     _ next: Content, buttons: [GlassPillLabelButton] = [], extras: [GlassPillLabelButton] = [], body: Body? = nil
   ) {
@@ -158,13 +159,13 @@ final class SignalCardView: NSView {
     }
     ink = SignalInk(next.tone)
     content = next
-    title.attributedStringValue = Self.line(next.title, M.typeChat, .medium, ink.accent, M.signalTitleLine)
+    title.attributedStringValue = Self.line(next.title, M.typeChat, .medium, PaletteInk.solid, M.signalTitleLine)
     title.maximumNumberOfLines = next.lines
     detail.attributedStringValue = detailText(next)
     detail.isHidden = (next.detail ?? "").isEmpty
     if case let .sign(icon) = next.mark {
       sign.image = icon.image(size: M.signalMark)
-      sign.contentTintColor = ink.accent
+      sign.contentTintColor = ink.mark
     }
     showBadge(!faceSlot.subviews.isEmpty)
     sign.isHidden = isWait || isFace
@@ -182,6 +183,7 @@ final class SignalCardView: NSView {
       button.signal = ink
       if button.superview !== self { addSubview(button) }
     }
+    extras.forEach { $0.isBare = true }
     setAccessibilityLabel([next.title, next.detail].compactMap { $0 }.joined(separator: ". "))
     tick()
     wind()
@@ -224,12 +226,12 @@ final class SignalCardView: NSView {
   }
 
   private func detailText(_ content: Content) -> NSAttributedString {
-    let words = Self.line(content.detail ?? "", M.typeMeta, .regular, SignalInk.detail, M.signalDetailLine)
+    let words = Self.line(content.detail ?? "", M.typeMeta, .regular, PaletteInk.secondary, M.signalDetailLine)
     if let code = content.code {
       let place = (words.string as NSString).range(of: code)
       if place.location != NSNotFound {
         words.addAttributes([
-          .font: NSFont.monospacedSystemFont(ofSize: M.typeMeta, weight: .medium), .foregroundColor: SignalInk.words,
+          .font: NSFont.monospacedSystemFont(ofSize: M.typeMeta, weight: .medium), .foregroundColor: PaletteInk.solid,
         ], range: place)
       }
     }
@@ -243,7 +245,6 @@ final class SignalCardView: NSView {
     let now = Date()
     strip.show(content.mark.left(now: now), ink: ink)
     let words = LiveWords.whole(until.timeIntervalSince(now))
-    number.textColor = ink.accent
     guard number.stringValue != words else { return }
     number.stringValue = words
     needsLayout = true
@@ -318,15 +319,15 @@ final class SignalCardView: NSView {
   private func signPlan(width: CGFloat) -> Plan {
     var plan = Plan()
     let left = wordsLeading
-    let room = width - left - M.signalButtonsInset
+    let room = width - left - cornerWidth
     let wants = max(Self.wide(title), Self.wide(detail))
-    let all = Self.width(of: extras + buttons), few = Self.width(of: extras)
-    if buttons.isEmpty || content?.answersAtFoot != true && wants + M.signalGap + all <= room {
-      plan.wordsWidth = room - (all > 0 ? all + M.signalGap : 0)
-    } else if buttons.count == 1, content?.answersAtFoot != true {
-      plan.wordsWidth = room - all - M.signalGap
+    let all = Self.width(of: buttons) + M.signalGap
+    if buttons.isEmpty {
+      plan.wordsWidth = room
+    } else if content?.answersAtFoot != true, buttons.count == 1 || wants + all <= room {
+      plan.wordsWidth = room - all
     } else {
-      plan.wordsWidth = room - (few > 0 ? few + M.signalGap : 0)
+      plan.wordsWidth = room
       plan.fit = rowFit(width - 2 * M.signalButtonsInset)
     }
     plan.titleHeight = Self.height(
@@ -352,7 +353,7 @@ final class SignalCardView: NSView {
 
   private func waitPlan(width: CGFloat) -> Plan {
     var plan = Plan()
-    let inner = width - 2 * M.signalInset
+    let inner = width - M.signalInset - (extras.isEmpty ? M.signalInset : cornerWidth)
     plan.isOneLine = Self.wide(title) + M.signalGap + Self.wide(detail) <= inner
     plan.wordsWidth = inner
     plan.titleHeight = Self.height(
@@ -362,8 +363,8 @@ final class SignalCardView: NSView {
     plan.head = plan.titleHeight + plan.detailHeight
     plan.bodyHeight = middle.map { $0.height(bodyWidth(width, $0)) } ?? 0
     if plan.bodyHeight > 0 { plan.bodyHeight += M.signalWordsGap }
-    let beside = Self.width(of: buttons + extras) + M.signalGap + ceil(number.intrinsicContentSize.width)
-    if !buttons.isEmpty, beside > inner { plan.fit = rowFit(width - 2 * M.signalButtonsInset) }
+    let beside = Self.width(of: buttons) + M.signalGap + ceil(number.intrinsicContentSize.width)
+    if !buttons.isEmpty, beside > width - 2 * M.signalInset { plan.fit = rowFit(width - 2 * M.signalButtonsInset) }
     plan.height = M.signalStripPadding + plan.head + plan.bodyHeight + M.signalGap - M.signalTickBlur + M.signalStripHeight
       + 2 * M.signalTickBlur + M.signalGap - M.signalTickBlur + M.signalButtonHeight
       + (plan.fit == .beside ? 0 : M.signalGap + foot(plan.fit)) + M.signalButtonsInset
@@ -396,6 +397,18 @@ final class SignalCardView: NSView {
     if isWait { layoutWait(plan) } else { layoutSign(plan) }
   }
 
+  private var cornerWidth: CGFloat {
+    extras.isEmpty ? M.signalButtonsInset : M.signalAsideInset + CGFloat(extras.count) * M.signalButtonHeight + M.signalAsideGap
+  }
+
+  private func placeExtras(middle: CGFloat) {
+    let side = M.signalButtonHeight
+    for (index, button) in extras.reversed().enumerated() {
+      button.frame = CGRect(
+        x: bounds.width - M.signalAsideInset - CGFloat(index + 1) * side, y: middle - side / 2, width: side, height: side)
+    }
+  }
+
   private func place(_ row: [GlassPillLabelButton], endingAt end: CGFloat, middle: CGFloat) {
     var right = end
     for button in row.reversed() {
@@ -418,7 +431,8 @@ final class SignalCardView: NSView {
     title.frame = CGRect(x: left - 2, y: top, width: plan.wordsWidth, height: plan.titleHeight)
     top += plan.titleHeight
     detail.frame = CGRect(x: left - 2, y: top, width: plan.wordsWidth, height: plan.detailHeight)
-    place(plan.fit == .beside ? extras + buttons : extras, endingAt: bounds.width - M.signalButtonsInset, middle: line)
+    placeExtras(middle: line)
+    if plan.fit == .beside { place(buttons, endingAt: bounds.width - cornerWidth, middle: line) }
     top = M.signalPadding + plan.head
     if let middle, plan.bodyHeight > 0 {
       top = bodyTop(plan)
@@ -432,10 +446,11 @@ final class SignalCardView: NSView {
   private func layoutWait(_ plan: Plan) {
     let left = M.signalInset, right = bounds.width - M.signalInset
     var top = M.signalStripPadding
+    placeExtras(middle: top + M.signalTitleLine / 2)
     title.frame = CGRect(x: left - 2, y: top, width: plan.wordsWidth, height: plan.titleHeight)
     if plan.isOneLine {
       let wide = Self.wide(detail)
-      detail.frame = CGRect(x: right - wide + 4, y: top + 1, width: wide, height: M.signalDetailLine)
+      detail.frame = CGRect(x: left + plan.wordsWidth - wide + 4, y: top + 1, width: wide, height: M.signalDetailLine)
     } else {
       detail.frame = CGRect(x: left - 2, y: top + plan.titleHeight, width: plan.wordsWidth, height: plan.detailHeight)
     }
@@ -450,8 +465,7 @@ final class SignalCardView: NSView {
       height: M.signalStripHeight + 2 * M.signalTickBlur)
     top = strip.frame.maxY - M.signalTickBlur + M.signalGap
     let line = top + M.signalButtonHeight / 2
-    let row = plan.fit == .beside ? buttons + extras : extras
-    place(row, endingAt: M.signalButtonsInset + Self.width(of: row), middle: line)
+    if plan.fit == .beside { place(buttons, endingAt: M.signalButtonsInset + Self.width(of: buttons), middle: line) }
     let size = number.intrinsicContentSize, font = appFont(size: M.signalNumberFontSize, weight: .light)
     let baseline = line + font.capHeight / 2
     number.frame = CGRect(
@@ -496,7 +510,7 @@ final class SignalWords: NSView {
     text.cell?.truncatesLastVisibleLine = true
     text.maximumNumberOfLines = M.failureDetailsLines
     text.font = appFont(size: M.typeMeta)
-    text.textColor = SignalInk.words
+    text.textColor = PaletteInk.solid
     addSubview(text)
   }
 

@@ -714,16 +714,20 @@ private final class PaletteHelpTag: NSView {
 final class PaletteKeycapView: NSView {
   private let edge = CALayer()
   private let isOnLight: Bool
+  private let lit: SignalInk?
 
-  init(key: String, side: CGFloat = AgentPaletteMetrics.helpKeycapSize, isOnLight: Bool = false, ink: NSColor? = nil) {
-    self.isOnLight = isOnLight
+  init(
+    key: String, side: CGFloat = AgentPaletteMetrics.helpKeycapSize, isOnLight: Bool = false, ink: NSColor? = nil,
+    lit: SignalInk? = nil
+  ) {
+    (self.isOnLight, self.lit) = (isOnLight, lit)
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
     edge.borderWidth = 1
     layer?.addSublayer(edge)
     applyColours()
-    let inkColour = ink ?? (isOnLight ? AgentPaletteMetrics.keyHintsFilledInk : AgentPaletteMetrics.keycapInk)
+    let inkColour = ink ?? lit?.pressWords ?? (isOnLight ? AgentPaletteMetrics.keyHintsFilledInk : AgentPaletteMetrics.keycapInk)
     let scale = side / AgentPaletteMetrics.keycapScaleReference
     let font = appFont(size: (AgentPaletteMetrics.typeFootnote * scale).rounded())
     let size = side
@@ -772,8 +776,9 @@ final class PaletteKeycapView: NSView {
   // A dynamic colour's cgColor is resolved in the appearance current where it is read: on a light Mac the edge came out black.
   private func applyColours() {
     effectiveAppearance.performAsCurrentDrawingAppearance {
-      layer?.paint(isOnLight ? AgentPaletteMetrics.keyHintsFilledCap : AgentPaletteMetrics.keycapFill)
-      edge.paint(isOnLight ? AgentPaletteMetrics.keyHintsFilledEdge : AgentPaletteMetrics.keycapEdge, .borderColor)
+      layer?.paint(lit?.press ?? (isOnLight ? AgentPaletteMetrics.keyHintsFilledCap : AgentPaletteMetrics.keycapFill))
+      edge.paint(
+        lit != nil ? .clear : isOnLight ? AgentPaletteMetrics.keyHintsFilledEdge : AgentPaletteMetrics.keycapEdge, .borderColor)
     }
   }
 
