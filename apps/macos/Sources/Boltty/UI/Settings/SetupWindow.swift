@@ -674,10 +674,10 @@ private struct SetupVoiceVisual: View {
     VStack(spacing: 12) {
       SetupVoiceTile(
         model: model, id: .parakeetUltra, icon: .mic, title: String(localized: "Natural dictation"),
-        detail: String(localized: "Parakeet hears Ukrainian, English and 23 more, even mixed in one sentence."))
+        detail: String(localized: "Hears 25 languages, even mixed."))
       SetupVoiceTile(
         model: model, id: .supertonic3, icon: .speaker, title: String(localized: "Natural voice"),
-        detail: String(localized: "Supertonic reads answers aloud in 31 languages."))
+        detail: String(localized: "Reads answers aloud in 31 languages."))
       Text(summary)
         .font(BolttyInterfaceTypography.note)
         .foregroundStyle(.secondary)

@@ -3,7 +3,7 @@ import AppKit
 final class PaletteSelectionBar: NSView, NSTextFieldDelegate {
   enum Action: Equatable { case sideChat, quote, dictate, ask(String) }
 
-  static let sideChatTitle = String(localized: "Start a Side Chat")
+  static let sideChatTitle = String(localized: "Side Chat")
   static let quoteTitle = String(localized: "Quote")
   static let dictateHelp = String(localized: "Quote and Dictate")
   static let askPlaceholder = String(

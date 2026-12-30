@@ -70,7 +70,7 @@ final class BolttyAIFollowUpTests: XCTestCase {
     let message = BolttyAIFollowUp.busyMessage(agent: .claude)
     XCTAssertFalse(message.contains(AgentId.claude.shortDisplayName), message)
     XCTAssertTrue(message.contains("above"), message)
-    XCTAssertTrue(message.contains("Reply to it"), message)
+    XCTAssertTrue(message.contains("Answer"), message)
     XCTAssertFalse(message.contains("send anyway"))
   }
 
@@ -162,7 +162,7 @@ final class QueuedFollowUpTests: XCTestCase {
   func testTheFirstOneQueuesAndTheNextJoinsIt() {
     XCTAssertEqual(
       BolttyAIFollowUp.queuedMessage(.queued, agent: .opencode),
-      "Waiting for this turn to finish — this sends next."
+      "Sends after this turn."
     )
     XCTAssertTrue(
       BolttyAIFollowUp.queuedMessage(.added, agent: .opencode).contains("Added")

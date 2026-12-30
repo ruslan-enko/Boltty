@@ -26,7 +26,7 @@ final class LocalModelStore: ObservableObject {
     var errorDescription: String? {
       switch self {
       case let .secondCopy(name):
-        String(localized: "Another Boltty is already running. Download \(name) in that one.")
+        String(localized: "Another Boltty is open. Download \(name) there.")
       case let .space(name, needs):
         String(localized: "Not enough free space: \(name) needs \(Self.size(needs)) free to download.")
       case let .download(name, reason):

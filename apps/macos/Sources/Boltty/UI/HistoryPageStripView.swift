@@ -184,7 +184,7 @@ final class HistoryPageTab: PaletteIconButton {
 
   private var spoken: String {
     if let counted {
-      return String(localized: "history.page.active.count", defaultValue: "Active, \(counted.chats) waiting",
+      return String(localized: "history.page.active.count", defaultValue: "Active, \(counted.chats) to check",
                     comment: "VoiceOver name of the Active page with a count of chats that want the person")
     }
     if case let .left(_, to) = next { return "\(page.title), \(AutomationWords.next(to))" }

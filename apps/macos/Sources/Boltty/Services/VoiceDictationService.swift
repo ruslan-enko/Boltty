@@ -135,7 +135,7 @@ final class VoiceDictationService {
         }
       }
     case .denied, .restricted:
-      fail(String(localized: "Microphone access is required for voice input. Enable it in System Settings."))
+      fail(String(localized: "Allow the microphone in System Settings."))
     @unknown default:
       fail(String(localized: "Microphone access is unavailable."))
     }
@@ -359,7 +359,7 @@ final class VoiceDictationService {
   ) -> String {
     switch status {
     case .denied:
-      String(localized: "Speech recognition access is required. Enable it in System Settings.")
+      String(localized: "Allow speech recognition in System Settings.")
     case .restricted:
       String(localized: "Speech recognition is restricted on this Mac.")
     case .notDetermined:

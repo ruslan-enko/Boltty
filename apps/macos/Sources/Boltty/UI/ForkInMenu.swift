@@ -2,7 +2,7 @@ import AppKit
 
 @MainActor
 enum ForkInMenu {
-  static let chatTitle = String(localized: "Fork Chat In")
+  static let chatTitle = String(localized: "Fork In")
   static let hereTitle = String(localized: "Fork from Here In")
   static let faceSide: CGFloat = 16
 
@@ -12,7 +12,7 @@ enum ForkInMenu {
       let name = first.shortDisplayName
       let title = fromHere
         ? String(localized: "Fork from Here in \(name)")
-        : String(localized: "Fork Chat in \(name)")
+        : String(localized: "Fork in \(name)")
       return WorkingDirectoryMenuItem(title: title) { choose(first) }
     }
     let item = NSMenuItem(title: fromHere ? hereTitle : chatTitle, action: nil, keyEquivalent: "")

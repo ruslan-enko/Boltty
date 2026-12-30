@@ -29,16 +29,16 @@ enum BolttyAIFollowUp {
   static func queuedMessage(_ outcome: QueuedSend, agent: AgentId) -> String {
     switch outcome {
     case .queued:
-      return String(localized: "Waiting for this turn to finish — this sends next.")
+      return String(localized: "Sends after this turn.")
     case .added:
-      return String(localized: "Added to the message that was waiting — both send next.")
+      return String(localized: "Added to the waiting message.")
     case .steered:
-      return String(localized: "Added to the turn that's running.")
+      return String(localized: "Added to this turn.")
     }
   }
 
   static func busyMessage(agent: AgentId) -> String {
-    String(localized: "There's a question above waiting for an answer. Reply to it first.")
+    String(localized: "Answer the question above first.")
   }
 
   static func statusLabel(reported: AgentReportedState?) -> String {

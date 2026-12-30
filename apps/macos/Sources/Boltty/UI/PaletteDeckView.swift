@@ -480,7 +480,7 @@ final class DeckPlanRow: NSView {
 
   static let moveUpTitle = String(localized: "Move Up")
   static let moveDownTitle = String(localized: "Move Down")
-  static let dropTitle = String(localized: "Drop This Step")
+  static let dropTitle = String(localized: "Drop")
 
   override func menu(for event: NSEvent) -> NSMenu? { stepMenu() }
 

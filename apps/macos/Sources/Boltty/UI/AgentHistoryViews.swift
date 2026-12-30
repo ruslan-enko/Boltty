@@ -161,9 +161,9 @@ final class AgentHistorySectionHeaderView: NSView {
       ? String(localized: "history.folder.expand", defaultValue: "Expand", comment: "A folder's menu in the chat list")
       : String(localized: "history.folder.collapse", defaultValue: "Collapse", comment: "A folder's menu in the chat list")
     ) { [weak self] in self?.toggle() }
-    item(String(localized: "history.folder.collapseAll", defaultValue: "Collapse All Folders",
+    item(String(localized: "history.folder.collapseAll", defaultValue: "Collapse All",
                 comment: "A folder's menu in the chat list")) { [weak self] in self?.onToggleAll?(true) }
-    item(String(localized: "history.folder.expandAll", defaultValue: "Expand All Folders",
+    item(String(localized: "history.folder.expandAll", defaultValue: "Expand All",
                 comment: "A folder's menu in the chat list")) { [weak self] in self?.onToggleAll?(false) }
     if !folder.isEmpty {
       menu.addItem(.separator())

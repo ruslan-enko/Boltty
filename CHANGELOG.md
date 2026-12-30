@@ -8,7 +8,7 @@ What changed from release to release. The newest is at the top.
   brown over your desktop, and its words are plain black or white. What waits for you is Boltty's yellow: the button
   to press, the badge on a face and a limit's countdown.
 - Work is blue on both themes, and a plan's limit goes from green to yellow with no olive between.
-- A new to-do is added the moment you choose when: Start Now, Later or a time.
+- A new to-do is added the moment you choose when: Now, Later or a time.
 - On the light theme Deny keeps its shape on a chosen card.
 - A group at work no longer looks chosen in the list.
 - A picture's name and the buttons under it stand on dark capsules, clear of the chat behind them.
@@ -27,6 +27,8 @@ What changed from release to release. The newest is at the top.
   and one account's used-up limit no longer holds back the other.
 - Settings says when Grok's Cursor account is signed out, and why an account can't be used.
 - Search in Settings finds the setting itself, not only its page, and opens the page at it. ⌘F goes to the search.
+- Shorter words everywhere: menus say Delete, Pin, Fork and Open, a new to-do is Now, Later or Schedule…,
+  and notes in Settings and setup say the same in a line.
 
 ## 0.30.0
 

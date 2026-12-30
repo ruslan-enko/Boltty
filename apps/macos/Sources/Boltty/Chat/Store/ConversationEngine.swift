@@ -1103,7 +1103,7 @@ final class ConversationEngine: ObservableObject {
       )
       store.setExecutionState(.idle, for: conversationID)
       notices[conversationID] = EngineNotice(
-        text: String(localized: "That message didn't reach \(agentName(for: conversationID)). It's back in the composer — send it again when you're ready."),
+        text: String(localized: "\(agentName(for: conversationID)) didn't get that message. It's back in the composer."),
         isBlocking: false
       )
       return false
@@ -1615,7 +1615,7 @@ final class ConversationEngine: ObservableObject {
 
   nonisolated static let untitled = "New conversation"
   static let secondCopyRefusal =
-    String(localized: "Another Boltty is already running and holds your chats. Send from that one.")
+    String(localized: "Your chats are open in another Boltty. Send from there.")
 
   static let readOnlyRefusal =
     "This chat is read-only: answer from what you can see, without changing files or running commands."

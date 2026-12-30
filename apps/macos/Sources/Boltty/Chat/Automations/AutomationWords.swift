@@ -9,8 +9,8 @@ enum AutomationWords {
   static let timeTitle = String(localized: "Time")
   static let once = String(localized: "todo.once", defaultValue: "Once",
                            comment: "A to-do that runs one time, at a day and time: a choice in its When menu, and the line under its name")
-  static let start = String(localized: "todo.now", defaultValue: "Start Now",
-                            comment: "An agent starts on a to-do at once: its button, its menu item, and the choice for a new one")
+  static let start = String(localized: "todo.start", defaultValue: "Start",
+                            comment: "An agent starts on a to-do at once: its button and its menu item")
   static let resume = String(localized: "todo.resume", defaultValue: "Resume",
                              comment: "Button on a paused repeating to-do, and its menu item: it runs again on its schedule")
 

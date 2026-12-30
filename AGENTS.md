@@ -151,18 +151,18 @@ Proceed its own "The user has approved this document.", words go as the next mes
 and another message lets it go. OpenCode's plan is its reply and has no card: Build is
 chosen as in its TUI. An approval turns plan mode off; nothing else does.
 
-**Forks.** Fork from Here (an answer's right click) and Fork Chat (a list row's)
+**Forks.** Fork from Here (an answer's right click) and Fork (a list row's)
 make a new chat that goes on from the end of that turn: a fork of the CLI's session where
 the agent declares `.forking` (Claude Code, Codex, OpenCode), or `.forkingAtEnd` and the
 turn is the chat's last (Antigravity: `session/fork` copies a whole session), else its
-messages carried as under *Fork Chat In* (Grok). A native fork opens
+messages carried as under *Fork In* (Grok). A native fork opens
 at once with the messages it goes on from, copied in Boltty
 (`ConversationEngine.fork`); its session is made from `Conversation.forkedFrom` by
 its first message (`AgentSessionOptions.forkFrom`), so a fork never written to
 leaves nothing in the CLI's history. A `.forkingAtEnd` fork is made at once: its copy is the
 source's whole session, and made later it took in what the source said meanwhile.
 
-**Fork Chat In** and **Fork from Here In** go on in another agent: each ready,
+**Fork In** and **Fork from Here In** go on in another agent: each ready,
 enabled agent but the chat's own, for any agent's chat (`forkAgents`, `ForkInMenu`:
 a submenu of faces, one item when there is one agent). No CLI reads another's
 session, so the messages are copied as carried (`ConversationMessage.carriedFrom`,
@@ -519,7 +519,7 @@ The loop that must keep working:
 - **Return while a turn runs queues** (one slot, shown, cancellable; sent at the
   turn's end, its words fly up from that slot, `queuedWordsSnapshot`); a second
   Return adds to it, a blank line between, never in its place. Pictures wait with
-  it, and Edit Message puts its cards back in the composer, not their paths.
+  it, and Edit puts its cards back in the composer, not their paths.
   **⌘Return** steers where the agent declares `.steering`. **⌘.** stops where it
   declares `.interrupt` or `.terminableTurn`; the Send slot turns into Stop.
 - **↑ in an empty field brings back what was asked**, as Spotlight does
@@ -575,10 +575,10 @@ The loop that must keep working:
   as Raycast's ⌘K does: the `@` list's glass and rows, with a search line at its foot,
   in sections: first what the keys stand on (its right click), then This Answer or This
   Question (the one stood on, else the last answer), This Chat (the chat's menu, or the chosen row's in the list), Composer
-  (Choose Files…, Change Model…, Choose Folder…, Branch…, Dictate, Ask About the Screen…,
+  (Files…, Model…, Folder…, Branch…, Dictate, Ask About the Screen…,
   Find in Chat), and
-  Boltty AI (New Chat, New Group, New To-Do, Settings…), each with its keys. A row that opens more (Change
-  Model…, Repeat, Fork Chat In) opens a page of its own with its own search; Escape or
+  Boltty AI (New Chat, New Group, New To-Do, Settings…), each with its keys. A row that opens more (Model…,
+  Repeat, Fork In) opens a page of its own with its own search; Escape or
   Backspace on an empty search goes back a page. The rows are made from the same
   `NSMenu`s the right click and the chips open, so the two never disagree. A chat's own
   keys: ⌥⌘R Rename, ⇧⌘P Pin, ⌥⌘U Mark as Unread, ⌥⇧⌘C Copy Chat, ⇧⌘C Copy the last answer (`ChatChord`).
@@ -768,7 +768,7 @@ The loop that must keep working:
   The open chat's header names it, centred at the top between the back disc and its mirror
   (`headerTitle`, 15 medium: at 13 it read as a caption over the answer's 15), the agent's face
   beside it (`headerFace`); the name is a button (`HeaderMenuButton`, no chevron),
-  lit by a pill under the pointer, opening the chat's menu (the list row's, without Open Chat). Rename there edits the name in place,
+  lit by a pill under the pointer, opening the chat's menu (the list row's, without Open). Rename there edits the name in place,
   Return keeps it, Escape puts it back, and a click elsewhere keeps it (`beginRenaming`). A name the
   person gave is the chat's own (`Conversation.hasOwnName`), so no naming replaces it.
   ⌥↑ and ⌥↓ on an empty composer go to the question before or after, the chat gliding
@@ -791,7 +791,7 @@ The loop that must keep working:
   it keeps the focus until a key goes to the composer
   (`routeKeyFromReadingText`).
 - **Words selected in an answer get a bar over them** (`PaletteSelectionBar`, on
-  the help tags' grey, its two words quiet word buttons, `syncSelectionBar`): **Start a Side Chat** forks the chat
+  the help tags' grey, its two words quiet word buttons, `syncSelectionBar`): **Side Chat** forks the chat
   from that answer with the words as a quote card in the new chat's composer
   (`sideChat(_:after:quoting:)`; an agent without `.forking` carries the messages
   to a new chat of its own), **Quote** adds them to this composer as a quote card,
@@ -1258,10 +1258,9 @@ The loop that must keep working:
   has Retry there. A waiting chat is a card
   (`HistoryNowCardView`, on the chat card's ground): a permission shows its command, at most three lines,
   with Deny and Allow Once (⌘↩ on the first card, on its help tag); the choice a page opens with is not shown on it (`ChatPicker.isFirstChoice`), since it stands out as it is. A longer
-  command shows Review in Chat instead,
+  command shows Review instead,
   since nobody allows what they cannot read whole. A question is answered from the card only
-  when its few options say everything (no explanation, no own words, one choice); else Answer
-  in Chat…. A press on the card opens its chat. Answers go the chat card's way (`PendingCards.answer`).
+  when its few options say everything (no explanation, no own words, one choice); else Answer…. A press on the card opens its chat. Answers go the chat card's way (`PendingCards.answer`).
 - **Chats**: the rows as below, every listed agent's, with nothing over them: typing searches. A
   search line always in view and a filter of the agents' faces under it were there and were
   removed. They stand under Pinned, then under the folder each works in (`AgentHistory.sections`,
@@ -1273,7 +1272,7 @@ The loop that must keep working:
   a system menu (Sort Folders By: Most Chats, Name, Latest Activity; Sort Chats By: Latest
   Activity, Name; `AgentHistory.FolderOrder`, `ChatOrder`, stored as `boltty.history.folderOrder`
   and `boltty.history.chatOrder`). Its right click is its menu: New Chat Here, Collapse or Expand,
-  Collapse All Folders, Expand All Folders, Show in Finder, Copy Path. A ⋯ for that menu was there
+  Collapse All, Expand All, Show in Finder, Copy Path. A ⋯ for that menu was there
   and was removed. A folded folder has its count (13, tertiary, on the name's baseline) and wears the ring and word of its most urgent
   chat (`AgentHistory.Section.lead`), its icon inside. A heading is a stop of the keys as a chat is
   (`ChatPicker.stops`, `selectedFolder`): ↑ ↓ choose it, the pointer chooses it, Return folds or
@@ -1293,16 +1292,16 @@ The loop that must keep working:
   **what its last run said** (its answer's start, why it failed, or why it was skipped), or "Once"; the number and a box.
   A to-do with a time counts down: a neutral ring of what is left of its schedule's period
   (`AutomationSchedule.last(before:)`) and the time to its next run over its schedule, the sync sign before one that
-  comes round again (`RowFigure.repeats`). One with no time has a Start Now button, a paused one Resume and no box, and Space does nothing on it.
+  comes round again (`RowFigure.repeats`). One with no time has a Start button, a paused one Resume and no box, and Space does nothing on it.
   A one-time to-do whose time came while it could not start says what it waits for ("Waits for the limit to reset", its ring the time to it;
-  `AutomationWords.waiting`) with Start Now where no time is known. One whose folder is gone has Choose Folder… (`Press.chooseFolder`), and a
+  `AutomationWords.waiting`) with Start where no time is known. One whose folder is gone has Choose Folder… (`Press.chooseFolder`), and a
   folder chosen, there or in Edit…, lets it go on (`move(toDo:to:)`). What a run came to is kept
   with the run (`AutomationRun.said`, `failed`, `why`; `recordAutomationOutcome`, from Attention's notice), since
   its chat may be gone. The soonest stands first, then what waits for Start, then paused, with no ring and its face alone faint when the person
   paused it (its words fainter too, the schedule could not be read); the order holds while the list is open. With no agent of its own a to-do wears the face of who would get it. A press opens its latest chat
   (`AutomationListRow.latestChat`), or, never run, its line to change it; the row takes the press itself
-  (`HistoryPressRow`; left to the list, the press never came back). Its right click (`ToDoMenu`): Open Chat, Start Now, Edit…,
-  Pause or Resume, Delete To-Do ⌘⌫, with Undo Delete as a chat has.
+  (`HistoryPressRow`; left to the list, the press never came back). Its right click (`ToDoMenu`): Open, Start, Edit…,
+  Pause or Resume, Delete ⌘⌫, with Undo Delete as a chat has.
 - **A box ticks a row off** (`HistoryTickBox`), on Active and Up Next, by a press or **Space**: green with a check, a line drawn through
   the name (`HistoryStrike`), and the row holds its place until the list closes, so the same press takes it back
   (`ChatPicker.tick`; `letTickedGo` as the panel hides). On Active a one-time to-do is then gone, its chat kept on Chats; a repeating one says
@@ -1311,8 +1310,8 @@ The loop that must keep working:
   lets its next run go by, one more with each tick (`Automation.tickedThrough`, stored as `skips`). Unticked, a chat that was unread is unread again (`readByTick`). A chat that asks has no box: it is answered. A switch of Boltty's own on each row was there and
   gave way to the box; pausing is the menu's.
 - **+ writes a to-do on a line at the top of the page** (`HistoryToDoEditor`, `ToDoDraft`), on Active and Up Next: the words, and under them
-  Start Now, Later, At a Time… (Once ▸ a day and time, or Repeat's rows) and the folder; the face at its head chooses the agent, automatic until then. **Choosing when adds it**: a press on Start Now, Later or a time sends the to-do as it is, and Return does what the lit one says ("— Start Now"), Start Now on Active,
-  Later on Up Next; with no words yet they are off. Chosen first and added by Return alone, Start Now looked like a button that did nothing. The list goes to the page it stands on, Tab walks the choices, Escape puts the line away, its words kept for
+  Now, Later, Schedule… (Once ▸ a day and time, or Repeat's rows) and the folder; the face at its head chooses the agent, automatic until then. **Choosing when adds it**: a press on Now, Later or a time sends the to-do as it is, and Return does what the lit one says ("— Now"), Now on Active,
+  Later on Up Next; with no words yet they are off. Chosen first and added by Return alone, Now looked like a button that did nothing. The list goes to the page it stands on, Tab walks the choices, Escape puts the line away, its words kept for
   the next + (`ChatListView.unfinished`). A time already past starts at once. Edit… opens the same line filled.
 - **With nothing on it, Up Next offers ready-made to-dos** not yet added (`HistorySuggestionsPage`, `AutomationSuggestion`) under "Nothing to do yet", or "Nothing up next" while others stand on Active: an icon, the name, what it
   does and Add, a line each. Add opens the line filled, since added by a press it ran words the person never read; a to-do half written waits for the next +. Tiles side by side
@@ -1386,10 +1385,10 @@ The loop that must keep working:
   the corner resize grips, which give way on a disc; the rows dissolve under
   them, gone by the discs' middle (faded only to the foot, a day's heading read
   beside a disc, cut by it).
-- Right click (and ⌘K on the chosen row): Open Chat · Rename ⌥⌘R (the chat opens with its
-  name being edited), Pin Chat or Unpin Chat ⇧⌘P · Fork Chat, Fork Chat In, Repeat · Mark
+- Right click (and ⌘K on the chosen row): Open · Rename ⌥⌘R (the chat opens with its
+  name being edited), Pin or Unpin ⇧⌘P · Fork, Fork In, Repeat · Mark
   as Unread ⌥⌘U (back to the list with its ring), Copy Chat ⌥⇧⌘C (its questions and
-  answers as Markdown, `ChatMarkdown`) · Delete Chat
+  answers as Markdown, `ChatMarkdown`) · Delete
   (Boltty's own, to the Trash). It asks nothing: the row goes at once and an Undo
   Delete pill stands in the limits capsule's place for 6 s (`undoDeleteDelay`),
   the two crossfading as it comes and as it times out (pressed, it goes at once); the
@@ -1511,7 +1510,7 @@ in a slot after the folder's; read from the repo's files without running `git`, 
 of its own but is a ⇧Tab stop after the folder. Its menu is two rows
 (`BranchMenu`): **Switch Branch ›**, whose badge says who is asked ("Asks Claude
 Code": the chat's agent, on the first screen the one a new chat would go to) over
-the other local branches, and **Copy Branch Name**. Boltty never switches a branch
+the other local branches, and **Copy Name**. Boltty never switches a branch
 itself: a choice sends "Switch to the git branch `x`." to that agent as any message
 goes (`askToSwitchBranch`), or, with words already typed, adds it after them for the
 person to send. Switch Branch is off in a read-only chat and where there is no other
@@ -1721,8 +1720,8 @@ chat that already repeats takes the new schedule). Not in a region's chat or Ask
 Every Day, Every Weekday, Every Week on <the request's weekday>, Every Hour, the chosen one
 checked, then Time, a time field in the menu itself (`RepeatTimeView`, an `NSDatePicker`): a
 list of hours there was refused. The time first offered is when the question was asked. Once a
-chat repeats: Start Now and Don't Repeat. Settings › To-Dos lists what repeats, one row each:
-name and schedule (a press opens its latest chat), the frequency menu with Don't Repeat, and the
+chat repeats: Start and Don't Repeat. Settings › To-Dos lists what repeats, one row each:
+name and schedule (a press opens its latest chat), the frequency menu with Delete, and the
 time. A form per automation, with request, agent, folder and access, was built and refused as too
 much. Under them, **Suggestions** (`AutomationSuggestion`): ready-made requests (Unfinished
 Work, Downloads Clean-Up, Disk Space). A press opens Up Next with the suggestion on the new to-do's line
@@ -1776,7 +1775,7 @@ Codex's own is still never offered (*Adapter facts*).
     (`PendingCards.answer`): Deny and Allow Once only while the whole command is on the card, four lines at most, since
     nobody allows what they cannot read whole; an option for each answer of a question of up to three, with no
     explanations and one choice; a plan is reviewed in the chat. A used-up plan counts down, with Ask <the next
-    agent> and Continue at 14:30; a failure has Retry. Anything else is Open Chat, and an answer that did not reach
+    agent> and Continue at 14:30; a failure has Retry. Anything else is Open, and an answer that did not reach
     the agent opens it too. An answer takes a press half a second after its card came (`takesPress`), and a card under
     the pointer is never changed for another chat's: a second click would have allowed what nobody had read.
   - **It covers as little as it can, and the menu bar is the app's while the person is in it.** The pointer in
@@ -2402,7 +2401,8 @@ Codex's own is still never offered (*Adapter facts*).
   button's and menu's words yellow on white. Focus rings and text selection stay
   the person's, but for a recalled request's (*The panel*).
 - **As little as possible stands on a surface** (the maintainer's rules, 2026-12-23). Words the person can act without go; what
-  explains stands on the help tag; a fact is said once on a page. One word for one thing everywhere: Allow Once, Done, Failed, Stopped,
+  explains stands on the help tag; a fact is said once on a page. A command doesn't name what it stands on: in a chat's or a to-do's
+  own menu it is Delete, Pin, Open, not Delete Chat. The object stays only where two things could be meant (Copy Chat, Stop Reading). One word for one thing everywhere: Allow Once, Done, Failed, Stopped,
   "limit is used up". No slogans, and a button names what it does ("Open Boltty AI", not "Let's Go"). Facts are never joined by a dot or a bar
   ("a · b"): two places, a sentence or a comma. A sign or a badge is for what is out of the ordinary, colour only for a meaning, no glow, no gradient
   and no pulse to be noticed. What opens shows that it does before the pointer comes, and choosing a thing never changes the weight of its words.
@@ -2515,7 +2515,7 @@ Codex's own is still never offered (*Adapter facts*).
   General › Language (`AppLanguage`): the app's own `AppleLanguages`, the
   value System Settings › Language & Region › Applications writes, so the two
   agree; Follow System removes it. Each language is named in itself. It applies
-  from the next launch, so a change offers Relaunch Boltty
+  from the next launch, so a change offers Relaunch
   (`UpdateInstaller.relaunch`, the new copy waiting for this one to quit).
 - A sentence is one key with its values inside (`"\(name) is not ready."`),
   never glued from pieces: word order differs. A count is its own key with

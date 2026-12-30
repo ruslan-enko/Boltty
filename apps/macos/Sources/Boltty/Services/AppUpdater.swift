@@ -215,7 +215,7 @@ final class AppUpdater: ObservableObject {
     switch result {
     case let .available(release) where release.isInstallable:
       alert.messageText = String(localized: "Boltty \(release.version) is available")
-      alert.informativeText = String(localized: "You have \(current). Boltty downloads it, puts it in place of this copy and opens it again. Chats still working are stopped.")
+      alert.informativeText = String(localized: "You have \(current). Boltty will relaunch, and working chats will stop.")
       alert.addButton(withTitle: String(localized: "Install and Relaunch"))
       alert.addButton(withTitle: String(localized: "Later"))
       return alert.runModal() == .alertFirstButtonReturn
