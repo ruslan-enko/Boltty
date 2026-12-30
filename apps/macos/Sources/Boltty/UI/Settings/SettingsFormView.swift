@@ -75,7 +75,10 @@ final class SettingsWindowController: NSWindowController {
   }
 
   func show(page: SettingsPage? = nil) {
-    if let page { navigation.open(page) }
+    if let page {
+      navigation.search = ""
+      navigation.open(page)
+    }
     present(activating: true)
   }
 

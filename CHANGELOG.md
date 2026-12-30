@@ -26,6 +26,7 @@ What changed from release to release. The newest is at the top.
 - A Grok chat keeps the models, commands and limit of the account it began on after you choose the other one,
   and one account's used-up limit no longer holds back the other.
 - Settings says when Grok's Cursor account is signed out, and why an account can't be used.
+- Search in Settings finds the setting itself, not only its page, and opens the page at it. ⌘F goes to the search.
 
 ## 0.30.0
 
