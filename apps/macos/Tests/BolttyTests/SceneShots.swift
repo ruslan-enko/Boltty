@@ -955,6 +955,14 @@ struct Scene {
       stage.open(SceneTray.menu(TrayMenu()))
       try await Task.sleep(for: .seconds(0.6))
     },
+    Scene(name: "settings-agents-one", summary: "Settings' Agents page with one agent on this Mac: nothing to choose for new chats") { stage in
+      let model = await SceneLimits.settings(in: stage)
+      stage.defaults.removeObject(forKey: SettingsNavigation.agentArgumentKey)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(
+        model: model, navigation: SettingsNavigation(defaults: stage.defaults))),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      try await Task.sleep(for: .seconds(1.5))
+    },
     Scene(name: "setup", summary: "the setup card's first step") { stage in
       let access = AccessPermissionsModel(probe: AccessProbe(
         status: { _ in .notAsked }, request: { _ in .notAsked }, openPane: { _ in }))
@@ -972,7 +980,7 @@ struct Scene {
 
   private static let settingsPages: [Scene] = SettingsPage.allCases.filter { $0 != .general }.map { page in
     Scene(name: "settings-\(page.rawValue)", summary: "Settings' \(page.rawValue) page from its top") { stage in
-      let model = await SceneLimits.settings(in: stage)
+      let model = await SceneLimits.settings(in: stage, alsoHere: page == .agents ? [.claude, .opencode] : [])
       stage.defaults.removeObject(forKey: SettingsNavigation.agentArgumentKey)
       stage.defaults.set(page.rawValue, forKey: SettingsNavigation.lastPageKey)
       model.automations = AutomationStore(automations: SceneToDos.repeating)
@@ -1517,19 +1525,24 @@ enum SceneLimits {
   }
 
   static func settings(
-    in stage: SceneStage, agent: AgentId = .codex, accounts: [AgentAccount] = []
+    in stage: SceneStage, agent: AgentId = .codex, accounts: [AgentAccount] = [], alsoHere others: [AgentId] = []
   ) async -> BolttyAISettingsModel {
     stage.defaults.set(SettingsPage.agents.rawValue, forKey: SettingsNavigation.lastPageKey)
     stage.defaults.set(agent.rawValue, forKey: SettingsNavigation.agentArgumentKey)
     let client = FakeAgentClient()
     client.provider = agent
     client.listedAccounts = accounts
+    let clients = [client] + others.map { other in
+      let client = FakeAgentClient()
+      client.provider = other
+      return client
+    }
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("boltty-scene-\(UUID().uuidString)")
     let model = BolttyAISettingsModel(
       appModel: AppModel(settings: AppSettings(), defaults: stage.defaults),
       engine: ConversationEngine(
         store: ConversationStore(persistence: ConversationPersistence(root: root)),
-        registry: AgentRegistry(clients: [client])))
+        registry: AgentRegistry(clients: clients)))
     model.usageRow = { agent in rows.first { $0.agent == agent } }
     await model.refreshAgents()
     await model.engine.refreshAccounts()

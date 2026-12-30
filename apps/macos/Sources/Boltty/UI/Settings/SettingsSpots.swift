@@ -172,7 +172,7 @@ extension BolttyAISettingsModel {
     case .general:
       return [.theme, .backdrop, .appIcon, .language, .launchKey, .login, .notch, .finder, .sounds, .updates]
     case .agents:
-      return enabledAdapters.count > 1 ? [.newChats] : []
+      return newChatAgents.count > 1 ? [.newChats] : []
     case .voice:
       let languages: [SettingsSpot] = usesLocalDictation ? [] : [.dictationLanguage, .secondLanguage]
       let reading: [SettingsSpot] = speech == nil || localModels == nil ? []

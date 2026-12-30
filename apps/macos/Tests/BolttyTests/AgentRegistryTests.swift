@@ -213,6 +213,16 @@ final class AgentRegistryTests: XCTestCase {
     XCTAssertEqual(openCode.processRestarts, 0, "and only that agent's")
   }
 
+  func testNewChatsAreOfferedOnlyToAgentsOnThisMac() async {
+    let settings = BolttyAISettingsModel(
+      appModel: AppModel(settings: AppSettings(), defaults: isolatedDefaults("boltty.tests.newChatAgents")), engine: engine)
+    XCTAssertEqual(settings.newChatAgents, AgentHistory.tabOrder, "nobody is left out before the first look")
+    await settings.refreshAgents()
+    XCTAssertEqual(settings.newChatAgents, AgentHistory.tabOrder.filter { [.claude, .opencode].contains($0) })
+    settings.setEnabled(false, for: .claude)
+    XCTAssertEqual(settings.newChatAgents, [.opencode], "and only while it is switched on")
+  }
+
   func testAnAgentThatNeverListsItsModelsEndsTheScanAtTheDeadline() async {
     engine = ConversationEngine(
       store: store,

@@ -12,6 +12,18 @@ final class ChatDeckTests: XCTestCase {
     PlanStep(text: "Write a changelog line", status: .pending),
   ]
 
+  @MainActor
+  func testTheOpenedLineLeavesWhatIsDoneToItsLastStep() {
+    let deck = PaletteDeckView(frame: NSRect(x: 0, y: 0, width: 400, height: 40))
+    let work = [AgentActivity(id: "t1", name: "bash", summary: "npm test", state: .running, startedAt: Date())]
+    deck.apply(work: work, hostsQuestion: false)
+    XCTAssertTrue(deck.textForTesting.hasPrefix("Running npm test"), deck.textForTesting)
+    deck.toggleDone()
+    XCTAssertTrue(deck.textForTesting.hasPrefix("Working "), deck.textForTesting)
+    deck.apply(work: work, hostsQuestion: false, said: "Retrying: the servers are busy")
+    XCTAssertTrue(deck.textForTesting.hasPrefix("Retrying"), "no step says what the CLI says of the turn")
+  }
+
   func testThePlanListsWhatIsNotStartedThreeAtATime() {
     let plan = DeckPlan(steps: steps)
     XCTAssertEqual(plan.shown, ["Edit the row view", "Run the tests again", "Update the snapshot tests"])

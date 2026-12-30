@@ -13,6 +13,7 @@ final class PaletteDeckView: NSView {
   private(set) var isDoneOpen = false
   private var steps: [AgentActivity] = []
   private var words = ""
+  private var isSaid = false
   private var toggled: Set<String> = []
   private var startedAt: Date?
   private let list = PaletteActivityGroupView(activities: [], expanded: [])
@@ -55,6 +56,7 @@ final class PaletteDeckView: NSView {
     self.hostsQuestion = hostsQuestion
     steps = work
     words = said ?? ChatTimeline.liveWords(work)
+    isSaid = said != nil
     if steps.isEmpty { isDoneOpen = false }
     applyContent()
   }
@@ -83,7 +85,8 @@ final class PaletteDeckView: NSView {
     }
     let seconds = max(1, Int(Date().timeIntervalSince(startedAt ?? Date()).rounded()))
     return PaletteWorkLine.Content(
-      spins: !wearsFace, wearsFace: wearsFace, words: words,
+      spins: !wearsFace, wearsFace: wearsFace,
+      words: isDoneOpen && !isSaid ? String(localized: "Working") : words,
       fact: PaletteActivityRowView.quietFact(PaletteTurnWork.duration(seconds)),
       opens: !steps.isEmpty, isOpen: isDoneOpen)
   }
