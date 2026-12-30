@@ -806,7 +806,7 @@ struct Scene {
         words: AgentFailureReport.words(for: .busy, agent: .grok, signIn: nil), retry: "Again", next: .codex)
       try stage.notchCard(facts, state: .failed, agent: .grok)
     },
-    Scene(name: "notch-waits", summary: "the drop once the card has folded: its orange ring says it still waits") { stage in
+    Scene(name: "notch-waits", summary: "the drop once the card has folded: its yellow lock says it still waits") { stage in
       let desk = try stage.desk()
       desk.dock.wordsDuration = 0.1
       let ask = NotchDesk.chat(.codex, .waiting)
