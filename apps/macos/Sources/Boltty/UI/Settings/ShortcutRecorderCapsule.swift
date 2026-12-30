@@ -32,7 +32,7 @@ struct ShortcutRecorderCapsule: View {
       if let status {
         Text(status.text)
           .font(BolttyInterfaceTypography.callout)
-          .foregroundStyle(status.isWarning ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+          .foregroundStyle(status.isWarning ? .primary : .secondary)
           .lineLimit(1)
           .fixedSize()
           .transition(.opacity)
@@ -105,9 +105,9 @@ struct ShortcutRecorderCapsule: View {
 
   private var fill: Color {
     if isRecording { return .bolttyAccent }
-    if showsKeycaps, isConflicting { return Color.orange.opacity(isHovered ? 0.26 : 0.18) }
-    guard isEnabled else { return Color.primary.opacity(0.04) }
-    return Color.primary.opacity(isHovered ? 0.11 : 0.07)
+    if showsKeycaps, isConflicting { return Color(nsColor: BolttyBrand.waiting).opacity(isHovered ? 0.26 : 0.18) }
+    guard isEnabled else { return .paletteFaintFill }
+    return isHovered ? .paletteSelectedFill : .paletteFill
   }
 
   private var restoreButton: some View {
@@ -272,7 +272,7 @@ final class ShortcutRecorderButton: NSButton {
       ink = .secondaryLabelColor
     } else {
       title = chord
-      ink = !isEnabled ? .disabledControlTextColor : (isConflicting ? .systemOrange : .labelColor)
+      ink = !isEnabled ? .disabledControlTextColor : (isConflicting ? BolttyBrand.waiting : .labelColor)
     }
     let paragraph = NSMutableParagraphStyle()
     paragraph.alignment = .center

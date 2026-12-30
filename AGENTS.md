@@ -115,7 +115,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | First run | `UI/FirstRunShowController.swift`, `UI/Settings/SetupWindow.swift` |
 | Permissions window | `Services/AccessPermissions.swift`, `UI/Settings/AccessPermissionsWindow.swift` |
 | Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `Chat/NewChatRouting.swift` (the order, who is spent, who takes the next; the panel, Settings, Ask Boltty and automations all ask it), `ChatOutbox` (`AgentHandOver.decide`) |
-| Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort and mode as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
+| Settings | `UI/Settings/`; its sidebar and search `UI/Settings/SettingsSidebar.swift`, `Models/SettingsSearch.swift`, what can be found `UI/Settings/SettingsSpots.swift`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort and mode as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyMarks.swift` (the pointer, drawings and step hints on the screen), `UI/AskBolttyDrawingLayer.swift`; the region, from the drag to its one ending (`end(_:)`), with its chat, its frozen screen (`Services/ScreenGrab.swift`), the draft it put aside and the question on its way, is `Chat/AskBoltty/RegionSession.swift`, which hands questions over through one seam, `RegionAsking` |
 | Group chats | who is in one, its parts and tasks: `Models/GroupChat.swift`; who is named with `@` and for what: `Models/GroupMentions.swift`; which part runs when, a pure value: `Models/GroupRun.swift`; the agents' words, the `<task>` tags, what the chat shows of them: `Models/GroupProtocol.swift`; carried out by `Chat/GroupChats.swift`; a part as a step of the chat: `Models/GroupWork.swift`; the messages of all its chats as one stream `Models/GroupTalk.swift`; what the open chat and the list say of its members `Models/GroupRoom.swift`; the members under the title `UI/GroupCrowdView.swift`; a group in the list `UI/GroupListViews.swift` |
 | One agent checking another's work | the request, the verdict and what the chat is told: `Models/WorkCheck.swift`; starting one, sending its findings back: `Chat/ChatWorkspaceCoordinator+Checks.swift`; its card: `UI/PaletteWorkCheckView.swift` |
@@ -222,8 +222,9 @@ in ⌘K makes a group of that chat (`ForkInMenu.members`), and so does naming an
   in the header: they would speak for one of several.
 - **The members stand under the title** (`GroupCrowdView`), each with a live face, its name, what it does now, and a
   badge where it asks (a lock for leave, a question mark for an answer, as on its card: `Member.ask`), is done or failed. At rest they
-  stand close, and draw apart on a spring once one has something to say. A press puts its `@Name` in the composer, or in a new group lets it in or
-  out (two at least stay); its right click gives it a task or stops it alone.
+  stand close, and draw apart on a spring once one has something to say. A press puts its `@Name` in the composer; its right click gives it a task or stops it alone.
+  **Until something is asked the group is a card** (`PaletteInk.card`), and who does not stand on it is not in: small, asleep, its name secondary. A press takes a face on or off it (two at least stay), the
+  card and the faces going there on one spring (`GroupCrowdView.Stand`), and the first question takes the card away.
 
 **Underneath, a group is its lead's chat with helpers nobody sees.** The first member leads. Asked with no name, it does the
 job itself, or ends its answer with a `<task>` tag for each part, naming
@@ -315,7 +316,7 @@ no adapter; never offer a toggle for them.
 | Agent choice | Tab on the first screen walks ready, enabled agents (`AgentHistory.tabOrder`); `nil` is automatic routing: the agent with the most of its plan left (*Who takes a new chat*), or always one agent when Settings › Agents says so. Fixed once the conversation has a session. An agent the person chose that stops being ready is refused out loud, never swapped |
 | Tab and ⇧Tab | Where an agent can be chosen (the first screen, the chat beside a region) Tab is the next agent and ⇧Tab goes round the controls: cards → folder → branch (in a repository) → microphone → text. The other way round was there and was changed. With one agent, in an open chat and in the list Tab goes round (*Everything from the keyboard*). Space presses the focused icon, which stands on a flat fill (`keyboardTargetFill`): a brighter ink alone was not seen |
 | Working folder | New chats start in `$HOME`, or, opened over Finder, in its front window's folder (`FinderSelectionService.frontFolder`, with Settings › General's Finder switch). Boltty is a Siri replacement first, not a tool for one repository. Chosen with the folder chip; once the session exists, changed only where the agent declares `.folderMoving` (all but Grok), applied before the next send |
-| Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › Privacy › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting, pinned or open in the panel stays. Only chats touched in the last 3 days,
+| Persistence | Conversations persist and are never replayed or re-executed. Kept forever unless Settings › Privacy › Keep chats says otherwise (`boltty.history.keepDays`: 7, 14, 30, 182, 365; absent is Forever): a chat untouched for longer goes to the Trash, at launch, every 6 h and on a change (which asks first when it moves any); one working, waiting, pinned or open in the panel stays, and so does a to-do's not yet ticked off (`ConversationStore.standing`). Only chats touched in the last 3 days,
 or working, waiting or chosen, are read at launch (`ConversationStore.warmAge`); the
 rest are read from disk when asked for and let go when the panel hides
 (`letColdTranscriptsGo`). A transcript keeps only what is shown: 4 000 characters of
@@ -533,7 +534,7 @@ The loop that must keep working:
   them, each once; the cards in the field stay as they are. A request stands
   selected, so Return sends it again and a keystroke replaces it, and while all of
   it is, the selection is Spotlight's and Siri's: each line on a ground of
-  `PaletteInk.tertiaryFill` (white at 5%) with round corners, under the words and a
+  `PaletteInk.faintFill` with round corners, under the words and a
   little past them (`showsSoftSelection`), not the system's colour. The ground is
   1.2 of the type's size and centred on the small letters, so as much of it stands
   over them as under: on the line's own height it stood high and the descenders
@@ -596,7 +597,7 @@ The loop that must keep working:
   unbroken stroke (a faint track left the fill alone as an open arc, a spinner; cut into arcs, a track of dashes, or a nearly full fill of them, read as a spinner); it shows
   what is left, as every limit in Boltty does, in a limit's colours (*A limit's colour is how much is left*). An agent
   that reports no plan (OpenCode's free models) has the chat's context drawn
-  there instead (`shownPercent`), in the group's inks and Waiting's orange once little is left: an empty ring read as broken. The first screen keeps ring, folder and microphone together on the
+  there instead (`shownPercent`), in the group's inks and a limit's colours once little is left: an empty ring read as broken. The first screen keeps ring, folder and microphone together on the
   right; the folder's slot moves between the two stacks
   (`placeDirectorySlot`).
 - **The model chip says what the chat runs on, in words** ("Opus  High", the effort and mode dimmer, two spaces before each; a
@@ -713,7 +714,7 @@ The loop that must keep working:
   4.5:1 with a dark window behind (measured; it goes grey there, as any glass does).
   At 0.88 to 0.74 the glass was still taken for Solid; with none at the foot it was too clear. Open at the foot
   alone (1 to 0.5) a warm desktop gathered there. Dark opened to 0.34 at the foot before, and the desktop through the glass turned the lower half grey: refused. Only the Solid, Sky and Space backdrops put another under the chat and the
-  list (`bolttyAISolidRamp`, 1 to 0.97 on dark, blending as the shell changes). It is
+  list (`bolttyAISolidRamp`, 1 to 0.97 on dark, blending as the shell changes; on light a step greyer, L 0.955, as under Reduce Transparency, or white cards are not seen on it). It is
   in `OKLCH(0.17, 0.01, 75)`, with a drop of honey in it (*Colour*), on the light theme #FAFAFA, white with no honey (`PaletteGlassVerticalOverlay.ground`, the rim's shade too): `OKLCH(0.96, 0.014, 83)` there read as yellow and was refused; #0D0D0D stood on dark, plain grey as any app's, and before them #161616, #060606 and pure black. Regular glass blurs what is behind it past reading; on clear glass, which
   was there and was refused, a white page's words stood among the chat's own at 0.5. A choice of
   Clear or Frosted (`boltty.panel.clearGlass`) was removed; its key is inert. The glass lights its own rim, strongest
@@ -744,7 +745,7 @@ The loop that must keep working:
 
 ### The transcript
 
-- The question is a bubble of the cards' own grey (`previewUserBubbleFill`) with primary words, round and with no tail
+- The question is a bubble of a button's grey (`previewUserBubbleFill`) with primary words, round and with no tail
   (`MessageBubbleView`: a continuous corner of 12, 18 at the sides, 42 high on one line; a
   capsule of one line was there; a Messages tail was tried and removed; a white bubble with
   black words was there and outshone the answer it asked for); the answer is prose on the
@@ -1019,7 +1020,7 @@ The loop that must keep working:
   file's menu (`FileActions`: Quick Look, Open in…, Open With, Show in Finder, Copy
   Path), as is a file link's, a file row's and a sent card's: a file the panel could
   only preview could not be got at. Over it the name, size and "2 of 5" stand as a
-  caption; Copy and Share… stand beside the pills for a picture. ← and → walk the
+  caption on a dark capsule of their own (`captionPill`: bare, they lay among the chat's words); Copy and Share… stand beside the pills for a picture. ← and → walk the
   pictures that stand beside the one pressed (the chat's, or the composer's cards),
   crossfading. A picture zooms by pinch, ⌘= and ⌘−, ⌘0 back; a double-click goes to its
   own pixels at the point and back; zoomed, a drag or a scroll moves it and the caption
@@ -1036,8 +1037,8 @@ The loop that must keep working:
   alert. The whole screen opens out of the region it holds (`crop`, the layer's
   `contentsRect`) and closes back into it: grown from the region's frame, it
   stood squeezed. While a picture is open its place in the chat stands empty (the source's alpha),
-  so it is seen to rise out of it and to land back in it. The pills under it stand on white at 16%
-  (`lightboxActionFill`): on the panel's 4% they were not seen over the dim. They light and wear the
+  so it is seen to rise out of it and to land back in it. The pills under it stand on the caption's opaque ground
+  (`lightboxActionFill`): see-through, at 4% and at 16%, the chat was read through them. They light and wear the
   hand though the lightbox's window is not key (`PaletteIconButton.tracksInAnyWindow`). A file pressed outside the panel still goes to Quick Look's panel.
 - What the person sent stands over their words as the cards it came as, in rows
   from the right (`AgentPaletteMetrics.sentCardFrames`; `Conversation.sentFiles`,
@@ -1061,17 +1062,17 @@ The loop that must keep working:
 - A tool cut off with its turn (OpenCode's `error.type` `aborted`) is
   `AgentActivity.State.interrupted`: no warning and none of "Tool execution
   interrupted", since the turn's "Stopped" says it.
-- **A card that says something happened is a dark grey (L 0.27), on the light theme a pale one (L 0.945)** (`SignalCardView`, `SignalInk`), laid out as a Live
-  Activity is: a permission, a question, a plan, a failure, a used-up limit, the queued message, background work, Now's
-  waiting card and the notices; the island's cards wear the same colours on its black. Black cards were there and were lost on the panel's ground. No gradient, no light, no well inside: one flat hue says what kind of thing it is, in the title (15
-  medium), the sign before it (`BolttyIcon.solid…`, 28) and the button to press. Where it waits on the person that button is the bright orange itself under
-  black words (`SignalInk.press`), the brightest thing in the chat; elsewhere its fill is that hue's dark (on light, pale) step
-  under words in the hue. Orange words on dark orange were there for the waiting ones too, and Allow Once was no louder than Deny; the other buttons are grey (L 0.385, on light 0.88) with white (black) words, all capsules of 34. The rest of the
-  words are white (black), the second line at 64% (60%). On light the panel is white and the card stands out by its own grey, with no shadow: white cards needed a grey or a
-  cream panel under them, or a shadow, which read as dirt round the card. On light, the sign and the words in the hue are a step deeper than the ticks and the bright button (`accent`, `mark`; at `mark` the sign stood under 3:1 on the card): black cards there were refused. Orange waits on the person or on time, red broke, blue works or goes on by itself, white is
+- **A card that says something happened** (`SignalCardView`, `SignalInk`) stands on the card every surface has (`PaletteInk.card`, *Colour*), laid out as a Live
+  Activity is: a permission, a question, a plan, a failure, a used-up limit, the queued message, background work and Active's
+  waiting card; the island's cards wear the same colours on its black. No gradient, no light, no shadow. **Its words are in the panel's own ink**, the title 15
+  medium, the second line secondary, and one flat hue says what kind of thing it is, in the sign before them (`BolttyIcon.solid…`, 28), the badge on a face and the ticks. Where it waits on the person the button to press
+  is that hue too, Boltty's yellow under black words (`SignalInk.press`), the brightest thing in the chat; elsewhere the main button is the panel's own primary (`PaletteInk.action`),
+  and the others are grey, all capsules of 34. Black on orange was there, on the button and the badges, and was refused: orange is not Boltty's colour. Greys of its own (L 0.27, on light 0.945), with the title and the button in the hue, were
+  there: opaque on tinted glass, the light one read as beige and the dark one as olive. Black cards were refused on both themes. Yellow waits on the person or on time, red broke, blue works or goes on by itself, white is
   only a hint. One line where the words and the buttons fit beside each other (64 high, corner 30); else the buttons
   stand across the foot, the main one last; one button never does. An answer's buttons always stand across the foot
-  (`Content.answersAtFoot`). A limit whose reset is known has a strip of ticks in place of the sign (`SignalStrip`): what is left of the wait in the hue, what
+  (`Content.answersAtFoot`). **What answers nothing stands apart in the corner**, a bare icon with no fill (`extras`: ⋯, a plan's Copy), after the buttons on
+  one line, else at the title's: filled as an answer is, ⋯ came first on one card and last on another. A limit whose reset is known has a strip of ticks in place of the sign (`SignalStrip`): what is left of the wait in the hue, what
   has gone in grey, the ends blurring away a step more each, and the time left beside the buttons at 32 light. Radial light in the state's colour over near-black, a whole card in the
   hue on light, a ring round every sign and a sign in a disc were each there and were refused: the light read as mud, and a ring that measured nothing as nothing.
 - **Any other card in a chat is a card on the glass** (`transcriptCard*`, `transcriptBlock*`): an opened step, the files changed. One fill (`transcriptCardFill`, as a code block's),
@@ -1111,12 +1112,12 @@ The loop that must keep working:
   while it holds nothing else.
 - **An error's mark says how bad it is** (`PaletteNoticeView.Look`, `AgentFailureReport.Kind`),
   in the cards' hues: something broke is red with an exclamation mark (a turn, a capture, a tool); something waits on the person or on time is
-  orange with what it waits for (a person to sign in, a lock to allow, an hourglass for a limit, the folder,
+  yellow with what it waits for (a person to sign in, a lock to allow, an hourglass for a limit, the folder,
   power for an agent not ready); a hint is white (an
-  arrow up to the question above). One orange for all of them read as one alarm.
+  arrow up to the question above). One colour for all of them read as one alarm.
 - **Errors are said in the panel, never in an `NSAlert`**: an alert activates Boltty,
   which the panel never does, and the panel hides under it. A failure of a turn is its
-  card; anything else is the notice over the composer (`PaletteNoticeView`, a capsule of 42 on the cards' ground, Boltty's face before its words with the sign as its badge, sad, worried or curious as the news is, as the line that says who took over a chat is), one sentence
+  card; anything else is the notice over the composer (`PaletteNoticeView`, a capsule of 42 on the help tags' opaque ground, since it lies over the chat's words, Boltty's face before its words with the sign as its badge, sad, worried or curious as the news is, as the line that says who took over a chat is), one sentence
   ending in a stop, Mac's contractions ("Couldn't", "isn't"), never an error's raw
   `localizedDescription`. A notice that needs the person elsewhere carries the one button
   that takes them there (Screen Recording: Open System Settings). It rises in as it comes
@@ -1157,7 +1158,7 @@ The loop that must keep working:
   without a new reason. On an empty composer ← and → walk the lit answer
   across the buttons in the order they stand (`moveApprovalFocus`), and Return
   presses the lit one; with words typed the arrows stay with the words.
-  The lit one is bright orange under black words (`GlassPillLabelButton.signal`, `isPrimary`). The quiet answers keep the same inset, so nothing
+  The lit one is Boltty's yellow under black words (`GlassPillLabelButton.signal`, `isPrimary`). The quiet answers keep the same inset, so nothing
   moves as the light does. Titles are title case, as
   a Mac's buttons are ("Allow Once").
 - **Words typed on a permission card refuse it and go to the agent**
@@ -1166,7 +1167,7 @@ The loop that must keep working:
   queues nothing and keeps the words.
 - Questions: digits answer on an empty composer (not on a permission); a
   question that takes typed answers says so in the field ("Or type your own answer"); only a choice of several has a line of its own, naming its keys (`AgentQuestion.hint`). Each option ends in the
-  key that picks it, the lit one in ↵; one that may be chosen with others ends in its check. A row of keycaps with a word each at the foot, and a sentence of arrows and dots, were there and were removed. Return with nothing chosen says so under the
+  key that picks it, the lit one in ↵ on a cap of the cards' yellow; one that may be chosen with others ends in its check. A row of keycaps with a word each at the foot, and a sentence of arrows and dots, were there and were removed. Return with nothing chosen says so under the
   card with the system alert, and a second press shakes that line and alerts again
   (`refuse`, `shakeNotice`: even swings that die away over 0.4 s, as a Mac's password
   field shakes); the line goes with its question, with a choice made or a
@@ -1205,19 +1206,19 @@ The loop that must keep working:
   from any page.
 - **Groups** (`ChatPicker.groups`, `HistoryGroupRowView`): every group reads alike, its name over what one of its agents does
   now, with the time ("Antigravity: Drawing the second picture 1:10"), or what was last said, and at its end all of its
-  members' faces side by side, whole, each with its own badge, so no count stands there ("1 of 3" said it twice). One at work, asking or not
-  yet read stands on a card (68), one at rest on nothing (60). Pinned ones stand first. A group is not on
+  members' faces side by side, whole, each with its own badge, so no count stands there ("1 of 3" said it twice). Every row
+  is 60 and has a ground only where it is chosen: a card under one at work read as a second choice. Pinned ones stand first. A group is not on
   Chats; Active has it while it is live, and a search finds it from anywhere, there with a cluster of its faces. The page is there only with two listed
   agents or a group already (`HistoryPage.offered`), and with none it says what a group is over New Group. Faces spread along
   the foot of a card of 146, one with nothing to do sunk behind its edge, were there and were refused: too large, and it read as cut off.
 - **The colour is the state, the face is who** (`RingTone`, `RingInk`), on the island, on every page
-  and in the tabs alike: blue works, orange needs the person (it asks, or its turn stopped at a spent
+  and in the tabs alike: blue works, yellow needs the person (it asks, or its turn stopped at a spent
   limit), green is done (and lines added), red failed, and a neutral ink is a plain measure: a countdown,
-  a context, a turn cut off. The accent's yellow is on none of them. Rings in each
+  a context, a turn cut off. That yellow is the accent itself (`BolttyBrand.accentOnLight`, `accentOnDark`): what calls the person is Boltty's own colour. Rings in each
   agent's own colour, with blue, violet and yellow for kinds of work, were there: nobody could tell what a
-  colour meant. Each tone is written twice, for dark and for light, and is one flat colour, with no gradient along the arc or across it; **what is not done is a dark or pale shade of the same hue**, never grey; a plain
-  measure's and Waiting's is see-through, as the composer's ring's is (`planRingTrack`): a grey of its own was lost on
-  glass and on a lit row.
+  colour meant. Each tone is written twice, for dark and for light, and is one flat colour, with no gradient along the arc or across it; **what is not done is the same hue at 24%**, on the island a dark shade of it, never grey; a plain
+  measure's and Waiting's is the see-through grey of the composer's ring (`PaletteInk.track`). An opaque pale blue was lost on blue glass, and a grey of its own on
+  a lit row.
 - **The face says the same news as its ring** (`ChatRing.mood`): thinking at work, worried while it asks, glad when done and
   unread, sad when it failed, asleep while a spent limit runs out, and its own calm look at rest. The list, the tabs' limits
   (a spent agent sleeps), the island and Settings (an agent switched off or not here sleeps) all wear it. A row's face is a still per
@@ -1225,8 +1226,8 @@ The loop that must keep working:
   (`ChatRingFaceView.syncLiveFace`), which is let go once it stands still. Each face calm whatever had happened was there: only the
   small badge told one row from another.
 - **A limit's colour is how much is left** (`LimitRing`, `RingInk.left`), the same wherever a plan's limit
-  is drawn (the list's foot, the composer, Settings, the island): green from 80% left, through yellow at half and
-  orange at 20% to red at none, as a battery's but with no step between, mixed in OKLCH by hue, so green to
+  is drawn (the list's foot, the composer, Settings, the island): green from half, through yellow at 35% and
+  an orange of its own at 20% to red at none (with green from 80% and yellow at half, what lay between them was olive), as a battery's but with no step between, mixed in OKLCH by hue, so green to
   yellow never greys. What is used is the see-through track, never a shade of the colour: orange's own dark shade was mud
   brown on glass, and white arcs were grey there. A spent limit is a whole red ring, and in the list its face is
   faint; a bar in Settings is then empty.
@@ -1291,10 +1292,13 @@ The loop that must keep working:
   **what its last run said** (its answer's start, why it failed, or why it was skipped), or "Once"; the number and a box.
   A to-do with a time counts down: a neutral ring of what is left of its schedule's period
   (`AutomationSchedule.last(before:)`) and the time to its next run over its schedule, the sync sign before one that
-  comes round again (`RowFigure.repeats`). One with no time has a Start button, a paused one Resume and no box. What a run came to is kept
+  comes round again (`RowFigure.repeats`). One with no time has a Start button, a paused one Resume and no box, and Space does nothing on it.
+  A one-time to-do whose time came while it could not start says what it waits for ("Waits for the limit to reset", its ring the time to it;
+  `AutomationWords.waiting`) with Start where no time is known. One whose folder is gone has Choose Folder… (`Press.chooseFolder`), and a
+  folder chosen, there or in Edit…, lets it go on (`move(toDo:to:)`). What a run came to is kept
   with the run (`AutomationRun.said`, `failed`, `why`; `recordAutomationOutcome`, from Attention's notice), since
-  its chat may be gone. The soonest stands first, then what waits for Start, then paused, faint with no ring when the person
-  paused it; the order holds while the list is open. With no agent of its own a to-do wears the face of who would get it. A press opens its latest chat
+  its chat may be gone. The soonest stands first, then what waits for Start, then paused, with no ring and its face alone faint when the person
+  paused it (its words fainter too, the schedule could not be read); the order holds while the list is open. With no agent of its own a to-do wears the face of who would get it. A press opens its latest chat
   (`AutomationListRow.latestChat`), or, never run, its line to change it; the row takes the press itself
   (`HistoryPressRow`; left to the list, the press never came back). Its right click (`ToDoMenu`): Open, Start, Edit…,
   Pause or Resume, Delete ⌘⌫, with Undo Delete as a chat has.
@@ -1303,14 +1307,14 @@ The loop that must keep working:
   (`ChatPicker.tick`; `letTickedGo` as the panel hides). On Active a one-time to-do is then gone, its chat kept on Chats; a repeating one says
   "Back tomorrow at 9:00" and is on Up Next again; a chat that is no to-do is read, as opening it reads it. Ticked at work it goes on
   and ends in silence, but a failure is news (`ChatWorkspaceCoordinator.settle`). On Up Next a one-time to-do is done with, and a repeating one
-  lets its next run go by (`Automation.skips`). A chat that asks has no box: it is answered. A switch of Boltty's own on each row was there and
+  lets its next run go by, one more with each tick (`Automation.tickedThrough`, stored as `skips`). Unticked, a chat that was unread is unread again (`readByTick`). A chat that asks has no box: it is answered. A switch of Boltty's own on each row was there and
   gave way to the box; pausing is the menu's.
 - **+ writes a to-do on a line at the top of the page** (`HistoryToDoEditor`, `ToDoDraft`), on Active and Up Next: the words, and under them
-  Now, Later, Schedule… (Once ▸ a day and time, or Repeat's rows) and the folder; the face at its head chooses the agent, automatic until then. On Active Now is chosen,
-  on Up Next Later. Return adds it and the list goes to the page it stands on, Tab walks the choices, Escape puts the line away, its words kept for
+  Now, Later, Schedule… (Once ▸ a day and time, or Repeat's rows) and the folder; the face at its head chooses the agent, automatic until then. **Choosing when adds it**: a press on Now, Later or a time sends the to-do as it is, and Return does what the lit one says ("— Now"), Now on Active,
+  Later on Up Next; with no words yet they are off. Chosen first and added by Return alone, Now looked like a button that did nothing. The list goes to the page it stands on, Tab walks the choices, Escape puts the line away, its words kept for
   the next + (`ChatListView.unfinished`). A time already past starts at once. Edit… opens the same line filled.
-- **With no to-do, Up Next offers ready-made ones** (`HistorySuggestionsPage`, `AutomationSuggestion`) under "Nothing to do yet": an icon, the name, what it
-  does and Add, a line each. Add opens the line filled, since added by a press it ran words the person never read. Tiles side by side
+- **With nothing on it, Up Next offers ready-made to-dos** not yet added (`HistorySuggestionsPage`, `AutomationSuggestion`) under "Nothing to do yet", or "Nothing up next" while others stand on Active: an icon, the name, what it
+  does and Add, a line each. Add opens the line filled, since added by a press it ran words the person never read; a to-do half written waits for the next +. Tiles side by side
   with empty rings, under the automations too, were there before.
 - Boltty's conversations only, grouped by folder. The agents that are switched on and on this Mac
   (`AgentHistory.listed`; signed out still counts) have no tabs. An agent not listed is gone
@@ -1716,7 +1720,7 @@ chat that already repeats takes the new schedule). Not in a region's chat or Ask
 Every Day, Every Weekday, Every Week on <the request's weekday>, Every Hour, the chosen one
 checked, then Time, a time field in the menu itself (`RepeatTimeView`, an `NSDatePicker`): a
 list of hours there was refused. The time first offered is when the question was asked. Once a
-chat repeats: Run Now and Don't Repeat. Settings › To-Dos lists what repeats, one row each:
+chat repeats: Start and Don't Repeat. Settings › To-Dos lists what repeats, one row each:
 name and schedule (a press opens its latest chat), the frequency menu with Delete, and the
 time. A form per automation, with request, agent, folder and access, was built and refused as too
 much. Under them, **Suggestions** (`AutomationSuggestion`): ready-made requests (Unfinished
@@ -1732,9 +1736,10 @@ To-dos with no schedule, and those that run once, are the list's alone (*The cha
 - **`AutomationScheduler`**, owned by AppDelegate: one timer to the next run (at most a minute),
   checked again on wake, clock, time-zone and day changes, and once the agents are probed. Runs
   due together start 20 s apart. After a sleep only the latest due run goes, and only within
-  half its period (12 h for daily, `grace`); else it is recorded as missed. A to-do that runs once runs however late. A run is skipped
-  while the last one still works or its agent is not ready or spent; a gone folder or three
-  failures in a row pause one that repeats (`pausedBecause`, said in the menu), and choosing a schedule again
+  half its period (12 h for daily, `grace`); else it is recorded as missed. A to-do that runs once runs however late: while the last
+  run still works, its agent is not ready or spent, or its folder is gone, it waits, checked each minute, and is noted once
+  (`Automation.isOverdue`). For one that repeats that run is skipped; a gone folder or three
+  failures in a row pause it (`pausedBecause`, said in the menu), and choosing a schedule again
   goes on from then (`reschedule`), so nothing missed meanwhile runs. While a run works the Mac
   is kept from idle sleep (a `BackgroundActivityAssertion` of its own).
 - **The chat list shows one row per repeating chat**, its latest run, with a clock where Ask
@@ -1766,7 +1771,7 @@ Codex's own is still never offered (*Adapter facts*).
     its end a number: "3 of 7" at work (with no plan the time in the bar is enough), "+188" over "5 files" done. Only what the agent reports is
     drawn: no limit, no gauge. The limit is read again, that agent's alone, as such a card opens and as a turn ends
     (`refreshUsage(for:)`, within the 5 minutes): read only as the panel opened, it stood for hours at what it was before the work.
-  - **A card that asks answers in place** (`NotchCard.of`, `NotchReader.perform`), in the chat card's colours (`SignalInk`), by the path the chat's card takes
+  - **A card that asks answers in place** (`NotchCard.of`, `NotchReader.perform`), in the chat card's colours (`SignalInk`; its grey buttons are `NotchInk.fill`, white at 20%, since the panel's 12% is not seen on black), by the path the chat's card takes
     (`PendingCards.answer`): Deny and Allow Once only while the whole command is on the card, four lines at most, since
     nobody allows what they cannot read whole; an option for each answer of a question of up to three, with no
     explanations and one choice; a plan is reviewed in the chat. A used-up plan counts down, with Ask <the next
@@ -1834,7 +1839,7 @@ Codex's own is still never offered (*Adapter facts*).
   step changes, worries while there is no agent, and is glad once all is allowed. With no agent on the Mac the first
   step says Boltty needs one, the face step is left out, and Not Now goes on. An agent that is not here, or is switched off, sleeps in
   grey; installed or switched on, it wakes in its colours with a hop. The voice step offers Parakeet and
-  Supertonic, both unticked; a ticked one is chosen and downloaded in the
+  Supertonic, both unticked, each with its size by the circle, where it is agreed to; a ticked one is chosen and downloaded in the
   background once setup ends (`installSetupVoices`), Apple's engine standing
   in until then. `-boltty.replayIntro YES`, `-boltty.skipShow YES`,
   `-boltty.setup.step N` in Debug. Launch with `open`, never the binary from a
@@ -1846,7 +1851,7 @@ Codex's own is still never offered (*Adapter facts*).
   it is open: what the rows say changes, the rows themselves hold, or another would come under the pointer. First the chats Active lists but Ask Boltty's, at most five, then "2 More…" (the list on Active): a ring of the
   state's colour where something is measured, else a disc of it with the state's sign, the name, and one word at the end ("Asks", "3 of 7", "1h to reset"); a press opens the chat, and the
   agent and the step are on its help tag. Then Open Boltty AI with the chord applied now, Up Next with the time to the
-  soonest run (its page; not there while it is empty, and no time while nothing has one), and Show Agents by the Notch with its check. Then Settings,
+  soonest run (its page; not there while it is empty, and no time while nothing has one), and Show Agents by the Notch with its check (its icon is `notch`: the lightning is Active's). Then Settings,
   Check for Updates (or the update that is out) and Quit. With nothing going on there are no chats and it is short.
   - **One grid** (`TrayRow`): every row is one line, 28 high, a mark of 16, the name, and what stands at its end on one
     right edge, in secondary ink. Faces in rings of 30 over two lines were there and were refused: too many
@@ -1869,8 +1874,14 @@ Codex's own is still never offered (*Adapter facts*).
   page. Every segmented choice is `GlassSegments` (one glass thumb on a grey
   track); a yellow one was drawn beside it on Usage and was retired. The sidebar
   takes the focus as it appears, so the arrows walk the pages and no control opens
-  wearing a ring. A search field heads it, filtering the pages by their titles and
-  words of their own (`SettingsPage.searchTerms`, translated); Return opens the first. Bare faces with the chosen one on a soft grey
+  wearing a ring. A search field heads it (⌘F) and **finds settings, not pages**
+  (`Models/SettingsSearch.swift`): each stands under its page, or under its agent's face, a
+  shortcut by its name (four, then "2 More…", which fills that page's own filter). Every word asked must begin a
+  word of the setting's name, its other words (`SettingsSpot`, translated, and the English ones in any language), its page or its agent, in any
+  order; one slip is forgiven only when nothing matches. Only what stands on a page now is found
+  (`searchEntries`). Typing changes no page; ↑ ↓ walk what was found, Return or a press opens the page scrolled to the row, lit for 1.8 s
+  (`SettingsNavigation.land`, `.settingsSpot`). A new setting gets a `SettingsSpot` in the same change. Pages alone
+  were found before, by a list of words each, and each letter typed changed the page. Bare faces with the chosen one on a soft grey
   tile were tried and removed: every choice of a thing seen is a tile. The selected page is
   `boltty.settings.page` (`-boltty.settings.page agents` opens a page). The window
   opens at 760 × 560 (`BolttySettings` keeps its frame; the older
@@ -1987,7 +1998,11 @@ Codex's own is still never offered (*Adapter facts*).
   the list again. `-boltty.settings.agent claude` opens an agent's page.
 - **An agent with two accounts shows both** (`AgentAccount`, `AgentAccountsSection`; Grok's xAI and Cursor): over the
   model, a row each with its plan, its meter and a check on the one that takes new chats, in place of Limits. One
-  not installed has Install, one signed out Copy Command. Chats stay with the account they began on. There is no choice
+  not installed has Install, one signed out Copy Command, one that can't be used says why. The row says the plan; its window is on the
+  meter's help tag. **An open chat stays with the account it began on, and shows that one's**: its models and efforts, its commands, its ring
+  (`ConversationEngine.models(for:)`, `usage(for:)`, `clientServing`), and a limit met in it is that account's alone
+  (`accountKey`, `NewChatRouting.markSpent(_:in:until:)`). What an account is, how it is installed and signed in to is the adapter's to say
+  (`AgentAccount.State`); the engine and Settings name no account. There is no choice
   where `grok` is 1.x. A row naming the account alone, and segments over the page, were drawn and not chosen.
 - **Installing an agent** (`AgentInstaller`): one not here has Install in place of
   its switch (setup's first step, Settings › Agents). A press downloads the maker's
@@ -2284,8 +2299,8 @@ Codex's own is still never offered (*Adapter facts*).
   high, 12 of inset, 12 (`settingsWordButtonsInRows`): at 32 the rows grew and their
   titles stood above the buttons. Quiet is a faint fill. Rounded rectangles of 10 and 8, framed in Settings, were
   there beside the cards' capsules: two forms for one thing. The primary is white with black words
-  (`.bolttyProminentButton()`): Let's Go, Allow All, the lit permission
-  answer, and Install once an update is ready. On a light page it is near-black
+  (`.bolttyProminentButton()`): Open Boltty AI, Allow All, Retry on a card, and Install once an update is ready; only
+  the button that waits on the person is yellow (`SignalInk.press`). On a light page it is near-black
   with white words, no hairline: white with a hairline stood weaker than the grey quiet
   ones beside it. Icon discs, Send, chips and rows stay glass or flat.
 - The shell casts two shadows, lit from above: a contact line (radius 1.5, 1 down) and a pool under
@@ -2348,7 +2363,7 @@ Codex's own is still never offered (*Adapter facts*).
   light wells under white words, a permission's command among them. Never in a child view's
   `effectiveAppearance`: AppKit tells the parent first, so the child still holds the old one. What draws by hand (a rendered picture, a shader, a cached still) redraws in
   `viewDidChangeEffectiveAppearance`. Light is dark turned over, not greyed: a very light grey ground,
-  black inks, cards a grey over it, the primary near-black with white words. The alphas in this file
+  black inks, white cards over it, the primary near-black with white words. The alphas in this file
   are the dark theme's; the light ones stand beside them in the code. Both themes are photographed
   for a change to the panel (`TEST_RUNNER_BOLTTY_SCENE_THEME=light`; `switch` turns one into the
   other with the panel open).
@@ -2366,22 +2381,22 @@ Codex's own is still never offered (*Adapter facts*).
   steps where they stood (neutral has the hue of honey, 78, and a chroma of 0.013 at most; the accent yellow 300, Waiting orange 400, a failure and a removed line
   red 400, an added line green 300). A new solid colour takes a step; one that
   must sit between steps is anchored in the script. The rings' and cards' five tones are their own (`RingInk`), flat and saturated, read off iOS's Live Activities, each
-  chosen for its theme: one colour for both was pale on white. **What stands on the panel's glass
-  is one grey, `OKLCH(0.4676, 0.014, 75)` at 40%** (`PaletteInk.surface`; on light a plain mid grey at 12%, 21% lit): an opened step, the files changed, code blocks, inline code and
-  bubble, the list's row under the pointer; what says something happened has a ground of its own (`SignalInk`). 60% for the chosen row and
-  a lit card (`surfaceLit`). A pointed row in the list at 25% was not seen. White at 8 to 14% and a solid grey were there and were refused. On the composer's
-  lighter glass that grey is not seen, so its chips (10%) and cards stay white at an alpha, as do other fills over glass,
-  since what is under them varies; the faces, the backdrops and code's colours are their own.
-- **The dark theme's greys are warm, the light one's are plain.** On dark every ground of Boltty's own, the panel, a card, the bubble, a help tag, the
-  pages of Settings and the permissions window (`SettingsSurfacePalette.background`), holds a drop of honey: a chroma of about 0.01 at a hue of
-  75, too little to be seen as a colour. On light the same drop, on a panel's whole ground, read as yellow: the ground is white, whatever the glass lets through it, and the cards on it grey.
+  chosen for its theme: one colour for both was pale on white. **What stands on the panel's glass is see-through,
+  black on light and white on dark** (`PaletteInk`), so it takes the tint the glass has from the desktop. Four greys and no more: `faintFill` (4%, on dark 6: an answer
+  not chosen, a tag, an icon's tile), `fill` (8%, 12: a button, a chip, the question's bubble, inline code, a row under the pointer), `selectedFill` (12%, 18: what is
+  chosen, a button under the pointer, a key's hairline) and `track` (16%, 24: what a ring or a meter has not filled). **A card is white** (`card`, 68%, on dark 8%), with a `well` in it (black at 4%, on dark 25).
+  What lies over other words (a notice, the line under the panel, a help tag) is opaque (`helpSurface`): white at 68% let them through. On a fill with a hue, words and signs are black where it is light
+  (L over 0.65, so on yellow), else white (`RingInk.onFill`). Chosen 2026-12-30 over grey cards with white buttons and over no cards at all. A warm grey at 40%, 60% where chosen, was there and read as olive on dark
+  and as beige on light; it had taken the place of white at 8 to 14%, which is back. The faces, the backdrops and code's colours are their own.
+- **The dark panel's greys are warm, all others are plain.** On dark the panel's opaque grounds, its own and a help tag's, hold a drop of honey: a chroma of about 0.01 at a hue of
+  75, too little to be seen as a colour. The pages of Settings and the permissions window (`SettingsSurfacePalette.background`) held it too and hold none: under macOS's own grey groups it read as olive. On light the same drop, on a panel's whole ground, read as yellow: the ground is white, whatever the glass lets through it.
   Words stay the system's label colour and the notch island black.
 - **The accent is Boltty's, not the system's** (`BolttyBrand`, off the app icon;
   [BRAND.md](BRAND.md) says where it goes). `controlAccentColor` and
   `Color.accentColor` are not used: an `NSAccentColorName` counts only while the
   person's own accent is Multicolor. It is always a fill, under black words (white
   is 1.5:1): words in it were unreadable on white, and an ink dark enough to read
-  was brown and was refused. A word button takes none of it: the primary is
+  was brown and was refused. One word button takes it, the one that waits on the person (`SignalInk.press`): any other primary is
   white. `.tint` goes on the switch (`BolttySwitchStyle`), never a page: on Settings' root it turned every
   button's and menu's words yellow on white. Focus rings and text selection stay
   the person's, but for a recalled request's (*The panel*).
@@ -2443,7 +2458,7 @@ Codex's own is still never offered (*Adapter facts*).
   450 ms delay, instant when moving between controls. A cold one fades in and grows
   from 0.97 (`MotionPreferences.popIn`), as the selection bar does from 0.96. They stand on a dark
   grey with a light hairline round it (`helpSurface`, neutral 800, on light neutral 50, and
-  `helpEdge`, white at 16%; `PaletteHelpBackdrop`): solid black with no edge was too
+  `helpEdge`; `PaletteHelpBackdrop`): solid black with no edge was too
   heavy, and neutral 950 read as a hole in the card under it. The system's glass with black
   density over it was there before. A tag names the action in a word or two, title case, with its key
   ("Attach ⇧⌘A"), never a sentence about it; a line under it only where something
@@ -2453,7 +2468,7 @@ Codex's own is still never offered (*Adapter facts*).
   system's.
 - **A key is drawn one way** (`PaletteKeycapView`, `Keycap` in SwiftUI, `KeyCaps`
   in Settings — one shape): a squircle whose corner is 30% of the cap's height, a
-  hairline of white at 16% (`keycapEdge`) round a mark of white at 40% (`keycapInk`; in secondary ink the keys outshone the action they named), a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ sized by its own ink to
+  hairline (`keycapEdge`) round a mark of white at 40% (`keycapInk`; in secondary ink the keys outshone the action they named), a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ sized by its own ink to
   weigh as a letter's capitals (by the box, ⇧ stood taller than ⌥ and ↩ beside it;
   full-height icons stood larger than the O), at any size —
   help tags, the key hints pill and the first run's keys alike. A lit cap in the filling

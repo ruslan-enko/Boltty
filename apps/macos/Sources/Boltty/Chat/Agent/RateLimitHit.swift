@@ -34,6 +34,7 @@ struct RateLimitHit: Codable, Equatable, Sendable {
 struct PlanRefusal: Codable, Equatable, Sendable {
   var at: Date
   var plan: String?
+  var planName: String?
   var resetsAt: Date?
 
   static let sameReset: TimeInterval = 24 * 60 * 60
@@ -43,10 +44,11 @@ struct PlanRefusal: Codable, Equatable, Sendable {
           let reset = window.resetsAt, reset > now
     else { return nil }
     if let plan, plan != window.title { return nil }
+    if let planName, let now = usage.plan, planName != now { return nil }
     if let resetsAt, abs(resetsAt.timeIntervalSince(reset)) > Self.sameReset { return nil }
     var spent = usage
     spent.windows[0].usedPercent = max(window.usedPercent, 100)
-    return (spent, PlanRefusal(at: at, plan: window.title, resetsAt: reset))
+    return (spent, PlanRefusal(at: at, plan: window.title, planName: usage.plan ?? planName, resetsAt: reset))
   }
 
   func isOver(after messages: some BidirectionalCollection<ConversationMessage>) -> Bool {

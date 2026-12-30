@@ -51,7 +51,7 @@ private struct KeyCapFace: View {
     .frame(minWidth: KeyCaps.side, minHeight: KeyCaps.side, maxHeight: KeyCaps.side)
     .overlay(
       RoundedRectangle(cornerRadius: KeyCaps.corner, style: .continuous)
-        .strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1)
+        .strokeBorder(Color.paletteTrack, lineWidth: 1)
     )
   }
 }

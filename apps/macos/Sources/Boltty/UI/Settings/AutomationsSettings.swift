@@ -28,9 +28,8 @@ private struct AutomationsList: View {
           }
         }
       }
-      let offered = AutomationSuggestion.all.filter { suggestion in
-        !store.automations.contains { $0.request == suggestion.request }
-      }
+      let added = AutomationSuggestion.added(among: store.automations)
+      let offered = AutomationSuggestion.all.filter { !added.contains($0.id) }
       if !offered.isEmpty {
         Section(String(localized: "automations.suggestions", defaultValue: "Suggestions", comment: "Heading over ready-made to-dos in Settings")) {
           ForEach(offered) { suggestion in
@@ -134,6 +133,10 @@ struct AutomationSuggestion: Identifiable {
   let says: String
   let request: String
   let schedule: AutomationSchedule
+
+  static func added(among automations: [Automation]) -> Set<String> {
+    Set(all.filter { suggestion in automations.contains { $0.request == suggestion.request } }.map(\.id))
+  }
 
   static let all: [AutomationSuggestion] = [
     AutomationSuggestion(

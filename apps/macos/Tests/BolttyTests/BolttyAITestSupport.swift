@@ -180,6 +180,7 @@ final class FakeBolttyAIConversations: BolttyAIConversations {
 
   var usages: [String: AgentUsage] = [:]
   func usage(providerID: String) -> AgentUsage? { usages[providerID] }
+  func usage(for id: UUID) -> AgentUsage? { conversation(id: id).flatMap { usages[$0.providerID] } }
 
   var contexts: [UUID: AgentContextUsage] = [:]
   func contextUsage(for id: UUID) -> AgentContextUsage? { contexts[id] }
@@ -291,7 +292,7 @@ extension AgentPaletteView {
 extension FakeBolttyAIConversations {
   func deleteChat(id: UUID) async {}
   func awaitsUsage(providerID: String) -> Bool { false }
-  func commands(providerID: String, folder: String) async -> [AgentCommand] { [] }
+  func commands(providerID: String, chat: UUID?, folder: String) async -> [AgentCommand] { [] }
   func fork(_ id: UUID, after messageID: String?) -> UUID? { nil }
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID? { nil }
   func switchAgent(_ id: UUID, to providerID: String) -> PromptDraft? { nil }

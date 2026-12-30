@@ -21,7 +21,7 @@ final class GlassPillLabelButton: PaletteIconButton {
     }
   }
 
-  /// On a card that says something happened: a grey capsule, or the quiet step of the card's hue under words in it.
+  /// On a card that says something happened: the button to press may wear the card's hue.
   var signal: SignalInk? {
     didSet {
       guard signal != oldValue else { return }
@@ -33,6 +33,10 @@ final class GlassPillLabelButton: PaletteIconButton {
 
   var isBare = false {
     didSet { if isBare != oldValue { applyChrome() } }
+  }
+
+  var isOnIsland = false {
+    didSet { if isOnIsland != oldValue { applyChrome() } }
   }
 
   override init(frame frameRect: NSRect) {
@@ -55,33 +59,16 @@ final class GlassPillLabelButton: PaletteIconButton {
     applyChrome()
   }
 
-  private static let bareHoverFill = PaletteInk.tint(dark: 0.06, light: 0.06)
-  private static let quietFill = PaletteInk.tint(dark: 0.08, light: 0.05)
-  private static let quietHoverFill = PaletteInk.tint(dark: 0.13, light: 0.09)
-  private static let disabledActionFill = PaletteInk.tint(dark: 0.4, light: 0.3, contrasts: false)
-  private static let disabledActionInk = NSColor.themed(
-    light: NSColor.white.withAlphaComponent(0.8), dark: NSColor.black.withAlphaComponent(0.35))
-
   private func applyChrome() {
-    if let signal {
-      restingBackground = isPrimary ? signal.press : SignalInk.button
-      hoverBackground = isPrimary ? signal.pressHover : SignalInk.buttonHover
-      restingTint = isPrimary ? signal.pressWords : SignalInk.words
+    if isPrimary {
+      restingBackground = signal?.press ?? PaletteInk.action
+      hoverBackground = signal?.pressHover ?? PaletteInk.actionHover
+      restingTint = signal?.pressWords ?? PaletteInk.onAction
       hoverTint = restingTint
-    } else if isPrimary {
-      restingBackground = PaletteInk.action
-      hoverBackground = PaletteInk.actionHover
-      restingTint = PaletteInk.onAction
-      hoverTint = PaletteInk.onAction
-    } else if isBare {
-      restingBackground = .clear
-      hoverBackground = Self.bareHoverFill
-      restingTint = PaletteInk.secondary
-      hoverTint = PaletteInk.solid
     } else {
-      restingBackground = Self.quietFill
-      hoverBackground = Self.quietHoverFill
-      restingTint = PaletteInk.solid
+      restingBackground = isBare ? .clear : isOnIsland ? NotchInk.fill : PaletteInk.fill
+      hoverBackground = isBare ? PaletteInk.faintFill : isOnIsland ? NotchInk.fillHover : PaletteInk.selectedFill
+      restingTint = isBare ? PaletteInk.secondary : PaletteInk.solid
       hoverTint = PaletteInk.solid
     }
     applyTitle()
@@ -104,7 +91,7 @@ final class GlassPillLabelButton: PaletteIconButton {
     if signal != nil {
       alphaValue = isEnabled ? 1 : 0.5
     } else if isPrimary {
-      let fill = isEnabled ? PaletteInk.action : Self.disabledActionFill
+      let fill = isEnabled ? PaletteInk.action : PaletteInk.fill
       if restingBackground != fill { restingBackground = fill }
     }
     super.applyTint()
@@ -128,7 +115,7 @@ final class GlassPillLabelButton: PaletteIconButton {
   private func applyTitle() {
     let colour: NSColor
     if !isEnabled, signal == nil {
-      colour = isPrimary ? Self.disabledActionInk : PaletteInk.tertiary
+      colour = PaletteInk.tertiary
     } else {
       colour = isHovered ? hoverTint : restingTint
     }

@@ -270,9 +270,10 @@ final class ConversationStore: ObservableObject {
   }
 
   func chats(untouchedSince cutoff: Date) -> [Conversation] {
-    orderedConversations.filter {
+    let standing = standing()
+    return orderedConversations.filter {
       $0.updatedAt < cutoff && $0.pinnedAt == nil && !$0.lastKnownState.blocksSending
-        && $0.id != selectedConversationID
+        && $0.id != selectedConversationID && !standing.contains($0.id)
     }
   }
 
@@ -977,6 +978,8 @@ final class ConversationStore: ObservableObject {
   }
 
   var isReadOnly: Bool { !persistence.isPrimary }
+
+  var standing: () -> Set<UUID> = { [] }
 
   func close() {
     flush()

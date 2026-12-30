@@ -1,14 +1,19 @@
 import Foundation
 
 struct AgentAccount: Identifiable, Equatable, Sendable {
-  enum State: Equatable, Sendable {
-    case ready
-    case notInstalled
-    case signedOut(command: String)
-    case unavailable
+  struct ID: RawRepresentable, Hashable, Sendable {
+    let rawValue: String
+    init(rawValue: String) { self.rawValue = rawValue }
   }
 
-  let id: String
+  enum State: Equatable, Sendable {
+    case ready
+    case notInstalled(AgentInstaller.Recipe)
+    case signedOut(command: String)
+    case unavailable(String)
+  }
+
+  let id: ID
   var name: String
   var serves: String? = nil
   var state: State
@@ -17,10 +22,10 @@ struct AgentAccount: Identifiable, Equatable, Sendable {
 
   var detail: String? {
     switch state {
-    case .ready: usage?.plan
+    case .ready: usage?.plan ?? usage?.pressing?.title
     case .notInstalled: serves
     case .signedOut: String(localized: "Signed out")
-    case .unavailable: nil
+    case .unavailable(let why): why
     }
   }
 }

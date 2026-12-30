@@ -67,7 +67,7 @@ protocol BolttyAIConversations: AnyObject {
   func plannedProviderID() -> String?
 
 
-  func commands(providerID: String, folder: String) async -> [AgentCommand]
+  func commands(providerID: String, chat: UUID?, folder: String) async -> [AgentCommand]
 
   func fork(_ id: UUID, after messageID: String?) -> UUID?
   func fork(_ id: UUID, after messageID: String?, into providerID: String) -> UUID?
@@ -137,6 +137,7 @@ protocol BolttyAIConversations: AnyObject {
   func stopConversation(id: UUID) async
 
   func usage(providerID: String) -> AgentUsage?
+  func usage(for id: UUID) -> AgentUsage?
   func awaitsUsage(providerID: String) -> Bool
   func refreshUsage()
   func refreshModelsIfStale()
@@ -151,6 +152,7 @@ protocol BolttyAIConversations: AnyObject {
   func runAutomationNow(chat id: UUID)
 
   func automationRows(now: Date) -> [AutomationListRow]
+  var toDos: [Automation] { get }
   func toDo(_ id: UUID) -> Automation?
   func toDoReturns(_ chat: UUID, now: Date) -> Date?
   func tick(chat id: UUID, _ isTicked: Bool)
@@ -160,6 +162,7 @@ protocol BolttyAIConversations: AnyObject {
   @discardableResult
   func startToDo(_ id: UUID) -> HistoryPage
   func setPaused(_ isPaused: Bool, toDo id: UUID)
+  func move(toDo id: UUID, to folder: String, now: Date)
   func deleteToDo(_ id: UUID)
 }
 
@@ -360,15 +363,16 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
 
   func plannedProviderID() -> String? { routing.next() }
 
-  func commands(providerID: String, folder: String) async -> [AgentCommand] {
+  func commands(providerID: String, chat: UUID?, folder: String) async -> [AgentCommand] {
     let capabilities = engine.registry.capabilities(forProviderID: providerID)
     guard capabilities.contains(.commands),
-          let client = engine.registry.client(forProviderID: providerID)
+          let client = chat.flatMap(engine.clientServing) ?? engine.registry.client(forProviderID: providerID)
     else { return [] }
     return await client.commands(folder: folder)
   }
 
   func usage(providerID: String) -> AgentUsage? { engine.usageByProvider[providerID] }
+  func usage(for id: UUID) -> AgentUsage? { engine.usage(for: id) }
   func awaitsUsage(providerID: String) -> Bool { engine.awaitsUsage(providerID: providerID) }
 
   func refreshModelsIfStale() {
@@ -564,12 +568,13 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
       nextAgent: room == nil && (conversation.lastKnownState == .rateLimited || conversation.lastKnownState == .failed)
         ? routing.nextWithPlanLeft(among: forkAgents(for: id).map(\.rawValue)).flatMap(AgentId.init(rawValue:))
         : nil,
+      signInCommand: broken == nil ? engine.clientServing(id)?.signInCommand : nil,
       canResume: !conversation.isAskBoltty && broken == nil,
       resumesAt: conversation.resumesAt,
       limitWindow: conversation.lastKnownState == .rateLimited || broken != nil
         ? AgentUsageWindow.length(
           resettingAt: messages.last { $0.failure != nil }?.failure?.rateLimit?.resetsAt,
-          in: usage(providerID: broken?.to ?? conversation.providerID)?.windows ?? [])
+          in: (broken.map { usage(providerID: $0.to) } ?? usage(for: id))?.windows ?? [])
         : nil,
       repetition: repetition(of: id),
       canUndo: room == nil && engine.canUndoChanges(id) && groups.group(id)?.helpers.isEmpty != false,

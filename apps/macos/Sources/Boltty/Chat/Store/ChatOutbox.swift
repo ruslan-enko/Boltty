@@ -215,7 +215,7 @@ final class ChatOutbox {
     let decision = AgentHandOver.decide(
       state: state, failure: messages.last { $0.failure != nil }?.failure,
       turn: messages, readOnly: conversation.readOnly,
-      markSpent: { engine.routing.markSpent(conversation.providerID, until: $0) },
+      markSpent: { engine.routing.markSpent(conversation.providerID, in: id, until: $0) },
       next: { engine.routing.nextWithPlanLeft(
         forPictures: !route.pictures.isEmpty, excluding: Set(route.tried)) })
     guard case let .moves(next, verdict) = decision,

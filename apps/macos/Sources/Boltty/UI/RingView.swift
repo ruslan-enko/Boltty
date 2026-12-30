@@ -157,15 +157,14 @@ final class RingView: NSView {
   }
 
   private func paint(_ next: RingInk, from old: RingInk?) {
-    let ink = next.shades(in: effectiveAppearance), was = old?.shades(in: effectiveAppearance)
-    for part in [track, arc] { part.removeAnimation(forKey: "ink") }
-    arc.strokeColor = ink.fill.color.cgColor
-    effectiveAppearance.performAsCurrentDrawingAppearance { track.strokeColor = next.track.cgColor }
-    guard let was else { return }
-    for (part, from, to) in [(arc, was.fill, ink.fill), (track, was.track, ink.track)] {
+    for (part, colour) in [(arc, \RingInk.fill), (track, \RingInk.track)] {
+      part.removeAnimation(forKey: "ink")
+      let to = next[keyPath: colour].resolved(in: effectiveAppearance)
+      part.strokeColor = to.cgColor
+      guard let from = old?[keyPath: colour].resolved(in: effectiveAppearance) else { continue }
       let turn = CAKeyframeAnimation(keyPath: "strokeColor")
       turn.values = (0...Self.inkSteps).map {
-        OklabGradient.mix(from.color, to.color, CGFloat($0) / CGFloat(Self.inkSteps)).cgColor
+        OklabGradient.mix(from, to, CGFloat($0) / CGFloat(Self.inkSteps)).cgColor
       }
       turn.duration = Motion.scaled(0.3)
       part.add(turn, forKey: "ink")
@@ -196,5 +195,13 @@ final class RingView: NSView {
     spring.fromValue = from
     spring.toValue = value
     part.add(spring, forKey: key)
+  }
+}
+
+private extension NSColor {
+  func resolved(in appearance: NSAppearance) -> NSColor {
+    var shown = self
+    appearance.performAsCurrentDrawingAppearance { shown = usingColorSpace(.displayP3) ?? self }
+    return shown
   }
 }

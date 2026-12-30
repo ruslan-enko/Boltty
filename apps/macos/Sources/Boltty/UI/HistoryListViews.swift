@@ -27,7 +27,6 @@ enum HistoryListMetrics {
   static let editorChipsGap: CGFloat = 12
   static let editorChipGap: CGFloat = 6
 
-  static let groupCardHeight: CGFloat = 68
   static let groupRowHeight: CGFloat = 60
   static let groupInset: CGFloat = 20
   static let groupLine: CGFloat = 20
@@ -84,7 +83,10 @@ final class HistoryNowCardView: NSView {
   var onOpen: (() -> Void)?
   var onHover: (() -> Void)?
   var isChosen = false {
-    didSet { if isChosen != oldValue { cardLayer.paint(isChosen ? SignalInk.groundLit : SignalInk.ground) } }
+    didSet {
+      guard isChosen != oldValue else { return }
+      cardLayer.paint(isChosen ? PaletteInk.selectedFill : PaletteInk.card)
+    }
   }
 
   let item: BolttyAISessionItem
@@ -94,7 +96,6 @@ final class HistoryNowCardView: NSView {
   private let chat: NSTextField
   private let command = NSTextField(wrappingLabelWithString: "")
   private let cardLayer = CALayer()
-  private let ink = SignalInk(.waiting)
   private var buttons: [GlassPillLabelButton] = []
   private var actions: [() -> Void] = []
   private var trackingArea: NSTrackingArea?
@@ -110,13 +111,12 @@ final class HistoryNowCardView: NSView {
                  size: AgentPaletteMetrics.typeMeta, colour: PaletteInk.secondary)
     super.init(frame: .zero)
     wantsLayer = true
-    cardLayer.paint(SignalInk.ground)
+    cardLayer.paint(PaletteInk.card)
     layer?.addSublayer(cardLayer)
-    chat.textColor = SignalInk.detail
     addSubview(face)
     face.show(ChatRing.of(item), agent: item.members.first { $0.mood == .asks }?.agent ?? item.agent, animated: false)
     title.font = Self.titleFont
-    title.textColor = ink.accent
+    title.textColor = PaletteInk.solid
     title.maximumNumberOfLines = H.questionMaxLines
     title.lineBreakMode = .byWordWrapping
     title.cell?.truncatesLastVisibleLine = true
@@ -126,7 +126,7 @@ final class HistoryNowCardView: NSView {
     if let words = Self.commandText(for: question) {
       command.stringValue = words
       command.font = Self.commandFont
-      command.textColor = SignalInk.words
+      command.textColor = PaletteInk.solid
       command.maximumNumberOfLines = H.commandMaxLines
       command.lineBreakMode = .byWordWrapping
       command.isSelectable = false
@@ -261,7 +261,7 @@ final class HistoryNowCardView: NSView {
   private func addButton(_ title: String, asks: Bool = false, action: @escaping () -> Void) -> GlassPillLabelButton {
     let button = GlassPillLabelButton(frame: .zero)
     button.title = title
-    button.signal = ink
+    button.signal = SignalInk(.waiting)
     button.isPrimary = asks
     button.tag = actions.count
     button.target = self

@@ -63,10 +63,13 @@ protocol AgentClient: AnyObject, Sendable {
 
   func usageLimits() async -> AgentUsage?
 
-  var account: String? { get }
+  var signInCommand: String? { get }
+
+  var account: AgentAccount.ID? { get }
   func accounts() async -> [AgentAccount]
-  func choose(account: String)
-  func account(of sessionID: String) -> String?
+  func choose(account: AgentAccount.ID)
+  func account(of sessionID: String) -> AgentAccount.ID?
+  func serving(_ sessionID: String) -> AgentClient
 
   func contextUsage(sessionID: String) async -> AgentContextUsage?
 
@@ -98,10 +101,12 @@ extension AgentClient {
   var modelListLifetime: TimeInterval { ConversationEngine.modelListLifetime }
   func prepareSession(_ id: String, options: AgentSessionOptions) async throws {}
   func usageLimits() async -> AgentUsage? { nil }
-  var account: String? { nil }
+  var signInCommand: String? { provider.signInCommand }
+  var account: AgentAccount.ID? { nil }
   func accounts() async -> [AgentAccount] { [] }
-  func choose(account: String) {}
-  func account(of sessionID: String) -> String? { account }
+  func choose(account: AgentAccount.ID) {}
+  func account(of sessionID: String) -> AgentAccount.ID? { account }
+  func serving(_ sessionID: String) -> AgentClient { self }
   func commands(folder: String) async -> [AgentCommand] { [] }
   func stopBackgroundWork(_ taskIDs: [String], sessionID: String) async throws {
     throw AgentClientError.transport(String(localized: "This agent can't stop its background work."))
@@ -168,6 +173,8 @@ enum AgentAvailability: Equatable, Sendable {
   case notInstalled
   case needsLogin(String)
   case unavailable(String)
+
+  static func silent(_ name: String) -> String { String(localized: "\(name) is installed but didn't answer.") }
 
   var isAvailable: Bool {
     if case .available = self { return true }

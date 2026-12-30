@@ -60,7 +60,7 @@ enum RepeatMenu {
         note.isEnabled = false
         menu.addItem(note)
       }
-      if let runNow { menu.addItem(WorkingDirectoryMenuItem(title: AutomationWords.runNow) { runNow() }) }
+      if let runNow { menu.addItem(WorkingDirectoryMenuItem(title: AutomationWords.start) { runNow() }) }
       menu.addItem(WorkingDirectoryMenuItem(title: AutomationWords.dontRepeat) { choose(nil) })
     }
     return menu

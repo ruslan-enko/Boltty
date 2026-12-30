@@ -130,8 +130,6 @@ final class NotchCardView: NSView {
     var figure: RowFigure?
     var lines = (title: 1, words: 1)
     words.textColor = NotchInk.secondary
-    var ink: SignalInk?
-    defer { title.textColor = ink?.accent ?? NotchInk.primary }
     [command, wait].forEach { $0.isHidden = true }
     switch card.shape {
     case let .turn(gauges, said): (shown, figure) = (gauges, said)
@@ -147,7 +145,6 @@ final class NotchCardView: NSView {
         self.wait.stringValue = wait
         self.wait.isHidden = false
       }
-      ink = SignalInk(card.tone)
       make(buttons, isSame: isSame)
     }
     if case .aside = card.shape {} else { make([], isSame: isSame) }
@@ -189,6 +186,7 @@ final class NotchCardView: NSView {
       button.title = item.title
       button.signal = card.map { SignalInk($0.tone) }
       button.isPrimary = item.isMain
+      button.isOnIsland = true
       button.tracksInAnyWindow = true
       button.tag = index
       button.target = self

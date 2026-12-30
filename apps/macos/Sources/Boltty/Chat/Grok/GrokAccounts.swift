@@ -2,21 +2,22 @@ import Foundation
 import os
 
 final class GrokAccounts: AgentClient, @unchecked Sendable {
-  static let cursor = "cursor"
-  static let xai = "xai"
+  static let cursor = AgentAccount.ID(rawValue: "cursor")
+  static let xai = AgentAccount.ID(rawValue: "xai")
   static let storageKey = "boltty.grokAccount"
   static let updateInterval: TimeInterval = 24 * 60 * 60
 
   let provider = AgentId.grok
 
-  private let clients: [String: AgentClient]
+  private let clients: [AgentAccount.ID: AgentClient]
   private let defaults: UserDefaults
   private let sessionsRoot: URL
+  private let cursorIsSignedIn: @Sendable () -> Bool
   private let commandIsUnified: @Sendable () async -> Bool
   private let update: @Sendable () async -> Void
   private let lock = NSLock()
-  private var owners: [String: String] = [:]
-  private var listed: [String: Set<String>] = [:]
+  private var owners: [String: AgentAccount.ID] = [:]
+  private var ownersAreRead = false
   private var updatedAt: Date?
 
   init(
@@ -24,39 +25,56 @@ final class GrokAccounts: AgentClient, @unchecked Sendable {
     xai: AgentClient = ACPClient(agent: .grokXAI),
     defaults: UserDefaults = .standard,
     sessionsRoot: URL = GrokXAI.root.appendingPathComponent("sessions"),
+    cursorIsSignedIn: @escaping @Sendable () -> Bool = { GrokAccounts.isSignedIntoCursor() },
     commandIsUnified: @escaping @Sendable () async -> Bool = GrokXAI.commandIsUnified,
     update: @escaping @Sendable () async -> Void = GrokXAI.update
   ) {
     clients = [Self.cursor: cursor, Self.xai: xai]
     self.defaults = defaults
     self.sessionsRoot = sessionsRoot
+    self.cursorIsSignedIn = cursorIsSignedIn
     self.commandIsUnified = commandIsUnified
     self.update = update
   }
 
-  static func chosen(in defaults: UserDefaults) -> String {
-    defaults.string(forKey: storageKey) == xai ? xai : cursor
+  static func chosen(in defaults: UserDefaults) -> AgentAccount.ID {
+    defaults.string(forKey: storageKey) == xai.rawValue ? xai : cursor
   }
 
-  var account: String? { Self.chosen(in: defaults) }
+  var account: AgentAccount.ID? { Self.chosen(in: defaults) }
 
   private var chosen: AgentClient { client(Self.chosen(in: defaults)) }
 
-  private func client(_ account: String) -> AgentClient { clients[account] ?? clients[Self.cursor]! }
+  private func client(_ account: AgentAccount.ID) -> AgentClient { clients[account] ?? clients[Self.cursor]! }
 
   private func owner(of sessionID: String) -> AgentClient { client(account(of: sessionID) ?? Self.cursor) }
 
-  func account(of sessionID: String) -> String? {
-    if let known = lock.withLock({ owners[sessionID] }) { return known }
-    let recorded = GrokChatHistoryTranscript.locate(sessionID: sessionID, in: sessionsRoot) != nil
+  func serving(_ sessionID: String) -> AgentClient { owner(of: sessionID) }
+
+  var signInCommand: String? { chosen.signInCommand }
+
+  func account(of sessionID: String) -> AgentAccount.ID? {
+    let (known, areRead) = lock.withLock { (owners[sessionID], ownersAreRead) }
+    if let known { return known }
+    let recorded = !areRead && GrokChatHistoryTranscript.locate(sessionID: sessionID, in: sessionsRoot) != nil
     let owner = recorded ? Self.xai : Self.cursor
     lock.withLock { owners[sessionID] = owner }
     return owner
   }
 
-  func choose(account: String) {
+  /// Read once, off the main actor, so that asking whose a chat is reads no disk there.
+  private func readOwners() {
+    guard !lock.withLock({ ownersAreRead }) else { return }
+    let recorded = GrokChatHistoryTranscript.sessionIDs(in: sessionsRoot)
+    lock.withLock {
+      for id in recorded where owners[id] == nil { owners[id] = Self.xai }
+      ownersAreRead = true
+    }
+  }
+
+  func choose(account: AgentAccount.ID) {
     if account == Self.xai {
-      defaults.set(account, forKey: Self.storageKey)
+      defaults.set(account.rawValue, forKey: Self.storageKey)
     } else {
       defaults.removeObject(forKey: Self.storageKey)
     }
@@ -69,33 +87,53 @@ final class GrokAccounts: AgentClient, @unchecked Sendable {
     async let cursorUsage = isUnified ? limits(of: Self.cursor) : nil
     async let xaiState = state(ofXAI: client(Self.xai).probe())
     let state = await xaiState
+    let cursorLimits = await cursorUsage
     let xaiUsage = state == .ready ? await limits(of: Self.xai) : nil
-    return await [
+    return [
       AgentAccount(
         id: Self.xai, name: "xAI", serves: "SuperGrok, X Premium", state: state, usage: xaiUsage,
         isChosen: chosen == Self.xai),
       AgentAccount(
-        id: Self.cursor, name: "Cursor", state: isUnified ? .ready : .unavailable, usage: cursorUsage,
+        id: Self.cursor, name: "Cursor", state: stateOfCursor(isUnified: isUnified, answers: cursorLimits != nil), usage: cursorLimits,
         isChosen: chosen == Self.cursor),
     ]
   }
 
-  private func limits(of account: String) async -> AgentUsage? {
+  private func limits(of account: AgentAccount.ID) async -> AgentUsage? {
     await ConversationEngine.usageLimits(from: client(account), within: ConversationEngine.usageReadDeadline)
   }
 
   private func state(ofXAI availability: AgentAvailability) -> AgentAccount.State {
     switch availability {
     case .available: .ready
-    case .notInstalled: .notInstalled
+    case .notInstalled: .notInstalled(GrokXAI.recipe)
     case .needsLogin: .signedOut(command: GrokXAI.signInCommand)
-    case .unavailable: .unavailable
+    case .unavailable(let why): .unavailable(why)
     }
+  }
+
+  private func stateOfCursor(isUnified: Bool, answers: Bool) -> AgentAccount.State {
+    guard isUnified else {
+      return .unavailable(String(
+        localized: "account.grok.needsNewer", defaultValue: "Needs Grok 2 or later",
+        comment: "Under the Cursor account in Settings while the installed Grok is an earlier one"))
+    }
+    return answers || cursorIsSignedIn() ? .ready : .signedOut(command: AgentId.grok.signInCommand ?? "")
+  }
+
+  static func isSignedIntoCursor(
+    login: URL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".grok/auth.json")
+  ) -> Bool {
+    guard let data = try? Data(contentsOf: login),
+          let logins = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return false }
+    return logins.keys.contains { $0.hasPrefix("cursor") }
   }
 
   var capabilities: AgentCapabilities { chosen.capabilities }
 
   func probe() async -> AgentAvailability {
+    readOwners()
     if account == Self.xai { updateIfDue() }
     return await chosen.probe()
   }
@@ -110,10 +148,7 @@ final class GrokAccounts: AgentClient, @unchecked Sendable {
   }
 
   func availableModels() async throws -> [AgentModelOption] {
-    let account = Self.chosen(in: defaults)
-    let options = try await client(account).availableModels()
-    lock.withLock { listed[account] = Set(options.map(\.selection.modelID)) }
-    return options
+    try await chosen.availableModels()
   }
 
   func createSession(id: String, options: AgentSessionOptions) async throws -> RemoteSessionInfo {
@@ -124,14 +159,7 @@ final class GrokAccounts: AgentClient, @unchecked Sendable {
   }
 
   func prepareSession(_ id: String, options: AgentSessionOptions) async throws {
-    let account = account(of: id) ?? Self.cursor
-    var options = options
-    let isListed = lock.withLock { () -> Bool in
-      guard let model = options.model else { return true }
-      return listed[account]?.contains(model.modelID) ?? (account == Self.chosen(in: defaults))
-    }
-    if !isListed { options.model = nil }
-    try await client(account).prepareSession(id, options: options)
+    try await owner(of: id).prepareSession(id, options: options)
   }
 
   func loadSession(id: String) async throws -> RemoteSessionSnapshot { try await owner(of: id).loadSession(id: id) }
@@ -228,6 +256,13 @@ enum GrokXAI {
     return "GROK_HOME=~/.grok-classic \(short) login --oauth"
   }
 
+  /// A home of its own, and a PATH the script finds no folder to link `grok` into.
+  static var recipe: AgentInstaller.Recipe {
+    var recipe = AgentInstaller.grok
+    recipe.environment = ["HOME": root.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+    return recipe
+  }
+
   /// Its own updater writes to `bin`, the installer to `.grok/bin`: the first is the newer.
   static func executable(in root: URL = root) -> String? {
     ["bin/grok", ".grok/bin/grok"].map { root.appendingPathComponent($0).path }
@@ -246,7 +281,7 @@ enum GrokXAI {
       return .needsLogin(String(localized: "Signed out"))
     }
     let version = await version(of: executable)
-    return version.map { .available(version: $0) } ?? .unavailable("Grok for xAI did not answer `--version`.")
+    return version.map { .available(version: $0) } ?? .unavailable(AgentAvailability.silent("Grok"))
   }
 
   static func version(of executable: String) async -> String? {
@@ -290,6 +325,7 @@ extension ACPAgent {
     agent.effortConfigID = "reasoning_effort"
     agent.executable = { GrokXAI.executable() }
     agent.environment = GrokXAI.environment
+    agent.signInCommand = { GrokXAI.signInCommand }
     agent.history = { try GrokChatHistoryTranscript.transcript(sessionID: $0, in: sessions, host: host) }
     agent.recordedName = { GrokChatHistoryTranscript.recordedName(sessionID: $0, in: sessions, host: host) }
     agent.reads = Reads(availability: GrokXAI.availability)

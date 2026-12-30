@@ -97,6 +97,7 @@ struct BolttyAISessionPreview: Equatable, Sendable {
   var canFork = false
   var forkAgents: [AgentId] = []
   var nextAgent: AgentId? = nil
+  var signInCommand: String? = nil
   var canResume = false
   var resumesAt: Date? = nil
   /// How long the spent window lasts, so what is left of it can be drawn.

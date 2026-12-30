@@ -32,8 +32,8 @@ final class AskBolttyController: RegionAsking {
     self.settings = settings
     session = AskBolttySession(coordinator: coordinator, speech: speech)
 
-    session.onSpent = { [weak self] providerID, resetsAt in
-      self?.coordinator.routing.markSpent(providerID, until: resetsAt)
+    session.onSpent = { [weak self] chat, resetsAt in
+      self?.coordinator.routing.markSpent(chat.providerID, in: chat.id, until: resetsAt)
     }
     session.look = { frame in
       let middle = CGPoint(x: frame.midX, y: frame.midY)

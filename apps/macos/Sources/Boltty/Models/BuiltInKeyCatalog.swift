@@ -145,7 +145,7 @@ enum BuiltInKeyCatalog {
           detail: String(localized: "Space presses the one chosen; a letter goes back to the words")
         ),
         BuiltInKey(
-          id: "listDelete", title: String(localized: "Delete the chat"), keys: "⌘⌫",
+          id: "listDelete", title: String(localized: "Delete the chat or to-do"), keys: "⌘⌫",
           detail: String(localized: "⌘Z brings it back while Undo Delete is shown")
         ),
         BuiltInKey(id: "listNew", title: String(localized: "New chat"), keys: PanelChord.newChat.display,

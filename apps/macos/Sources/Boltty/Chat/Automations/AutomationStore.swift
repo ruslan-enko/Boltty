@@ -48,7 +48,7 @@ final class AutomationStore: ObservableObject {
     update(id) {
       $0.schedule = schedule
       $0.pausedBecause = nil
-      $0.skips = nil
+      $0.tickedThrough = nil
       $0.tickedAt = nil
       $0.handledThrough = now
       $0.scheduledAt = now

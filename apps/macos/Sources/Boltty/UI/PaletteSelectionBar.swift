@@ -154,9 +154,9 @@ private final class AskWell: NSView {
     wantsLayer = true
     layer?.cornerCurve = .continuous
     layer?.cornerRadius = AgentPaletteMetrics.selectionBarButtonCorner
-    layer?.paint(PaletteInk.tint(dark: 0.04, light: 0.04))
+    layer?.paint(PaletteInk.faintFill)
     layer?.borderWidth = AgentPaletteMetrics.wordButtonHairline
-    layer?.paint(PaletteInk.tint(dark: 0.16, light: 0.16), .borderColor)
+    layer?.paint(AgentPaletteMetrics.helpEdge, .borderColor)
   }
 
   @available(*, unavailable)

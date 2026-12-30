@@ -160,11 +160,13 @@ struct PaletteGlassVerticalOverlay: Equatable {
   let glassTintAlpha: CGFloat?
 
   static let ground = (dark: OKLCH(0.17, 0.01, 75), light: OKLCH(0.985, 0, 0))
+  /// With no glass to dim it, the ground is a step greyer, or white cards are not seen on it.
+  private static let solidLight = OKLCH(0.955, 0, 0)
 
   static let bolttyAIPromptRamp = panelRamp(
     dark: [(0, 0.96), (0.4, 0.9), (0.7, 0.78), (1, 0.52)], light: [(0, 0.82), (0.4, 0.64), (0.7, 0.42), (1, 0.2)])
 
-  static let bolttyAISolidRamp = panelRamp(dark: [(0, 1), (1, 0.97)], light: [(0, 1), (1, 1)])
+  static let bolttyAISolidRamp = panelRamp(dark: [(0, 1), (1, 0.97)], light: [(0, 1), (1, 1)], onLight: solidLight)
 
   var isPanelRamp: Bool { self == .bolttyAIPromptRamp || self == .bolttyAISolidRamp }
 
@@ -174,19 +176,21 @@ struct PaletteGlassVerticalOverlay: Equatable {
 
   private typealias RampPoint = (at: CGFloat, alpha: CGFloat)
 
-  private static func panelRamp(dark: [RampPoint], light: [RampPoint]) -> PaletteGlassVerticalOverlay {
+  private static func panelRamp(
+    dark: [RampPoint], light: [RampPoint], onLight lightGround: OKLCH = ground.light
+  ) -> PaletteGlassVerticalOverlay {
     func ramp(_ points: [RampPoint], _ ground: OKLCH) -> [PaletteGlassGradientStop] {
       PaletteGlassRamp.resample(points.map { PaletteGlassGradientStop(color: ground.color(alpha: $0.alpha), location: $0.at) })
     }
-    func themed(dark: [RampPoint], light: [RampPoint]) -> [PaletteGlassGradientStop] {
-      zip(ramp(dark, ground.dark), ramp(light, ground.light)).map { dark, light in
+    func themed(dark: [RampPoint], light: [RampPoint], onLight: OKLCH) -> [PaletteGlassGradientStop] {
+      zip(ramp(dark, ground.dark), ramp(light, onLight)).map { dark, light in
         PaletteGlassGradientStop(color: .themed(light: light.color, dark: dark.color), location: dark.location)
       }
     }
     let solid: [RampPoint] = [(0, 1), (1, 0.98)]
     return multiStop(
-      themed(dark: dark, light: light), reducedTransparencyStops: themed(dark: solid, light: solid),
-      glassTintAlpha: 0)
+      themed(dark: dark, light: light, onLight: lightGround),
+      reducedTransparencyStops: themed(dark: solid, light: solid, onLight: solidLight), glassTintAlpha: 0)
   }
 
   static func multiStop(

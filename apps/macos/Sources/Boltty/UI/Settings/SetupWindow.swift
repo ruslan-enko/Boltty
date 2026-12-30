@@ -220,10 +220,10 @@ private struct SetupTile<Content: View>: View {
 
   private var fill: NSColor {
     switch (isOn, isHovered) {
-    case (true, true): PaletteInk.tint(dark: 0.17, light: 0.11, contrasts: false)
-    case (true, false): PaletteInk.tint(dark: 0.12, light: 0.07, contrasts: false)
-    case (false, true): PaletteInk.tint(dark: 0.07, light: 0.05, contrasts: false)
-    case (false, false): PaletteInk.tint(dark: 0.04, light: 0.03, contrasts: false)
+    case (false, false): PaletteInk.faintFill
+    case (false, true): PaletteInk.fill
+    case (true, false): .themed(light: PaletteInk.card, dark: PaletteInk.fill)
+    case (true, true): .themed(light: .white.withAlphaComponent(0.85), dark: PaletteInk.selectedFill)
     }
   }
 
@@ -360,7 +360,7 @@ private struct SetupAgentTile: View {
         .font(BolttyInterfaceTypography.mark)
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
-        .background(Color(nsColor: PaletteInk.tint(dark: 0.2, light: 0.12, contrasts: false)), in: Capsule())
+        .background(Color.paletteSelectedFill, in: Capsule())
     } else if isOn && isHovered && offersDefault {
       Button("Start here") { model.sendNewChats(to: row.agent) }
         .buttonStyle(.plain)
@@ -369,7 +369,7 @@ private struct SetupAgentTile: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
-        .background(Color(nsColor: PaletteInk.tint(dark: 0.08, light: 0.06, contrasts: false)), in: Capsule())
+        .background(Color.paletteFill, in: Capsule())
         .transition(.opacity)
     }
   }
@@ -454,10 +454,7 @@ private struct SetupMascotFace: View {
           .font(BolttyInterfaceTypography.label)
           .padding(.horizontal, 10)
           .padding(.vertical, 4)
-          .background(
-            Color(nsColor: .themed(
-              light: NSColor.black.withAlphaComponent(0.06), dark: NSColor.black.withAlphaComponent(0.28))),
-            in: Capsule())
+          .background(Color.paletteFill, in: Capsule())
           .opacity(isHovered || isOpen ? 1 : 0.85)
       }
       .contentShape(Rectangle())
@@ -503,7 +500,7 @@ private struct SetupKeysVisual: View {
           onRestoreDefault: { model.bolttyAIHotkey = .optionSpace }
         )
       } note: {
-        if let problem = model.hotkeyProblem { SettingsNote(problem.message, color: .orange) }
+        if let problem = model.hotkeyProblem { SettingsNote(problem.message, color: .paletteWaiting) }
       }
     }
   }
@@ -725,11 +722,12 @@ private struct SetupVoiceTile: View {
             .font(BolttyInterfaceTypography.note)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-          Text(isHere ? String(localized: "On this Mac") : model.modelSize(id))
-            .font(BolttyInterfaceTypography.note)
-            .foregroundStyle(.tertiary)
         }
         Spacer(minLength: 8)
+        Text(isHere ? String(localized: "On this Mac") : model.modelSize(id))
+          .font(BolttyInterfaceTypography.note)
+          .foregroundStyle(isHere ? .secondary : .primary)
+          .fixedSize()
         BolttyIconView(icon: isOn || isHere ? .checkCircle : .circle, size: 24)
           .foregroundStyle(isOn || isHere ? .primary : .tertiary)
       }
