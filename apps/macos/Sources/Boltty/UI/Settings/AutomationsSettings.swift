@@ -20,7 +20,7 @@ private struct AutomationsList: View {
       Section {
         let repeating = store.automations.filter(\.repeats)
         if repeating.isEmpty {
-          SettingsNote(String(localized: "todo.settings.empty", defaultValue: "To-dos that repeat are listed here.",
+          SettingsNote(String(localized: "todo.settings.empty", defaultValue: "Nothing repeats yet.",
                               comment: "Settings, To-Dos page, while no to-do repeats"))
         } else {
           ForEach(repeating) { automation in
@@ -87,7 +87,7 @@ private struct AutomationRow: View {
       }
       .buttonStyle(.plain)
       .pointerStyle(.link)
-      .help(String(localized: "Open Chat"))
+      .help(String(localized: "Open"))
 
       Picker("Repeat", selection: Binding(get: { frequency }, set: choose)) {
         Text(AutomationWords.everyDay).tag(Frequency.everyDay)
@@ -95,7 +95,7 @@ private struct AutomationRow: View {
         Text(AutomationWords.everyWeek(on: weekday)).tag(Frequency.weekly)
         Text(AutomationWords.everyHour).tag(Frequency.hourly)
         Divider()
-        Text(AutomationWords.dontRepeat).tag(Frequency.none)
+        Text(ToDoMenu.deleteTitle).tag(Frequency.none)
       }
       .labelsHidden()
       .pickerStyle(.menu)
@@ -153,7 +153,7 @@ struct AutomationSuggestion: Identifiable {
     AutomationSuggestion(
       id: "disk", icon: .hexGrid,
       name: String(localized: "suggestion.disk.name", defaultValue: "Disk Space", comment: "A ready-made to-do's name"),
-      says: String(localized: "suggestion.disk.says", defaultValue: "Says what is free and what takes room",
+      says: String(localized: "suggestion.disk.says", defaultValue: "Shows free space and biggest folders",
                    comment: "What the ready-made to-do 'Disk Space' does, under its name on one line: at most six words"),
       request: "Tell me how much free space this Mac's disk has, and which folders in my home folder take the most room.",
       schedule: .daily(hour: 9, minute: 0, weekdays: [6])),

@@ -106,7 +106,7 @@ struct NotchCard: Equatable {
   }
 
   private static func ask(_ chat: NotchChat, _ facts: NotchFacts, now: Date) -> NotchCard {
-    let open = Button(title: String(localized: "Open Chat"), action: .open, isMain: true)
+    let open = Button(title: String(localized: "Open"), action: .open, isMain: true)
     var card = NotchCard(
       id: ID(chat: chat.id, badge: chat.badge, ask: facts.question.map { $0.requestID + $0.prompt }),
       name: chat.agent?.shortDisplayName ?? "Boltty",
@@ -128,7 +128,7 @@ struct NotchCard: Equatable {
       card.title = question.prompt
       card.shape = .aside(command: nil, wait: nil, words: chat.title, buttons: answers(to: question) ?? [
         Button(title: String(
-          localized: "history.now.answerInChat", defaultValue: "Answer in Chat…",
+          localized: "history.now.answerInChat", defaultValue: "Answer…",
           comment: "Opens the chat to answer a question that can't be answered from the list"), action: .open, isMain: true),
       ])
     case .plan:
@@ -178,7 +178,7 @@ struct NotchCard: Equatable {
       buttons.append(Button(title: String(localized: "Retry"), action: .retry(words), isMain: true))
     }
     if buttons.isEmpty || !NotchCardLayout.showsWhole(buttons: buttons) {
-      buttons = [Button(title: String(localized: "Open Chat"), action: .open, isMain: true)]
+      buttons = [Button(title: String(localized: "Open"), action: .open, isMain: true)]
     }
     let wait = failure.resumes ? nil : resets.map { AgentUsageWindow.countdown(to: $0, now: now) }
     let saysWhen = buttons.contains { if case .resume = $0.action { true } else { false } }

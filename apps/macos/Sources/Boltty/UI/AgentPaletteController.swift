@@ -1051,12 +1051,12 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     _ = panelView.focusField()
   }
 
-  static let openChatTitle = String(localized: "Open Chat")
-  static let forkChatTitle = String(localized: "Fork Chat")
+  static let openChatTitle = String(localized: "Open")
+  static let forkChatTitle = String(localized: "Fork")
   static let renameChatTitle = String(localized: "rename.chat", defaultValue: "Rename", comment: "A chat row's menu item: edit the chat's name in place")
-  static let deleteChatTitle = String(localized: "Delete Chat")
-  static let pinChatTitle = String(localized: "Pin Chat")
-  static let unpinChatTitle = String(localized: "Unpin Chat")
+  static let deleteChatTitle = String(localized: "Delete")
+  static let pinChatTitle = String(localized: "Pin")
+  static let unpinChatTitle = String(localized: "Unpin")
 
   private func showSessionMenu(for id: UUID, with event: NSEvent, from row: NSView) {
     guard let menu = sessionMenu(for: id) else { return }
@@ -1226,17 +1226,17 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     var actions: [PaletteAction] = []
     if offers.contains(.attach) {
       actions.append(PaletteAction(
-        String(localized: "Choose Files…"), icon: .plus, section: section, keys: ComposerChord.attach.display
+        String(localized: "actions.files", defaultValue: "Files…", comment: "Row of the composer's actions in the ⌘K list; opens a page or the file picker"), icon: .plus, section: section, keys: ComposerChord.attach.display
       ) { [weak self] in self?.chooseAttachments() })
     }
     if offers.contains(.model), let menu = modelMenu(nestsModels: false) {
       actions.append(PaletteAction(
-        String(localized: "Change Model…"), icon: .brain, section: section, keys: ComposerChord.model.display,
+        String(localized: "actions.model", defaultValue: "Model…", comment: "Row of the composer's actions in the ⌘K list; opens a page or the file picker"), icon: .brain, section: section, keys: ComposerChord.model.display,
         page: { MenuActions.actions(from: menu, section: String(localized: "Model"), icon: Self.icon(of:)) }))
     }
     if offers.contains(.folder), let menu = workingDirectoryMenu() {
       actions.append(PaletteAction(
-        String(localized: "Choose Folder…"), icon: .folder, section: section, keys: ComposerChord.folder.display,
+        String(localized: "actions.folder", defaultValue: "Folder…", comment: "Row of the composer's actions in the ⌘K list; opens a page or the file picker"), icon: .folder, section: section, keys: ComposerChord.folder.display,
         page: { MenuActions.actions(from: menu, section: String(localized: "Folder"), icon: { _ in .folder }) }))
     }
     if let menu = branchMenu() {
@@ -1513,7 +1513,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         alert.messageText = String(localized: "Undo the changes since “\(asked)”?")
         alert.informativeText = Self.undoDescription(undo, agent: agent, folder: conversation.workingDirectory)
       }
-      alert.addButton(withTitle: String(localized: "Undo Changes"))
+      alert.addButton(withTitle: String(localized: "Undo"))
       alert.addButton(withTitle: String(localized: "Cancel"))
       alert.buttons.first?.hasDestructiveAction = true
       guard self.runAlert(alert) == .alertFirstButtonReturn else { return }

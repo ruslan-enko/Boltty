@@ -2,6 +2,11 @@
 
 What changed from release to release. The newest is at the top.
 
+## Unreleased
+
+- Shorter words everywhere: menus say Delete, Pin, Fork and Open, a new to-do is Now, Later or Schedule…,
+  and notes in Settings and setup say the same in a line.
+
 ## 0.30.0
 
 - The faces glow: a full colour at the top runs to a light foot, and the edge is soft. Fluffy is in the

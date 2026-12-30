@@ -263,7 +263,7 @@ final class BolttyAIPreviewCard: NSView {
     statusLabel.translatesAutoresizingMaskIntoConstraints = false
     statusLabel.textColor = .secondaryLabelColor
     statusLabel.font = appFont(size: AgentPaletteMetrics.previewBodyFontSize)
-    editQueuedButton.title = String(localized: "Edit Message")
+    editQueuedButton.title = PaletteChatMessageView.editTitle
     editQueuedButton.target = self
     editQueuedButton.action = #selector(cancelQueued(_:))
     editQueuedButton.setAccessibilityIdentifier("boltty.ask.chat.cancelQueued")
@@ -1530,7 +1530,7 @@ final class BolttyAIPreviewCard: NSView {
     if let queued = preview.queuedPrompt, queued != queuedCard.content?.title {
       queuedCard.show(
         SignalCardView.Content(
-          tone: .idle, mark: .sign(.solidArrowUp), title: queued, detail: String(localized: "Sends after this turn finishes")),
+          tone: .idle, mark: .sign(.solidArrowUp), title: queued, detail: String(localized: "Sends after this turn")),
         buttons: [editQueuedButton])
       queuedCard.title.toolTip = queued
     }

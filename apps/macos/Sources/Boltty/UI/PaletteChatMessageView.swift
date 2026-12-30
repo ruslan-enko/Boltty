@@ -676,7 +676,7 @@ final class PaletteChatMessageView: NSView {
   static let copyLinkTitle = String(localized: "Copy Link")
   static let readTitle = String(localized: "Read Aloud")
   static let stopReadingTitle = String(localized: "Stop Reading")
-  static let editTitle = String(localized: "Edit Question")
+  static let editTitle = String(localized: "message.edit", defaultValue: "Edit", comment: "Changes a question or a waiting message: a verb, not the Edit menu")
   static let tryAgainTitle = String(localized: "Try Again")
 
   private var questionStops: [KeyStop] {

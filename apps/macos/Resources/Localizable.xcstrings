@@ -6862,106 +6862,106 @@
         }
       }
     },
-    "Added to the message that was waiting — both send next." : {
+    "Added to the waiting message." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zur wartenden Nachricht hinzugefügt – beide gehen als Nächstes raus."
+            "value" : "Zur wartenden Nachricht hinzugefügt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añadido al mensaje que esperaba: ambos se envían a continuación."
+            "value" : "Añadido al mensaje en espera."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajouté au message en attente — les deux partent ensuite."
+            "value" : "Ajouté au message en attente."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "待機中のメッセージに追加しました — 両方が次に送信されます。"
+            "value" : "待機中のメッセージに追加しました。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "기다리던 메시지에 추가했습니다 — 둘 다 다음에 전송됩니다."
+            "value" : "대기 중인 메시지에 추가했습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adicionado à mensagem que estava esperando — as duas são enviadas em seguida."
+            "value" : "Adicionado à mensagem em espera."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Додано до повідомлення, що чекало, — обидва надішлються наступними."
+            "value" : "Додано до повідомлення в черзі."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已添加到等待中的消息 — 两条将一起接着发送。"
+            "value" : "已添加到等待中的消息。"
           }
         }
       }
     },
-    "Added to the turn that's running." : {
+    "Added to this turn." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zum laufenden Durchgang hinzugefügt."
+            "value" : "Zu diesem Zug hinzugefügt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añadido al turno en curso."
+            "value" : "Añadido a este turno."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajouté au tour en cours."
+            "value" : "Ajouté à ce tour."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "実行中のターンに追加しました。"
+            "value" : "このターンに追加しました。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "진행 중인 턴에 추가했습니다."
+            "value" : "이 차례에 추가했습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adicionado ao turno em andamento."
+            "value" : "Adicionado a este turno."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Додано до поточного ходу."
+            "value" : "Додано до цього ходу."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已添加到正在进行的回合。"
+            "value" : "已添加到本轮。"
           }
         }
       }
@@ -7746,106 +7746,106 @@
         }
       }
     },
-    "Another Boltty is already running and holds your chats. Send from that one." : {
+    "Your chats are open in another Boltty. Send from there." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein anderes Boltty läuft bereits und verwaltet deine Chats. Sende von dort."
+            "value" : "Deine Chats sind in einem anderen Boltty geöffnet. Sende von dort."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ya hay otro Boltty abierto que gestiona tus chats. Envía desde ese."
+            "value" : "Tus chats están abiertos en otro Boltty. Envía desde ahí."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un autre Boltty est déjà ouvert et gère vos discussions. Envoyez depuis celui-là."
+            "value" : "Vos discussions sont ouvertes dans un autre Boltty. Envoyez depuis celui-ci."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "別のBolttyがすでに起動していて、チャットを管理しています。そちらから送信してください。"
+            "value" : "チャットは別のBolttyで開いています。そちらから送信してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다른 Boltty가 이미 실행 중이며 채팅을 관리하고 있습니다. 그쪽에서 보내세요."
+            "value" : "채팅이 다른 Boltty에서 열려 있습니다. 거기서 보내세요."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Outro Boltty já está aberto e cuida dos seus chats. Envie por ele."
+            "value" : "Seus chats estão abertos em outro Boltty. Envie por lá."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Уже працює інший Boltty, і чати належать йому. Надсилайте з нього."
+            "value" : "Ваші чати відкриті в іншому Boltty. Надсилайте звідти."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "另一个 Boltty 已在运行并管理着你的聊天。请在那个 Boltty 中发送。"
+            "value" : "你的聊天已在另一个 Boltty 中打开。请从那里发送。"
           }
         }
       }
     },
-    "Another Boltty is already running. Download %@ in that one." : {
+    "Another Boltty is open. Download %@ there." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein anderes Boltty läuft bereits. Lade %@ dort."
+            "value" : "Ein anderes Boltty ist geöffnet. Lade %@ dort."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ya hay otro Boltty abierto. Descarga %@ en ese."
+            "value" : "Hay otro Boltty abierto. Descarga %@ ahí."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un autre Boltty est déjà ouvert. Téléchargez %@ dans celui-là."
+            "value" : "Un autre Boltty est ouvert. Téléchargez %@ là-bas."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "別のBolttyがすでに起動しています。そちらで%@をダウンロードしてください。"
+            "value" : "別のBolttyが開いています。%@はそちらでダウンロードしてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다른 Boltty가 이미 실행 중입니다. 그쪽에서 %@을(를) 다운로드하세요."
+            "value" : "다른 Boltty가 열려 있습니다. 거기서 %@을(를) 다운로드하세요."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Outro Boltty já está aberto. Baixe %@ nele."
+            "value" : "Outro Boltty está aberto. Baixe %@ por lá."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Уже працює інший Boltty. Завантажте %@ у ньому."
+            "value" : "Відкрито інший Boltty. Завантажте %@ там."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "另一个 Boltty 已在运行。请在那个 Boltty 中下载 %@。"
+            "value" : "另一个 Boltty 已打开。请在那里下载 %@。"
           }
         }
       }
@@ -9157,54 +9157,54 @@
         }
       }
     },
-    "Ask about a part of the screen you select." : {
+    "Ask about what's on the screen." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Frag nach einem Bereich des Bildschirms, den du auswählst."
+            "value" : "Fragen zu dem, was auf dem Bildschirm ist."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pregunta por una parte de la pantalla que selecciones."
+            "value" : "Preguntar por lo que hay en pantalla."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Posez une question sur une partie de l’écran que vous sélectionnez."
+            "value" : "Poser des questions sur ce qui est à l’écran."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選んだ画面の一部について質問します。"
+            "value" : "画面の内容について質問する。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "선택한 화면 영역에 대해 질문합니다."
+            "value" : "화면에 있는 내용 질문하기."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pergunte sobre uma parte da tela que você selecionar."
+            "value" : "Perguntar sobre o que está na tela."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Питати про вибрану частину екрана."
+            "value" : "Питати про те, що на екрані."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "询问你所选屏幕区域的内容。"
+            "value" : "询问屏幕上的内容。"
           }
         }
       }
@@ -10301,54 +10301,54 @@
         }
       }
     },
-    "Automatic gives a new chat to whoever has the most of their plan left: now %@. If it can't answer, the next one does." : {
+    "New chats go to whoever has the most of their plan left: now %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Automatisch“ gibt einen neuen Chat dem, der am meisten von seinem Tarif übrig hat: gerade %@. Kann er nicht antworten, übernimmt der nächste."
+            "value" : "Neue Chats gehen an den Agenten mit dem meisten Restkontingent: jetzt %@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«Automático» da un chat nuevo a quien le quede más plan: ahora %@. Si no puede responder, responde el siguiente."
+            "value" : "Los chats nuevos van a quien le queda más plan: ahora, %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "« Automatique » confie une nouvelle discussion à celui à qui il reste le plus de forfait : en ce moment %@. S’il ne peut pas répondre, le suivant prend le relais."
+            "value" : "Les nouvelles discussions vont à l’agent dont le forfait est le moins entamé : %@ en ce moment."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「自動」は新しいチャットをプランの残りが最も多いエージェントに渡します。今は%@です。答えられない場合は次のエージェントが答えます。"
+            "value" : "新規チャットは、プランの残りが最も多いエージェントに送られます（現在は%@）。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "'자동'은 새 채팅을 요금제가 가장 많이 남은 에이전트에게 줍니다. 지금은 %@입니다. 대답할 수 없으면 다음 에이전트가 대답합니다."
+            "value" : "새 채팅은 요금제가 가장 많이 남은 에이전트로 갑니다. 지금은 %@입니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“Automático” dá um novo chat a quem tem mais plano sobrando: agora %@. Se ele não puder responder, o próximo responde."
+            "value" : "Novos chats vão para quem tem mais plano sobrando: agora, %@."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«Автоматично» віддає новий чат тому, в кого лишилося найбільше плану: зараз це %@. Якщо він не зможе відповісти, відповідає наступний."
+            "value" : "Нові чати йдуть тому, в кого лишилося найбільше плану: зараз це %@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“自动”会把新聊天交给套餐剩余最多的智能体：现在是 %@。如果它无法回答，就由下一个回答。"
+            "value" : "新聊天会交给套餐余量最多的智能体：目前是 %@。"
           }
         }
       }
@@ -11821,54 +11821,54 @@
         }
       }
     },
-    "Boltty forgets them. Until you empty the Trash, their transcripts are kept there in a “Boltty History” folder." : {
+    "They stay in the Trash until you empty it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty vergisst sie. Bis du den Papierkorb leerst, bleiben ihre Transkripte dort im Ordner „Boltty-Verlauf“."
+            "value" : "Sie bleiben im Papierkorb, bis du ihn leerst."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty los olvida. Hasta que vacíes la Papelera, sus transcripciones se quedan allí en una carpeta «Historial de Boltty»."
+            "value" : "Se quedan en la Papelera hasta que la vacíes."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty les oublie. Jusqu’à ce que vous vidiez la corbeille, leurs transcriptions y restent dans un dossier « Historique Boltty »."
+            "value" : "Elles restent dans la corbeille jusqu’à ce que vous la vidiez."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bolttyはそれらを忘れます。ゴミ箱を空にするまで、記録は「Boltty履歴」フォルダに残ります。"
+            "value" : "ゴミ箱を空にするまで残ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty는 이 채팅들을 잊습니다. 휴지통을 비울 때까지 기록은 'Boltty 기록' 폴더에 남아 있습니다."
+            "value" : "휴지통을 비울 때까지 남아 있습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Boltty as esquece. Até você esvaziar o Lixo, as transcrições ficam lá numa pasta “Histórico do Boltty”."
+            "value" : "Ficam no Lixo até você esvaziá-lo."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty їх забуде. Доки ви не очистите Смітник, записи розмов лежатимуть там у теці «Історія Boltty»."
+            "value" : "Вони лишаться в Смітнику, доки ви його не очистите."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty 会忘掉它们。在你清倒废纸篓之前，它们的记录会保留在那里的“Boltty 历史记录”文件夹中。"
+            "value" : "清空废纸篓前，它们会一直保留在其中。"
           }
         }
       }
@@ -12133,54 +12133,54 @@
         }
       }
     },
-    "Boltty shows the new language once it opens again. Chats still working are stopped." : {
+    "Applies after a relaunch. Working chats stop." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty zeigt die neue Sprache, sobald es neu geöffnet wird. Laufende Chats werden gestoppt."
+            "value" : "Gilt nach einem Neustart. Laufende Chats werden gestoppt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty muestra el nuevo idioma cuando se vuelve a abrir. Los chats que sigan trabajando se detienen."
+            "value" : "Se aplica al reiniciar. Los chats en curso se detienen."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty affiche la nouvelle langue à sa réouverture. Les discussions en cours sont arrêtées."
+            "value" : "Prend effet après relance. Les discussions en cours s’arrêtent."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新しい言語はBolttyを開き直すと表示されます。作業中のチャットは停止します。"
+            "value" : "再起動後に反映されます。作業中のチャットは停止します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty를 다시 열면 새 언어로 표시됩니다. 작업 중인 채팅은 중단됩니다."
+            "value" : "다시 실행하면 적용됩니다. 작업 중인 채팅은 중지됩니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Boltty mostra o novo idioma quando abrir de novo. Chats ainda trabalhando são parados."
+            "value" : "Vale após reiniciar. Os chats em andamento param."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty покаже нову мову, коли відкриється знову. Чати, що ще працюють, зупиняться."
+            "value" : "Застосується після перезапуску. Чати, що працюють, зупиняться."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty 重新打开后会显示新语言。仍在工作的聊天会停止。"
+            "value" : "重新启动后生效。进行中的聊天会停止。"
           }
         }
       }
@@ -12909,58 +12909,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "糖果"
-          }
-        }
-      }
-    },
-    "Change Model…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modell ändern …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cambiar modelo…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Changer de modèle…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "モデルを変更…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "모델 변경…"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mudar modelo…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Змінити модель…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改模型…"
           }
         }
       }
@@ -14059,58 +14007,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "‘화면에 대해 묻기…’를 선택한 다음 윈도우를 고르세요"
-          }
-        }
-      }
-    },
-    "Choose Files…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dateien auswählen …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elegir archivos…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisir des fichiers…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ファイルを選択…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "파일 선택…"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolher arquivos…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вибрати файли…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择文件…"
           }
         }
       }
@@ -15935,54 +15831,54 @@
         }
       }
     },
-    "Compact Chat" : {
+    "Compact" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chat komprimieren"
+            "value" : "Komprimieren"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compactar chat"
+            "value" : "Compactar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compacter la discussion"
+            "value" : "Compacter"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットを圧縮"
+            "value" : "圧縮"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅 압축"
+            "value" : "압축"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compactar Chat"
+            "value" : "Compactar"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Стиснути чат"
+            "value" : "Стиснути"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "压缩聊天"
+            "value" : "压缩"
           }
         }
       }
@@ -16411,54 +16307,54 @@
         }
       }
     },
-    "Copy Branch Name" : {
+    "Copy Name" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Branch-Namen kopieren"
+            "value" : "Namen kopieren"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copiar nombre de la rama"
+            "value" : "Copiar nombre"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copier le nom de la branche"
+            "value" : "Copier le nom"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ブランチ名をコピー"
+            "value" : "名前をコピー"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "브랜치 이름 복사"
+            "value" : "이름 복사"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copiar Nome da Branch"
+            "value" : "Copiar Nome"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скопіювати назву гілки"
+            "value" : "Скопіювати назву"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拷贝分支名称"
+            "value" : "拷贝名称"
           }
         }
       }
@@ -18127,54 +18023,54 @@
         }
       }
     },
-    "Delete Chat" : {
+    "Delete" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chat löschen"
+            "value" : "Löschen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eliminar chat"
+            "value" : "Eliminar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supprimer la discussion"
+            "value" : "Supprimer"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットを削除"
+            "value" : "削除"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅 삭제"
+            "value" : "삭제"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apagar Chat"
+            "value" : "Apagar"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Видалити чат"
+            "value" : "Видалити"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除聊天"
+            "value" : "删除"
           }
         }
       }
@@ -19376,60 +19272,54 @@
         }
       }
     },
-    "Drop This Step" : {
+    "Drop" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diesen Schritt streichen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drop This Step"
+            "value" : "Streichen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quitar este paso"
+            "value" : "Quitar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Retirer cette étape"
+            "value" : "Retirer"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このステップを外す"
+            "value" : "外す"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 단계 빼기"
+            "value" : "빼기"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remover esta etapa"
+            "value" : "Remover"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Прибрати цей крок"
+            "value" : "Прибрати"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "去掉这一步"
+            "value" : "去掉"
           }
         }
       }
@@ -19742,110 +19632,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "编辑 %@？"
-          }
-        }
-      }
-    },
-    "Edit Message" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nachricht bearbeiten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Editar mensaje"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modifier le message"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メッセージを編集"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "메시지 편집"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Editar mensagem"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Змінити повідомлення"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编辑消息"
-          }
-        }
-      }
-    },
-    "Edit Question" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frage bearbeiten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Editar pregunta"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modifier la question"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "質問を編集"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "질문 편집"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Editar pergunta"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Змінити запитання"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编辑问题"
           }
         }
       }
@@ -22298,158 +22084,158 @@
         }
       }
     },
-    "Fork Chat" : {
+    "Fork" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chat abzweigen"
+            "value" : "Abzweigen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bifurcar chat"
+            "value" : "Bifurcar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dupliquer la discussion"
+            "value" : "Dupliquer"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットを分岐"
+            "value" : "分岐"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅 분기"
+            "value" : "분기"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ramificar Chat"
+            "value" : "Ramificar"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відгалузити чат"
+            "value" : "Відгалузити"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "分支聊天"
+            "value" : "分支"
           }
         }
       }
     },
-    "Fork Chat In" : {
+    "Fork In" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chat abzweigen in"
+            "value" : "Abzweigen in"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bifurcar chat en"
+            "value" : "Bifurcar en"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dupliquer la discussion dans"
+            "value" : "Dupliquer dans"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このエージェントでチャットを分岐"
+            "value" : "このエージェントで分岐"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다음 에이전트에서 채팅 분기"
+            "value" : "다음 에이전트에서 분기"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ramificar Chat em"
+            "value" : "Ramificar em"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відгалузити чат у"
+            "value" : "Відгалузити у"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "分支聊天到"
+            "value" : "分支到"
           }
         }
       }
     },
-    "Fork Chat in %@" : {
+    "Fork in %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chat in %@ abzweigen"
+            "value" : "In %@ abzweigen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bifurcar chat en %@"
+            "value" : "Bifurcar en %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dupliquer la discussion dans %@"
+            "value" : "Dupliquer dans %@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@でチャットを分岐"
+            "value" : "%@で分岐"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@에서 채팅 분기"
+            "value" : "%@에서 분기"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ramificar Chat no %@"
+            "value" : "Ramificar no %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відгалузити чат у %@"
+            "value" : "Відгалузити у %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "分支聊天到 %@"
+            "value" : "分支到 %@"
           }
         }
       }
@@ -24157,55 +23943,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktiv, %lld wartend"
+            "value" : "Aktiv, %lld zu prüfen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Active, %lld waiting"
+            "value" : "Active, %lld to check"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activas, %lld en espera"
+            "value" : "Activas, %lld por revisar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En cours, %lld en attente"
+            "value" : "En cours, %lld à voir"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "進行中、%lld件が待機中"
+            "value" : "進行中、要確認%lld件"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "진행 중, %lld개 대기 중"
+            "value" : "진행 중, 확인할 항목 %lld개"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ativas, %lld aguardando"
+            "value" : "Ativas, %lld para ver"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Активні, чекають: %lld"
+            "value" : "Активні, переглянути: %lld"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "进行中，%lld 个在等待"
+            "value" : "进行中，%lld 个待查看"
           }
         }
       }
@@ -25370,54 +25156,54 @@
         }
       }
     },
-    "Know when a reply is ready or an agent needs you." : {
+    "Know when an agent is done or needs you." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erfahre, wann eine Antwort fertig ist oder ein Agent dich braucht."
+            "value" : "Erfahren, wenn ein Agent fertig ist oder dich braucht."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entérate cuando una respuesta esté lista o un agente te necesite."
+            "value" : "Saber cuándo un agente termina o te necesita."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sachez quand une réponse est prête ou qu’un agent a besoin de vous."
+            "value" : "Savoir quand un agent a fini ou a besoin de vous."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "返信の準備ができたときや、エージェントが待っているときに知らせます。"
+            "value" : "エージェントの完了や確認待ちを知る。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "답장이 준비되거나 에이전트가 필요로 할 때 알려 줍니다."
+            "value" : "에이전트가 끝나거나 확인이 필요할 때 알기."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saiba quando uma resposta estiver pronta ou um agente precisar de você."
+            "value" : "Saber quando um agente termina ou precisa de você."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Знати, коли відповідь готова або агент вас чекає."
+            "value" : "Знати, коли агент закінчив або потребує вас."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在回复就绪或智能体需要你时得到通知。"
+            "value" : "在智能体完成或需要你时获知。"
           }
         }
       }
@@ -26722,54 +26508,54 @@
         }
       }
     },
-    "Microphone access is required for voice input. Enable it in System Settings." : {
+    "Allow the microphone in System Settings." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für Spracheingabe ist Mikrofonzugriff nötig. Aktiviere ihn in den Systemeinstellungen."
+            "value" : "Erlaube das Mikrofon in den Systemeinstellungen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se necesita acceso al micrófono para la entrada de voz. Actívalo en Ajustes del Sistema."
+            "value" : "Permite el micrófono en Ajustes del Sistema."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’accès au micro est requis pour la saisie vocale. Activez-le dans Réglages Système."
+            "value" : "Autorisez le micro dans Réglages Système."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音声入力にはマイクへのアクセスが必要です。システム設定で有効にしてください。"
+            "value" : "システム設定でマイクを許可してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "음성 입력에는 마이크 접근 권한이 필요합니다. 시스템 설정에서 켜세요."
+            "value" : "시스템 설정에서 마이크를 허용하세요."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "É preciso acesso ao microfone para a entrada de voz. Ative em Ajustes do Sistema."
+            "value" : "Permita o microfone nos Ajustes do Sistema."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для голосового вводу потрібен доступ до мікрофона. Увімкніть його в Системних параметрах."
+            "value" : "Дозвольте мікрофон у Системних параметрах."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "语音输入需要麦克风访问权限。请在“系统设置”中开启。"
+            "value" : "请在系统设置中允许使用麦克风。"
           }
         }
       }
@@ -31316,58 +31102,6 @@
         }
       }
     },
-    "Open Chat" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chat öffnen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir chat"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrir la discussion"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "チャットを開く"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "채팅 열기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir Chat"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відкрити чат"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开聊天"
-          }
-        }
-      }
-    },
     "Open Check" : {
       "localizations" : {
         "uk" : {
@@ -32876,54 +32610,54 @@
         }
       }
     },
-    "Parakeet hears Ukrainian, English and 23 more, even mixed in one sentence." : {
+    "Hears 25 languages, even mixed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parakeet hört Ukrainisch, Englisch und 23 weitere, sogar gemischt in einem Satz."
+            "value" : "Versteht 25 Sprachen, auch gemischt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parakeet oye ucraniano, inglés y 23 más, incluso mezclados en una frase."
+            "value" : "Entiende 25 idiomas, incluso mezclados."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parakeet entend l’ukrainien, l’anglais et 23 autres langues, même mélangées dans une phrase."
+            "value" : "Comprend 25 langues, même mélangées."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parakeetはウクライナ語、英語など25の言語を、1つの文に混ざっていても聞き取ります。"
+            "value" : "25言語を、混ざっていても聞き取ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parakeet은 우크라이나어, 영어 등 25개 언어를 한 문장에 섞여 있어도 알아듣습니다."
+            "value" : "25개 언어를 섞어 말해도 알아듣습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Parakeet ouve ucraniano, inglês e mais 23, mesmo misturados numa frase."
+            "value" : "Entende 25 idiomas, até misturados."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parakeet чує українську, англійську й ще 23 мови, навіть упереміш в одному реченні."
+            "value" : "Чує 25 мов, навіть упереміш."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parakeet 能听懂乌克兰语、英语及另外 23 种语言，即使混在一句话里。"
+            "value" : "能听懂 25 种语言，混说也行。"
           }
         }
       }
@@ -33396,54 +33130,54 @@
         }
       }
     },
-    "Pin Chat" : {
+    "Pin" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chat anheften"
+            "value" : "Anheften"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fijar chat"
+            "value" : "Fijar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Épingler la discussion"
+            "value" : "Épingler"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットをピン留め"
+            "value" : "ピンで固定"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅 고정"
+            "value" : "고정"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fixar chat"
+            "value" : "Fixar"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Закріпити чат"
+            "value" : "Закріпити"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "置顶聊天"
+            "value" : "置顶"
           }
         }
       }
@@ -35804,58 +35538,6 @@
         }
       }
     },
-    "Reads answers aloud in 31 languages, on this Mac." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Liest Antworten in 31 Sprachen vor, auf diesem Mac."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lee respuestas en voz alta en 31 idiomas, en este Mac."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lit les réponses à voix haute en 31 langues, sur ce Mac."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このMac上で、31の言語で回答を読み上げます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 Mac에서 31개 언어로 답변을 읽어 줍니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lê respostas em voz alta em 31 idiomas, neste Mac."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Читає відповіді вголос 31 мовою, на цьому Маку."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在这台 Mac 上用 31 种语言朗读回答。"
-          }
-        }
-      }
-    },
     "Ready" : {
       "localizations" : {
         "de" : {
@@ -36168,54 +35850,54 @@
         }
       }
     },
-    "Relaunch Boltty" : {
+    "Relaunch" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty neu starten"
+            "value" : "Neu starten"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reiniciar Boltty"
+            "value" : "Reiniciar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Relancer Boltty"
+            "value" : "Relancer"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bolttyを再起動"
+            "value" : "再起動"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boltty 다시 시작"
+            "value" : "다시 실행"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reabrir o Boltty"
+            "value" : "Reiniciar"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Перезапустити Boltty"
+            "value" : "Перезапустити"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新启动 Boltty"
+            "value" : "重新启动"
           }
         }
       }
@@ -39395,54 +39077,54 @@
         }
       }
     },
-    "Sends after this turn finishes" : {
+    "Sends after this turn" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wird gesendet, wenn dieser Durchgang endet"
+            "value" : "Wird nach diesem Zug gesendet"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se envía cuando termine este turno"
+            "value" : "Se envía tras este turno"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envoyé à la fin de ce tour"
+            "value" : "Envoi après ce tour"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このターンが終わったら送信されます"
+            "value" : "このターンのあとに送信"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 턴이 끝나면 전송됩니다"
+            "value" : "이 차례가 끝나면 보냄"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envia quando este turno terminar"
+            "value" : "Será enviado após este turno"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Надішлеться, коли цей хід закінчиться"
+            "value" : "Надішлеться після цього ходу"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个回合结束后发送"
+            "value" : "本轮结束后发送"
           }
         }
       }
@@ -41913,106 +41595,106 @@
         }
       }
     },
-    "Speak a prompt instead of typing it." : {
+    "Speak instead of typing." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sprich eine Eingabe, statt sie zu tippen."
+            "value" : "Sprechen statt tippen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dicta una petición en lugar de escribirla."
+            "value" : "Hablar en vez de escribir."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dictez une demande au lieu de la taper."
+            "value" : "Parler au lieu de taper."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "入力する代わりにリクエストを話します。"
+            "value" : "入力の代わりに話す。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "입력하는 대신 요청을 말하세요."
+            "value" : "입력 대신 말하기."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fale um pedido em vez de digitá-lo."
+            "value" : "Falar em vez de digitar."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Диктувати запит замість набирати."
+            "value" : "Говорити замість друкувати."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "说出请求，而不是打字。"
+            "value" : "用说话代替打字。"
           }
         }
       }
     },
-    "Speech recognition access is required. Enable it in System Settings." : {
+    "Allow speech recognition in System Settings." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zugriff auf Spracherkennung ist nötig. Aktiviere ihn in den Systemeinstellungen."
+            "value" : "Erlaube die Spracherkennung in den Systemeinstellungen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se necesita acceso al reconocimiento de voz. Actívalo en Ajustes del Sistema."
+            "value" : "Permite el reconocimiento de voz en Ajustes del Sistema."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’accès à la reconnaissance vocale est requis. Activez-le dans Réglages Système."
+            "value" : "Autorisez la reconnaissance vocale dans Réglages Système."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音声認識へのアクセスが必要です。システム設定で有効にしてください。"
+            "value" : "システム設定で音声認識を許可してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "음성 인식 접근 권한이 필요합니다. 시스템 설정에서 켜세요."
+            "value" : "시스템 설정에서 음성 인식을 허용하세요."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "É preciso acesso ao reconhecimento de fala. Ative em Ajustes do Sistema."
+            "value" : "Permita o reconhecimento de fala nos Ajustes do Sistema."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Потрібен доступ до розпізнавання мовлення. Увімкніть його в Системних параметрах."
+            "value" : "Дозвольте розпізнавання мовлення в Системних параметрах."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要语音识别访问权限。请在“系统设置”中开启。"
+            "value" : "请在系统设置中允许语音识别。"
           }
         }
       }
@@ -42225,54 +41907,54 @@
         }
       }
     },
-    "Start a Side Chat" : {
+    "Side Chat" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nebenchat beginnen"
+            "value" : "Nebenchat"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Iniciar un chat aparte"
+            "value" : "Chat paralelo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Démarrer une discussion annexe"
+            "value" : "Discussion parallèle"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サイドチャットを開始"
+            "value" : "サイドチャット"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "사이드 채팅 시작"
+            "value" : "곁가지 채팅"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Iniciar um Chat Paralelo"
+            "value" : "Chat Paralelo"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Почати бічний чат"
+            "value" : "Побічний чат"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开始旁支聊天"
+            "value" : "旁支聊天"
           }
         }
       }
@@ -43493,54 +43175,54 @@
         }
       }
     },
-    "Supertonic reads answers aloud in 31 languages." : {
+    "Reads answers aloud in 31 languages." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supertonic liest Antworten in 31 Sprachen vor."
+            "value" : "Liest Antworten in 31 Sprachen vor."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supertonic lee respuestas en voz alta en 31 idiomas."
+            "value" : "Lee las respuestas en voz alta en 31 idiomas."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supertonic lit les réponses à voix haute en 31 langues."
+            "value" : "Lit les réponses à voix haute en 31 langues."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supertonicは31の言語で回答を読み上げます。"
+            "value" : "回答を31言語で読み上げます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supertonic은 31개 언어로 답변을 읽어 줍니다."
+            "value" : "31개 언어로 답변을 읽어 줍니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Supertonic lê respostas em voz alta em 31 idiomas."
+            "value" : "Lê as respostas em voz alta em 31 idiomas."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supertonic читає відповіді вголос 31 мовою."
+            "value" : "Читає відповіді вголос 31 мовою."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supertonic 能用 31 种语言朗读回答。"
+            "value" : "能用 31 种语言朗读回答。"
           }
         }
       }
@@ -43805,54 +43487,54 @@
         }
       }
     },
-    "Talk about the files you have selected." : {
+    "Ask about selected files." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sprich über die Dateien, die du ausgewählt hast."
+            "value" : "Fragen zu ausgewählten Dateien."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Habla de los archivos que tienes seleccionados."
+            "value" : "Preguntar por los archivos seleccionados."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parlez des fichiers que vous avez sélectionnés."
+            "value" : "Poser des questions sur les fichiers sélectionnés."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選択中のファイルについて話せます。"
+            "value" : "選択したファイルについて質問する。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "선택한 파일에 대해 이야기하세요."
+            "value" : "선택한 파일 질문하기."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fale sobre os arquivos que você selecionou."
+            "value" : "Perguntar sobre os arquivos selecionados."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Говорити про файли, вибрані у Finder."
+            "value" : "Питати про вибрані файли."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "谈论你选中的文件。"
+            "value" : "询问所选文件。"
           }
         }
       }
@@ -44117,54 +43799,54 @@
         }
       }
     },
-    "That message didn't reach %@. It's back in the composer — send it again when you're ready." : {
+    "%@ didn't get that message. It's back in the composer." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Nachricht hat %@ nicht erreicht. Sie ist wieder im Eingabefeld – sende sie erneut, wenn du so weit bist."
+            "value" : "%@ hat die Nachricht nicht erhalten. Sie steht wieder im Eingabefeld."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ese mensaje no llegó a %@. Ha vuelto al campo de escritura: envíalo de nuevo cuando quieras."
+            "value" : "%@ no recibió ese mensaje. Vuelve a estar en el campo de texto."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce message n’a pas atteint %@. Il est de retour dans le champ de saisie — renvoyez-le quand vous voulez."
+            "value" : "%@ n’a pas reçu ce message. Il est de retour dans le champ de saisie."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メッセージは%@に届きませんでした。入力欄に戻してあります — 準備ができたらもう一度送信してください。"
+            "value" : "%@にメッセージが届きませんでした。入力欄に戻しました。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메시지가 %@에 닿지 않았습니다. 입력란으로 돌아왔으니 준비되면 다시 보내세요."
+            "value" : "%@에 메시지가 전달되지 않았습니다. 입력란에 되돌려 놓았습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Essa mensagem não chegou ao %@. Ela voltou ao campo de texto — envie de novo quando quiser."
+            "value" : "%@ não recebeu essa mensagem. Ela voltou ao campo de texto."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Повідомлення не дійшло до %@. Воно знову в полі введення — надішліть, коли будете готові."
+            "value" : "Повідомлення не дійшло до %@. Воно знову в полі вводу."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "那条消息没有送达 %@。它已回到输入框 — 准备好后再发送。"
+            "value" : "%@ 没有收到这条消息。它已回到输入框。"
           }
         }
       }
@@ -45729,54 +45411,54 @@
         }
       }
     },
-    "There's a question above waiting for an answer. Reply to it first." : {
+    "Answer the question above first." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oben wartet eine Frage auf eine Antwort. Beantworte sie zuerst."
+            "value" : "Beantworte zuerst die Frage oben."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arriba hay una pregunta esperando respuesta. Respóndela primero."
+            "value" : "Responde primero a la pregunta de arriba."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une question attend une réponse plus haut. Répondez-y d’abord."
+            "value" : "Répondez d’abord à la question ci-dessus."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "上に回答待ちの質問があります。先に答えてください。"
+            "value" : "先に上の質問に答えてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "위에 답을 기다리는 질문이 있습니다. 먼저 답하세요."
+            "value" : "먼저 위 질문에 답하세요."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Há uma pergunta acima esperando resposta. Responda a ela primeiro."
+            "value" : "Responda primeiro à pergunta acima."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вище чекає запитання. Спершу дайте на нього відповідь."
+            "value" : "Спершу дайте відповідь на запитання вище."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "上面有一个问题在等你回答。请先回答它。"
+            "value" : "请先回答上面的问题。"
           }
         }
       }
@@ -46665,54 +46347,54 @@
         }
       }
     },
-    "Tick off the to-do" : {
+    "Tick off" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aufgabe abhaken"
+            "value" : "Abhaken"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Marcar la tarea como hecha"
+            "value" : "Marcar como hecho"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cocher la tâche"
+            "value" : "Cocher"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "タスクを完了にする"
+            "value" : "完了にする"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "할 일 완료 표시"
+            "value" : "완료 표시"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Marcar a tarefa como feita"
+            "value" : "Marcar como feito"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Позначити справу виконаною"
+            "value" : "Позначити виконаним"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "勾选待办事项"
+            "value" : "勾选"
           }
         }
       }
@@ -47180,55 +46862,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aufgabe löschen"
+            "value" : "Löschen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Delete To-Do"
+            "value" : "Delete"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eliminar tarea"
+            "value" : "Eliminar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supprimer la tâche"
+            "value" : "Supprimer"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "タスクを削除"
+            "value" : "削除"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "할 일 삭제"
+            "value" : "삭제"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apagar Tarefa"
+            "value" : "Apagar"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Видалити справу"
+            "value" : "Видалити"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除待办事项"
+            "value" : "删除"
           }
         }
       }
@@ -47540,55 +47222,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jetzt starten"
+            "value" : "Jetzt"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Start Now"
+            "value" : "Now"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Empezar ahora"
+            "value" : "Ahora"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Démarrer maintenant"
+            "value" : "Maintenant"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "今すぐ開始"
+            "value" : "今すぐ"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "지금 시작"
+            "value" : "지금"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Iniciar Agora"
+            "value" : "Agora"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Почати зараз"
+            "value" : "Зараз"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "立即开始"
+            "value" : "现在"
           }
         }
       }
@@ -47840,55 +47522,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hier stehen Aufgaben, die sich wiederholen."
+            "value" : "Noch wiederholt sich nichts."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "To-dos that repeat are listed here."
+            "value" : "Nothing repeats yet."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aquí aparecen las tareas que se repiten."
+            "value" : "Aún no se repite nada."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les tâches répétées figurent ici."
+            "value" : "Rien ne se répète pour l’instant."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "繰り返すタスクがここに表示されます。"
+            "value" : "繰り返すものはまだありません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "반복되는 할 일이 여기에 표시됩니다."
+            "value" : "아직 반복되는 것이 없습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As tarefas que se repetem aparecem aqui."
+            "value" : "Nada se repete ainda."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Тут будуть справи, що повторюються."
+            "value" : "Поки нічого не повторюється."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重复的待办事项会显示在这里。"
+            "value" : "还没有重复的内容。"
           }
         }
       }
@@ -48020,55 +47702,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zeitpunkt …"
+            "value" : "Planen …"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "At a Time…"
+            "value" : "Schedule…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A una hora…"
+            "value" : "Programar…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "À une heure…"
+            "value" : "Planifier…"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "日時を指定…"
+            "value" : "予定を設定…"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "시간 지정…"
+            "value" : "예약…"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Em um Horário…"
+            "value" : "Agendar…"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "На певний час…"
+            "value" : "Запланувати…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "指定时间…"
+            "value" : "安排时间…"
           }
         }
       }
@@ -48772,58 +48454,6 @@
         }
       }
     },
-    "Undo Changes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Änderungen rückgängig machen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deshacer cambios"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Annuler les modifications"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "変更を取り消す"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "변경 사항 되돌리기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desfazer Alterações"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відкотити зміни"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "撤销更改"
-          }
-        }
-      }
-    },
     "Undo Changes from Here…" : {
       "localizations" : {
         "de" : {
@@ -48980,54 +48610,54 @@
         }
       }
     },
-    "Unpin Chat" : {
+    "Unpin" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chat lösen"
+            "value" : "Lösen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dejar de fijar chat"
+            "value" : "Dejar de fijar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Désépingler la discussion"
+            "value" : "Désépingler"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットのピン留めを解除"
+            "value" : "固定を解除"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅 고정 해제"
+            "value" : "고정 해제"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desafixar chat"
+            "value" : "Desafixar"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкріпити чат"
+            "value" : "Відкріпити"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "取消置顶聊天"
+            "value" : "取消置顶"
           }
         }
       }
@@ -50340,54 +49970,54 @@
         }
       }
     },
-    "Waiting for this turn to finish — this sends next." : {
+    "Sends after this turn." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wartet, bis dieser Durchgang endet – diese geht als Nächstes raus."
+            "value" : "Wird nach diesem Zug gesendet."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esperando a que termine este turno: este se envía a continuación."
+            "value" : "Se envía tras este turno."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En attente de la fin de ce tour — celui-ci part ensuite."
+            "value" : "Envoi après ce tour."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このターンが終わるのを待っています — これが次に送信されます。"
+            "value" : "このターンのあとに送信します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 턴이 끝나기를 기다리는 중 — 이 메시지가 다음에 전송됩니다."
+            "value" : "이 차례가 끝나면 보냅니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esperando este turno terminar — esta é enviada em seguida."
+            "value" : "Será enviado após este turno."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чекає, доки закінчиться цей хід, — це надішлеться наступним."
+            "value" : "Надішлеться після цього ходу."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在等待这个回合结束 — 这条将接着发送。"
+            "value" : "本轮结束后发送。"
           }
         }
       }
@@ -52328,54 +51958,54 @@
         }
       }
     },
-    "You have %@. Boltty downloads it, puts it in place of this copy and opens it again. Chats still working are stopped." : {
+    "You have %@. Boltty will relaunch, and working chats will stop." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du hast %@. Boltty lädt es, ersetzt diese Kopie und öffnet sie neu. Laufende Chats werden gestoppt."
+            "value" : "Du hast %@. Boltty startet neu, laufende Chats werden gestoppt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tienes %@. Boltty la descarga, la pone en lugar de esta copia y la vuelve a abrir. Los chats que sigan trabajando se detienen."
+            "value" : "Tienes %@. Boltty se reiniciará y los chats en curso se detendrán."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous avez %@. Boltty la télécharge, la met à la place de cette copie et la rouvre. Les discussions en cours sont arrêtées."
+            "value" : "Vous avez %@. Boltty va redémarrer et les discussions en cours s’arrêteront."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "現在は%@です。Bolttyがダウンロードし、このコピーと置き換えて開き直します。作業中のチャットは停止します。"
+            "value" : "現在は%@です。Bolttyが再起動し、作業中のチャットは停止します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "현재 버전은 %@입니다. Boltty가 새 버전을 다운로드해 이 사본을 교체하고 다시 엽니다. 작업 중인 채팅은 중단됩니다."
+            "value" : "현재 %@입니다. Boltty가 다시 실행되고 작업 중인 채팅은 중지됩니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Você tem %@. O Boltty a baixa, a coloca no lugar desta cópia e a abre de novo. Chats ainda trabalhando são parados."
+            "value" : "Você tem %@. O Boltty vai reiniciar e os chats em andamento vão parar."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "У вас %@. Boltty завантажить нову версію, поставить її на місце цієї копії й відкриє знову. Чати, що ще працюють, зупиняться."
+            "value" : "У вас %@. Boltty перезапуститься, а чати, що працюють, зупиняться."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的版本是 %@。Boltty 会下载新版本，替换这份副本并重新打开。仍在工作的聊天会停止。"
+            "value" : "当前版本为 %@。Boltty 将重新启动，进行中的聊天会停止。"
           }
         }
       }
@@ -53916,55 +53546,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle Ordner zuklappen"
+            "value" : "Alle einklappen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Collapse All Folders"
+            "value" : "Collapse All"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contraer todas las carpetas"
+            "value" : "Contraer todo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Réduire tous les dossiers"
+            "value" : "Tout réduire"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "すべてのフォルダを折りたたむ"
+            "value" : "すべて折りたたむ"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "모든 폴더 접기"
+            "value" : "모두 접기"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recolher todas as pastas"
+            "value" : "Recolher Tudo"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Згорнути всі папки"
+            "value" : "Згорнути всі"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "折叠所有文件夹"
+            "value" : "全部折叠"
           }
         }
       }
@@ -54034,55 +53664,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle Ordner aufklappen"
+            "value" : "Alle ausklappen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Expand All Folders"
+            "value" : "Expand All"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Expandir todas las carpetas"
+            "value" : "Expandir todo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Développer tous les dossiers"
+            "value" : "Tout développer"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "すべてのフォルダを展開"
+            "value" : "すべて展開"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "모든 폴더 펼치기"
+            "value" : "모두 펼치기"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Expandir todas as pastas"
+            "value" : "Expandir Tudo"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Розгорнути всі папки"
+            "value" : "Розгорнути всі"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "展开所有文件夹"
+            "value" : "全部展开"
           }
         }
       }
@@ -54213,55 +53843,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Im Chat antworten …"
+            "value" : "Antworten …"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Answer in Chat…"
+            "value" : "Answer…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Responder en el chat…"
+            "value" : "Responder…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Répondre dans la discussion…"
+            "value" : "Répondre…"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットで回答…"
+            "value" : "回答…"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅에서 답변…"
+            "value" : "답변…"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Responder no Chat…"
+            "value" : "Responder…"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відповісти в чаті…"
+            "value" : "Відповісти…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在聊天中回答…"
+            "value" : "回答…"
           }
         }
       }
@@ -54333,55 +53963,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chat öffnen"
+            "value" : "Öffnen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Open Chat"
+            "value" : "Open"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abrir chat"
+            "value" : "Abrir"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvrir la discussion"
+            "value" : "Ouvrir"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットを開く"
+            "value" : "開く"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅 열기"
+            "value" : "열기"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abrir Chat"
+            "value" : "Abrir"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкрити чат"
+            "value" : "Відкрити"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开聊天"
+            "value" : "打开"
           }
         }
       }
@@ -54573,55 +54203,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Im Chat prüfen"
+            "value" : "Prüfen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Review in Chat"
+            "value" : "Review"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Revisar en el chat"
+            "value" : "Revisar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Examiner dans la discussion"
+            "value" : "Examiner"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットで確認"
+            "value" : "確認"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅에서 검토"
+            "value" : "검토"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Revisar no Chat"
+            "value" : "Revisar"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Переглянути в чаті"
+            "value" : "Переглянути"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在聊天中查看"
+            "value" : "查看"
           }
         }
       }
@@ -55992,54 +55622,54 @@
         }
       }
     },
-    "macOS asks for each once. You can change any of them later in System Settings." : {
+    "You can change these later in System Settings." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS fragt jeweils nur einmal. Du kannst alles später in den Systemeinstellungen ändern."
+            "value" : "Später in den Systemeinstellungen änderbar."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS pregunta por cada uno una sola vez. Puedes cambiar cualquiera más tarde en Ajustes del Sistema."
+            "value" : "Puedes cambiarlo luego en Ajustes del Sistema."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS ne demande qu’une fois pour chacune. Vous pourrez les modifier plus tard dans Réglages Système."
+            "value" : "Modifiable plus tard dans Réglages Système."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOSはそれぞれ一度だけ確認します。どれもあとでシステム設定で変更できます。"
+            "value" : "あとでシステム設定で変更できます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS는 각 항목을 한 번만 묻습니다. 나중에 시스템 설정에서 언제든지 바꿀 수 있습니다."
+            "value" : "나중에 시스템 설정에서 바꿀 수 있습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O macOS pergunta sobre cada um só uma vez. Você pode mudar qualquer um depois em Ajustes do Sistema."
+            "value" : "Você pode mudar depois nos Ajustes do Sistema."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS питає про кожен лише раз. Будь-який можна змінити пізніше в Системних параметрах."
+            "value" : "Це можна змінити пізніше в Системних параметрах."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS 对每项只询问一次。之后可以在“系统设置”中更改任何一项。"
+            "value" : "以后可在系统设置中更改。"
           }
         }
       }
@@ -57822,55 +57452,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sagt, was frei ist und was Platz braucht"
+            "value" : "Zeigt freien Platz und die größten Ordner"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Says what is free and what takes room"
+            "value" : "Shows free space and biggest folders"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dice cuánto queda libre y qué ocupa sitio"
+            "value" : "Muestra el espacio libre y las carpetas más grandes"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dit ce qui est libre et ce qui prend de la place"
+            "value" : "Montre l’espace libre et les plus gros dossiers"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "空き容量と、場所を取っているものを伝える"
+            "value" : "空き容量と大きいフォルダを表示"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "남은 공간과 공간을 차지하는 항목 알려 주기"
+            "value" : "남은 공간과 가장 큰 폴더 표시"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diz o que está livre e o que ocupa espaço"
+            "value" : "Mostra o espaço livre e as maiores pastas"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Каже, скільки вільно й що займає місце"
+            "value" : "Показує вільне місце й найбільші папки"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "告诉你剩余空间和占用空间的内容"
+            "value" : "显示剩余空间和最大的文件夹"
           }
         }
       }
@@ -57941,7 +57571,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listet alte Dateien auf, die wegkönnen"
+            "value" : "Listet alte Dateien auf, die wohl wegkönnen"
           }
         },
         "en" : {
@@ -57953,13 +57583,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lista archivos viejos que se pueden borrar"
+            "value" : "Lista archivos viejos que parecen prescindibles"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Liste les vieux fichiers à supprimer sans risque"
+            "value" : "Liste les vieux fichiers qui semblent supprimables"
           }
         },
         "ja" : {
@@ -57977,13 +57607,13 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lista arquivos antigos que podem ser apagados"
+            "value" : "Lista arquivos antigos que parecem dispensáveis"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Показує старі файли, які можна видалити"
+            "value" : "Показує старі файли, які, схоже, можна видалити"
           }
         },
         "zh-Hans" : {
@@ -60787,6 +60417,246 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "表情"
+          }
+        }
+      }
+    },
+    "message.edit" : {
+      "comment" : "Changes a question or a waiting message: a verb, not the Edit menu",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Edit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "편집"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редагувати"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑"
+          }
+        }
+      }
+    },
+    "actions.files" : {
+      "comment" : "Row of the composer's actions in the ⌘K list; opens a page or the file picker",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Files…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichiers…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arquivos…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件…"
+          }
+        }
+      }
+    },
+    "actions.model" : {
+      "comment" : "Row of the composer's actions in the ⌘K list; opens a page or the file picker",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modell …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Model…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelo…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modèle…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデル…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모델…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelo…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модель…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型…"
+          }
+        }
+      }
+    },
+    "actions.folder" : {
+      "comment" : "Row of the composer's actions in the ⌘K list; opens a page or the file picker",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Folder…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carpeta…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダ…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폴더…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasta…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件夹…"
           }
         }
       }

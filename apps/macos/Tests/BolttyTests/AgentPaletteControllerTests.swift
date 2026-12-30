@@ -1218,12 +1218,12 @@ final class BolttyAIWorkingDirectoryTests: XCTestCase {
 
     let menu = try XCTUnwrap(controller.sessionMenu(for: own))
     XCTAssertEqual(menu.items.map(\.title),
-                   ["Open Chat", "", "Rename", "Pin Chat", "", "Repeat", "", "Copy Chat", "", "Delete Chat"])
-    menu.performActionForItem(at: menu.indexOfItem(withTitle: "Pin Chat"))
+                   ["Open", "", "Rename", "Pin", "", "Repeat", "", "Copy Chat", "", "Delete"])
+    menu.performActionForItem(at: menu.indexOfItem(withTitle: "Pin"))
     XCTAssertEqual(try XCTUnwrap(controller.sessionMenu(for: own)).items.map(\.title),
-                   ["Open Chat", "", "Rename", "Unpin Chat", "", "Repeat", "", "Copy Chat", "", "Delete Chat"])
+                   ["Open", "", "Rename", "Unpin", "", "Repeat", "", "Copy Chat", "", "Delete"])
     XCTAssertEqual(try XCTUnwrap(controller.sessionMenu(for: bare)).items.map(\.title),
-                   ["Open Chat", "", "Repeat", "", "Copy Chat"])
+                   ["Open", "", "Repeat", "", "Copy Chat"])
   }
 
   func testChoosingAFolderBeforeTheFirstSendIsWhatTheConversationStartsIn() throws {

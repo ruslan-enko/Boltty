@@ -5,7 +5,7 @@ enum ToDoMenu {
   static let dayTitle = String(localized: "todo.day", defaultValue: "Day", comment: "Beside a date field in the menu that says when a one-time to-do runs")
   static let editTitle = String(localized: "todo.edit", defaultValue: "Edit…", comment: "A to-do's menu item: change its words, agent, time or folder")
   static let pauseTitle = String(localized: "todo.pause", defaultValue: "Pause", comment: "A repeating to-do's menu item: it does not run until resumed")
-  static let deleteTitle = String(localized: "todo.delete", defaultValue: "Delete To-Do", comment: "A to-do's menu item")
+  static let deleteTitle = String(localized: "todo.delete", defaultValue: "Delete", comment: "A to-do's menu item")
   static let automaticTitle = String(localized: "Automatic")
   private static let daysAhead = 7
   private static let morning = 9
@@ -99,7 +99,7 @@ enum ToDoMenu {
       menu.addItem(WorkingDirectoryMenuItem(title: AgentPaletteController.openChatTitle, handler: open))
     }
     menu.addItem(WorkingDirectoryMenuItem(
-      title: toDo.repeats ? AutomationWords.runNow : AutomationWords.start, handler: actions.start))
+      title: AutomationWords.start, handler: actions.start))
     menu.addItem(WorkingDirectoryMenuItem(title: editTitle, handler: actions.edit))
     if toDo.repeats || toDo.isPaused {
       let pauses = !toDo.isPaused

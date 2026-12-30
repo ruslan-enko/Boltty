@@ -22,10 +22,10 @@ enum AccessKind: String, CaseIterable, Identifiable, Sendable {
 
   var purpose: String {
     switch self {
-    case .dictation: String(localized: "Speak a prompt instead of typing it.")
-    case .screen: String(localized: "Ask about a part of the screen you select.")
-    case .notifications: String(localized: "Know when a reply is ready or an agent needs you.")
-    case .finder: String(localized: "Talk about the files you have selected.")
+    case .dictation: String(localized: "Speak instead of typing.")
+    case .screen: String(localized: "Ask about what's on the screen.")
+    case .notifications: String(localized: "Know when an agent is done or needs you.")
+    case .finder: String(localized: "Ask about selected files.")
     }
   }
 

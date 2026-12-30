@@ -187,7 +187,7 @@ final class BranchMenuTests: XCTestCase {
       current: "main", branches: ["feature/login", "main", "release"], asks: "Claude Code",
       switchTo: { switched.append($0) }, copyName: { copied += 1 })
 
-    XCTAssertEqual(menu.items.map(\.title), ["Switch Branch", "Copy Branch Name"])
+    XCTAssertEqual(menu.items.map(\.title), ["Switch Branch", "Copy Name"])
     XCTAssertEqual(menu.items[0].badge?.stringValue, "Asks Claude Code")
     let submenu = try XCTUnwrap(menu.items[0].submenu)
     XCTAssertEqual(submenu.items.map(\.title), ["feature/login", "release"],

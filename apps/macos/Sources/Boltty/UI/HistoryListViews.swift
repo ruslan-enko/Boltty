@@ -220,10 +220,10 @@ final class HistoryNowCardView: NSView {
   // MARK: Buttons
 
   private func makeButtons(takesCommandReturn: Bool) {
-    let answerInChat = String(localized: "history.now.answerInChat", defaultValue: "Answer in Chat…",
+    let answerInChat = String(localized: "history.now.answerInChat", defaultValue: "Answer…",
                               comment: "Opens the chat to answer a question that can't be answered from the list")
     guard let question else {
-      addButton(String(localized: "history.now.open", defaultValue: "Open Chat", comment: "Opens the chat a Now card is about"),
+      addButton(String(localized: "history.now.open", defaultValue: "Open", comment: "Opens the chat a Now card is about"),
                 asks: true) { [weak self] in self?.onOpen?() }
       return
     }
@@ -304,7 +304,7 @@ final class HistoryNowCardView: NSView {
     if let question, question.kind == .permission, !Self.commandFits(question, width: bounds.width) {
       // Too long to read here: Allow gives way to opening the chat.
       for button in buttons where button.identifier?.rawValue == "allow" {
-        button.title = String(localized: "history.now.review", defaultValue: "Review in Chat",
+        button.title = String(localized: "history.now.review", defaultValue: "Review",
                               comment: "Replaces Allow when the command is too long to read on a Now card")
         button.keyEquivalent = ""
         actions[button.tag] = { [weak self] in self?.onOpen?() }

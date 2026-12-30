@@ -87,7 +87,7 @@ struct AccessPermissionsView: View {
           .frame(width: 64, height: 64)
         Text("Give Boltty access")
           .font(BolttyInterfaceTypography.title)
-        Text("macOS asks for each once. You can change any of them later in System Settings.")
+        Text("You can change these later in System Settings.")
           .foregroundStyle(.secondary)
           .multilineTextAlignment(.center)
           .fixedSize(horizontal: false, vertical: true)

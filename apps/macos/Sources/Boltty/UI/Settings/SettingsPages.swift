@@ -30,8 +30,8 @@ struct GeneralSettingsPage: View {
       } footer: {
         if model.language.needsRelaunch {
           VStack(alignment: .leading, spacing: 8) {
-            SettingsNote(String(localized: "Boltty shows the new language once it opens again. Chats still working are stopped."))
-            Button("Relaunch Boltty") { model.language.relaunch() }
+            SettingsNote(String(localized: "Applies after a relaunch. Working chats stop."))
+            Button("Relaunch") { model.language.relaunch() }
               .bolttyQuietButton()
               .accessibilityIdentifier("boltty.settings.relaunch")
           }
@@ -262,7 +262,7 @@ struct PrivacySettingsPage: View {
         ? String(localized: "Move the one saved chat to the Trash?")
         : String(localized: "Move all \(count) saved chats to the Trash?")
       alert.informativeText =
-        String(localized: "Boltty forgets them. Until you empty the Trash, their transcripts are kept there in a “Boltty History” folder.")
+        String(localized: "They stay in the Trash until you empty it.")
       alert.addButton(withTitle: String(localized: "Move to Trash"))
     }
     alert.addButton(withTitle: String(localized: "Cancel"))
@@ -377,7 +377,7 @@ private struct NewChatsPicker: View {
   static func note(_ model: BolttyAISettingsModel) -> String {
     guard let next = model.nextChatAgent else { return String(localized: "No agent is ready.") }
     return model.routesAutomatically
-      ? String(localized: "Automatic gives a new chat to whoever has the most of their plan left: now \(next.shortDisplayName). If it can't answer, the next one does.")
+      ? String(localized: "New chats go to whoever has the most of their plan left: now \(next.shortDisplayName).")
       : String(localized: "Every new chat goes to \(next.shortDisplayName).")
   }
 }
@@ -1135,7 +1135,7 @@ struct VoiceSettingsPage: View {
             LocalModelProgress(model: model, id: .supertonic3, chosen: true)
           } label: {
             Text("Supertonic")
-            Text("Reads answers aloud in 31 languages, on this Mac.")
+            Text("Reads answers aloud in 31 languages.")
           }
         }
       } header: {

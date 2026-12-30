@@ -68,7 +68,7 @@ enum WorkingDirectoryMenu {
 @MainActor
 enum BranchMenu {
   static let switchTitle = String(localized: "Switch Branch")
-  static let copyNameTitle = String(localized: "Copy Branch Name")
+  static let copyNameTitle = String(localized: "Copy Name")
 
   static func make(
     current: String,
