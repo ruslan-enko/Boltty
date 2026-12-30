@@ -854,7 +854,8 @@ The loop that must keep working:
   (it came down from the header; in the chat beside a region an arc turns there, `DeckSpinnerView`, still under Reduce Motion), what it does now ("Running a command",
   a thought's heading, else "Thinking"; `ChatTimeline.liveWords`) and its time, then a
   chevron. A press, or ⌃O (`PanelChord.showWork`), opens the steps so far on its thread,
-  as a finished run's. What the agent thinks is not shown under
+  as a finished run's; opened, the line says "Working" and its time, since the last step under it
+  says what (a note stays). What the agent thinks is not shown under
   the line: it is a step among the others. What the CLI says about the turn itself, a retry,
   a server that did not start, a status, is an `AgentNote` (`AgentEvent.note`,
   `ConversationEngine.notes`): said as the line's words ("Retrying: …"), never stored in the
@@ -1260,7 +1261,8 @@ The loop that must keep working:
   with Deny and Allow Once (⌘↩ on the first card, on its help tag); the choice a page opens with is not shown on it (`ChatPicker.isFirstChoice`), since it stands out as it is. A longer
   command shows Review instead,
   since nobody allows what they cannot read whole. A question is answered from the card only
-  when its few options say everything (no explanation, no own words, one choice); else Answer…. A press on the card opens its chat. Answers go the chat card's way (`PendingCards.answer`).
+  when its few options say everything (no explanation, no own words, one choice); else Answer…. A card whose one button only
+  opens the chat (Answer…, Review Plan) is a row's height, 78, the button beside the words (`openingTitle`): across the foot it left half the card empty. A press on the card opens its chat. Answers go the chat card's way (`PendingCards.answer`).
 - **Chats**: the rows as below, every listed agent's, with nothing over them: typing searches. A
   search line always in view and a filter of the agents' faces under it were there and were
   removed. They stand under Pinned, then under the folder each works in (`AgentHistory.sections`,
@@ -1976,7 +1978,7 @@ Codex's own is still never offered (*Adapter facts*).
   face on a plain grey 60 × 60 tile (on the stage's wallpaper it outshone the faces), the chosen one ringed in the accent
   over its name's accent capsule. Automatic first (the last face in front and the
   others behind its shoulders, `FaceCluster`, All's frames scaled into the tile) then
-  each enabled agent (`NewChatsPicker`); under it a line
+  each agent that is switched on and on this Mac (`NewChatsPicker`, `newChatAgents`); under it a line
   saying who takes the next chat. A picture of the first screen and of each
   agent's plan under the strip was tried and removed: the strip says it. A
   "Preferred" tag with a Make Preferred button on each agent's page was there

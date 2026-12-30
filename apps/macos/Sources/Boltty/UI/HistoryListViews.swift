@@ -186,6 +186,30 @@ final class HistoryNowCardView: NSView {
     width - 2 * AgentPaletteMetrics.resultsRowHorizontalInset - H.ringTextLeading - H.cardPaddingX
   }
 
+  /// The button of a card that can only open its chat. It stands beside the words, as a row's does.
+  private static func openingTitle(for question: AgentQuestion?) -> String? {
+    switch question?.kind {
+    case .permission?:
+      nil
+    case .question? where question?.answersAtAGlance == true:
+      nil
+    case .question?:
+      String(localized: "history.now.answerInChat", defaultValue: "Answer…",
+             comment: "Opens the chat to answer a question that can't be answered from the list")
+    case .plan?:
+      String(localized: "history.now.reviewPlan", defaultValue: "Review Plan", comment: "Opens the chat to review an agent's plan")
+    case nil:
+      String(localized: "history.now.open", defaultValue: "Open", comment: "Opens the chat a Now card is about")
+    }
+  }
+
+  private static func wordsWidth(for question: AgentQuestion?, width: CGFloat) -> CGFloat {
+    guard let opening = openingTitle(for: question) else { return textWidth(width) }
+    let font = appFont(size: AgentPaletteMetrics.glassButtonFontSize, weight: .medium)
+    let button = ceil((opening as NSString).size(withAttributes: [.font: font]).width) + 2 * AgentPaletteMetrics.signalButtonInset
+    return textWidth(width) - button - H.figureGap
+  }
+
   private static func lines(of text: String, font: NSFont, width: CGFloat) -> Int {
     guard width > 0 else { return 1 }
     let height = (text as NSString).boundingRect(
@@ -201,9 +225,10 @@ final class HistoryNowCardView: NSView {
   }
 
   private static func heights(for question: AgentQuestion?, chat: String, width: CGFloat) -> Heights {
-    let room = textWidth(width)
+    let room = wordsWidth(for: question, width: width)
     let titleLines = min(H.questionMaxLines, lines(of: titleText(for: question, chat: chat), font: titleFont, width: room - 4))
     let title = CGFloat(titleLines) * H.cardTitleLine
+    if openingTitle(for: question) != nil { return Heights(title: title, command: 0, card: H.ringRowHeight) }
     let command = commandText(for: question).map { words in
       CGFloat(min(H.commandMaxLines, lines(of: words, font: commandFont, width: room))) * H.commandLineHeight
     } ?? 0
@@ -220,15 +245,9 @@ final class HistoryNowCardView: NSView {
   // MARK: Buttons
 
   private func makeButtons(takesCommandReturn: Bool) {
-    let answerInChat = String(localized: "history.now.answerInChat", defaultValue: "Answer…",
-                              comment: "Opens the chat to answer a question that can't be answered from the list")
-    guard let question else {
-      addButton(String(localized: "history.now.open", defaultValue: "Open", comment: "Opens the chat a Now card is about"),
-                asks: true) { [weak self] in self?.onOpen?() }
-      return
-    }
-    switch question.kind {
-    case .permission:
+    if let opening = Self.openingTitle(for: question) {
+      addButton(opening, asks: true) { [weak self] in self?.onOpen?() }
+    } else if let question, question.kind == .permission {
       addButton(String(localized: "Deny")) { [weak self] in
         self?.onAnswer?(.permission(.reject))
       }
@@ -242,18 +261,13 @@ final class HistoryNowCardView: NSView {
         allow.helpShortcut = "⌘↵"
       }
       allow.identifier = NSUserInterfaceItemIdentifier("allow")
-    case .question where question.answersAtAGlance:
+    } else if let question {
       for option in question.options {
         addButton(option.label) { [weak self] in
           guard let self, let answer = question.answer(choosing: [option.value]) else { return }
           self.onAnswer?(answer)
         }
       }
-    case .question:
-      addButton(answerInChat, asks: true) { [weak self] in self?.onOpen?() }
-    case .plan:
-      addButton(String(localized: "history.now.reviewPlan", defaultValue: "Review Plan", comment: "Opens the chat to review an agent's plan"),
-                asks: true) { [weak self] in self?.onOpen?() }
     }
   }
 
@@ -290,12 +304,15 @@ final class HistoryNowCardView: NSView {
     cardLayer.applyPaletteCorner(radius: H.cardCorner)
     CATransaction.commit()
     let heights = Self.heights(for: question, chat: item.title, width: bounds.width)
-    face.frame = NSRect(origin: CGPoint(x: card.minX + H.ringColumnInset, y: card.minY + H.cardPaddingTop), size: face.build.size)
+    let isOneLine = Self.openingTitle(for: question) != nil
+    let faceTop = isOneLine ? card.midY - face.build.size.height / 2 : card.minY + H.cardPaddingTop
+    face.frame = NSRect(origin: CGPoint(x: card.minX + H.ringColumnInset, y: faceTop), size: face.build.size)
     let left = card.minX + H.ringTextLeading, right = card.maxX - H.cardPaddingX
-    var y = card.minY + H.cardPaddingTop
-    title.frame = title.frame(forAlignmentRect: NSRect(x: left, y: y, width: right - left, height: heights.title))
+    let words = Self.wordsWidth(for: question, width: bounds.width)
+    var y = isOneLine ? card.midY - (heights.title + H.cardChatLine) / 2 : card.minY + H.cardPaddingTop
+    title.frame = title.frame(forAlignmentRect: NSRect(x: left, y: y, width: words, height: heights.title))
     y += heights.title
-    chat.frame = chat.frame(forAlignmentRect: NSRect(x: left, y: y, width: right - left, height: H.cardChatLine))
+    chat.frame = chat.frame(forAlignmentRect: NSRect(x: left, y: y, width: words, height: H.cardChatLine))
     y += H.cardChatLine
     if heights.command > 0 {
       command.frame = command.frame(
@@ -311,9 +328,10 @@ final class HistoryNowCardView: NSView {
       }
     }
     var x = right
+    let buttonTop = isOneLine ? card.midY - H.buttonHeight / 2 : card.maxY - H.cardPaddingBottom - H.buttonHeight
     for button in buttons.reversed() {
       let width = button.intrinsicContentSize.width
-      button.frame = NSRect(x: x - width, y: card.maxY - H.cardPaddingBottom - H.buttonHeight, width: width, height: H.buttonHeight)
+      button.frame = NSRect(x: x - width, y: buttonTop, width: width, height: H.buttonHeight)
       x -= width + H.buttonGap
     }
   }

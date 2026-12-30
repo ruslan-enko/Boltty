@@ -314,7 +314,7 @@ struct AgentsSettingsPage: View {
 
   private var list: some View {
     Form {
-      if model.enabledAdapters.count > 1 {
+      if model.newChatAgents.count > 1 {
         Section {
           NewChatsPicker(model: model)
         } header: {
@@ -379,7 +379,7 @@ private struct NewChatsPicker: View {
   var body: some View {
     let automatic = model.routesAutomatically
     AgentChoiceStrip(
-      model: model, identifier: "boltty.settings.newChats", agents: model.enabledAdapters,
+      model: model, identifier: "boltty.settings.newChats", agents: model.newChatAgents,
       isAutomatic: automatic, chosen: automatic ? nil : model.defaultAgent
     ) { model.sendNewChats(to: $0) }
   }

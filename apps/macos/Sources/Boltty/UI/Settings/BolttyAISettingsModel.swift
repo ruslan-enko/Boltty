@@ -247,8 +247,11 @@ final class BolttyAISettingsModel: ObservableObject {
     await engine.refreshUsage()
   }
 
-  var enabledAdapters: [AgentId] {
-    AgentHistory.tabOrder.filter { appModel.settings.isProviderEnabled($0.rawValue) }
+  var newChatAgents: [AgentId] {
+    let installed = installedAgents
+    return AgentHistory.tabOrder.filter {
+      appModel.settings.isProviderEnabled($0.rawValue) && installed?.contains($0.rawValue) != false
+    }
   }
 
   var adapterRows: [AgentSettingsRow] {

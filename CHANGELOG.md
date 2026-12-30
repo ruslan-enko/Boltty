@@ -2,36 +2,15 @@
 
 What changed from release to release. The newest is at the top.
 
-## Unreleased
+## 0.30.0
 
 - New colours in both themes. A card is white glass on light and pale glass on dark, so it no longer looks beige or
   brown over your desktop, and its words are plain black or white. What waits for you is Boltty's yellow: the button
   to press, the badge on a face and a limit's countdown.
-- Work is blue on both themes, and a plan's limit goes from green to yellow with no olive between.
-- A new to-do is added the moment you choose when: Now, Later or a time.
-- On the light theme Deny keeps its shape on a chosen card.
-- A group at work no longer looks chosen in the list.
-- A picture's name and the buttons under it stand on dark capsules, clear of the chat behind them.
-- In a new group the agents that are in stand on one card, so you see who is not. Press a face to take it on or off.
-- More (⋯) stands in a card's corner, apart from its answers.
-- A paused to-do is as easy to read as any other: only its face is pale.
-- Setup says how large a voice is right beside its circle.
-- Show Agents by the Notch has an icon of its own in the menu, and Settings is a plain grey on the dark theme.
-- A to-do set for a day and time is no longer lost when its agent's limit is used up just then: it says what it
-  waits for and starts once it can.
-- A to-do whose folder is gone says so, with Choose Folder… to go on in another.
-- Keep Chats leaves a finished to-do alone until you tick it off.
-- Unticking a to-do brings its chat back unread, if it was. Ticking off one that repeats again lets one more run go by.
-- Pressing Add on a ready-made to-do keeps the one you were writing for the next +.
-- A Grok chat keeps the models, commands and limit of the account it began on after you choose the other one,
-  and one account's used-up limit no longer holds back the other.
-- Settings says when Grok's Cursor account is signed out, and why an account can't be used.
-- Search in Settings finds the setting itself, not only its page, and opens the page at it. ⌘F goes to the search.
-- Shorter words everywhere: menus say Delete, Pin, Fork and Open, a new to-do is Now, Later or Schedule…,
-  and notes in Settings and setup say the same in a line.
-
-## 0.30.0
-
+- Work is blue on both themes, and a plan's limit goes from green to yellow with no olive between. Settings is a
+  plain grey on the dark theme.
+- Glass is glass on the light theme again: the desktop shows through the whole panel, most at its foot,
+  with enough white under the words to read them over anything. Since 0.29.0 it looked the same as Solid.
 - The faces glow: a full colour at the top runs to a light foot, and the edge is soft. Fluffy is in the
   same light.
 - A new gradient, Mint. Grok wears it unless you chose its face yourself.
@@ -40,28 +19,38 @@ What changed from release to release. The newest is at the top.
 - Sunrise looks like one: a morning sky, a pink band and gold at the foot.
 - The chat list is a to-do list the agents work through: Active, Up Next and Chats, in place of Now,
   Chats and Automations.
+- + on Active and Up Next (⌘N) writes a to-do on a line at the top, and it is added the moment you choose when: Now,
+  Later, or a day and time, once or again and again. It picks the agent by itself, or you do.
+- A to-do whose time comes while its agent's limit is used up says what it waits for and starts once it can. One whose
+  folder is gone says so, with Choose Folder… to go on in another.
+- A finished to-do stays on Active until you tick it off, with its box or Space, and Keep Chats leaves it alone until
+  then. One that repeats says when it is back. Your automations are on Up Next as to-dos that repeat.
+- Pausing a to-do is in its right click now, with Edit, Start and Delete.
 - Group chats, on a page of their own: several agents in one chat, each with its own task. Type @ and a name, then what
   that agent is to do, and name another for the next task: they work at the same time, and you see who does what.
 - Write to a group with no name and one agent divides the work among them, and you get one answer. Add Agent, in a
-  chat's menu, makes a group of the chat you have.
-- + on Active and Up Next (⌘N) adds a to-do on a line at the top: start it now, leave it for later, or give it a
-  day and time, once or again and again. It picks the agent by itself, or you do.
-- A finished to-do stays on Active until you tick it off, with its box or Space. One that repeats
-  says when it is back. Your automations are on Up Next as to-dos that repeat.
-- Pausing a to-do is in its right click now, with Edit, Start Now and Delete.
+  chat's menu, makes a group of the chat you have. In a new group press a face to take it on or off.
+- A question in the list takes one row, with its button beside it, so more of your chats are in sight.
+- Opened, a turn at work says how long it has worked and no longer repeats the step under it.
+- Search in Settings finds the setting itself, not only its page, and opens the page at it. ⌘F goes to the search.
+- Settings › Agents offers only the agents on this Mac for new chats.
+- Shorter words everywhere: menus say Delete, Pin, Fork and Open, and notes in Settings and setup say the same in a
+  line. Setup says how large a voice is right beside its circle.
 - Clearer icons: a video, the keyboard, the bolt and the turning arrows are drawn again, and the small arrows that
-  open things are one size. Check with Another Agent is a magnifier now, since the eye is Quick Look.
-- On the light theme a card's sign stands out better.
-- Once Grok refuses a turn because its limit is used up, Boltty shows the limit as used up until it resets.
-  Grok itself went on reporting half of it left, so new chats kept going to it.
+  open things are one size. Check with Another Agent is a magnifier now, since the eye is Quick Look, and Show Agents
+  by the Notch has an icon of its own.
+- A picture's name and the buttons under it stand on dark capsules, clear of the chat behind them, and More (⋯) stands
+  in a card's corner, apart from its answers.
 - Grok can run on your xAI account again. The new Grok spends a Cursor account's limit; Settings › Agents ›
   Grok shows both, each with what is left, and the one you choose takes new chats. For xAI Boltty installs
   the earlier Grok beside yours, and `grok` in a terminal stays as it was.
+- A Grok chat keeps the account it began on, with its models, commands and limit, and one account's used-up limit does
+  not hold back the other. Settings says when an account is signed out, and why one can't be used.
+- Once Grok refuses a turn because its limit is used up, Boltty shows the limit as used up until it resets.
+  Grok itself went on reporting half of it left, so new chats kept going to it.
 - A TypeScript file an agent changed is among its changes; it stood there as a video.
 - A file OpenCode writes shows how many lines it added at once; it said +0 −0 until the chat was read again.
 - Quitting in Boltty's first seconds no longer hangs when OpenCode is on.
-- Glass is glass on the light theme again: the desktop shows through the whole panel, most at its foot,
-  with enough white under the words to read them over anything. Since 0.29.0 it looked the same as Solid.
 
 ## 0.29.1
 
