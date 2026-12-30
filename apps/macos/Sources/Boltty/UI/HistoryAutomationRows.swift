@@ -102,8 +102,7 @@ private final class HistoryRowPill: NSView {
 
 final class HistoryAutomationRowView: HistoryPressRow {
   private typealias H = HistoryListMetrics
-  private static let offWords: CGFloat = 0.6
-  private static let offFigure: CGFloat = 0.45
+  private static let tickedWords: CGFloat = 0.6
 
   var onTick: ((Bool) -> Void)?
   var onAct: ((AutomationListRow.Press) -> Void)?
@@ -162,10 +161,9 @@ final class HistoryAutomationRowView: HistoryPressRow {
     face.show(isTicked ? nil : row.ring, agent: row.agent, isFaint: isOff, animated: animated)
     say(row.name, in: name, animated: animated)
     say(back.map { AutomationWords.back($0) } ?? row.says, in: says, animated: animated)
-    fade(name, to: isOff || isTicked ? Self.offWords : 1, animated: animated)
+    fade(name, to: isTicked ? Self.tickedWords : 1, animated: animated)
     strike.draw(isTicked, animated: animated)
     figure.show(isTicked ? RowFigure("") : row.figure, animated: animated)
-    fade(figure, to: isOff ? Self.offFigure : 1, animated: animated)
     box.isHidden = row.isPaused
     box.setTicked(isTicked, animated: animated)
     box.setAccessibilityLabel(HistoryTickBox.name(row.name))
@@ -243,7 +241,7 @@ final class HistoryAutomationRowView: HistoryPressRow {
 
 final class HistorySuggestionRowView: HistoryPressRow {
   private typealias H = HistoryListMetrics
-  static let addTitle = String(localized: "todo.add", defaultValue: "Add", comment: "Button that adds a to-do; also the hint after its typed words, where Return adds it")
+  static let addTitle = String(localized: "todo.add", defaultValue: "Add", comment: "Button that adds a to-do")
 
   private let icon = NSImageView()
   private let name: NSTextField

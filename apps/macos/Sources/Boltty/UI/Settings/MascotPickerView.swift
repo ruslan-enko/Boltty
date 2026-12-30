@@ -250,7 +250,7 @@ private struct MascotTile: View {
         .opacity(owner == nil ? 1 : 0.3)
         .frame(width: tile.size.width, height: tile.size.height)
         .background(
-          RoundedRectangle(cornerRadius: tile.corner, style: .continuous).fill(Color.primary.opacity(0.08)))
+          RoundedRectangle(cornerRadius: tile.corner, style: .continuous).fill(Color.paletteFill))
     }
     .disabled(owner != nil)
     .accessibilityIdentifier("boltty.settings.mascot.\(agent.rawValue).\(option.id)")
@@ -331,7 +331,7 @@ private struct MascotCellStyle: ButtonStyle {
       .padding(3)
       .background(
         RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .fill(Color.primary.opacity(isPressed ? 0.2 : (isChosen ? 0.16 : (isHovered ? 0.08 : 0))))
+          .fill(isPressed ? Color.paletteTrack : isChosen ? .paletteSelectedFill : isHovered ? .paletteFill : .clear)
           .animation(isPressed ? nil : SettingsMotion.quick, value: isPressed)
           .animation(SettingsMotion.quick, value: isChosen)
       )

@@ -249,7 +249,7 @@ final class ToDoTests: XCTestCase {
   }
 
   func testTabWalksTheChoicesAndSpacePressesTheLitOne() throws {
-    let (list, _) = makeList(.active)
+    let (list, events) = makeList(.active)
     XCTAssertTrue(list.beginToDo())
     let editor = try XCTUnwrap(list.editor)
     editor.text.insertPlainText("Call")
@@ -257,6 +257,8 @@ final class ToDoTests: XCTestCase {
     editor.text.insertText(" ", replacementRange: editor.text.selectedRange())
     XCTAssertEqual(editor.draft.when, .later)
     XCTAssertEqual(editor.draft.words, "Call", "Space pressed the choice and typed nothing")
+    let saved = events().compactMap { if case .save(let draft) = $0 { draft } else { nil } }
+    XCTAssertEqual(saved.map(\.when), [.later], "a choice of when adds the to-do")
     editor.text.insertText("s", replacementRange: editor.text.selectedRange())
     XCTAssertEqual(editor.draft.words, "Calls", "a letter goes on with the words")
   }

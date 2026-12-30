@@ -95,7 +95,7 @@ struct BolttyAISettingsView: View {
     }
     .padding(.horizontal, 9)
     .frame(height: 28)
-    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .background(Color.paletteFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     .onChange(of: search) {
       if let first = shownPages.first, !shownPages.contains(navigation.current) { select(first) }
     }
@@ -183,7 +183,7 @@ private struct SettingsSidebarRow: View {
       .padding(.horizontal, Self.inset)
       .frame(height: Self.height)
       .background(
-        Color.primary.opacity(isSelected ? 0.08 : (isHovered ? 0.04 : 0)),
+        isSelected ? Color.paletteFill : isHovered ? .paletteFaintFill : .clear,
         in: RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
       )
       .contentShape(Rectangle())
@@ -237,15 +237,12 @@ struct SettingsPopUpIndicator: View {
     BolttyIconView(icon: icon, size: 13)
       .foregroundStyle(isHovered || isPressed ? .primary : .secondary)
       .frame(width: 20, height: 20)
-      .background(Circle().fill(Color.primary.opacity(fill)))
+      .background(Circle().fill(fill))
       .animation(SettingsMotion.quick, value: isHovered)
       .animation(isPressed ? nil : SettingsMotion.quick, value: isPressed)
   }
 
-  private var fill: Double {
-    if isPressed { return 0.24 }
-    return isHovered ? 0.16 : 0.08
-  }
+  private var fill: Color { isPressed ? .paletteTrack : isHovered ? .paletteSelectedFill : .paletteFill }
 }
 
 struct SettingsAgentTitle: View {
@@ -326,7 +323,7 @@ struct GlassSegments<Value: Hashable>: View {
     .padding(Self.inset)
     .coordinateSpace(.named(Self.space))
     .background(alignment: .leading) { thumb }
-    .background(Color.primary.opacity(0.08), in: Capsule())
+    .background(Color.paletteFill, in: Capsule())
     .textSelection(.disabled)
     .highPriorityGesture(press)
     .pointerStyle(.link)

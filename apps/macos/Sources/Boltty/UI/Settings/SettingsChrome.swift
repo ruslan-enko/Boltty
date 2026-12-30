@@ -2,13 +2,22 @@ import AppKit
 import SwiftUI
 
 enum SettingsSurfacePalette {
-  static let background = NSColor.themed(light: OKLCH(0.985, 0, 0).color, dark: OKLCH(0.235, 0.008, 75).color)
+  static let background = NSColor.themed(light: OKLCH(0.985, 0, 0).color, dark: OKLCH(0.235, 0, 0).color)
 }
 
 extension View {
   func bolttyInterfaceTypography() -> some View {
     font(BolttyInterfaceTypography.body)
   }
+}
+
+extension Color {
+  static let paletteFaintFill = Color(nsColor: PaletteInk.faintFill)
+  static let paletteFill = Color(nsColor: PaletteInk.fill)
+  static let paletteSelectedFill = Color(nsColor: PaletteInk.selectedFill)
+  static let paletteTrack = Color(nsColor: PaletteInk.track)
+  static let paletteFailure = Color(nsColor: BolttyBrand.failure)
+  static let paletteWaiting = Color(nsColor: BolttyBrand.waiting)
 }
 
 enum SettingsMotion {
@@ -64,7 +73,6 @@ private struct BolttyWordButtonFace<Content: View>: View {
   var primary: Bool
   var isPressed: Bool
   @Environment(\.isEnabled) private var isEnabled
-  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.controlSize) private var controlSize
   @Environment(\.settingsWordButtonsInRows) private var inRows
   @State private var hovered = false
@@ -92,20 +100,12 @@ private struct BolttyWordButtonFace<Content: View>: View {
     MotionPreferences.reduceMotion ? nil : SettingsMotion.press
   }
 
-  private var dark: Bool { colorScheme == .dark }
-
-  private var ink: Color {
-    if primary { return dark ? .black : .white }
-    return dark ? .white : .black
-  }
+  private var ink: Color { Color(nsColor: primary ? PaletteInk.onAction : PaletteInk.solid) }
 
   private var fill: Color {
-    let hot = hovered || isPressed
-    if primary {
-      return dark ? Color.white.opacity(hot ? 0.85 : 1) : Color(white: hot ? 0.24 : 0.11)
-    }
-    let alpha = PaletteInk.contrasted(hot ? (dark ? 0.2 : 0.12) : (dark ? 0.13 : 0.075))
-    return (dark ? Color.white : Color.black).opacity(alpha)
+    let isLit = hovered || isPressed
+    if primary { return Color(nsColor: isLit ? PaletteInk.actionHover : PaletteInk.action) }
+    return isLit ? .paletteSelectedFill : .paletteFill
   }
 }
 
@@ -169,7 +169,7 @@ struct SettingsFilterField: View {
           BolttyIconView(icon: .xmark, size: 10)
             .foregroundStyle(.secondary)
             .frame(width: 18, height: 18)
-            .background(Circle().fill(Color.primary.opacity(0.08)))
+            .background(Circle().fill(Color.paletteFill))
         }
         .buttonStyle(.plain)
         .pointerStyle(.link)
@@ -179,7 +179,7 @@ struct SettingsFilterField: View {
     }
     .padding(.horizontal, 10)
     .frame(height: 30)
-    .background(Color.primary.opacity(0.06), in: Capsule())
+    .background(Color.paletteFill, in: Capsule())
     .animation(SettingsMotion.quick, value: text.isEmpty)
     .accessibilityIdentifier("boltty.settings.filter")
   }

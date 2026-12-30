@@ -470,7 +470,8 @@ final class BolttyAISettingsModel: ObservableObject {
 
   func modelSize(_ id: LocalVoiceModel.ID) -> String {
     let bytes = LocalVoiceCatalog.all.first { $0.id == id }?.size ?? 0
-    return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    let megabyte: Int64 = 1_000_000
+    return ByteCountFormatter.string(fromByteCount: (bytes + megabyte / 2) / megabyte * megabyte, countStyle: .file)
   }
 
   func download(_ id: LocalVoiceModel.ID) {

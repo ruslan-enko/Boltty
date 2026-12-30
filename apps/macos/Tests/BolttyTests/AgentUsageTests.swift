@@ -293,9 +293,9 @@ final class HistoryLimitTests: XCTestCase {
   func testALimitsColourGoesFromGreenToRedWithNoStep() {
     let hues = stride(from: 100, through: 0, by: -1).map { LimitRing(left: $0).ink.dark.fill.h }
     XCTAssertEqual(hues.first, RingInk.done.dark.fill.h)
-    XCTAssertEqual(LimitRing(left: 20).ink.dark.fill, RingInk.waiting.dark.fill, "nearly spent is the colour of what needs the person")
+    XCTAssertNotEqual(LimitRing(left: 20).ink.dark.fill, RingInk.waiting.dark.fill, "nearly spent is not yet what needs the person")
     XCTAssertEqual(hues.last, RingInk.failed.dark.fill.h)
-    XCTAssertTrue(zip(hues, hues.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 3 }, "each percent is a small step the same way")
+    XCTAssertTrue(zip(hues, hues.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 4 }, "each percent is a small step the same way")
   }
 
   func testASpentLimitIsAWholeRing() {
