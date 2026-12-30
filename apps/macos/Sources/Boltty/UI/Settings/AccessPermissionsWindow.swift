@@ -21,7 +21,7 @@ final class AccessPermissionsModel: ObservableObject {
   var allAllowed: Bool { kinds.allSatisfy { statuses[$0] == .allowed } }
 
   func refresh() async {
-    for kind in kinds {
+    for kind in kinds where kind != asking {
       let status = await probe.status(kind)
       if statuses[kind] != status { statuses[kind] = status }
     }

@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       .contains { $0.processIdentifier != me && !$0.isTerminated }
   }
 
-  static var isHostingUnitTests: Bool {
+  nonisolated static var isHostingUnitTests: Bool {
     ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
   }
 
