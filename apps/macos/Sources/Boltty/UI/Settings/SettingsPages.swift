@@ -25,6 +25,7 @@ struct GeneralSettingsPage: View {
           }
         }
         .accessibilityIdentifier("boltty.settings.language")
+        .settingsSpot(.language)
       } header: {
         SettingsSectionHeader(String(localized: "Language"))
       } footer: {
@@ -44,6 +45,7 @@ struct GeneralSettingsPage: View {
           set: { model.bolttyAIHotkeyEnabled = $0 }
         ))
         .accessibilityIdentifier("boltty.settings.hotkeyEnabled")
+        .settingsSpot(.launchKey)
 
         LabeledContent("Shortcut") {
           HotkeyRecorderField(
@@ -68,6 +70,7 @@ struct GeneralSettingsPage: View {
           set: { model.loginItem.setEnabled($0) }
         ))
         .accessibilityIdentifier("boltty.settings.openAtLogin")
+        .settingsSpot(.login)
       } header: {
         SettingsSectionHeader(String(localized: "Startup"))
       } footer: {
@@ -85,6 +88,7 @@ struct GeneralSettingsPage: View {
           Text(NotchSampleView.hasNotch ? "Show agents by the notch" : "Show agents at the top of the screen")
         }
         .accessibilityIdentifier("boltty.settings.showsNotchIsland")
+        .settingsSpot(.notch)
       } header: {
         SettingsSectionHeader(String(localized: "While Agents Work"))
       }
@@ -104,6 +108,7 @@ struct GeneralSettingsPage: View {
           Text("Use what's open in Finder")
         }
         .accessibilityIdentifier("boltty.settings.attachesFinderSelection")
+        .settingsSpot(.finder)
 
         Toggle(isOn: Binding(
           get: { model.playsSounds },
@@ -112,6 +117,7 @@ struct GeneralSettingsPage: View {
           Text("Play sounds")
         }
         .accessibilityIdentifier("boltty.settings.playsSounds")
+        .settingsSpot(.sounds)
       } header: {
         SettingsSectionHeader(String(localized: "Behaviour"))
       }
@@ -125,6 +131,7 @@ struct GeneralSettingsPage: View {
           set: { model.checksForUpdates = $0 }
         ))
         .accessibilityIdentifier("boltty.settings.checkForUpdates")
+        .settingsSpot(.updates)
       } header: {
         SettingsSectionHeader(String(localized: "Updates"))
       } footer: {
@@ -200,6 +207,7 @@ struct PrivacySettingsPage: View {
         } label: {
           Text("Chats")
         }
+        .settingsSpot(.chats)
 
         Picker(selection: Binding(
           get: { model.keepsChatsDays },
@@ -213,6 +221,7 @@ struct PrivacySettingsPage: View {
           Text("A chat untouched for longer goes to the Trash; what was pasted into it is deleted.")
         }
         .accessibilityIdentifier("boltty.settings.keepChats")
+        .settingsSpot(.keepChats)
 
         LabeledContent {
           Button("Review…") { model.onReviewAccess?() }
@@ -221,6 +230,7 @@ struct PrivacySettingsPage: View {
         } label: {
           Text("Permissions")
         }
+        .settingsSpot(.access)
       }
     }
     .settingsGroupedPage()
@@ -308,7 +318,7 @@ struct AgentsSettingsPage: View {
         Section {
           NewChatsPicker(model: model)
         } header: {
-          SettingsSectionHeader(String(localized: "New Chats"))
+          SettingsSectionHeader(String(localized: "New Chats")).settingsSpot(.newChats)
         } footer: {
           VStack(alignment: .leading, spacing: 8) {
             SettingsNote(NewChatsPicker.note(model))
@@ -531,7 +541,7 @@ private struct AgentSettingsDetail: View {
       Section {
         MascotChoiceRows(model: model, agent: row.agent)
       } header: {
-        SettingsSectionHeader(String(localized: "Face"))
+        SettingsSectionHeader(String(localized: "Face")).settingsSpot(.face)
       } footer: {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
           Spacer(minLength: 0)
@@ -604,6 +614,7 @@ private struct AgentSettingsDetail: View {
           Text("\(row.agent.shortDisplayName) didn't list its models. Scan for Agents asks again.")
         }
         .accessibilityIdentifier("boltty.settings.model.\(row.agent.rawValue).unlisted")
+        .settingsSpot(.model)
       }
     } else {
       Picker(
@@ -625,6 +636,7 @@ private struct AgentSettingsDetail: View {
       }
       .pickerStyle(.menu)
       .accessibilityIdentifier("boltty.settings.model.\(row.agent.rawValue)")
+      .settingsSpot(.model)
 
       if !row.effortOptions.isEmpty {
         Picker(
@@ -641,6 +653,7 @@ private struct AgentSettingsDetail: View {
         }
         .pickerStyle(.menu)
         .accessibilityIdentifier("boltty.settings.effort.\(row.agent.rawValue)")
+        .settingsSpot(.effort)
       }
     }
   }
@@ -659,6 +672,7 @@ private struct AgentSettingsDetail: View {
     }
     .pickerStyle(.menu)
     .accessibilityIdentifier("boltty.settings.permissions.\(row.agent.rawValue)")
+    .settingsSpot(.permissions)
   }
 }
 
@@ -722,7 +736,7 @@ private struct AgentAccountsSection: View {
         }
       }
     } header: {
-      SettingsSectionHeader(String(localized: "Account"))
+      SettingsSectionHeader(String(localized: "Account")).settingsSpot(.account)
     } footer: {
       if case let .failed(why)? = model.accountInstall?.state { SettingsNote(why) }
     }
@@ -793,7 +807,7 @@ private struct AgentLimitsSection: View {
         }
       } header: {
         HStack(spacing: 6) {
-          SettingsSectionHeader(String(localized: "Limits"))
+          SettingsSectionHeader(String(localized: "Limits")).settingsSpot(.limits)
           if limits.pressing?.severity == .exhausted {
             UsageChip(text: String(localized: "Limit used up"))
           }
@@ -806,7 +820,7 @@ private struct AgentLimitsSection: View {
         Text(UsageGlanceText.waiting(isReading: isReading))
           .foregroundStyle(.secondary)
       } header: {
-        SettingsSectionHeader(String(localized: "Limits"))
+        SettingsSectionHeader(String(localized: "Limits")).settingsSpot(.limits)
       }
     case .signedOut, .noPlanLimit:
       EmptyView()
@@ -1087,6 +1101,7 @@ struct VoiceSettingsPage: View {
         }
         .pickerStyle(.menu)
         .accessibilityIdentifier("boltty.settings.dictationLocale")
+        .settingsSpot(.dictationLanguage)
         .disabled(model.dictationLanguages.isEmpty)
 
         Picker(
@@ -1107,12 +1122,13 @@ struct VoiceSettingsPage: View {
         }
         .pickerStyle(.menu)
         .accessibilityIdentifier("boltty.settings.dictationSecondLocale")
+        .settingsSpot(.secondLanguage)
         .disabled(model.dictationLanguages.isEmpty)
 
         download
       }
     } header: {
-      SettingsSectionHeader(String(localized: "Dictation"))
+      SettingsSectionHeader(String(localized: "Dictation")).settingsSpot(.dictation)
     }
   }
 
@@ -1122,6 +1138,7 @@ struct VoiceSettingsPage: View {
       Section {
         if model.supertonicState == .ready {
           VoicePicker(model: model)
+            .settingsSpot(.voice)
 
           Picker("Read answers", selection: $model.readAnswers) {
             Text("Never").tag(AnswerReading.off)
@@ -1130,6 +1147,7 @@ struct VoiceSettingsPage: View {
           }
           .pickerStyle(.menu)
           .accessibilityIdentifier("boltty.settings.readAnswers")
+          .settingsSpot(.readAnswers)
         } else {
           LabeledContent {
             LocalModelProgress(model: model, id: .supertonic3, chosen: true)
@@ -1139,7 +1157,7 @@ struct VoiceSettingsPage: View {
           }
         }
       } header: {
-        SettingsSectionHeader(String(localized: "Reading aloud"))
+        SettingsSectionHeader(String(localized: "Reading aloud")).settingsSpot(.readingAloud)
       }
     }
   }
@@ -1174,6 +1192,7 @@ struct ShortcutsSettingsPage: View {
   @State private var hoveredID: String?
   @State private var filter = ""
   @State private var place: ShortcutPlace = .panel
+  @Environment(\.settingsLanding) private var landing
 
   private var query: String { filter.trimmingCharacters(in: .whitespaces) }
 
@@ -1181,12 +1200,12 @@ struct ShortcutsSettingsPage: View {
     let searching = !query.isEmpty
     let sections = model.shortcutSections.compactMap { section -> KeyboardShortcutSection? in
       guard searching || place == .app else { return nil }
-      let shown = section.shortcuts.filter { matches(section.title, $0.title, model.shortcutBinding(for: $0.id).displayName) }
+      let shown = section.shortcuts.filter { SettingsSearch.matches(query, model.words(for: $0, in: section)) }
       return shown.isEmpty ? nil : KeyboardShortcutSection(title: section.title, shortcuts: shown)
     }
     let builtIn = model.builtInKeySections.compactMap { section -> BuiltInKeySection? in
       guard searching || section.place == place else { return nil }
-      let shown = section.keys.filter { matches(section.title, $0.title, $0.keys, $0.detail ?? "") }
+      let shown = section.keys.filter { SettingsSearch.matches(query, model.words(for: $0, in: section)) }
       return shown.isEmpty ? nil : BuiltInKeySection(title: section.title, place: section.place, keys: shown)
     }
     VStack(spacing: 0) {
@@ -1211,6 +1230,11 @@ struct ShortcutsSettingsPage: View {
       } else {
         form(sections, builtIn, showsReset: !searching && place == .app)
       }
+    }
+    .onChange(of: landing, initial: true) {
+      guard let landing else { return }
+      filter = landing.filter
+      if let landed = landing.place { place = landed }
     }
   }
 
@@ -1244,11 +1268,6 @@ struct ShortcutsSettingsPage: View {
     .settingsGroupedPage()
   }
 
-  private func matches(_ fields: String...) -> Bool {
-    guard !query.isEmpty else { return true }
-    return fields.contains { $0.localizedCaseInsensitiveContains(query) }
-  }
-
   private var footer: some View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
       Spacer(minLength: 0)
@@ -1275,6 +1294,7 @@ struct ShortcutsSettingsPage: View {
     .accessibilityElement(children: .combine)
     .accessibilityValue(key.keys)
     .accessibilityIdentifier("boltty.settings.builtInKey.\(key.id)")
+    .settingsSpot(SettingsSpot.key(key.id))
   }
 
   private func row(_ shortcut: KeyboardShortcut) -> some View {
@@ -1302,6 +1322,7 @@ struct ShortcutsSettingsPage: View {
       )
       .accessibilityIdentifier("boltty.settings.shortcut.\(shortcut.id)")
     }
+    .settingsSpot(SettingsSpot.shortcut(shortcut.id))
     .onHover { hoveredID = $0 ? shortcut.id : (hoveredID == shortcut.id ? nil : hoveredID) }
   }
 }

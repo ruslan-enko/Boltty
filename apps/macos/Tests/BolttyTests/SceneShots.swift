@@ -853,6 +853,43 @@ struct Scene {
       stage.scrollShown(to: 640)
       try await Task.sleep(for: .seconds(4.4))
     },
+    Scene(name: "settings-search", summary: "Settings' search: what a word finds, each setting under its page") { stage in
+      let navigation = SettingsNavigation(defaults: stage.defaults, landingTime: .seconds(30))
+      let model = await SceneLimits.settings(in: stage)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(model: model, navigation: navigation)),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      navigation.search = "per"
+      try await Task.sleep(for: .seconds(0.6))
+    },
+    Scene(name: "settings-search-landed", summary: "a setting chosen in Settings' search: its page scrolled to it, its row lit") { stage in
+      let navigation = SettingsNavigation(defaults: stage.defaults, landingTime: .seconds(30))
+      let model = await SceneLimits.settings(in: stage)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(model: model, navigation: navigation)),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      navigation.search = "sounds"
+      try await Task.sleep(for: .seconds(0.6))
+      navigation.land(on: SettingsLocation(.general), spot: SettingsSpot.sounds.rawValue)
+      try await Task.sleep(for: .seconds(0.7))
+    },
+    Scene(name: "settings-search-shortcut", summary: "a shortcut chosen in Settings' search: the place it is in, scrolled to it") { stage in
+      let navigation = SettingsNavigation(defaults: stage.defaults, landingTime: .seconds(30))
+      let model = await SceneLimits.settings(in: stage)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(model: model, navigation: navigation)),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      navigation.search = "message"
+      try await Task.sleep(for: .seconds(0.6))
+      let entry = model.searchEntries.last { $0.place == .chat }
+      navigation.land(on: SettingsLocation(.shortcuts), spot: entry?.spot, place: .chat)
+      try await Task.sleep(for: .seconds(0.7))
+    },
+    Scene(name: "settings-search-none", summary: "Settings' search with nothing found") { stage in
+      let navigation = SettingsNavigation(defaults: stage.defaults, landingTime: .seconds(30))
+      let model = await SceneLimits.settings(in: stage)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(model: model, navigation: navigation)),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      navigation.search = "zzzz"
+      try await Task.sleep(for: .seconds(0.6))
+    },
     Scene(name: "settings-limits", summary: "an agent's page in Settings: its plan's windows and how much of each is left") { stage in
       let model = await SceneLimits.settings(in: stage)
       stage.show(NSHostingView(rootView: BolttyAISettingsView(

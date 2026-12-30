@@ -4,17 +4,13 @@ import SwiftUI
 struct BolttyAISettingsView: View {
   @ObservedObject var model: BolttyAISettingsModel
   @ObservedObject var navigation: SettingsNavigation
-  @FocusState private var sidebarHasFocus: Bool
-  @FocusState private var searchHasFocus: Bool
-  @State private var search = ""
-
-  private var shownPages: [SettingsPage] { SettingsPage.allCases.filter { $0.matches(search) } }
 
   var body: some View {
     NavigationSplitView(columnVisibility: .constant(.all)) {
       sidebar
     } detail: {
       page
+        .environment(\.settingsLanding, navigation.landing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipped()
         .background(Color(nsColor: SettingsSurfacePalette.background).ignoresSafeArea())
@@ -31,78 +27,9 @@ struct BolttyAISettingsView: View {
   }
 
   private var sidebar: some View {
-    ScrollView {
-      VStack(spacing: 2) {
-        searchField
-          .padding(.bottom, 8)
-        ForEach(shownPages) { page in
-          SettingsSidebarRow(page: page, isSelected: navigation.current == page) {
-            select(page)
-          }
-        }
-      }
-      .padding(.horizontal, 10)
-    }
-    .scrollIndicators(.never)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    .background(Color(nsColor: SettingsSurfacePalette.background).ignoresSafeArea())
-    .focusable()
-    .focused($sidebarHasFocus)
-    .focusEffectDisabled()
-    .onAppear { sidebarHasFocus = true }
-    .onMoveCommand { direction in
-      let pages = shownPages
-      guard let index = pages.firstIndex(of: navigation.current) else { return }
-      switch direction {
-      case .up where index > pages.startIndex:
-        select(pages[pages.index(before: index)])
-      case .down where pages.index(after: index) < pages.endIndex:
-        select(pages[pages.index(after: index)])
-      default:
-        break
-      }
-    }
-    .toolbar(removing: .sidebarToggle)
-    .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
-  }
-
-  private var searchField: some View {
-    HStack(spacing: 6) {
-      BolttyIconView(icon: .magnifier, size: 13)
-        .foregroundStyle(.secondary)
-      TextField(String(localized: "settings.search", defaultValue: "Search", comment: "Settings' sidebar search field"), text: $search)
-        .textFieldStyle(.plain)
-        .focused($searchHasFocus)
-        .onSubmit {
-          if let first = shownPages.first { select(first) }
-        }
-        .onKeyPress(.escape) {
-          guard !search.isEmpty else { return .ignored }
-          search = ""
-          return .handled
-        }
-      if !search.isEmpty {
-        Button {
-          search = ""
-        } label: {
-          BolttyIconView(icon: .xmark, size: 11)
-            .foregroundStyle(.secondary)
-        }
-        .buttonStyle(.plain)
-        .pointerStyle(.link)
-        .help(String(localized: "Clear the filter"))
-      }
-    }
-    .padding(.horizontal, 9)
-    .frame(height: 28)
-    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-    .onChange(of: search) {
-      if let first = shownPages.first, !shownPages.contains(navigation.current) { select(first) }
-    }
-  }
-
-  private func select(_ page: SettingsPage) {
-    if page != navigation.current { navigation.open(page) }
+    SettingsSidebar(model: model, navigation: navigation)
+      .toolbar(removing: .sidebarToggle)
+      .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
   }
 
   @ViewBuilder
@@ -156,44 +83,7 @@ extension View {
     formStyle(.grouped)
       .scrollContentBackground(.hidden)
       .environment(\.settingsWordButtonsInRows, true)
-  }
-}
-
-private struct SettingsSidebarRow: View {
-  let page: SettingsPage
-  let isSelected: Bool
-  let action: () -> Void
-  @State private var isHovered = false
-
-  private static let icon: CGFloat = 18
-  private static let height: CGFloat = 32
-  private static let inset: CGFloat = 8
-  private static let corner: CGFloat = 10
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 8) {
-        BolttyIconView(icon: page.icon, size: Self.icon)
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-        Text(page.title)
-          .foregroundStyle(.primary)
-        Spacer(minLength: 0)
-      }
-      .padding(.horizontal, Self.inset)
-      .frame(height: Self.height)
-      .background(
-        Color.primary.opacity(isSelected ? 0.08 : (isHovered ? 0.04 : 0)),
-        in: RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
-      )
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .pointerStyle(.link)
-    .onHover { isHovered = $0 }
-    .animation(SettingsMotion.quick, value: isHovered)
-    .accessibilityAddTraits(isSelected ? .isSelected : [])
-    .accessibilityIdentifier("boltty.settings.page.\(page.rawValue)")
+      .settingsLandingScroll()
   }
 }
 

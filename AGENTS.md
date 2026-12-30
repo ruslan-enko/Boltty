@@ -115,7 +115,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | First run | `UI/FirstRunShowController.swift`, `UI/Settings/SetupWindow.swift` |
 | Permissions window | `Services/AccessPermissions.swift`, `UI/Settings/AccessPermissionsWindow.swift` |
 | Who takes a new chat | `Models/AgentRouting.swift` (`AgentRouting`, `AgentHandOver`), `Chat/NewChatRouting.swift` (the order, who is spent, who takes the next; the panel, Settings, Ask Boltty and automations all ask it), `ChatOutbox` (`AgentHandOver.decide`) |
-| Settings | `UI/Settings/`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort and mode as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
+| Settings | `UI/Settings/`; its sidebar and search `UI/Settings/SettingsSidebar.swift`, `Models/SettingsSearch.swift`, what can be found `UI/Settings/SettingsSpots.swift`; what a setting changes, shown live: `UI/Settings/SettingsStage.swift`; an agent's model, effort and mode as one `AgentPreferences` (`AppSettings.preferences(for:)`, stored under the old per-key maps) |
 | Ask Boltty | `AskBolttyController.swift`, `Chat/AskBoltty/` (the session; its steps and the answer read off the transcript in `AskBolttySteps.swift`), `UI/AskBolttyMarks.swift` (the pointer, drawings and step hints on the screen), `UI/AskBolttyDrawingLayer.swift`; the region, from the drag to its one ending (`end(_:)`), with its chat, its frozen screen (`Services/ScreenGrab.swift`), the draft it put aside and the question on its way, is `Chat/AskBoltty/RegionSession.swift`, which hands questions over through one seam, `RegionAsking` |
 | Group chats | who is in one, its parts and tasks: `Models/GroupChat.swift`; who is named with `@` and for what: `Models/GroupMentions.swift`; which part runs when, a pure value: `Models/GroupRun.swift`; the agents' words, the `<task>` tags, what the chat shows of them: `Models/GroupProtocol.swift`; carried out by `Chat/GroupChats.swift`; a part as a step of the chat: `Models/GroupWork.swift`; the messages of all its chats as one stream `Models/GroupTalk.swift`; what the open chat and the list say of its members `Models/GroupRoom.swift`; the members under the title `UI/GroupCrowdView.swift`; a group in the list `UI/GroupListViews.swift` |
 | One agent checking another's work | the request, the verdict and what the chat is told: `Models/WorkCheck.swift`; starting one, sending its findings back: `Chat/ChatWorkspaceCoordinator+Checks.swift`; its card: `UI/PaletteWorkCheckView.swift` |
@@ -1870,8 +1870,14 @@ Codex's own is still never offered (*Adapter facts*).
   page. Every segmented choice is `GlassSegments` (one glass thumb on a grey
   track); a yellow one was drawn beside it on Usage and was retired. The sidebar
   takes the focus as it appears, so the arrows walk the pages and no control opens
-  wearing a ring. A search field heads it, filtering the pages by their titles and
-  words of their own (`SettingsPage.searchTerms`, translated); Return opens the first. Bare faces with the chosen one on a soft grey
+  wearing a ring. A search field heads it (⌘F) and **finds settings, not pages**
+  (`Models/SettingsSearch.swift`): each stands under its page, or under its agent's face, a
+  shortcut by its name (four, then "2 More…", which fills that page's own filter). Every word asked must begin a
+  word of the setting's name, its other words (`SettingsSpot`, translated, and the English ones in any language), its page or its agent, in any
+  order; one slip is forgiven only when nothing matches. Only what stands on a page now is found
+  (`searchEntries`). Typing changes no page; ↑ ↓ walk what was found, Return or a press opens the page scrolled to the row, lit for 1.8 s
+  (`SettingsNavigation.land`, `.settingsSpot`). A new setting gets a `SettingsSpot` in the same change. Pages alone
+  were found before, by a list of words each, and each letter typed changed the page. Bare faces with the chosen one on a soft grey
   tile were tried and removed: every choice of a thing seen is a tile. The selected page is
   `boltty.settings.page` (`-boltty.settings.page agents` opens a page). The window
   opens at 760 × 560 (`BolttySettings` keeps its frame; the older

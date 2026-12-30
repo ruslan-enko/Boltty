@@ -18,9 +18,9 @@ struct AppearancePicker: View {
 
   var body: some View {
     Group {
-      theme.padding(.vertical, 4)
-      backdrop.padding(.vertical, 4)
-      appIcon.padding(.vertical, 4)
+      theme.padding(.vertical, 4).settingsSpot(.theme)
+      backdrop.padding(.vertical, 4).settingsSpot(.backdrop)
+      appIcon.padding(.vertical, 4).settingsSpot(.appIcon)
     }
   }
 

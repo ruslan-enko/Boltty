@@ -22,41 +22,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
   }
 
-  var searchTerms: String {
-    switch self {
-    case .general: String(
-      localized: "settings.terms.general",
-      defaultValue: "launch key, hotkey, language, appearance, theme, light, dark, backdrop, app icon, notch, Finder, sounds, updates, login",
-      comment: "Words Settings' search finds the General page by")
-    case .agents: String(
-      localized: "settings.terms.agents",
-      defaultValue: "new chats, model, effort, permissions, limits, usage, face, install, sign in",
-      comment: "Words Settings' search finds the Agents page by")
-    case .voice: String(
-      localized: "settings.terms.voice",
-      defaultValue: "dictation, microphone, language, Parakeet, Supertonic, read aloud, speech",
-      comment: "Words Settings' search finds the Voice page by")
-    case .automations: String(
-      localized: "settings.terms.automations",
-      defaultValue: "repeat, schedule, every day, every hour, run",
-      comment: "Words Settings' search finds the To-Dos page by")
-    case .shortcuts: String(
-      localized: "settings.terms.shortcuts",
-      defaultValue: "keys, keyboard, chord, hotkey, menu",
-      comment: "Words Settings' search finds the Shortcuts page by")
-    case .privacy: String(
-      localized: "settings.terms.privacy",
-      defaultValue: "keep chats, history, delete, trash, permissions, screen recording, microphone",
-      comment: "Words Settings' search finds the Privacy page by")
-    }
-  }
-
-  func matches(_ query: String) -> Bool {
-    let needle = query.trimmingCharacters(in: .whitespaces)
-    guard !needle.isEmpty else { return true }
-    return (title + " " + searchTerms).localizedStandardContains(needle)
-  }
-
   var icon: BolttyIcon {
     switch self {
     case .general: .settings
@@ -69,7 +34,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   }
 }
 
-struct SettingsLocation: Equatable {
+struct SettingsLocation: Hashable {
   var page: SettingsPage
   var agent: AgentId?
 
@@ -86,11 +51,16 @@ final class SettingsNavigation: ObservableObject {
 
   @Published private(set) var history: [SettingsLocation]
   @Published private(set) var position = 0
+  @Published private(set) var landing: SettingsLanding?
+  @Published var search = ""
 
   private let defaults: UserDefaults
+  private let landingTime: Duration
+  private var landings = 0
 
-  init(defaults: UserDefaults = .standard) {
+  init(defaults: UserDefaults = .standard, landingTime: Duration = .seconds(1.8)) {
     self.defaults = defaults
+    self.landingTime = landingTime
     let stored = defaults.string(forKey: Self.lastPageKey).flatMap(SettingsPage.init(rawValue:))
     let page = stored ?? .general
     history = [SettingsLocation(page)]
@@ -119,7 +89,19 @@ final class SettingsNavigation: ObservableObject {
     open(SettingsLocation(.agents, agent: agent))
   }
 
+  func land(on location: SettingsLocation, spot: String? = nil, place: ShortcutPlace? = nil, filter: String = "") {
+    open(location)
+    landings += 1
+    let landing = SettingsLanding(serial: landings, spot: spot, place: place, filter: filter)
+    self.landing = landing
+    Task { [weak self, landingTime] in
+      try? await Task.sleep(for: landingTime)
+      if self?.landing == landing { self?.landing = nil }
+    }
+  }
+
   private func open(_ location: SettingsLocation) {
+    landing = nil
     guard location != self.location else { return }
     history = Array(history.prefix(position + 1)) + [location]
     position = history.count - 1
@@ -128,12 +110,14 @@ final class SettingsNavigation: ObservableObject {
 
   func goBack() {
     guard canGoBack else { return }
+    landing = nil
     position -= 1
     remember()
   }
 
   func goForward() {
     guard canGoForward else { return }
+    landing = nil
     position += 1
     remember()
   }
