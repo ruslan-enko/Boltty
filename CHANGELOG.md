@@ -51,6 +51,7 @@ What changed from release to release. The newest is at the top.
 - A TypeScript file an agent changed is among its changes; it stood there as a video.
 - A file OpenCode writes shows how many lines it added at once; it said +0 −0 until the chat was read again.
 - Quitting in Boltty's first seconds no longer hangs when OpenCode is on.
+- Boltty no longer hangs while macOS waits for your answer about Finder.
 
 ## 0.29.1
 

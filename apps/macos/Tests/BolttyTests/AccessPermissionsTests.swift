@@ -1,4 +1,5 @@
 import AppKit
+import os
 import XCTest
 @testable import Boltty
 
@@ -32,6 +33,48 @@ final class AccessPermissionsTests: XCTestCase {
 
     XCTAssertEqual(model.statuses, system.statuses.merging([.notifications: .notAsked]) { $1 })
     XCTAssertFalse(model.allAllowed)
+  }
+
+  func testFinderIsAskedAboutAwayFromTheMainThread() async {
+    let service = FinderSelectionService()
+    let inATest = await service.authorization()
+    XCTAssertEqual(inATest, .denied, "a test never asks the person's own Finder")
+
+    let onMain = OSAllocatedUnfairLock(initialState: [Bool]())
+    service.readAuthorization = { onMain.withLock { $0.append(Thread.isMainThread) }; return .denied }
+    let folder = await service.frontFolder()
+    let files = await service.selection()
+    XCTAssertNil(folder)
+    XCTAssertEqual(files, [])
+    XCTAssertEqual(onMain.withLock { $0 }, [false, false])
+  }
+
+  func testAnOpenQuestionAboutFinderIsNotWaitedFor() async {
+    let service = FinderSelectionService()
+    let answered = DispatchSemaphore(value: 0)
+    defer { answered.signal() }
+    service.readAuthorization = { answered.wait(); return .authorized }
+    let folder = await service.frontFolder()
+    XCTAssertNil(folder)
+  }
+
+  func testWhatMacOSIsAskingAboutIsNotReadMeanwhile() async {
+    var read: [AccessKind] = []
+    var answer: CheckedContinuation<Void, Never>?
+    let model = AccessPermissionsModel(probe: AccessProbe(
+      status: { read.append($0); return .notAsked },
+      request: { _ in
+        await withCheckedContinuation { answer = $0 }
+        return .allowed
+      },
+      openPane: { _ in }))
+    model.act(on: .finder)
+    for _ in 0..<1000 where answer == nil { await Task.yield() }
+
+    await model.refresh()
+
+    XCTAssertEqual(read, [.dictation, .screen, .notifications])
+    answer?.resume()
   }
 
   func testAllowAsksMacOSAndTheRowFollowsTheAnswer() async throws {

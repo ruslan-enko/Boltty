@@ -20,12 +20,19 @@ final class FinderSelectionService {
 
   var readSelection: (@Sendable () async -> [URL])?
   var readFrontFolder: (@Sendable () async -> String?)?
-  var authorizationProvider: (() -> Authorization)?
+  var readAuthorization: @Sendable () -> Authorization = {
+    AppDelegate.isHostingUnitTests ? .denied : FinderSelectionService.authorizationNow()
+  }
 
-  func authorization() -> Authorization {
-    if let authorizationProvider { return authorizationProvider() }
+  /// `nil` while macOS's own question is open: the read waits for the person's answer, so never on the main thread.
+  func authorization() async -> Authorization? {
+    let read = readAuthorization
+    return await Deadline.answer(within: Self.answerDeadline) { read() }
+  }
+
+  nonisolated private static func authorizationNow() -> Authorization {
     var address = AEAddressDesc()
-    let bundleID = Self.finderBundleID
+    let bundleID = finderBundleID
     let created: OSStatus = bundleID.withCString { pointer in
       OSStatus(AECreateDesc(
         AEKeyword(typeApplicationBundleID),
@@ -52,12 +59,12 @@ final class FinderSelectionService {
 
   func selection() async -> [URL] {
     if let readSelection { return await readSelection() }
-    guard let deadline = deadline() else { return [] }
+    guard let deadline = await deadline() else { return [] }
     return await Deadline.answer(within: deadline) { Self.runSelectionScript(within: deadline) } ?? []
   }
 
   func place(of spot: FinderSpot) async -> FinderPlace? {
-    guard let deadline = deadline() else { return nil }
+    guard let deadline = await deadline() else { return nil }
     return await Deadline.answer(within: deadline) {
       Self.parsePlace(Self.run(Self.placeScript, within: deadline), for: spot)
     }
@@ -65,17 +72,17 @@ final class FinderSelectionService {
 
   func frontFolder() async -> String? {
     if let readFrontFolder { return await readFrontFolder() }
-    guard let deadline = deadline() else { return nil }
+    guard let deadline = await deadline() else { return nil }
     return await Deadline.answer(within: deadline) {
       Self.run(Self.frontFolderScript, within: deadline).first.map { URL(fileURLWithPath: $0).path }
     }
   }
 
-  private func deadline() -> TimeInterval? {
-    switch authorization() {
+  private func deadline() async -> TimeInterval? {
+    switch await authorization() {
     case .authorized: Self.answerDeadline
     case .notDetermined: Self.consentDeadline
-    case .denied: nil
+    case .denied, nil: nil
     }
   }
 

@@ -735,7 +735,9 @@ The loop that must keep working:
   the end of the turn).
 - Opened over Finder with an empty first screen, the panel attaches the files
   selected there (`FinderSelectionService`, Finder Automation). Settings ›
-  General › Finder switches it (`boltty.finderSelection.enabled`, on).
+  General › Finder switches it (`boltty.finderSelection.enabled`, on). Whether Boltty may ask Finder is read off the
+  main thread and given 1.5 s (`authorization`): while macOS's own question is open the read waits for the person, and on
+  the main thread it held all of Boltty, 30 s at a time where nobody answered.
 - Refreshing rows never orders the window forward or steals first responder.
 - Hiding gives the Mac back to the app before it, unless another has come
   forward meanwhile (a link's browser, Finder), which stays (`handBack`).
@@ -2662,7 +2664,7 @@ Codex's own is still never offered (*Adapter facts*).
 8. Test defaults are `isolatedDefaults(…)`, never `UserDefaults(suiteName:)`.
 9. A failing XCTest looks like a hang; `sample` the test host.
 10. The unit-test host launches nothing of the product
-    (`AppDelegate.isHostingUnitTests`) and runs as `.accessory`. Live tests shut
+    (`AppDelegate.isHostingUnitTests`), asks Finder nothing and runs as `.accessory`. Live tests shut
     down any CLI they start. Its windows go to a Space nobody sees (`HiddenSpace`,
     the test bundle's `BolttyTestHost`): AppKit keeps their frames, order and
     visibility, and the person's screen stays theirs. A run with any `BOLTTY_`

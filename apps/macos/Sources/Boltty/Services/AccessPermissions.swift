@@ -83,9 +83,9 @@ enum LiveAccess {
       @unknown default: return .refused
       }
     case .finder:
-      switch FinderSelectionService().authorization() {
+      switch await FinderSelectionService().authorization() {
       case .authorized: return .allowed
-      case .notDetermined: return .notAsked
+      case .notDetermined, nil: return .notAsked
       case .denied: return .refused
       }
     }
