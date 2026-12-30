@@ -72,8 +72,8 @@ final class PaletteNoticeView: NSView {
     super.init(frame: frameRect)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    layer?.paint(SignalInk.ground)
-    label.textColor = SignalInk.words
+    layer?.paint(AgentPaletteMetrics.helpSurface)
+    label.textColor = PaletteInk.solid
     label.font = appFont(size: AgentPaletteMetrics.promptNoteFontSize, weight: .medium)
     label.isSelectable = false
     label.lineBreakMode = .byWordWrapping

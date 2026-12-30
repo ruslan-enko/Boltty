@@ -369,7 +369,7 @@ final class PromptTextView: NSTextView {
     }
     for (ground, frame) in zip(host.subviews, grounds) {
       ground.frame = frame
-      ground.layer?.paint(host === mentionsHost ? PaletteInk.fill : PaletteInk.tertiaryFill)
+      ground.layer?.paint(host === mentionsHost ? PaletteInk.fill : PaletteInk.faintFill)
       ground.layer?.applyPaletteCorner(radius: corner)
     }
   }

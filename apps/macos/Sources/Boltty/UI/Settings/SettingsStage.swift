@@ -220,7 +220,7 @@ final class BackdropSwatchView: NSView {
     bubble.frame = CGRect(
       x: shell.maxX - 5 - side.width, y: shell.maxY - 5 - side.height, width: side.width, height: side.height)
     bubble.layer?.cornerRadius = side.height / 2
-    bubble.layer?.paint(.themed(light: NSColor.black.withAlphaComponent(0.3), dark: .white))
+    bubble.layer?.paint(PaletteInk.track)
   }
 }
 

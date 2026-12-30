@@ -338,7 +338,7 @@ final class ChatListView: NSView {
     }
     for (id, header) in headers { header.isChosen = picker.selectedFolder == id }
     for (id, card) in nowCards { card.isChosen = picker.selectedID == id && !picker.isFirstChoice }
-    for row in groupRows.values { row.isChosen = isLit(row.item) }
+    for row in groupRows.values { row.isChosen = picker.selectedID == row.item.id }
     for (id, view) in automationViews { view.setChosen(picker.selectedStop == .automation(id), animated: animated) }
     for (id, row) in suggestionRows { row.setChosen(picker.selectedStop == .suggestion(id), animated: animated) }
   }
@@ -683,7 +683,7 @@ final class ChatListView: NSView {
       let row = groupRows[item.id] ?? HistoryGroupRowView(item: item)
       groupRows[item.id] = row
       if row.item != item { row.apply(item) }
-      row.isChosen = isLit(item)
+      row.isChosen = picker.selectedID == item.id
       row.onOpen = { [weak self] in self?.open(item.id) }
       row.onHover = { [weak self] in self?.hoverMoved(to: .chat(item.id)) }
       row.onContextMenu = { [weak self, weak row] event in
@@ -717,10 +717,6 @@ final class ChatListView: NSView {
     case .editor:
       return editor ?? NSView()
     }
-  }
-
-  private func isLit(_ group: BolttyAISessionItem) -> Bool {
-    picker.selectedID == group.id && !(group.isOnCard && picker.isFirstChoice)
   }
 
   private func beside(_ item: BolttyAISessionItem, style: BolttyAISessionRowView.Style) -> BolttyAISessionRowView.Beside {
@@ -1072,7 +1068,7 @@ private enum ChatListLine {
     case .nowCard(let item, _, let height):
       ResultsListView.Line(id: "card.\(item.id.uuidString)", height: height)
     case .group(let item):
-      ResultsListView.Line(id: "group.\(item.id.uuidString)", height: HistoryGroupRowView.height(of: item))
+      ResultsListView.Line(id: "group.\(item.id.uuidString)", height: HistoryListMetrics.groupRowHeight)
     case .automation(let row, _):
       ResultsListView.Line(id: "automation.\(row.id.uuidString)", height: HistoryListMetrics.ringRowHeight)
     case .editor(let height):

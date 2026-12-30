@@ -2880,7 +2880,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     latestPill.isHidden = true
 
     routingLabel.font = appFont(size: AgentPaletteMetrics.promptNoteFontSize, weight: .medium)
-    routingLabel.textColor = SignalInk.words
+    routingLabel.textColor = PaletteInk.solid
     routingLabel.lineBreakMode = .byTruncatingTail
     routingLabel.translatesAutoresizingMaskIntoConstraints = false
     routingButton.button.target = self
@@ -2898,7 +2898,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     routingRow.edgeInsets = NSEdgeInsets(
       top: inset, left: AgentPaletteMetrics.noticeHorizontalPadding, bottom: inset, right: inset)
     routingRow.wantsLayer = true
-    routingRow.layer?.paint(SignalInk.ground)
+    routingRow.layer?.paint(AgentPaletteMetrics.helpSurface)
     routingRow.layer?.applyPaletteCorner(radius: AgentPaletteMetrics.noticeCornerRadius)
     routingRow.heightAnchor.constraint(equalToConstant: AgentPaletteMetrics.noticeHeight).isActive = true
     routingRow.isHidden = true
