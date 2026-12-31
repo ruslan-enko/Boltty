@@ -177,11 +177,9 @@ enum AgentPaletteMetrics {
   static let minimalChatDiscGap: CGFloat = 6
   static let headerFaceSize: CGFloat = 36
   static let headerFaceGap: CGFloat = 8
-  static let headerFaceOverlap: CGFloat = 12
   static let headerMenuHeight: CGFloat = 30
   static let headerMenuPadding: CGFloat = 11
   static let headerMenuChevronSide: CGFloat = iconSide(12)
-  static let headerMenuChevronGap: CGFloat = 2
   static let minimalChatDiscDiameter: CGFloat = 28
   static let minimalChatDiscGlyphPointSize: CGFloat = 12
   static let regionSeedSide: CGFloat = 12
@@ -749,12 +747,6 @@ enum AgentPaletteMetrics {
   static var questionJumpLead: CGFloat { 12 }
   static var backgroundStopGrace: TimeInterval { 3 }
   static let backgroundWorkRowGap: CGFloat = 8
-  static var workingEyesBox: CGSize { CGSize(width: 22, height: 18) }
-  static var workingEyeSize: CGSize { CGSize(width: 3, height: 6) }
-  static var workingEyeSpacing: CGFloat { 4 }
-  static var workingEyesOrbit: CGFloat { 2.5 }
-  static var workingEyesSphere: CGFloat { 5 }
-  static var workingEyesLoop: TimeInterval { 3 }
 
   static let deckGlyph: CGFloat = 16
   static let deckBodyIndent: CGFloat = 26
@@ -826,8 +818,6 @@ enum AgentPaletteMetrics {
   static let resultsShadowBleed: CGFloat = 32
 
   static var promptNoteFontSize: CGFloat { typeMeta }
-
-  static let previewFooterTextColor = PaletteInk.secondary
 
   static let failureDetailsLines = 3
   static var failureCardAccent: NSColor { BolttyBrand.failure }
@@ -930,7 +920,6 @@ enum AgentPaletteMetrics {
   static let wordButtonHairline: CGFloat = 0.5
   static let latestComposerSpacing: CGFloat = fromMock(6)
   static var glassButtonFontSize: CGFloat { typeMeta }
-  static let directoryChipTextColor = PaletteInk.primary
 
   static func folderChipHeight(chat: Bool) -> CGFloat { chat ? 26 : 28 }
   static func folderChipPadding(chat: Bool) -> CGFloat { chat ? 6 : 7 }

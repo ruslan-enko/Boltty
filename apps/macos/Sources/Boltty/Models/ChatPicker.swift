@@ -51,7 +51,6 @@ struct ChatPicker {
 
   var selectedIndex: Int? { selectedID.flatMap { id in rows.firstIndex { $0.id == id } } }
   var selected: BolttyAISessionItem? { selectedIndex.map { rows[$0] } }
-  var isBrowsing: Bool { query == nil }
 
   func snippet(for item: BolttyAISessionItem) -> String? {
     guard let query, !item.title.localizedCaseInsensitiveContains(query.trimmingCharacters(in: .whitespacesAndNewlines))

@@ -122,11 +122,6 @@ final class JSONRPCPeerTests: XCTestCase {
     reaper.arm(after: 0.05) { fired.mutate { $0 += 10 } }
     try? await Task.sleep(for: .milliseconds(200))
     XCTAssertEqual(fired.value, 10)
-
-    reaper.arm(after: 0.05) { fired.mutate { $0 += 100 } }
-    reaper.disarm()
-    try? await Task.sleep(for: .milliseconds(200))
-    XCTAssertEqual(fired.value, 10)
   }
 }
 

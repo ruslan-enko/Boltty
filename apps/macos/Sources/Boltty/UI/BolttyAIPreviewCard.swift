@@ -124,7 +124,6 @@ final class BolttyAIPreviewCard: NSView {
   private lazy var renamingWidth = headerTitle.widthAnchor.constraint(
     equalTo: widthAnchor,
     constant: -2 * (AgentPaletteMetrics.previewCloseInset + AgentPaletteMetrics.previewCloseDiameter))
-  var onRename: ((UUID, String) -> Void)?
   var chatMenu: ((UUID) -> NSMenu?)?
   private let headerMenuButton = HeaderMenuButton()
   var onRenameEnded: (() -> Void)?

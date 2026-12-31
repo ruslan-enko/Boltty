@@ -224,8 +224,6 @@ enum OpenCodeDTO {
       var description: String?
       var options: [Option]?
       var custom: Bool?
-      var minItems: Int?
-      var maxItems: Int?
       var placeholder: String?
       var url: String?
     }
@@ -299,7 +297,6 @@ enum OpenCodeDTO {
     var data: JSONValue?
 
     struct Durable: Decodable {
-      var aggregateID: String?
       var seq: Int?
       var version: Int?
     }

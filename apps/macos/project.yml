@@ -30,9 +30,6 @@ targets:
         buildPhase: resources
       - path: Resources/InfoPlist.xcstrings
         buildPhase: resources
-      - path: Resources/AgentIcons
-        type: folder
-        buildPhase: resources
       - path: Resources/Icons
         type: folder
         buildPhase: resources

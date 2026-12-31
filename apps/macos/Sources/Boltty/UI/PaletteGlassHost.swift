@@ -832,8 +832,6 @@ final class PaletteGlassHost: NSView {
     layer.shadowPath = renderedCorner.path(in: bounds)
   }
 
-  static let shadowInk = NSColor.themed(light: NSColor.black.withAlphaComponent(0.55), dark: .black)
-
   static let floatingShadowInk = NSColor.themed(
     light: NSColor.black.withAlphaComponent(0.08), dark: NSColor.black.withAlphaComponent(0.22))
   static let floatingShadowRadius: CGFloat = 1.5

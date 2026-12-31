@@ -42,13 +42,11 @@ enum BolttyIcon: String, CaseIterable {
   case checkCircle = "check-circle"
   case warning
   case bellBadge = "bell-badge"
-  case bellSlash = "bell-slash"
   case brain
   case doc
   case link
   case terminal
   case keyboard
-  case speakingPerson = "speaking-person"
   case region
   case sparkles
   case agent
@@ -57,7 +55,6 @@ enum BolttyIcon: String, CaseIterable {
   case film
   case photo
   case sort
-  case pointerRays = "pointer-rays"
   case code
   case bolt
   case notch
@@ -89,8 +86,6 @@ enum BolttyIcon: String, CaseIterable {
   case solidHourglass = "solid-hourglass"
   case solidClock = "solid-clock"
   case solidStop = "solid-stop"
-
-  static func disclosure(isOpen: Bool) -> BolttyIcon { isOpen ? .chevronDown : .chevronRight }
 
   func image(size: CGFloat, description: String? = nil) -> NSImage? {
     guard

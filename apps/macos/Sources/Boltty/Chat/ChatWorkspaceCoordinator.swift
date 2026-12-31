@@ -354,9 +354,6 @@ final class ChatWorkspaceCoordinator {
     await cards.answer(permissionID: permissionID, in: id, refusingWith: words)
   }
 
-  @discardableResult
-  func abandonPanelSend(for id: UUID) -> Bool { outbox.abandon(id) }
-
   func observePreview(
     of conversationID: UUID,
     _ handler: (@Sendable () -> Void)?

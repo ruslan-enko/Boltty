@@ -438,12 +438,6 @@ final class GroupChats: ObservableObject {
     stopChat(chat)
   }
 
-  func stopPart(_ partID: String, in id: UUID) {
-    guard let group = group(id), let part = group.run?.working.first(where: { $0.id == partID }) else { return }
-    update(id) { $0.run?.stop(partID) }
-    if let chat = group.helpers[part.to] { stopChat(chat) }
-  }
-
   func resume(_ id: UUID) -> Bool {
     guard !store.isReadOnly else { return false }
     let cutOff = group(id)?.jobs.filter { $0.state == .interrupted } ?? []

@@ -788,10 +788,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   var fieldIsQuery: Bool { mode == .search }
 
-  private var resultsQuery: String { mode == .search ? field.searchQuery : "" }
-
-  private var showsHistoryChrome: Bool { mode != .search }
-
   private(set) var pendingConversationID = UUID()
 
   private var agentChoices: [AgentId] = []
@@ -823,7 +819,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var attachmentStripForTesting: PromptAttachmentStrip { attachmentStrip }
   var surfaceMotionForTesting: PaletteSurfaceMotion { surfaceMotion }
   var isVoiceListeningForTesting: Bool { isVoiceListening }
-  var isVoiceListeningNow: Bool { isVoiceListening }
   var isDictatingInChat: Bool { dictatesInChat }
   var micButtonForTesting: GlassCircleVoiceButton { micButton }
   var voiceGlowForTesting: VoiceEdgeGlowView { voiceGlow }
@@ -2258,18 +2253,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if mode == .prompt, addressedPreview == nil {
       renderPromptMark(animated: false)
     }
-    syncFoot()
-  }
-
-  func chooseAgent(_ agent: AgentId) {
-    guard agentChoices.contains(agent) else { return }
-    let chosen = agent == plannedAgent ? nil : agent
-    guard chosen != chosenAgent else { return }
-    chosenAgent = chosen
-    if mode == .prompt, addressedPreview == nil {
-      renderPromptMark(animated: true)
-    }
-    onAgentChoiceChange?()
     syncFoot()
   }
 
