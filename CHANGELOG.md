@@ -2,6 +2,10 @@
 
 What changed from release to release. The newest is at the top.
 
+## Unreleased
+
+- The film at the first launch shows the glowing faces and the new colours, and its music plays through as one piece.
+
 ## 0.30.0
 
 - New colours in both themes. A card is white glass on light and pale glass on dark, so it no longer looks beige or
