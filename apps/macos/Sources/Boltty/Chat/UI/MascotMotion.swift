@@ -44,6 +44,8 @@ struct MascotMotion {
   private var nextSquint = 0.0
   private var squintUntil = -1.0
   private(set) var lastReaction: MascotReaction?
+  /// Under a card's edge, which its head stays below whatever it does.
+  var staysLow = false
   private var effect = Action.Effect()
 
   init(random seed: MascotRandom, emotion: MascotEmotion) {
@@ -160,13 +162,14 @@ struct MascotMotion {
     }
     var stretch = SIMD2<Double>(1, 1), rise = 0.0, spin = 0.0, lean = 0.0, happy = mood.happy
     effect = action?.effect(at: t) ?? Action.Effect()
-    if action != nil {
+    if let action {
       stretch += effect.stretch
-      rise += effect.rise
+      rise += effect.rise * (staysLow ? action.lowShare : 1)
       spin += effect.spin
       lean += effect.lean
       happy = max(happy, effect.happy)
     }
+    if staysLow, stretch.y > 1 { stretch.y = (1 + stretch.y) / 2 }
 
     if mood.squints {
       if t >= nextSquint {
@@ -483,6 +486,14 @@ private struct Action {
     case .reaction(.cartwheel): return (0.14, 0.6, 0.55)
     case .reaction(.boing): return (0.2, 0.34, 0.9)
     case .reaction(.wink): return (0, 1.1, 0)
+    }
+  }
+
+  /// How much of its height is left under an edge: turned over, a face is at its tallest, so it sinks a little.
+  var lowShare: Double {
+    switch kind {
+    case .reaction(.flip), .reaction(.cartwheel): return -0.05
+    default: return 0.25
     }
   }
 

@@ -943,6 +943,14 @@ struct Scene {
       stage.scrollShown(to: 2000)
       try await Task.sleep(for: .seconds(2))
     },
+    Scene(name: "settings-face-hop", summary: "an agent's page in Settings with its face at the top of a hop, whole under the card's edge") { stage in
+      let model = await SceneLimits.settings(in: stage, agent: .grok, accounts: SceneLimits.grokAccounts)
+      stage.show(NSHostingView(rootView: BolttyAISettingsView(
+        model: model, navigation: SettingsNavigation(defaults: stage.defaults))),
+        size: SettingsWindowController.defaultContentSize, titled: true)
+      try await Task.sleep(for: .seconds(1))
+      stage.holdFace(in: .doubleHop, at: 0.35)
+    },
     Scene(name: "menu-live", summary: "the menu bar's menu: chats that ask, work and are done, the next run and the island's switch") { stage in
       stage.open(SceneTray.menu(TrayMenu(chats: SceneTray.chats, hasUpNext: true, next: Date().addingTimeInterval(22 * 60))))
       try await Task.sleep(for: .seconds(0.6))
@@ -1101,6 +1109,16 @@ final class SceneStage {
     let last = max(0, page.frame.height - scroll.contentView.bounds.height)
     scroll.contentView.scroll(to: CGPoint(x: 0, y: min(offset, last)))
     scroll.reflectScrolledClipView(scroll.contentView)
+  }
+
+  func holdFace(in reaction: MascotReaction, at time: Double) {
+    guard let content = shown?.window.contentView,
+          let face = SceneViews.all(MascotNSView.self, in: content).max(by: { $0.frame.width < $1.frame.width })
+    else { return }
+    MascotClock.shared.leave(face)
+    face.stand(as: face.emotion)
+    face.poke(reaction)
+    for _ in 0..<Int((time * 60).rounded()) { face.advance(1.0 / 60) }
   }
 
   var region: CGRect {

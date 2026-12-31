@@ -1990,7 +1990,8 @@ Codex's own is still never offered (*Adapter facts*).
   one line of what a new chat would use (or why it can't), its switch.
   A row opens the agent's own page (`SettingsLocation`, in the back/forward
   history; only the page is stored): the agent's face, large, leaning in from the lower left so the card's edge crops it, as
-  the app icon does (`LeaningFace`; it looks after the pointer), its name with the character's under it and its switch (the CLI's
+  the app icon does (`LeaningFace`; it looks after the pointer, and hops low enough to keep its head under the card's top in
+  every shape: `MascotMotion.staysLow`), its name with the character's under it and its switch (the CLI's
   version is on the name's help tag, and a state only when it is not ready),
   model, reasoning,
   permissions (the chosen mode's words when it is not the first), its
@@ -2424,7 +2425,8 @@ Codex's own is still never offered (*Adapter facts*).
   section stands an even `sectionGap` from every edge with the section's corner
   less that (`SettingsStageMetrics`; the section's 11 and the rows' insets, 10
   each way, read off the pixels on macOS 27, not by eye: a `Form` ignores
-  `listRowInsets` across). The composer's content stands 16 from
+  `listRowInsets` across, and keeps its inset over an AppKit view that fills its row
+  unless the row's top is its baseline, `fillsSettingsRow`). The composer's content stands 16 from
   its rim, measured to the ink.
 - **Motion**: `Motion.quick`, `.standard`, `emphasizedCurve`, `standardCurve`,
   `pressSpring`; springs as duration + bounce. The panel appears at once. A

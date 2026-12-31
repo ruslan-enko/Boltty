@@ -136,7 +136,11 @@ final class MascotNSView: NSView {
 
   /// Leans in from the lower left, as on the app's icon.
   var leansIn = false {
-    didSet { if leansIn != oldValue { render() } }
+    didSet {
+      guard leansIn != oldValue else { return }
+      motion.staysLow = leansIn
+      render()
+    }
   }
 
   var renderScale: CGFloat? {
