@@ -43,10 +43,17 @@ struct SettingsPreview<Content: View>: View {
   @ViewBuilder let content: () -> Content
 
   var body: some View {
-    let gap = SettingsStageMetrics.sectionGap
     SettingsStage(width: nil, height: height, corner: SettingsStageMetrics.fillingCorner, content: content)
-      .padding(.horizontal, gap - SettingsStageMetrics.rowInset)
+      .fillsSettingsRow(gap: SettingsStageMetrics.sectionGap)
+  }
+}
+
+extension View {
+  /// A row grows to hold its first baseline, and an AppKit view's is its top edge, which lies past the inset here.
+  func fillsSettingsRow(gap: CGFloat = 0) -> some View {
+    padding(.horizontal, gap - SettingsStageMetrics.rowInset)
       .padding(.vertical, gap - SettingsStageMetrics.rowVerticalInset)
+      .alignmentGuide(.firstTextBaseline) { $0[.top] }
   }
 }
 

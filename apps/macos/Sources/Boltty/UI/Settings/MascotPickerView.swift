@@ -63,7 +63,7 @@ struct LeaningFace: NSViewRepresentable {
 
     override func layout() {
       super.layout()
-      let side = (bounds.height * 1.3).rounded()
+      let side = (bounds.height * 1.2).rounded()
       face.frame = NSRect(x: (-side * 0.08).rounded(), y: (-side * 0.2).rounded(), width: side, height: side)
     }
   }

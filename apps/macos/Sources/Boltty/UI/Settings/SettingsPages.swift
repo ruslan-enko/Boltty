@@ -567,7 +567,8 @@ private struct AgentSettingsDetail: View {
     return HStack(spacing: 16) {
       LeaningFace(
         look: look, mood: row.isReady && row.enabled ? .curious : .sleeping, corner: SettingsStageMetrics.sectionCorner)
-        .frame(width: 146, height: 124)
+        .frame(width: 162, height: 134)
+        .padding(.trailing, -16)
         .opacity(row.isReady ? 1 : 0.45)
       VStack(alignment: .leading, spacing: 3) {
         Text(row.agent.displayName)
@@ -594,8 +595,7 @@ private struct AgentSettingsDetail: View {
       AgentPresence(model: model, row: row)
         .padding(.trailing, SettingsStageMetrics.rowInset)
     }
-    .padding(.horizontal, -SettingsStageMetrics.rowInset)
-    .padding(.vertical, -SettingsStageMetrics.rowVerticalInset)
+    .fillsSettingsRow()
   }
 
   @ViewBuilder
