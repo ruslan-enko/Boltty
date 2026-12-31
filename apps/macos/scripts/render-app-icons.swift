@@ -43,13 +43,14 @@ struct Colour {
 }
 
 let colours = [
-  "daybreak": Colour(l: 0.77, c: 0.18, h: 58),
+  "daybreak": Colour(l: 0.8, c: 0.115, h: 233),
   "citrus": Colour(l: 0.86, c: 0.2, h: 119),
   "candy": Colour(l: 0.77, c: 0.16, h: 350),
   "ember": Colour(l: 0.68, c: 0.21, h: 23),
   "lagoon": Colour(l: 0.71, c: 0.15, h: 256),
   "slate": Colour(l: 0.66, c: 0.19, h: 300),
   "mint": Colour(l: 0.77, c: 0.135, h: 184),
+  "watermelon": Colour(l: 0.73, c: 0.18, h: 10),
 ]
 
 func readPalettes() throws -> [String] {

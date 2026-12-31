@@ -13,10 +13,10 @@ What changed from release to release. The newest is at the top.
   with enough white under the words to read them over anything. Since 0.29.0 it looked the same as Solid.
 - The faces glow: a full colour at the top runs to a light foot, and the edge is soft. Fluffy is in the
   same light.
-- A new gradient, Mint. Grok wears it unless you chose its face yourself.
+- Two new gradients, Mint and Watermelon. Grok wears Mint unless you chose its face yourself.
 - The faces' shapes are named in your language: Daisy, Sausage, Dumpling, Bun and Onigiri. The hexagon
   is Boltty.
-- Sunrise looks like one: a morning sky, a pink band and gold at the foot.
+- Sunrise is a clear morning: a blue sky over peach light.
 - The chat list is a to-do list the agents work through: Active, Up Next and Chats, in place of Now,
   Chats and Automations.
 - + on Active and Up Next (⌘N) writes a to-do on a line at the top, and it is added the moment you choose when: Now,
