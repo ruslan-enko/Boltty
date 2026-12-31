@@ -202,7 +202,7 @@ struct MascotChoiceRows: View {
         look: MascotLook(shape: shape, palette: current.palette, finish: current.finish),
         name: shape.displayName, id: "shape.\(shape.rawValue)")
     })
-    strip(String(localized: "Gradient"), kind: "gradient", MascotPalette.catalog.map { palette in
+    strip(String(localized: "Gradient"), kind: "gradient", chosen: "gradient.\(current.palette.id)", MascotPalette.catalog.map { palette in
       MascotOption(
         look: MascotLook(shape: current.shape, palette: palette, finish: current.finish),
         name: palette.displayName, id: "gradient.\(palette.id)")
@@ -214,8 +214,8 @@ struct MascotChoiceRows: View {
     })
   }
 
-  private func strip(_ title: String, kind: String, _ options: [MascotOption]) -> some View {
-    ChoiceStrip(title: title, identifier: "boltty.settings.mascot.\(agent.rawValue).\(kind)", spacing: 8) {
+  private func strip(_ title: String, kind: String, chosen: String? = nil, _ options: [MascotOption]) -> some View {
+    ChoiceStrip(title: title, identifier: "boltty.settings.mascot.\(agent.rawValue).\(kind)", chosen: chosen, centresChosen: false, spacing: 8) {
       ForEach(options) { option in
         MascotTile(model: model, agent: agent, option: option)
       }

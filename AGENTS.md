@@ -1942,7 +1942,7 @@ Codex's own is still never offered (*Adapter facts*).
     choice stays). A gradient on the body, straight or leaning, and the group's
     translucency, which lit its foot, were tried and refused, as were the ray-marched
     faces before them.
-  - `scripts/render-app-icons.swift` draws all 42 into `Resources/AppIcons` as Icon Composer
+  - `scripts/render-app-icons.swift` draws all 48 into `Resources/AppIcons` as Icon Composer
     documents made from `AppIcon.icon`: the outlines from `MascotShaders.metal`, the
     gradients' ids from `MascotPalette.catalog`, the colours and each shape's place in the
     script. Run it again when an outline, a gradient or `AppIcon.icon` changes (2 min;
@@ -1996,7 +1996,7 @@ Codex's own is still never offered (*Adapter facts*).
   model, reasoning,
   permissions (the chosen mode's words when it is not the first), its
   limits (*Limits in Settings*), and the face's shape, gradient and finish, each a strip
-  of named tiles (`MascotChoiceRows`, `RingedChoice`); a grey square round the chosen
+  of named tiles (`MascotChoiceRows`, `RingedChoice`), at its start unless the chosen one is past its end; a grey square round the chosen
   face, unnamed, was there and was retired. Models in the Menu, a switch per model
   hiding it from a chat's model menu, was there and was removed: a list of switches to
   find a model in; `boltty.hiddenModelsByProvider` is inert on disk. Never expand every agent on
@@ -2168,9 +2168,10 @@ Codex's own is still never offered (*Adapter facts*).
   light lip stands under the eyes and the smile. The edge's normal is taken wide (`broadNormal`), or the soft
   edge breaks up in an outline's notches. Matte cloth under a studio of four softboxes was there before. A
   shadow inside the body, new shapes for the eyes and smile, and glints in them were drawn and refused.
-- Seven gradients (`MascotPalette`), written in OKLCH and mixed in Oklab: Sunrise, Citrus, Candy,
-  Paprika, Blueberry, Grape, Mint, stored as `daybreak`, `citrus`, `candy`, `ember`, `lagoon`, `slate`, `mint`. Retired
-  ids still load. Grok opens on Mint: in Citrus it was nearly the green that means done.
+- Eight gradients (`MascotPalette`), written in OKLCH and mixed in Oklab: Sunrise, Citrus, Candy,
+  Paprika, Blueberry, Grape, Mint, Watermelon, stored as `daybreak`, `citrus`, `candy`, `ember`, `lagoon`, `slate`, `mint`,
+  `watermelon`. Retired ids still load. Grok opens on Mint: in Citrus it was nearly the green that means done. Sunrise is a
+  blue sky over peach: three far hues in it, violet-blue, pink and gold, went to dust on Fluffy at a row's size.
 - **Every agent wears its own face**, chosen on its page in Settings › Agents; no two alike
   (`MascotRoster`). Stored as names in `boltty.mascotByProvider`. Where no agent
   speaks, Boltty does, in **a face of its own** (`MascotLook.boltty`: the icon's hexagon in Honey,

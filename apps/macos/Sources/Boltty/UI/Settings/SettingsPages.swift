@@ -1449,7 +1449,7 @@ private struct VoiceSwatch: View {
     "M1": ("tide", "lagoon", 200),
     "M2": ("fjord", "lime", 90),
     "M3": ("aurora", "frost", 330),
-    "M4": ("abyss", "daybreak", 160),
+    "M4": ("abyss", "slate", 160),
     "M5": ("slate", "sunset", 280),
   ]
 
@@ -1494,6 +1494,7 @@ struct ChoiceStrip<Choices: View>: View {
   let title: String?
   let identifier: String
   var chosen: String? = nil
+  var centresChosen = true
   var spacing: CGFloat = 14
   @ViewBuilder let choices: () -> Choices
 
@@ -1507,13 +1508,17 @@ struct ChoiceStrip<Choices: View>: View {
           HStack(alignment: .top, spacing: spacing) {
             choices()
           }
-          .padding(.horizontal, Self.rowInset)
           .padding(.vertical, Self.choiceInset)
         }
+        .contentMargins(.horizontal, Self.rowInset, for: .scrollContent)
         .scrollIndicators(.never)
         .onAppear {
           guard let chosen else { return }
-          reader.scrollTo(chosen, anchor: .center)
+          reader.scrollTo(chosen, anchor: centresChosen ? .center : nil)
+        }
+        .onChange(of: chosen) {
+          guard let chosen else { return }
+          withAnimation(SettingsMotion.quick) { reader.scrollTo(chosen) }
         }
       }
       .padding(.horizontal, -Self.rowInset)
