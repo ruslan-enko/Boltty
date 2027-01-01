@@ -2006,7 +2006,8 @@ final class SceneShots: XCTestCase {
   private func photograph(_ view: AgentPaletteView, area wanted: CGRect?, to path: String) throws {
     let window = try XCTUnwrap(view.window)
     view.layoutSubtreeIfNeeded()
-    let floating = view.subviews.filter { $0 is ComposerSuggestionList || $0 is MentionPreview }
+    let tag = PaletteHelpPresenter.shared.bubbleForTesting
+    let floating = view.subviews.filter { $0 is ComposerSuggestionList || $0 is MentionPreview || $0 === tag }
       .reduce(view.unifiedSurfaceFrameForTesting) { $0.union($1.frame) }
     let surface = window.convertToScreen(view.convert(floating, to: nil))
     let area = wanted ?? surface.insetBy(dx: -40, dy: -40)

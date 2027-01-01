@@ -847,8 +847,8 @@ enum AgentPaletteMetrics {
   static let selectionBarInset: CGFloat = 4
   static let selectionBarSpacing: CGFloat = 2
   static var selectionBarFontSize: CGFloat { typeSecondary }
-  static var selectionBarButtonHeight: CGFloat { 2 * (helpCornerRadius - selectionBarInset) }
-  static var selectionBarButtonCorner: CGFloat { helpCornerRadius - selectionBarInset }
+  static let selectionBarButtonHeight: CGFloat = 28
+  static var selectionBarButtonCorner: CGFloat { selectionBarButtonHeight / 2 }
   static let selectionBarGap: CGFloat = 8
 
   static let mentionWidth: CGFloat = 400
@@ -882,19 +882,23 @@ enum AgentPaletteMetrics {
   static let selectionBarAskWidth: CGFloat = 170
   static let selectionBarAskInset: CGFloat = 9
   static let actionListWidth: CGFloat = 440
-  static var helpHorizontalPadding: CGFloat { 14 }
-  static var helpVerticalPadding: CGFloat { 8 }
-  static let helpLineSpacing: CGFloat = 2
+  static var helpHorizontalPadding: CGFloat { 18 }
+  static var helpVerticalPadding: CGFloat { 11 }
+  static let helpKeysInset: CGFloat = 14
+  static let helpRowSpacing: CGFloat = 8
+  static let helpLineSpacing: CGFloat = 4
+  static let helpWordsFoot: CGFloat = 2
   static let helpTextMaxWidth: CGFloat = 280
-  static let helpKeysGap: CGFloat = 16
+  static let helpKeysGap: CGFloat = 24
   static var helpKeycapSize: CGFloat { 20 }
   static let keycapScaleReference: CGFloat = 18
-  static let helpKeycapSpacing: CGFloat = 3
+  static let helpKeycapSpacing: CGFloat = 4
   static var keycapEdge: NSColor { PaletteInk.selectedFill }
   static let keycapInk = PaletteInk.tint(dark: 0.4, light: 0.5)
   static var keycapFill: NSColor { PaletteInk.faintFill }
   static var keycapCornerRatio: CGFloat { 0.3 }
   static let helpKeyWordsGap: CGFloat = 6
+  static let keyHintsGap: CGFloat = 16
   static var keyHintsCapInset: CGFloat { 6 }
   static var keyHintsWordsInset: CGFloat { 14 }
   static let keyHintsFillInset: CGFloat = 2.5
