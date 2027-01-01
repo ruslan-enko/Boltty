@@ -227,7 +227,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       return self.region.chat?.sessionID != id && self.conversations?.repetition(of: id) != nil
     }
     panelView.onRepeatChosen = { [weak self] schedule in self?.chooseRepeat(schedule) }
-    panelView.onRepeatChip = { [weak self] source in self?.showRepeatMenu(under: source) }
+    panelView.onRepeatChip = { [weak self] in self?.showRepeatMenu() }
     panelView.repeatMenu = { [weak self] question in
       guard let self, let id = self.panelView.addressedSessionID else { return nil }
       return self.repeatItem(for: id, question: question)
@@ -1230,10 +1230,10 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
         String(localized: "actions.files", defaultValue: "Files…", comment: "Row of the composer's actions in the ⌘K list; opens a page or the file picker"), icon: .plus, section: section, keys: ComposerChord.attach.display
       ) { [weak self] in self?.chooseAttachments() })
     }
-    if offers.contains(.model), let menu = modelMenu(nestsModels: false) {
+    if offers.contains(.model), let models = modelMenu() {
       actions.append(PaletteAction(
-        String(localized: "actions.model", defaultValue: "Model…", comment: "Row of the composer's actions in the ⌘K list; opens a page or the file picker"), icon: .brain, section: section, keys: ComposerChord.model.display,
-        page: { MenuActions.actions(from: menu, section: String(localized: "Model"), icon: Self.icon(of:)) }))
+        ModelMenu.searchTitle, icon: .brain, section: section, keys: ComposerChord.model.display,
+        page: { models.parts.flatMap { MenuActions.actions(from: $0.menu, section: $0.title, icon: Self.icon(of:)) } }))
     }
     if offers.contains(.folder), let menu = workingDirectoryMenu() {
       actions.append(PaletteAction(
@@ -1385,7 +1385,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       guard isShowing, !isSubmitting else { return }
       continueIn(id, with: agent)
     case .chooseModel:
-      showModelMenu()
+      showModels()
     case let .showMenu(menu, source):
       show(menu, under: source)
     case .chooseFolder:
@@ -1605,37 +1605,37 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   }
 
   private func showModelMenu() {
-    if let id = panelView.addressedSessionID,
-       let models = conversations?.modelMenu(for: id)?.models, models.count > ModelMenu.flatLimit,
-       let flat = modelMenu(nestsModels: false) {
-      conversations?.refreshModelsIfStale()
-      panelView.showActionPalette(
-        MenuActions.actions(from: flat, section: String(localized: "Model"), icon: { _ in .brain }),
-        placeholder: String(localized: "Search models…"))
-      return
-    }
-    guard let menu = modelMenu() else { return }
+    guard let models = modelMenu() else { return }
     conversations?.refreshModelsIfStale()
+    let menu = models.menu { [weak self] in self?.showModels() }
     popUp { panelView.showModelMenu(menu) }
+  }
+
+  private func showModels() {
+    guard let models = modelMenu(), let list = models.model else { return showModelMenu() }
+    conversations?.refreshModelsIfStale()
+    guard models.searchesModels else { return popUp { panelView.showModelMenu(list.menu) } }
+    panelView.showActionPalette(
+      MenuActions.actions(from: list.menu, section: list.title, icon: { _ in .brain }),
+      placeholder: String(localized: "Search models…"))
   }
 
   private func show(_ menu: NSMenu, under source: NSView) {
     popUp { panelView.showMenu(menu, under: source) }
   }
 
-  func modelMenu(nestsModels: Bool = true) -> NSMenu? {
+  func modelMenu() -> ModelMenu? {
     guard let conversations, let id = panelView.addressedSessionID,
           let content = conversations.modelMenu(for: id)
     else { return nil }
-    return ModelMenu.make(
+    return ModelMenu(
       content,
       chooseModel: { [weak self] option in self?.conversations?.chooseModel(option, for: id) },
       chooseEffort: { [weak self] effort in self?.conversations?.chooseEffort(effort, for: id) },
       setPermissionMode: { [weak self] mode in self?.conversations?.setPermissionMode(mode, for: id) },
       continueIn: conversations.conversation(id: id)?.lastKnownState.blocksSending == false
         ? conversations.offers(id).forkAgents : [],
-      choose: { [weak self] agent in self?.continueIn(id, with: agent) },
-      nestsModels: nestsModels
+      choose: { [weak self] agent in self?.continueIn(id, with: agent) }
     )
   }
 
@@ -2119,7 +2119,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     startingAutomation = (schedule, panelView.addressedSessionID)
   }
 
-  private func showRepeatMenu(under source: NSView) {
+  private func showRepeatMenu() {
     let here = panelView.addressedSessionID
     let menu: NSMenu?
     if let starting = startingAutomation, starting.chat == here {
@@ -2133,7 +2133,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       menu = nil
     }
     guard let menu else { return }
-    panelView.showMenu(menu, under: source)
+    panelView.showRepeatMenu(menu)
   }
 
   private func repeatIfChosen(_ prompt: String, in sessionID: UUID) {

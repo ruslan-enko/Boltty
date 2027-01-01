@@ -286,7 +286,7 @@ enum TrayRow {
     }
   }
 
-  static func words(_ name: String, end: NSAttributedString?) -> NSAttributedString {
+  static func words(_ name: String, end: NSAttributedString?, width: CGFloat = width) -> NSAttributedString {
     let line = NSMutableParagraphStyle()
     line.tabStops = [NSTextTab(textAlignment: .right, location: width)]
     let last = NSMutableAttributedString(attributedString: end ?? NSAttributedString())

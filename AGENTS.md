@@ -592,7 +592,9 @@ The loop that must keep working:
   empty composer, where Return presses the card's lit answer: two white fills
   were two defaults; a stop square while
   it stops). The foot's controls rest in `footInk` (white at 72%): at the 50% the
-  transcript's Copy keeps, what is pressed was the dimmest thing in the panel. The ring is thin, from twelve o'clock
+  transcript's Copy keeps, what is pressed was the dimmest thing in the panel. Their menus open upward in a chat
+  (`showFootMenu`), as the `@` and ⌘K lists stand over the composer, and downward on the first screen, which hangs
+  from the top. The ring is thin, from twelve o'clock
   clockwise, track (white 22%, 13% of the ring's width) and fill each one
   unbroken stroke (a faint track left the fill alone as an open arc, a spinner; cut into arcs, a track of dashes, or a nearly full fill of them, read as a spinner); it shows
   what is left, as every limit in Boltty does, in a limit's colours (*A limit's colour is how much is left*). An agent
@@ -605,14 +607,16 @@ The loop that must keep working:
   `claude-opus-4-6-thinking` is "Claude Opus 4.6 Thinking"), in the
   group's inks; a long name gives way at its end, never the effort after it,
   and the padding in its pill holds. It gives way only where the composer runs out of
-  room: capped at 260, a name beside "Approve for Me" was cut in the widest chat. Its menu (`ModelMenu`) is the
-  models (under their providers when there are several), the
-  chosen model's efforts, each on a meter of as many arcs as there are efforts
-  (`EffortMeter`), and the agent's modes, Plan among them, with its CLI's words
+  room: capped at 260, a name beside "Approve for Me" was cut in the widest chat. Its menu (`ModelMenu`) is **a row
+  for each choice, with what is chosen at its end**, and the row's list opens at the side: Model (under their
+  providers when there are several), Effort, each on a meter of as many arcs as there are efforts
+  (`EffortMeter`), and Mode, the agent's modes, Plan among them, with its CLI's words
   for each and an icon (lock, pencil, bolt for the CLI's own judge, brain for Plan); the
   mode that asks nothing (`PermissionMode.asksNothing`) wears a warning in Waiting's
-  orange. Past 14 models the chip opens the ⌘K list's model page, searchable, in place of
-  submenus. A mode other than the first is a word on the chip ("Opus  High  Plan"), as
+  orange. All of them in one list were there, 25 rows with OpenCode's: half stood under the screen's foot, what was
+  chosen with them. Past 14 models (`submenuLimit`) the row is Model… and opens the ⌘K list with the models alone,
+  searchable; a failure's Choose Model goes straight to the models.
+  A mode other than the first is a word on the chip ("Opus  High  Plan"), as
   the CLIs say theirs; ⇧Tab in an open chat walks them. A choice waits for the
   next message, whatever is running. Last, **Continue In** lists the other agents
   (`forkAgents`) while no turn runs and **switches the chat itself** to the one chosen
@@ -1511,7 +1515,8 @@ the next message (`ConversationEngine.moveToFolder`, carried by
 view, `WorkingDirectoryChipView(part: .branch)`, with Boltty's `git-branch` icon,
 in a slot after the folder's; read from the repo's files without running `git`, so
 `GitRepository.localBranches` is `refs/heads` and `packed-refs`). It has no key
-of its own but is a ⇧Tab stop after the folder. Its menu is two rows
+of its own but is a ⇧Tab stop after the folder. Its help tag is "Switch Branch", with the name under it only where
+the pill cut it. Its menu is two rows
 (`BranchMenu`): **Switch Branch ›**, whose badge says who is asked ("Asks Claude
 Code": the chat's agent, on the first screen the one a new chat would go to) over
 the other local branches, and **Copy Name**. Boltty never switches a branch
@@ -1864,7 +1869,7 @@ Codex's own is still never offered (*Adapter facts*).
     elements, colours and insets. So no row has a submenu, a key equivalent, a badge or a state: the system keeps a
     column for each across the whole menu, and every other row's end then stood in from the edge.
   - A row is a system item, so the arrows, Return and VoiceOver work. macOS 27 hides a menu item's image unless
-    `preferredImageVisibility` is `.visible`. On the menu's highlight, the person's accent, the ring is white.
+    `preferredImageVisibility` is `.visible` (every other menu's row asks for it in `WorkingDirectoryMenuItem`). On the menu's highlight, the person's accent, the ring is white.
   - The plans' limits, a ring and a percent for each window, stood first in it and were removed: they are at the list's
     foot, on the island, by the composer and in Settings. A panel of its own on panel glass with the menu behind a More
     disc was there and was removed: two layers to reach Quit.
@@ -2430,7 +2435,8 @@ Codex's own is still never offered (*Adapter facts*).
   each way, read off the pixels on macOS 27, not by eye: a `Form` ignores
   `listRowInsets` across, and keeps its inset over an AppKit view that fills its row
   unless the row's top is its baseline, `fillsSettingsRow`). The composer's content stands 16 from
-  its rim, measured to the ink.
+  its rim, measured to the ink. An open chat's words and cards stand 6 further in than the composer, 18 from the
+  shell's edge (`previewContentHorizontalPadding`): on the composer's own line they read as stuck to the edge.
 - **Motion**: `Motion.quick`, `.standard`, `emphasizedCurve`, `standardCurve`,
   `pressSpring`; springs as duration + bounce. The panel appears at once. A
   keystroke is answered, not animated. New clocks read `Motion.now` so
@@ -2464,7 +2470,9 @@ Codex's own is still never offered (*Adapter facts*).
   and `--update-baseline` only takes lines out.
 - **Help tags** (a view that shows one keeps its `toolTip` from AppKit, as
   `PaletteIconButton` does, or the system's shows too) are drawn like a menu row inside the panel, above the control,
-  450 ms delay, instant when moving between controls. A cold one fades in and grows
+  450 ms delay, instant when moving between controls. **On the first screen they stand under the panel**, in line with
+  the control and with a light shadow (`helpShell`, `helpShadowInk`), under a notice where one stands: inside its 92
+  they lay on the button itself and the one beside it, and on a longer draft's words. A cold one fades in and grows
   from 0.97 (`MotionPreferences.popIn`), as the selection bar does from 0.96. They stand on a dark
   grey with a light hairline round it (`helpSurface`, neutral 800, on light neutral 50, and
   `helpEdge`; `PaletteHelpBackdrop`): solid black with no edge was too

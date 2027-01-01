@@ -79,7 +79,6 @@ enum ToDoMenu {
     for agent in agents {
       let item = WorkingDirectoryMenuItem(title: agent.shortDisplayName) { choose(agent) }
       item.image = ForkInMenu.face(of: agent)
-      if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
       item.state = chosen == agent ? .on : .off
       menu.addItem(item)
     }

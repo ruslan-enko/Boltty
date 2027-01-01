@@ -74,7 +74,6 @@ final class WorkingDirectoryChipView: PaletteIconButton {
       toolTip = chip.tooltip
       setAccessibilityLabel(chip.accessibilityLabel)
     case .branch:
-      toolTip = chip.branchLabel
       setAccessibilityLabel(String(localized: "Git branch"))
       setAccessibilityValue(chip.branchLabel)
     }
@@ -145,10 +144,17 @@ final class WorkingDirectoryChipView: PaletteIconButton {
       hoverBackground = .clear
       disabledTint = ComposerControlGroup.disabledInk
     }
+    if part == .branch { toolTip = branchHelp }
     layer?.paint(restingBackground)
     syncSize()
     applyTint()
     needsLayout = true
+  }
+
+  private var branchHelp: String? {
+    guard let branch = label else { return nil }
+    let isCut = nameLabel.attributedStringValue.size().width > AgentPaletteMetrics.folderChipMaxNameWidth
+    return isCut ? "\(BranchMenu.switchTitle)\n\(branch)" : BranchMenu.switchTitle
   }
 
   private func syncSize() {
@@ -241,10 +247,11 @@ enum PlanUsageRingReading {
     let plan = usage.flatMap { $0.windows.isEmpty ? nil : $0 }.map {
       UsagePillText.windowDetails(for: $0)
     } ?? (isReading ? UsageGlanceText.waiting(isReading: true) : String(localized: "Usage isn't available from this agent."))
-    let contextText = (chatIsOpen ? context : nil).map {
+    guard chatIsOpen else { return "\(heading)\n\(plan)" }
+    let contextText = context.map {
       let used = AgentCompaction.tokens($0.usedTokens), limit = AgentCompaction.tokens($0.limitTokens)
       return String(localized: "Chat context: \($0.leftPercent)% left\n\(used) of \(limit) tokens used")
-    } ?? (chatIsOpen ? String(localized: "Chat context: usage isn't available.") : String(localized: "Chat context: available after a chat starts."))
+    } ?? String(localized: "Chat context: usage isn't available.")
     return "\(heading)\n\(plan)\n\n\(contextText)"
   }
 }

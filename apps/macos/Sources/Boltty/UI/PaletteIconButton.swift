@@ -398,8 +398,10 @@ extension NSView {
 }
 
 @MainActor
-protocol PaletteHelpRoomProviding: AnyObject {
+protocol PaletteHelpRoomProviding: NSView {
+  /// Nil where the glass is too low for a tag: it stands under the shell.
   var helpRoom: NSRect? { get }
+  var helpShell: NSRect { get }
 }
 
 @MainActor
@@ -446,11 +448,9 @@ final class PaletteHelpPresenter {
     isPinned = pinned
     let tag = PaletteHelpTag(text: text, shortcut: shortcut, rows: rows,
                              actionTitle: actionTitle, action: action)
-    tag.frame = Self.frame(
-      of: tag.fittingSize,
-      for: host.convert(view.bounds, from: view),
-      in: Self.room(in: host, for: view),
-      flipped: host.isFlipped)
+    let place = Self.place(tag.fittingSize, for: view, in: host)
+    tag.frame = place.frame
+    if place.isUnderShell { tag.castShadow() }
     tag.isInteractive = pinned
     host.addSubview(tag, positioned: .above, relativeTo: nil)
     tag.layoutSubtreeIfNeeded()
@@ -510,18 +510,31 @@ final class PaletteHelpPresenter {
     return NSRect(x: x, y: y, width: size.width, height: size.height)
   }
 
-  static func room(in host: NSView, for view: NSView) -> NSRect {
-    var room = room(in: host)
+  private static func place(
+    _ size: NSSize, for view: NSView, in host: NSView
+  ) -> (frame: NSRect, isUnderShell: Bool) {
+    let anchor = host.convert(view.bounds, from: view), screen = room(in: host), flipped = host.isFlipped
+    guard let shell = shell(around: view) else {
+      return (frame(of: size, for: anchor, in: screen, flipped: flipped), false)
+    }
+    if let room = shell.helpRoom {
+      let glass = screen.intersection(host.convert(room, from: shell))
+      return (frame(of: size, for: anchor, in: glass.isEmpty ? screen : glass, flipped: flipped), false)
+    }
+    let edge = host.convert(shell.helpShell, from: shell), gap = AgentPaletteMetrics.noticeShellSpacing
+    let lower = edge.minY - gap - size.height, upper = edge.maxY + gap
+    let y = flipped ? (upper + size.height <= screen.maxY ? upper : lower) : (lower >= screen.minY ? lower : upper)
+    let x = min(max(anchor.midX - size.width / 2, screen.minX + tagGap), screen.maxX - size.width - tagGap)
+    return (NSRect(x: x, y: y, width: size.width, height: size.height), true)
+  }
+
+  private static func shell(around view: NSView) -> PaletteHelpRoomProviding? {
     var ancestor = view.superview
     while let current = ancestor {
-      if let provider = current as? PaletteHelpRoomProviding, let glass = provider.helpRoom {
-        let cut = room.intersection(host.convert(glass, from: current))
-        if !cut.isEmpty { room = cut }
-        break
-      }
+      if let shell = current as? PaletteHelpRoomProviding { return shell }
       ancestor = current.superview
     }
-    return room
+    return nil
   }
 
   static func room(in host: NSView) -> NSRect {
@@ -577,7 +590,8 @@ final class PaletteHelpPresenter {
 final class PaletteHelpBackdrop: NSView {
   private let surface = NSView()
 
-  static func install(in tag: NSView) {
+  @discardableResult
+  static func install(in tag: NSView) -> PaletteHelpBackdrop {
     let backdrop = PaletteHelpBackdrop()
     backdrop.translatesAutoresizingMaskIntoConstraints = false
     tag.addSubview(backdrop, positioned: .below, relativeTo: nil)
@@ -587,6 +601,14 @@ final class PaletteHelpBackdrop: NSView {
       backdrop.topAnchor.constraint(equalTo: tag.topAnchor),
       backdrop.bottomAnchor.constraint(equalTo: tag.bottomAnchor),
     ])
+    return backdrop
+  }
+
+  func castShadow() {
+    surface.layer?.paint(AgentPaletteMetrics.helpShadowInk, .shadowColor)
+    surface.layer?.shadowOpacity = 1
+    surface.layer?.shadowRadius = AgentPaletteMetrics.helpShadowRadius
+    surface.layer?.shadowOffset = AgentPaletteMetrics.helpShadowOffset
   }
 
   private init() {
@@ -608,19 +630,23 @@ final class PaletteHelpBackdrop: NSView {
     surface.frame = bounds
     let corner = min(AgentPaletteMetrics.helpCornerRadius, bounds.height / 2)
     surface.layer?.applyPaletteCorner(radius: corner)
+    surface.layer?.shadowPath = PaletteCorner(radius: corner, curve: .continuous).path(in: surface.bounds)
   }
 }
 
 private final class PaletteHelpTag: NSView {
   var isInteractive = false
   private var action: (() -> Void)?
+  private var backdrop: PaletteHelpBackdrop?
+
+  func castShadow() { backdrop?.castShadow() }
 
   init(text: String, shortcut: String?, rows: [PaletteHelpRow] = [], actionTitle: String?, action: (() -> Void)?) {
     self.action = action
     let showsKeys = shortcut?.isEmpty == false || rows.contains { !$0.shortcut.isEmpty }
     super.init(frame: .zero)
     wantsLayer = true
-    PaletteHelpBackdrop.install(in: self)
+    backdrop = PaletteHelpBackdrop.install(in: self)
 
     let lines = text.components(separatedBy: "\n")
     let maxWidth = AgentPaletteMetrics.helpTextMaxWidth

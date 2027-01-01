@@ -120,16 +120,64 @@ final class ModelSwitchingTests: XCTestCase {
   func testAnAgentThatCannotGoBackOffersNoDefaultEffort() {
     let high = AgentEffortOption(value: "high")
     func titles(effort: String?, canReset: Bool) -> [String] {
-      ModelMenu.make(
+      ModelMenu(
         BolttyAIModelMenu(
           agent: .codex, models: [], current: nil, goneName: nil, efforts: [high],
           effort: effort, canResetEffort: canReset),
         chooseModel: { _ in }, chooseEffort: { _ in }, setPermissionMode: { _ in }
-      ).items.map(\.title)
+      ).effort?.menu.items.map(\.title) ?? []
     }
     XCTAssertFalse(titles(effort: "high", canReset: false).contains("Default"))
     XCTAssertTrue(titles(effort: nil, canReset: false).contains("Default"), "it is where the chat stands")
     XCTAssertTrue(titles(effort: "high", canReset: true).contains("Default"))
+  }
+
+  func testEachRowOfTheModelMenuSaysWhatIsChosenAndOpensItsList() throws {
+    let menu = modelMenu(models: 3, effort: "high", agents: [.codex, .grok]).menu {}
+    XCTAssertEqual(menu.items.prefix(3).map { $0.accessibilityLabel() }, ["Model, Model 0", "Effort, High", "Mode, Ask"])
+    XCTAssertEqual(menu.items.count, 5)
+    XCTAssertEqual(menu.items[4].title, "Continue In")
+    XCTAssertEqual(menu.items[0].submenu?.items.map(\.title), ["Model 0", "Model 1", "Model 2"])
+    XCTAssertEqual(menu.items[1].submenu?.items.map(\.title), ["Default", "Low", "High"])
+    XCTAssertEqual(menu.items[2].submenu?.items.map(\.title), PermissionMode.ladder(for: .claude).map(\.title))
+    XCTAssertEqual(menu.items[4].submenu?.items.map(\.title), ["Codex", "Grok"])
+  }
+
+  func testMoreModelsThanAMenuHoldsAreSearchedInTheList() throws {
+    var searches = 0
+    func row(_ count: Int) throws -> NSMenuItem {
+      try XCTUnwrap(modelMenu(models: count).menu { searches += 1 }.items.first)
+    }
+    XCTAssertEqual(try row(ModelMenu.submenuLimit).submenu?.items.count, ModelMenu.submenuLimit)
+    let searched = try row(ModelMenu.submenuLimit + 1)
+    XCTAssertNil(searched.submenu)
+    _ = searched.target?.perform(searched.action)
+    XCTAssertEqual(searches, 1)
+  }
+
+  func testTheOnlyOtherAgentIsOnePressAway() throws {
+    var went: [AgentId] = []
+    let row = try XCTUnwrap(modelMenu(models: 1, agents: [.codex]) { went.append($0) }.menu {}.items.last)
+    XCTAssertEqual(row.title, "Continue in Codex")
+    XCTAssertNil(row.submenu)
+    _ = row.target?.perform(row.action)
+    XCTAssertEqual(went, [.codex])
+  }
+
+  private func modelMenu(
+    models count: Int, effort: String? = nil, agents: [AgentId] = [], choose: @escaping (AgentId) -> Void = { _ in }
+  ) -> ModelMenu {
+    let models = (0..<count).map { index in
+      AgentModelOption(
+        selection: ModelSelection(providerID: "claude", modelID: "m\(index)", displayName: "Model \(index)"),
+        isDefault: index == 0)
+    }
+    return ModelMenu(
+      BolttyAIModelMenu(
+        agent: .claude, models: models, current: models.first, goneName: nil,
+        efforts: [AgentEffortOption(value: "low"), AgentEffortOption(value: "high")], effort: effort,
+        permissionModes: PermissionMode.ladder(for: .claude), permissionMode: PermissionMode.ladder(for: .claude).first),
+      chooseModel: { _ in }, chooseEffort: { _ in }, setPermissionMode: { _ in }, continueIn: agents, choose: choose)
   }
 
   func testAModelChosenWhileTheSessionStartsStands() {

@@ -3,7 +3,11 @@ import Carbon.HIToolbox
 import CoreImage
 
 final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting, AnswerSelectionHost {
-  var helpRoom: NSRect? { convert(surface.bounds, from: surface) }
+  var helpRoom: NSRect? { isFirstScreen ? nil : convert(surface.bounds, from: surface) }
+  var helpShell: NSRect {
+    let shell = convert(surface.bounds, from: surface)
+    return notice.isHidden ? shell : shell.union(convert(notice.bounds, from: notice))
+  }
 
   var onSubmit: ((PromptDraft) -> Void)?
   var onSubmitSteering: ((PromptDraft) -> Void)?
@@ -169,7 +173,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var pendingRepeat: AutomationSchedule? {
     didSet { if pendingRepeat != oldValue { syncFoot() } }
   }
-  var onRepeatChip: ((NSView) -> Void)?
+  var onRepeatChip: (() -> Void)?
   var onModelMenu: (() -> Void)?
   var onCyclePermissionMode: (() -> Void)?
   private lazy var latestPillConstraints: [NSLayoutConstraint] = [
@@ -322,7 +326,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     repeatChipButton.setAccessibilityValue(AutomationWords.schedule(schedule))
   }
 
-  @objc private func repeatChipPressed() { onRepeatChip?(repeatChipButton) }
+  @objc private func repeatChipPressed() { onRepeatChip?() }
 
   private var foot: ComposerFoot {
     ComposerFoot(.init(
@@ -1346,20 +1350,15 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if wasHidden != directoryChip.isHidden { onContentSizeChange?() }
   }
 
-  func showWorkingDirectoryMenu(_ menu: NSMenu) {
-    let gap: CGFloat = 4
-    let below = NSPoint(
-      x: 0,
-      y: directoryChip.isFlipped ? directoryChip.bounds.maxY + gap : -gap)
-    menu.popUp(positioning: nil, at: below, in: directoryChip)
-  }
+  func showWorkingDirectoryMenu(_ menu: NSMenu) { showFootMenu(menu, from: directoryChip) }
+  func showBranchMenu(_ menu: NSMenu) { showFootMenu(menu, from: branchChip) }
+  func showModelMenu(_ menu: NSMenu) { showFootMenu(menu, from: modelChipButton) }
+  func showRepeatMenu(_ menu: NSMenu) { showFootMenu(menu, from: repeatChipButton) }
 
-  func showBranchMenu(_ menu: NSMenu) {
-    let gap: CGFloat = 4
-    let below = NSPoint(
-      x: 0,
-      y: branchChip.isFlipped ? branchChip.bounds.maxY + gap : -gap)
-    menu.popUp(positioning: nil, at: below, in: branchChip)
+  private func showFootMenu(_ menu: NSMenu, from chip: NSView) {
+    guard composerGlyphsAreChat else { return showMenu(menu, under: chip) }
+    let height = menu.size.height
+    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: chip.isFlipped ? -height : chip.bounds.maxY + height), in: chip)
   }
 
   private var composerIsUp: Bool { surfaceState.composerIsUp }
@@ -1439,14 +1438,6 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   func showMenu(_ menu: NSMenu, under source: NSView) {
     let gap: CGFloat = 4
     menu.popUp(positioning: nil, at: NSPoint(x: 0, y: source.isFlipped ? source.bounds.maxY + gap : -gap), in: source)
-  }
-
-  func showModelMenu(_ menu: NSMenu) {
-    let gap: CGFloat = 4
-    let below = NSPoint(
-      x: 0,
-      y: modelChipButton.isFlipped ? modelChipButton.bounds.maxY + gap : -gap)
-    menu.popUp(positioning: nil, at: below, in: modelChipButton)
   }
 
   var modelChipButtonForTesting: ModelChipButton { modelChipButton }
