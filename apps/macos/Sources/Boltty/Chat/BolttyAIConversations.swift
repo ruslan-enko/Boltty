@@ -461,11 +461,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     guard let menu = modelMenu(for: conversation.id),
           !menu.models.isEmpty || conversation.model != nil || !menu.permissionModes.isEmpty
     else { return nil }
-    let name = menu.goneName ?? menu.current?.selection.displayName
-      ?? conversation.model?.displayName ?? String(localized: "Default")
-    let effort = conversation.reasoningEffort.map { level in
-      menu.efforts.first { $0.value == level }?.label ?? AgentEffortOption.title(for: level)
-    }
+    let name = menu.modelName ?? conversation.model?.displayName ?? String(localized: "Default")
     var help = menu.goneName == nil
       ? String(localized: "Model")
       : String(localized: "\(menu.agent.shortDisplayName) no longer offers this model. Choose another.")
@@ -473,7 +469,7 @@ extension ChatWorkspaceCoordinator: BolttyAIConversations {
     if let mode { help += "\n" + mode.summary }
     return BolttyAIModelChip(
       name: name,
-      effort: effort,
+      effort: menu.effortName,
       mode: mode?.title,
       isGone: menu.goneName != nil,
       help: help

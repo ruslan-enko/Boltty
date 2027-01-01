@@ -636,6 +636,11 @@ struct Scene {
         for: stage.view.modelChipButtonForTesting, text: "Model", shortcut: "⇧⌘M", rows: [])
       try await Task.sleep(for: .seconds(1.2))
     },
+    Scene(name: "prompt-help-tag", summary: "the folder's help tag on the first screen, under the panel") { stage in
+      let folder = stage.view.workingDirectoryChipForTesting
+      PaletteHelpPresenter.shared.schedule(for: folder, text: folder.toolTip ?? "", shortcut: "⌘O")
+      try await Task.sleep(for: .seconds(1.2))
+    },
     Scene(name: "chat-repeat", summary: "a chat that repeats: the Repeat chip after the model chip") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
       stage.view.pendingRepeat = .daily(hour: 9, minute: 0, weekdays: AutomationSchedule.weekdays)

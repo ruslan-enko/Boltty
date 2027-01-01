@@ -106,6 +106,7 @@ final class WorkingDirectoryMenuItem: NSMenuItem {
     self.handler = handler
     super.init(title: title, action: #selector(fire), keyEquivalent: "")
     target = self
+    if #available(macOS 27, *) { preferredImageVisibility = .visible }
   }
 
   @available(*, unavailable)

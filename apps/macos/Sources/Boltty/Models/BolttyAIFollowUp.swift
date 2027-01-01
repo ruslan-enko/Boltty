@@ -72,6 +72,11 @@ struct BolttyAIModelMenu: Equatable, Sendable {
   var canResetEffort = true
   var permissionModes: [PermissionMode] = []
   var permissionMode: PermissionMode? = nil
+
+  var modelName: String? { goneName ?? current?.selection.displayName }
+  var effortName: String? {
+    effort.map { level in efforts.first { $0.value == level }?.label ?? AgentEffortOption.title(for: level) }
+  }
 }
 
 struct BolttyAISessionPreview: Equatable, Sendable {

@@ -1691,7 +1691,16 @@ final class AgentPaletteViewTests: XCTestCase {
     view.setWorkingDirectory(.forNewPrompt(path: "/Users/someone"))
     view.setContext(AgentContextUsage(usedTokens: 1, limitTokens: 2), canCompact: true)
     view.layoutSubtreeIfNeeded()
-    XCTAssertTrue(view.planRingForTesting.detailForTesting.contains("after a chat starts"))
+    XCTAssertFalse(view.planRingForTesting.detailForTesting.contains("context"), view.planRingForTesting.detailForTesting)
+  }
+
+  func testTheBranchsTagSaysWhatItsPressDoesAndNamesOnlyABranchThatIsCut() {
+    let chip = WorkingDirectoryChipView(part: .branch)
+    chip.apply(WorkingDirectoryChip(path: "/Users/someone/app", isEditable: true, branch: "main"))
+    XCTAssertEqual(chip.toolTip, "Switch Branch")
+    let long = "feature/a-branch-whose-name-is-longer-than-its-pill"
+    chip.apply(WorkingDirectoryChip(path: "/Users/someone/app", isEditable: true, branch: long))
+    XCTAssertEqual(chip.toolTip, "Switch Branch\n\(long)")
   }
 
   func testTheFolderIsAGlyphAtHomeAndNamesAnyOtherFolder() {

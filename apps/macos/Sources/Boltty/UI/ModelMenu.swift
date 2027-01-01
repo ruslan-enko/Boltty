@@ -1,88 +1,186 @@
 import AppKit
 
 @MainActor
-enum ModelMenu {
-  static let flatLimit = 14
+struct ModelMenu {
+  static let submenuLimit = 14
+  static let modelTitle = String(localized: "Model")
+  static let searchTitle = String(localized: "actions.model", defaultValue: "Model…", comment: "Row of the composer's actions in the ⌘K list; opens a page or the file picker")
+  static let continueInTitle = String(localized: "Continue In")
 
-  static func make(
+  struct Part {
+    let title: String
+    let value: String?
+    let menu: NSMenu
+
+    fileprivate init?(_ title: String, value: String? = nil, rows: [NSMenuItem]) {
+      guard !rows.isEmpty else { return nil }
+      self.title = title
+      self.value = value
+      menu = NSMenu(title: title)
+      menu.autoenablesItems = false
+      menu.items = rows
+    }
+  }
+
+  let model: Part?
+  let effort: Part?
+  let mode: Part?
+  let continueIn: Part?
+  let searchesModels: Bool
+
+  var parts: [Part] { [model, effort, mode, continueIn].compactMap { $0 } }
+
+  init(
     _ content: BolttyAIModelMenu,
     chooseModel: @escaping (AgentModelOption) -> Void,
     chooseEffort: @escaping (String?) -> Void,
     setPermissionMode: @escaping (String) -> Void,
     continueIn agents: [AgentId] = [],
-    choose continueWith: @escaping (AgentId) -> Void = { _ in },
-    nestsModels: Bool = true
-  ) -> NSMenu {
-    let menu = NSMenu(title: "Model")
+    choose continueWith: @escaping (AgentId) -> Void = { _ in }
+  ) {
+    model = Part(Self.modelTitle, value: content.modelName, rows: Self.models(content, choose: chooseModel))
+    effort = Part(
+      String(localized: "Effort"), value: content.effortName ?? String(localized: "Default"),
+      rows: Self.efforts(content, choose: chooseEffort))
+    mode = Part(
+      String(localized: "Mode"), value: content.permissionMode?.title,
+      rows: Self.modes(content, choose: setPermissionMode))
+    continueIn = Part(Self.continueInTitle, rows: Self.agents(agents, choose: continueWith))
+    searchesModels = content.models.count > Self.submenuLimit
+  }
+
+  func menu(search: @escaping () -> Void) -> NSMenu {
+    let menu = NSMenu(title: Self.modelTitle)
     menu.autoenablesItems = false
-
-    if let gone = content.goneName {
-      let item = NSMenuItem(title: gone, action: nil, keyEquivalent: "")
-      item.subtitle = String(localized: "No longer offered")
-      item.state = .on
-      item.isEnabled = false
-      menu.addItem(item)
+    let choices = [model, effort, mode].compactMap { $0 }
+    let width = choices.map { Self.width($0.title) + Self.valueGap + Self.width(Self.value(of: $0)) }.max() ?? 0
+    for part in choices {
+      let searches = searchesModels && part.menu === model?.menu
+      let row = searches
+        ? WorkingDirectoryMenuItem(title: Self.searchTitle, handler: search)
+        : NSMenuItem(title: part.title, action: nil, keyEquivalent: "")
+      if !searches { row.submenu = part.menu }
+      let name = row.title, value = Self.value(of: part)
+      row.attributedTitle = TrayRow.words(name, end: NSAttributedString(string: value), width: width)
+      row.setAccessibilityLabel([name, value].filter { !$0.isEmpty }.joined(separator: ", "))
+      menu.addItem(row)
     }
-    addModels(content, to: menu, nests: nestsModels, choose: chooseModel)
-
-    if !content.efforts.isEmpty {
-      menu.addItem(.sectionHeader(title: String(localized: "Effort")))
-      if content.canResetEffort || content.effort == nil {
-        let row = item(title: String(localized: "Default"), isOn: content.effort == nil) { chooseEffort(nil) }
-        row.image = BolttyIcon.circleDashed.image(size: iconSide)
-        menu.addItem(row)
-      }
-      for (index, effort) in content.efforts.enumerated() {
-        let row = item(title: effort.label, isOn: content.effort == effort.value) {
-          chooseEffort(effort.value)
-        }
-        row.image = EffortMeter.image(level: index + 1, of: content.efforts.count, side: iconSide)
-        menu.addItem(row)
-      }
-    }
-
-    if content.permissionModes.count > 1 {
-      menu.addItem(.sectionHeader(title: String(localized: "Mode")))
-      for mode in content.permissionModes {
-        let row = item(title: mode.title, isOn: mode == content.permissionMode) { setPermissionMode(mode.id) }
-        row.subtitle = mode.summary
-        let unguarded = mode.asksNothing
-        row.image = icon(for: mode, in: content.permissionModes).image(size: iconSide)
-        if unguarded {
-          row.image = row.image.map { tinted($0, BolttyBrand.waiting) }
-          row.attributedTitle = NSAttributedString(string: mode.title, attributes: [
-            .foregroundColor: BolttyBrand.waiting, .font: NSFont.menuFont(ofSize: 0),
-          ])
-        }
-        row.setAccessibilityIdentifier("boltty.ask.permissionMode.\(mode.id)")
-        menu.addItem(row)
-      }
-    }
-
-    addContinueIn(agents, to: menu, choose: continueWith)
+    guard let continueIn else { return menu }
+    if !menu.items.isEmpty { menu.addItem(.separator()) }
+    menu.addItem(Self.continueRow(continueIn))
     return menu
   }
 
   static func continueIn(_ agents: [AgentId], choose: @escaping (AgentId) -> Void) -> NSMenu {
     let menu = NSMenu(title: continueInTitle)
     menu.autoenablesItems = false
-    addContinueIn(agents, to: menu, choose: choose)
+    let rows = Self.agents(agents, choose: choose)
+    if !rows.isEmpty { menu.items = [.sectionHeader(title: continueInTitle)] + rows }
     return menu
   }
 
-  private static func addContinueIn(_ agents: [AgentId], to menu: NSMenu, choose: @escaping (AgentId) -> Void) {
-    guard !agents.isEmpty else { return }
-    menu.addItem(.sectionHeader(title: continueInTitle))
-    for agent in agents {
-      let row = WorkingDirectoryMenuItem(title: agent.shortDisplayName) { choose(agent) }
-      row.image = ForkInMenu.face(of: agent)
-      menu.addItem(row)
+  private static let iconSide: CGFloat = 16
+  private static let valueGap: CGFloat = 28
+  private static let widestValue: CGFloat = 240
+
+  private static func value(of part: Part) -> String {
+    TrayRow.fitted(part.value ?? "", width: widestValue)
+  }
+
+  private static func width(_ words: String) -> CGFloat {
+    ceil((words as NSString).size(withAttributes: [.font: NSFont.menuFont(ofSize: 0)]).width)
+  }
+
+  private static func continueRow(_ part: Part) -> NSMenuItem {
+    guard part.menu.items.count == 1, let only = part.menu.items.first else {
+      let row = NSMenuItem(title: part.title, action: nil, keyEquivalent: "")
+      row.submenu = part.menu
+      return row
+    }
+    part.menu.removeItem(only)
+    only.title = String(localized: "Continue in \(only.title)")
+    only.image = nil
+    return only
+  }
+
+  private static func models(
+    _ content: BolttyAIModelMenu, choose: @escaping (AgentModelOption) -> Void
+  ) -> [NSMenuItem] {
+    var rows: [NSMenuItem] = []
+    if let gone = content.goneName {
+      let row = NSMenuItem(title: gone, action: nil, keyEquivalent: "")
+      row.subtitle = String(localized: "No longer offered")
+      row.state = .on
+      row.isEnabled = false
+      rows.append(row)
+    }
+    var providers: [String] = []
+    for option in content.models where !providers.contains(option.selection.providerID) {
+      providers.append(option.selection.providerID)
+    }
+    for provider in providers {
+      if providers.count > 1 { rows.append(.sectionHeader(title: provider)) }
+      for option in content.models where option.selection.providerID == provider {
+        let row = item(option.selection.displayName, isOn: option == content.current) { choose(option) }
+        if option.isDefault { row.subtitle = String(localized: "Default") }
+        rows.append(row)
+      }
+    }
+    return rows
+  }
+
+  private static func efforts(
+    _ content: BolttyAIModelMenu, choose: @escaping (String?) -> Void
+  ) -> [NSMenuItem] {
+    guard !content.efforts.isEmpty else { return [] }
+    var rows = content.efforts.enumerated().map { index, effort in
+      item(
+        effort.label, image: EffortMeter.image(level: index + 1, of: content.efforts.count, side: iconSide),
+        isOn: content.effort == effort.value
+      ) { choose(effort.value) }
+    }
+    if content.canResetEffort || content.effort == nil {
+      rows.insert(
+        item(
+          String(localized: "Default"), image: BolttyIcon.circleDashed.image(size: iconSide),
+          isOn: content.effort == nil
+        ) { choose(nil) }, at: 0)
+    }
+    return rows
+  }
+
+  private static func modes(
+    _ content: BolttyAIModelMenu, choose: @escaping (String) -> Void
+  ) -> [NSMenuItem] {
+    let modes = content.permissionModes
+    guard modes.count > 1 else { return [] }
+    return modes.map { mode in
+      let sign = icon(for: mode, in: modes).image(size: iconSide)
+      let row = item(mode.title, image: sign, isOn: mode == content.permissionMode) { choose(mode.id) }
+      row.subtitle = mode.summary
+      if mode.asksNothing {
+        row.image = sign.map { tinted($0, BolttyBrand.waiting) }
+        row.attributedTitle = NSAttributedString(string: mode.title, attributes: [
+          .foregroundColor: BolttyBrand.waiting, .font: NSFont.menuFont(ofSize: 0),
+        ])
+      }
+      row.setAccessibilityIdentifier("boltty.ask.permissionMode.\(mode.id)")
+      return row
     }
   }
 
-  static let continueInTitle = String(localized: "Continue In")
+  private static func agents(_ agents: [AgentId], choose: @escaping (AgentId) -> Void) -> [NSMenuItem] {
+    agents.map { agent in item(agent.shortDisplayName, image: ForkInMenu.face(of: agent), isOn: false) { choose(agent) } }
+  }
 
-  private static let iconSide: CGFloat = 16
+  private static func item(
+    _ title: String, image: NSImage? = nil, isOn: Bool, handler: @escaping () -> Void
+  ) -> NSMenuItem {
+    let item = WorkingDirectoryMenuItem(title: title, handler: handler)
+    item.image = image
+    item.state = isOn ? .on : .off
+    return item
+  }
 
   private static func icon(for mode: PermissionMode, in modes: [PermissionMode]) -> BolttyIcon {
     if mode.id == PermissionMode.planID { return .brain }
@@ -101,49 +199,6 @@ enum ModelMenu {
     }
     tinted.isTemplate = false
     return tinted
-  }
-
-  private static func addModels(
-    _ content: BolttyAIModelMenu,
-    to menu: NSMenu,
-    nests allowed: Bool,
-    choose: @escaping (AgentModelOption) -> Void
-  ) {
-    var providers: [String] = []
-    for option in content.models where !providers.contains(option.selection.providerID) {
-      providers.append(option.selection.providerID)
-    }
-    func row(_ option: AgentModelOption) -> NSMenuItem {
-      let row = item(title: option.selection.displayName, isOn: option == content.current) { choose(option) }
-      if option.isDefault { row.subtitle = String(localized: "Default") }
-      return row
-    }
-    guard providers.count > 1 else {
-      content.models.forEach { menu.addItem(row($0)) }
-      return
-    }
-    let nests = allowed && content.models.count > flatLimit
-    for provider in providers {
-      let models = content.models.filter { $0.selection.providerID == provider }
-      if nests {
-        let parent = NSMenuItem(title: provider, action: nil, keyEquivalent: "")
-        parent.state = models.contains { $0 == content.current } ? .on : .off
-        let submenu = NSMenu(title: provider)
-        submenu.autoenablesItems = false
-        models.forEach { submenu.addItem(row($0)) }
-        parent.submenu = submenu
-        menu.addItem(parent)
-      } else {
-        menu.addItem(.sectionHeader(title: provider))
-        models.forEach { menu.addItem(row($0)) }
-      }
-    }
-  }
-
-  private static func item(title: String, isOn: Bool, handler: @escaping () -> Void) -> NSMenuItem {
-    let item = WorkingDirectoryMenuItem(title: title, handler: handler)
-    item.state = isOn ? .on : .off
-    return item
   }
 }
 

@@ -613,7 +613,7 @@ enum AgentPaletteMetrics {
   static let answerRuleSpacing: CGFloat = 24.5
   static let answerRuleSpacingAfter: CGFloat = 14
   static let previewContentVerticalPadding: CGFloat = fromMock(21)
-  static var previewContentHorizontalPadding: CGFloat { shellContentInset }
+  static var previewContentHorizontalPadding: CGFloat { shellContentInset + 6 }
   static let previewTopSpacing: CGFloat = 8
 
   static let previewOptionVerticalPadding: CGFloat = 12
@@ -838,6 +838,10 @@ enum AgentPaletteMetrics {
   static let helpSurface = NSColor.themed(light: ColorScale.neutral.color(50), dark: ColorScale.neutral.color(800))
   static var helpEdge: NSColor { PaletteInk.selectedFill }
   static let helpEdgeWidth: CGFloat = 1
+  static let helpShadowInk = NSColor.themed(
+    light: NSColor.black.withAlphaComponent(0.16), dark: NSColor.black.withAlphaComponent(0.4))
+  static let helpShadowRadius: CGFloat = 7
+  static let helpShadowOffset = CGSize(width: 0, height: -3)
   static var helpCornerRadius: CGFloat { helpKeycapSize / 2 + helpVerticalPadding }
 
   static let selectionBarInset: CGFloat = 4
