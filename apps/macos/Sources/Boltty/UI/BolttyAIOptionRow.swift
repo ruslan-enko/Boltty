@@ -295,7 +295,6 @@ final class BolttyAICommandWell: NSView {
   }
   var moreTitleForTesting: String? { more.isHidden ? nil : more.stringValue }
   func toggleForTesting() { toggle() }
-  var showsEverything: Bool { more.isHidden || isExpanded }
 
   var onResize: (() -> Void)?
 

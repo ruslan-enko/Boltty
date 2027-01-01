@@ -809,8 +809,7 @@ final class ConversationEngineTests: XCTestCase {
   }
 
   func testAReadOnlyChatRefusesEveryPermissionByItself() async throws {
-    let (engine, id, remote) = try await attachedConversation(client)
-    store.setReadOnly(true, for: id)
+    let (engine, id, remote) = try await attachedConversation(client, readOnly: true)
     client.emit(.interactionAsked(PendingInteraction(
       id: "per_ro", conversationID: id, remoteSessionID: remote,
       kind: .permission(PermissionPrompt(
@@ -1248,13 +1247,13 @@ final class ConversationEngineTests: XCTestCase {
   }
 
   private func attachedConversation(
-    _ client: FakeAgentClient
+    _ client: FakeAgentClient, readOnly: Bool = false
   ) async throws -> (engine: ConversationEngine, id: UUID, remote: String) {
     client.provider = .claude
     client.availability = .available(version: "test")
     let engine = ConversationEngine(store: store, registry: AgentRegistry(clients: [client]))
     let id = store.createConversation(
-      title: "chat", workingDirectory: "/tmp", providerID: AgentId.claude.rawValue
+      title: "chat", workingDirectory: "/tmp", providerID: AgentId.claude.rawValue, readOnly: readOnly
     ).id
     let remote = "ses_1"
     store.attachRemoteSession(remote, to: id, model: nil)

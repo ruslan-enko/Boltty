@@ -476,7 +476,7 @@ final class GroupChatsTests: XCTestCase {
     say("Dividing." + task("1", .codex, files: "a.py"), in: id)
     await until { self.sent(.codex).count == 1 && !self.chat.outbox.isSending(self.helper(.codex, id)) }
 
-    chat.groups.stopPart("1", in: id)
+    chat.stopMember(.codex, in: id)
     await until("the lead is told") { self.sent(.claude).count == 2 }
     XCTAssertTrue(sent(.claude, 1).contains(GroupProtocol.stoppedReport))
   }

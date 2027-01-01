@@ -362,10 +362,6 @@ final class ConversationStore: ObservableObject {
     conversation(id: id)?.lastKnownState.blocksSending == true
   }
 
-  func setReadOnly(_ readOnly: Bool, for id: UUID) {
-    update(id) { $0.readOnly = readOnly }
-  }
-
   func setProvider(_ providerID: String, for id: UUID) {
     guard let conversation = conversation(id: id), conversation.remoteSessionID == nil else {
       return

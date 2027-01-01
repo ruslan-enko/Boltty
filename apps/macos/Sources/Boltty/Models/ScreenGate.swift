@@ -69,10 +69,3 @@ struct ScreenGateDrag: Equatable, Sendable {
   }
 }
 
-struct ScreenZone: Equatable, Sendable {
-  var rect: CGRect
-
-  func allows(_ point: CGPoint, slack: CGFloat = 8) -> Bool {
-    rect.insetBy(dx: -slack, dy: -slack).contains(point)
-  }
-}

@@ -152,8 +152,4 @@ final class IdleReaper: @unchecked Sendable {
       await rest()
     }
   }
-
-  func disarm() {
-    lock.withLock { token = nil }
-  }
 }

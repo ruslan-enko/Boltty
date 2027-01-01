@@ -57,47 +57,6 @@ extension View {
   }
 }
 
-struct PromptSample: NSViewRepresentable {
-  let look: MascotLook
-
-  func makeNSView(context: Context) -> PromptSampleView {
-    PromptSampleView(look: look)
-  }
-
-  func updateNSView(_ view: PromptSampleView, context: Context) {
-    view.show(look: look)
-  }
-}
-
-final class PromptSampleView: NSView {
-  static let size = CGSize(width: 264, height: 48)
-
-  private let row = PromptSampleRow()
-  private let host: PaletteGlassHost
-
-  init(look: MascotLook) {
-    host = PaletteGlassHost(content: NSView(), cornerRadius: Self.size.height / 2, style: .bolttyAIPrompt)
-    super.init(frame: CGRect(origin: .zero, size: Self.size))
-    for view in [host, row] as [NSView] {
-      view.translatesAutoresizingMaskIntoConstraints = true
-      view.frame = bounds
-      view.autoresizingMask = [.width, .height]
-      addSubview(view)
-    }
-    row.apply(look: look)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-  func show(look: MascotLook) {
-    host.apply(surfaceStyle: .bolttyAIPrompt)
-    row.apply(look: look)
-  }
-}
-
 final class PromptSampleRow: NSView {
   private static let face: CGFloat = 26
   private static let inset: CGFloat = 14

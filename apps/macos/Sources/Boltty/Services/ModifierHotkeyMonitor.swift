@@ -300,17 +300,6 @@ final class ScreenEventTap: @unchecked Sendable {
     setIgnoresMouse?(ignores)
   }
 
-  private func noteCursor() {
-    let cursor = NSEvent.mouseLocation
-    let hole = lock.withLock { zone.insetBy(dx: -1, dy: -1) }
-    if hole.contains(cursor) {
-      restore?.cancel()
-      restore = nil
-    } else {
-      scheduleRestore()
-    }
-  }
-
   private func scheduleRestore() {
     restore?.cancel()
     let work = DispatchWorkItem { [weak self] in

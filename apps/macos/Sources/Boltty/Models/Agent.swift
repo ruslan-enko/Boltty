@@ -61,20 +61,6 @@ enum AgentId: String, CaseIterable, Codable, Sendable, Equatable {
     default: nil
     }
   }
-
-  var iconAssetName: String { rawValue }
-
-  var fallbackIcon: BolttyIcon {
-    switch self {
-    case .opencode: .agent
-    case .pi: .hexGrid
-    case .codex: .code
-    case .claude: .brain
-    case .grok: .bolt
-    case .antigravity: .arrowUpCircle
-    case .custom: .agent
-    }
-  }
 }
 
 struct InstalledAgent: Identifiable, Equatable, Sendable {

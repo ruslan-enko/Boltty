@@ -24,11 +24,6 @@ struct MascotPalette: Identifiable, Equatable, Hashable, Sendable {
 
   static let stopPositions: [CGFloat] = [0, 0.34, 0.6, 0.7, 0.84, 1]
 
-  var glowColors: [NSColor] {
-    let stops = colors
-    return [stops[0], stops[4], stops[2]]
-  }
-
   var arrivalLight: [NSColor] {
     let stops = stops.map(\.oklab)
     let hues = stops.map(\.hue)

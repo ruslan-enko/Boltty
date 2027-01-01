@@ -227,13 +227,6 @@ enum UsagePillText {
     }.joined(separator: "\n")
   }
 
-  static func resetDetail(_ window: AgentUsageWindow, now: Date = Date()) -> String? {
-    guard let reset = window.resetsAt else { return nil }
-    guard reset > now else { return String(localized: "resets \(when(reset, now: now))") }
-    let left = AgentUsageWindow.countdown(to: reset, now: now)
-    return String(localized: "resets \(when(reset, now: now)), in \(left)")
-  }
-
   static func when(_ date: Date, now: Date) -> String {
     AgentUsageWindow.resetPhrase(date, now: now)
   }
