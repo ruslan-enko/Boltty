@@ -2481,14 +2481,17 @@ Codex's own is still never offered (*Adapter facts*).
   ("Attach ⇧⌘A"), never a sentence about it; a line under it only where something
   is lost or refused. More than one action is a row each, its keys on the right
   (`PaletteHelpRow`): Send over a running turn is Queue ↵, Send Now ⌘↵ (where the
-  agent steers) and Stop ⌘.. An attachment card shows the panel's tag, not the
-  system's.
+  agent steers) and Stop ⌘.. One line is 42 high, as the notice is, with the words 18 in
+  and the keys 14; the actions stand 28 apart, as a menu's rows, and a second line 4 under
+  the first. At 8 round the keys and 2 between the rows it was refused as cramped. An
+  attachment card shows the panel's tag, not the system's.
 - **A key is drawn one way** (`PaletteKeycapView`, `Keycap` in SwiftUI, `KeyCaps`
   in Settings — one shape): a squircle whose corner is 30% of the cap's height, a
   hairline (`keycapEdge`) round a mark of white at 40% (`keycapInk`; in secondary ink the keys outshone the action they named), a Boltty icon for ⌘ ⌥ ⌃ ⇧ ↵ ⌫ ⇥ sized by its own ink to
   weigh as a letter's capitals (by the box, ⇧ stood taller than ⌥ and ↩ beside it;
   full-height icons stood larger than the O), at any size —
-  help tags, the key hints pill and the first run's keys alike. A lit cap in the filling
+  help tags, the key hints pill and the first run's keys alike. One letter is a square, as
+  an icon is, and only a word is wider: M wider than ⌘ made a chord uneven. A lit cap in the filling
   pill wears `keyHintsFilledCap` and its hairline.
 - **Copy shows a check for 1.2 s** wherever it stands (`CopyConfirmation`); a
   pill that says it in words says "Copied" for as long.

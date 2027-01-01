@@ -655,11 +655,13 @@ private final class PaletteHelpTag: NSView {
     let column = NSStackView(views: [titleRow] + moreRows)
     column.orientation = .vertical
     column.alignment = .leading
-    column.spacing = AgentPaletteMetrics.helpLineSpacing
+    column.spacing = AgentPaletteMetrics.helpRowSpacing
     column.translatesAutoresizingMaskIntoConstraints = false
     let rest = lines.dropFirst().joined(separator: "\n")
-    if !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    let hasWords = !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    if hasWords {
       let body = Self.label(rest, ink: PaletteInk.secondary, maxWidth: maxWidth)
+      column.setCustomSpacing(AgentPaletteMetrics.helpLineSpacing, after: moreRows.last ?? titleRow)
       column.addArrangedSubview(showsKeys ? Self.keepingTextInset(body) : body)
     }
     if let actionTitle, action != nil {
@@ -679,11 +681,13 @@ private final class PaletteHelpTag: NSView {
     addSubview(column)
     let horizontal = AgentPaletteMetrics.helpHorizontalPadding
     let vertical = AgentPaletteMetrics.helpVerticalPadding
+    let foot = showsKeys && hasWords && actionTitle == nil ? vertical + AgentPaletteMetrics.helpWordsFoot : vertical
     NSLayoutConstraint.activate([
       column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: horizontal),
-      column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: showsKeys ? -vertical : -horizontal),
+      column.trailingAnchor.constraint(
+        equalTo: trailingAnchor, constant: showsKeys ? -AgentPaletteMetrics.helpKeysInset : -horizontal),
       column.topAnchor.constraint(equalTo: topAnchor, constant: vertical),
-      column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -vertical),
+      column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -foot),
     ] + ([titleRow] + moreRows).map { $0.widthAnchor.constraint(equalTo: column.widthAnchor) })
     setAccessibilityRole(.group)
     setAccessibilityLabel(([text] + rows.map(\.title)).joined(separator: "\n"))
@@ -707,9 +711,8 @@ private final class PaletteHelpTag: NSView {
     return row
   }
 
-  // The keys sit concentric in the corner, nearer the edge than words do.
   private static func keepingTextInset(_ view: NSView) -> NSView {
-    let inset = AgentPaletteMetrics.helpHorizontalPadding - AgentPaletteMetrics.helpVerticalPadding
+    let inset = AgentPaletteMetrics.helpHorizontalPadding - AgentPaletteMetrics.helpKeysInset
     let wrap = NSStackView(views: [view])
     wrap.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: inset)
     return wrap
@@ -717,8 +720,11 @@ private final class PaletteHelpTag: NSView {
 
   private static func label(_ text: String, ink: NSColor, maxWidth: CGFloat) -> NSTextField {
     let label = NSTextField(wrappingLabelWithString: text)
-    label.font = appFont(size: AgentPaletteMetrics.typeMeta)
-    label.textColor = ink
+    let lines = NSMutableParagraphStyle()
+    lines.lineSpacing = AgentPaletteMetrics.helpLineSpacing
+    label.attributedStringValue = NSAttributedString(string: text, attributes: [
+      .font: appFont(size: AgentPaletteMetrics.typeMeta), .foregroundColor: ink, .paragraphStyle: lines,
+    ])
     label.preferredMaxLayoutWidth = maxWidth
     label.setContentCompressionResistancePriority(.required, for: .horizontal)
     return label
@@ -786,9 +792,11 @@ final class PaletteKeycapView: NSView {
         mark.trailingAnchor.constraint(equalTo: trailingAnchor),
         mark.topAnchor.constraint(equalTo: topAnchor),
         mark.bottomAnchor.constraint(equalTo: bottomAnchor),
-        widthAnchor.constraint(
-          greaterThanOrEqualToConstant: ceil(mark.inkWidth) + (AgentPaletteMetrics.helpKeycapInset * scale).rounded() * 2),
       ]
+      if key.count > 1 {
+        constraints.append(widthAnchor.constraint(
+          greaterThanOrEqualToConstant: ceil(mark.inkWidth) + (AgentPaletteMetrics.helpKeycapInset * scale).rounded() * 2))
+      }
     }
     NSLayoutConstraint.activate(constraints)
     setAccessibilityElement(false)
@@ -945,7 +953,7 @@ final class PaletteKeyHints: NSView {
     for stack in [row, filledRow] {
       stack.orientation = .horizontal
       stack.alignment = .centerY
-      stack.spacing = AgentPaletteMetrics.helpKeysGap
+      stack.spacing = AgentPaletteMetrics.keyHintsGap
       stack.translatesAutoresizingMaskIntoConstraints = false
     }
     leadings = [
@@ -1028,7 +1036,7 @@ final class PaletteKeyHints: NSView {
     let inset = AgentPaletteMetrics.keyHintsFillInset
     var end = bounds.width - inset
     if row.arrangedSubviews.count > 1, let first = row.arrangedSubviews.first {
-      end = convert(first.frame, from: row).maxX + AgentPaletteMetrics.helpKeysGap / 2
+      end = convert(first.frame, from: row).maxX + AgentPaletteMetrics.keyHintsGap / 2
     }
     return CGRect(x: inset, y: inset, width: max(0, end - inset), height: max(0, bounds.height - inset * 2))
   }

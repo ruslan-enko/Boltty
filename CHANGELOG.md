@@ -11,6 +11,8 @@ What changed from release to release. The newest is at the top.
 - In a chat the menus of the model, the folder and the branch open upward.
 - On the first screen a button's tag stands under the panel. It used to cover the button it was about and the one
   beside it.
+- A button's tag has more room round its words and keys, and between its actions. A key with one letter is a square,
+  as the rest are.
 - Menus show their pictures again on macOS 27: how much effort, what a mode lets through, the agents' faces, and the
   apps in Open With.
 
