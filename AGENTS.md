@@ -1830,14 +1830,16 @@ Codex's own is still never offered (*Adapter facts*).
   at the top and foot, so a 16:9 screen loses only those. Skip Intro or Escape ends it; under Reduce Motion
   it is left out; the Sounds switch mutes it. Its words are in SF Pro as the app's are, the name at its end alone in SF Pro
   Rounded. Its page is `OKLCH(0.99, 0.007, 85)`, which the window is filled with (`FirstRunFilmView`), and its
-  waves are the installer's sunrise. Its sound (`snd10.c`) is a steady beat at 82 to the minute, the pace at which the
-  agents walk in, with one bass note and one chord to a hit, and **three sounds over it, no more**: a tap where a person
-  presses, one soft note where an agent or Boltty speaks (the five agents are five notes of one tune, heard again together
-  at the end), air where the whole picture moves. Each falls on the fastest moment of its movement (0.364 into the
+  waves are the installer's sunrise. Its sound (`snd11.c`) is one piece of music from the first hit to the last, at 83 to
+  the minute, the pace at which the agents walk in: a beat, and a bass and chords that hold from one hit to the next.
+  **Nothing in it goes quiet or begins again for an action** (a beat that did was there and was refused), and **three
+  sounds stand over it, no more**: a tap where a person presses, one soft note where an agent or Boltty speaks (the five
+  agents are five notes of one tune, heard again together at the end), air where the whole picture moves. Each falls on the fastest moment of its movement (0.364 into the
   film's easing), not on its start, which is heard as early. A marimba (dull), sine tones on sixty events, a dense track
   and a voice for every action (too many, belonging to nothing) were each there and were refused. It fades into the Sunrise sky
   (`AgentBackdropView`), which stands under the setup card. The film is made in
-  `.scratch/launch-film` (`build5.py` writes the scene, `film5r.mjs` draws it, `enc7.sh` encodes it, the faces are `MascotRenderer`'s own frames, kept in `takes`), not in the app: a show drawn live by Boltty's own views
+  `.scratch/launch-film` (`build6.py` writes the scene, `film6r.mjs` draws it, `film6.sh` draws and encodes each of its
+  sizes, the faces are `MascotRenderer`'s own frames, taken by `FilmTakes6.swift`), not in the app: a show drawn live by Boltty's own views
   (1 900 lines) was there and was removed. Then the setup card (agents, faces, keys, voice,
   permissions) on the panel's glass, with **Boltty's own face** over its words, one live face through every step: it hops as the
   step changes, worries while there is no agent, and is glad once all is allowed. With no agent on the Mac the first
