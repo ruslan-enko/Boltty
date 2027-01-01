@@ -2,7 +2,7 @@
 
 What changed from release to release. The newest is at the top.
 
-## Unreleased
+## 0.31.0
 
 - The film at the first launch shows the glowing faces and the new colours, and its music plays through as one piece.
 - A chat's words and cards stand a little further from the panel's edges.
