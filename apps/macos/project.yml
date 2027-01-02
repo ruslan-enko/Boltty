@@ -33,6 +33,9 @@ targets:
       - path: Resources/Icons
         type: folder
         buildPhase: resources
+      - path: Resources/ModelIcons
+        type: folder
+        buildPhase: resources
       - path: Resources/AppIcons
         type: folder
         buildPhase: resources

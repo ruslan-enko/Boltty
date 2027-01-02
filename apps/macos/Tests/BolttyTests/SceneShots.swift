@@ -641,6 +641,16 @@ struct Scene {
       PaletteHelpPresenter.shared.schedule(for: folder, text: folder.toolTip ?? "", shortcut: "⌘O")
       try await Task.sleep(for: .seconds(1.2))
     },
+    Scene(name: "model-list", summary: "the model menu's list: the chosen provider's models, then the other providers") { stage in
+      stage.open(try XCTUnwrap(SceneModels.menu().model?.menu))
+    },
+    Scene(name: "model-search", summary: "⌘K › Model…: every provider's models, searched by name") { stage in
+      stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
+      stage.view.showActionPalette(
+        SceneModels.menu().searchable.flatMap {
+          MenuActions.actions(from: $0.menu, section: $0.title, wearsImages: true, icon: { _ in .brain })
+        }, placeholder: ModelMenu.searchTitle)
+    },
     Scene(name: "chat-repeat", summary: "a chat that repeats: the Repeat chip after the model chip") { stage in
       stage.open(stage.chat(state: .finished, reply: SceneText.answer, done: true))
       stage.view.pendingRepeat = .daily(hour: 9, minute: 0, weekdays: AutomationSchedule.weekdays)
@@ -681,6 +691,12 @@ struct Scene {
       stage.open(stage.chat(state: .failed, reply: nil, done: false),
                  notice: "claude: API Error: 529 {\"type\":\"overloaded_error\"}",
                  retry: SceneText.request)
+    },
+    Scene(name: "ask-point", summary: "⌘ held: what the pointer is on stands out, its name and the face beside it") { stage in
+      try await stage.point(at: CGPoint(x: 420, y: 203))
+    },
+    Scene(name: "ask-point-wider", summary: "⌘ held and scrolled up once: the whole table round the row") { stage in
+      try await stage.point(at: CGPoint(x: 420, y: 203), wider: 1)
     },
     Scene(name: "ask-region", summary: "a region drawn: its small chat beside it, listening") { stage in
       _ = try await stage.askAbout()
@@ -1071,6 +1087,7 @@ final class SceneStage {
   }
 
   func close() {
+    desk?.removeFromSuperview()
     openMenu?.cancelTracking()
     openMenu = nil
     shown?.window.orderOut(nil)
@@ -1129,6 +1146,30 @@ final class SceneStage {
   var region: CGRect {
     let screen = NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
     return CGRect(x: screen.midX - 40, y: screen.midY - 60, width: 360, height: 220)
+  }
+
+  private var desk: NSView?
+
+  func point(at place: CGPoint, wider: Int = 0) async throws {
+    let ground = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0 !== view.window && $0.frame == NSScreen.main?.frame })
+    let content = try XCTUnwrap(ground.contentView)
+    let desk = SceneTable(frame: CGRect(x: content.bounds.midX - 450, y: content.bounds.midY - 300, width: 900, height: 480))
+    content.addSubview(desk)
+    self.desk = desk
+    content.layoutSubtreeIfNeeded()
+    let still = try desk.frozen(in: content)
+    let window = FrozenScreen.Window(
+      frame: CGRect(x: desk.frame.minX, y: content.bounds.maxY - desk.frame.maxY, width: 900, height: 480), app: "Numbers")
+    controller.canReadScreen = { true }
+    controller.screenFreeze = { _ in still }
+    controller.screenWindows = { [window] }
+    let spot = CGPoint(x: desk.frame.minX + place.x, y: desk.frame.maxY - place.y)
+    view.pointForTesting(at: spot)
+    try await Task.sleep(for: .seconds(1))
+    view.pointForTesting(at: spot, wider: wider)
+    try await Task.sleep(for: .seconds(0.6))
+    shotArea = desk.frame.union(CGRect(x: desk.frame.minX, y: desk.frame.maxY, width: 900, height: content.bounds.maxY - desk.frame.maxY))
+      .insetBy(dx: -40, dy: -20)
   }
 
   func askAbout() async throws -> UUID {
@@ -1349,6 +1390,42 @@ enum SceneCheck {
       preview.check = WorkCheckReport(
         check: UUID(), source: preview.id, checker: .codex, author: .claude, state: state)
     }
+  }
+}
+
+final class SceneTable: NSView {
+  private static let rows = [
+    ["Order", "Customer", "City", "Total"], ["1041", "Olena Koval", "Lviv", "1 240"], ["1042", "Marko Bondar", "Kyiv", "380"],
+    ["1043", "Iryna Melnyk", "Odesa", "2 115"], ["1044", "Taras Shevchuk", "Dnipro", "690"], ["1045", "Nadia Lysenko", "Poltava", "1 780"],
+  ]
+  private static let places = ["All Orders", "Open", "Shipped", "Returns"]
+
+  override var isFlipped: Bool { true }
+
+  override func draw(_ dirtyRect: NSRect) {
+    NSColor.white.setFill()
+    bounds.fill()
+    NSColor(white: 0.93, alpha: 1).setFill()
+    CGRect(x: 0, y: 0, width: 200, height: bounds.height).fill()
+    let words: [NSAttributedString.Key: Any] = [.font: appFont(size: 15), .foregroundColor: NSColor.black]
+    for (at, place) in Self.places.enumerated() { place.draw(at: CGPoint(x: 24, y: 54 + CGFloat(at) * 34), withAttributes: words) }
+    for (at, row) in Self.rows.enumerated() {
+      for (column, word) in row.enumerated() {
+        word.draw(at: CGPoint(x: 236 + [0, 120, 340, 540][column], y: 114 + CGFloat(at) * 40), withAttributes: words)
+      }
+    }
+  }
+
+  func frozen(in content: NSView) throws -> FrozenScreen {
+    let image = NSImage(size: content.bounds.size, flipped: false) { _ in
+      NSColor.gray.setFill()
+      content.bounds.fill()
+      guard let map = self.bitmapImageRepForCachingDisplay(in: self.bounds) else { return false }
+      self.cacheDisplay(in: self.bounds, to: map)
+      return map.draw(in: self.frame)
+    }
+    let still = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+    return FrozenScreen(image: still, displayFrame: CGRect(origin: .zero, size: content.bounds.size), windows: [])
   }
 }
 
@@ -2095,5 +2172,32 @@ enum SceneViews {
 
   static func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
     (view as? T).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) }
+  }
+}
+
+@MainActor
+private enum SceneModels {
+  static func menu() -> ModelMenu {
+    let listed = [
+      "opencode": [
+        "deepseek-v4.1-flash-free", "flint-v1.1-free", "hy4-flash-free", "iceman-free", "mimo-v2.6-flash-free",
+        "muse-ember-1.1-free", "nemotron-3.5-lightning-free", "nemotron-3.5-super-vl-free",
+      ],
+      "openai": ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"],
+      "openrouter": [
+        "anthropic/claude-opus-5.6", "google/gemini-3-pro", "x-ai/grok-5", "mistralai/devstral-3", "z-ai/glm-5",
+        "moonshotai/kimi-k3", "minimax/minimax-m3", "qwen/qwen3.8-flash",
+      ],
+    ]
+    let models = ["opencode", "openai", "openrouter"].flatMap { provider in
+      listed[provider, default: []].map {
+        AgentModelOption(selection: ModelSelection(providerID: provider, modelID: $0), isDefault: $0.hasPrefix("deepseek"))
+      }
+    }
+    return ModelMenu(
+      BolttyAIModelMenu(
+        agent: .opencode, models: models, current: models.first, goneName: nil,
+        efforts: [AgentEffortOption(value: "low"), AgentEffortOption(value: "high")], effort: "high"),
+      chooseModel: { _ in }, chooseEffort: { _ in }, setPermissionMode: { _ in })
   }
 }

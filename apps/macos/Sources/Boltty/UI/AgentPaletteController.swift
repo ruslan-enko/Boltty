@@ -118,6 +118,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panel.delegate = self
     panel.contentView = panelView
     panel.onKeyDown = { [weak panelView] in panelView?.routeKeyFromReadingText($0) ?? false }
+    panel.onModifiers = { [weak panelView] in panelView?.modifiersChanged($0) }
     panel.onPressEnded = { [weak panelView] in panelView?.returnFocusAfterReadingPress() }
     panelView.chatList.picker.searchTranscript = { [weak self] in self?.conversations?.transcriptForSearch($0) }
     panelView.earlierRequests = { [weak self] in self?.conversations?.earlierRequests() ?? [] }
@@ -274,6 +275,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     panelView.onChooseAttachments = { [weak self] in
       self?.chooseAttachments()
     }
+    panelView.onPointing = { [weak self] in self?.startPointing() }
     panelView.onRegionEvent = { [weak self] in self?.regionEvent($0) }
     panelView.onDeleteChat = { [weak self] id in
       guard let self, conversations?.offers(id).deletes == true else { return false }
@@ -675,6 +677,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     let wasDrawing = panelView.screenSelectionPhase != .idle
     if !wasDrawing { region.end() }
     onHide?()
+    panelView.letGoOfPointing()
     panelView.releasePointerCursor()
     if wasDrawing {
       if panelView.addressedSessionID == nil {
@@ -959,6 +962,29 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
       })
   }
 
+  private var pointingRun = 0
+  var screenWindows: () -> [FrozenScreen.Window] = { ScreenRegionCapture.windowList() }
+  var canReadScreen: () -> Bool = { CGPreflightScreenCaptureAccess() }
+
+  /// The windows are known at once; what stands in them comes with the picture, if macOS lets Boltty take one.
+  private func startPointing() -> ScreenPointing? {
+    guard let screen = window?.screen, let id = screen.displayID, let primary = NSScreen.screens.first else { return nil }
+    let display = ScreenRegionCapture.flipped(screen.frame, primaryScreenHeight: primary.frame.height)
+    pointingRun += 1
+    let run = pointingRun, freeze = region.freeze
+    if canReadScreen() {
+      Task { [weak self] in
+        guard let frozen = try? await freeze(id) else { return }
+        let blocks = await Task.detached(priority: .userInitiated) {
+          ScreenBlocks(frozen.image, size: frozen.displayFrame.size)
+        }.value
+        guard let self, let blocks, run == self.pointingRun else { return }
+        self.panelView.showBlocks(blocks)
+      }
+    }
+    return ScreenPointing(display: display, windows: screenWindows())
+  }
+
   private func readRegionAhead() {
     guard panelView.addressedSessionID == nil, let drawn = panelView.screenSelectionFrame else { return }
     region.readAhead(drawn)
@@ -1233,7 +1259,7 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
     if offers.contains(.model), let models = modelMenu() {
       actions.append(PaletteAction(
         ModelMenu.searchTitle, icon: .brain, section: section, keys: ComposerChord.model.display,
-        page: { models.parts.flatMap { MenuActions.actions(from: $0.menu, section: $0.title, icon: Self.icon(of:)) } }))
+        page: { models.searchable.flatMap { MenuActions.actions(from: $0.menu, section: $0.title, wearsImages: true, icon: Self.icon(of:)) } }))
     }
     if offers.contains(.folder), let menu = workingDirectoryMenu() {
       actions.append(PaletteAction(
@@ -1607,17 +1633,13 @@ final class AgentPaletteController: NSWindowController, NSWindowDelegate {
   private func showModelMenu() {
     guard let models = modelMenu() else { return }
     conversations?.refreshModelsIfStale()
-    let menu = models.menu { [weak self] in self?.showModels() }
-    popUp { panelView.showModelMenu(menu) }
+    popUp { panelView.showModelMenu(models.menu()) }
   }
 
   private func showModels() {
-    guard let models = modelMenu(), let list = models.model else { return showModelMenu() }
+    guard let list = modelMenu()?.model else { return showModelMenu() }
     conversations?.refreshModelsIfStale()
-    guard models.searchesModels else { return popUp { panelView.showModelMenu(list.menu) } }
-    panelView.showActionPalette(
-      MenuActions.actions(from: list.menu, section: list.title, icon: { _ in .brain }),
-      placeholder: String(localized: "Search models…"))
+    popUp { panelView.showModelMenu(list.menu) }
   }
 
   private func show(_ menu: NSMenu, under source: NSView) {

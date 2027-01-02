@@ -167,7 +167,10 @@ struct ModelSelection: Codable, Equatable, Hashable, Sendable {
 
   private static let spelled = [
     "gpt": "GPT", "glm": "GLM", "deepseek": "DeepSeek", "oss": "OSS", "xai": "xAI", "ai": "AI", "vl": "VL",
+    "openai": "OpenAI", "opencode": "OpenCode", "openrouter": "OpenRouter", "github": "GitHub",
   ]
+
+  static func providerName(_ id: String) -> String { readable(id) }
 
   static func readable(_ id: String) -> String {
     let last = id.split(separator: "/").last.map(String.init) ?? id

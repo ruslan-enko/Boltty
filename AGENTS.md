@@ -105,7 +105,7 @@ where Boltty names that agent (a picker row, a status line, an error).
 | The menu bar's menu | what it says `Models/TrayMenu.swift`, its rows `UI/TrayMenuItems.swift`, the item `UI/StatusBarController.swift` |
 | What is told to the person (banner, unread, read aloud, the words for a state) | `Models/Attention.swift` (`Attention`, `Attention.Notice`) |
 | Mascot | `Chat/UI/ConversationAvatar.swift`, `MascotRenderer.swift`, `MascotShaders.metal`; `Models/MascotShape.swift`, `MascotPalette.swift`, `MascotLook.swift` |
-| Screen selection | `Services/ScreenRegionCapture.swift`, `ScreenTextReader.swift`, `RegionReading.swift`, `Models/ScreenSelection.swift`, `Models/ScreenGate.swift`, `UI/ScreenSelectionOverlay.swift`; the question's phase, typing and key hints: `Models/RegionQuestion.swift` (the view draws it and says what happened as one `RegionQuestion.Event`) |
+| Screen selection | `Services/ScreenRegionCapture.swift`, `ScreenTextReader.swift`, `RegionReading.swift`, `Models/ScreenSelection.swift`, `Models/ScreenGate.swift`, `UI/ScreenSelectionOverlay.swift`; pointing with ⌘ held: what stands in the picture `Models/ScreenBlocks.swift`, what a click takes `Models/ScreenPointing.swift`, the arrow and its capsule `UI/ScreenPointer.swift`; the question's phase, typing and key hints: `Models/RegionQuestion.swift` (the view draws it and says what happened as one `RegionQuestion.Event`) |
 | Boltty's icons | `UI/BolttyIcon.swift`, `Resources/Icons`, drawn by `scripts/render-icons.py` and judged by `scripts/check-icons.py` |
 | Brand colours | `UI/Appearance/BolttyBrand.swift`, [BRAND.md](BRAND.md) |
 | Shader effects | `UI/Effects/` |
@@ -614,8 +614,13 @@ The loop that must keep working:
   for each and an icon (lock, pencil, bolt for the CLI's own judge, brain for Plan); the
   mode that asks nothing (`PermissionMode.asksNothing`) wears a warning in Waiting's
   orange. All of them in one list were there, 25 rows with OpenCode's: half stood under the screen's foot, what was
-  chosen with them. Past 14 models (`submenuLimit`) the row is Model… and opens the ⌘K list with the models alone,
-  searchable; a failure's Choose Model goes straight to the models.
+  chosen with them. The Model list is always the
+  menu's own, however long: the chosen model's provider with its models first, then a row for each other provider, which
+  opens at the side; ⌘K › Model… lists every provider's under headings and is searched by name. Past 14 models the row
+  was Model… and opened the ⌘K list over the menu: refused. **A model wears its maker's mark** (`ModelMaker`, told by the
+  words of its id, `Resources/ModelIcons`, one colour), whoever serves it; where the maker is not known, its provider's
+  mark, else `brain`. The marks are other companies' (*THIRD_PARTY_NOTICES.md*): they say whose model it is and stand
+  nowhere else. A failure's Choose Model opens the list of models at once.
   A mode other than the first is a word on the chip ("Opus  High  Plan"), as
   the CLIs say theirs; ⇧Tab in an open chat walks them. A choice waits for the
   next message, whatever is running. Last, **Continue In** lists the other agents
@@ -1420,13 +1425,14 @@ Selecting an area and asking about it is Ask Boltty, and there is one way in:
 the panel's first screen, where a press on empty glass that moves past 4 pt
 draws a region. Nothing switches it on. A chord of its own (⌃⌥⌘) was tried and
 removed: one key to remember is the point. ScreenCaptureKit freezes the display (Boltty's windows excluded), the
-outside dims to 40%, and the region stands between four round corners in the agent's colours
-(`ScreenSelectionFrame`: filled arcs just outside it, so nothing selected is covered, with a faint dark edge for white
-pages), and the shell stands beside the region. A rim of light running all the way round, with a dot at each
-handle, was there and looked like any screenshot tool's. It is held by those corners and by its edges (`grips(on:)`); the
+outside dims to 40%, and **the region is what stays lit, with no frame round it** (chosen 2027-01-02, its corners 10,
+less on a thin row), and the shell stands beside the region. Four arcs in the agent's colours at its corners shrank to
+stray marks on a thin row, and a rim of light with a dot at each handle looked like any screenshot tool's: both were
+there and were refused. A region put in an open chat as a card is not marked on the screen after: the card shows it.
+It is held by its corners and its edges (`grips(on:)`); the
 pointer stays an arrow and shows a resize cursor only there. While a drag
-would select, the pointer resting on the empty glass gets "Drag to ask about
-an area" beside it ("Drag to add an area" over a chat;
+would select, the pointer resting on the empty glass gets "Drag an area, or hold ⌘
+and click" beside it ("Drag to add an area" over a chat;
 `ScreenSelectionPointerHint`, help-tag style, after the help tag's rest),
 following it until it reaches the shell or presses. Three regions drawn
 (`boltty.selection.regionsDrawn`) and it has done its work: shown for good, it
@@ -1436,8 +1442,7 @@ Once a region is drawn **it is asked of the panel's own agent**, the one the fir
 screen wears (chosen with Tab, else the one a new chat would go to). Tab in the chat
 beside the region walks the same agents (`onRegionChatAgent` → `switchRegionChat`): the
 next one gets a chat of its own for the region, warmed as the first was, and the chat
-beside it changes to that one (not while a turn runs). The region's outline wears the face
-of the agent that answers. **There is one surface for the answer: the chat beside the
+beside it changes to that one (not while a turn runs). **There is one surface for the answer: the chat beside the
 region.** A face that flew from the orb to the pointer and answered in a bubble there, an
 orb that listened by itself when no chat could be warmed, and ⌥Space going on with a
 question while that face was up, were there and were removed: two answers in two places
@@ -1445,6 +1450,22 @@ were two products. With no agent that can see the screen, the region is let go a
 first screen says so (`regionReady`). The region is cut off the main thread (the region
 at display pixels, the whole screen at 1568 with the region outlined, the app and window
 under it, Vision's text) and goes with the words to `AskBolttySession.ask`.
+
+**Or hold ⌘ and click** (`ScreenPointing`, `ScreenPointer`): what the pointer is on stays lit as a
+region does, and a click takes it as if it had been drawn (`askAbout`); over an open chat it is a card. A scroll up, or ↑, goes
+from a row to its list, its pane, its window and the whole screen, and a choice made wider stays while the pointer is
+in it. ⌘ has to be held 0.18 s (`pointingHold`), so ⌘C captures nothing, and any other key ends it. Held, since a plain
+click outside hides the panel. The pointer is an arrow in the agent's colours (a real `NSCursor`, so it never lags) and
+beside it a capsule with the agent's face and the name of what a click takes. **The face is the prompt's own**: it
+comes out of it, goes back as ⌘ is let go, and after a click flies to the chat's corner. A face trailing the arrow on a
+spring with no name, and a small one fixed to the arrow, were drawn and not chosen; nor were a drag that fits itself to
+what it covers and several regions at once.
+What is under the pointer is read off a picture of the screen, with no Accessibility asked for (`ScreenBlocks`): a part is
+cut at its empty rows and columns, and at lines that run right across it, again and again. Rows are cut before columns
+only where the lines on both sides of the widest gap stand level, as a table's do; two panes' do not. Reading a
+1300 × 850 window takes 50 ms, a point 0.2 ms at most (M1 Pro, Release). It tells a row, a list, a table, text and an
+image, never what a thing is for, so a part of a window is "Area". A text in a table with lines between its columns is a
+cell first, its row one scroll further. Without Screen Recording only windows are found.
 
 **From the keyboard the region is a window**: ⌘K › Ask About the Screen… lists the whole
 screen and the windows on it, front first (`FrozenScreen.Window.askable`), and the one chosen is
@@ -1461,7 +1482,7 @@ any chat's does (*Listening*), but a silence after speech sends, as the orb did;
 typed over the heard words ends the take and leaves them to edit, and Escape is × first.
 The chat is 360 × 440
 (`regionChatSize`), beside the region where it fits (left first), with the agent's face
-on its top-left corner (`regionChatFace`) and the region's outline on the live screen
+on its top-left corner (`regionChatFace`) and the region lit on the live screen
 (the frozen screen goes; the dim stays round the region, 40%, the live screen under it).
 It grows there out of its own corner nearest the region, from 0.6 of its size on the
 shell's spring (`regionChatSeed`, `regionChatSeedScale`), its content fading in: moved
@@ -2289,7 +2310,7 @@ Codex's own is still never offered (*Adapter facts*).
   stroked read as an empty frame on the Send disc. So are the stars of `sparkles`, which
   stroked only fill up; that icon is the maintainer's own drawing, curves and all, kept
   to the letter by the generator and passed over by the check. **Nothing wears it**: a star says nothing of what it stands for. An agent is
-  `agent` (a face), a skill or command `slash`, a model `brain`. `NSImage` draws the files as
+  `agent` (a face), a skill or command `slash`, a model its maker's mark (`ModelMaker`). `NSImage` draws the files as
   template images, so they are black, not `currentColor`, and **it blurs an
   SVG mask**: a solid with marks cut out is one plain path. Refresh shows the system's spinner while a press is at work: an arrow turned by
   hand could stop at any angle. The ink fills the box to about 1 from each edge,
@@ -2423,7 +2444,7 @@ Codex's own is still never offered (*Adapter facts*).
   a flat fill; nothing is finished with a stroke or a hairline round it. The
   glass's own edge is the system's. Left on purpose: table rules, a quote's bar, the
   rule between Boltty's icon and the agents' in Settings, a keycap's hairline wherever a key is drawn,
-  the screen selection's edge, the Ask pointer's white edge
+  the Ask pointer's white edge
   (it stands on any screen), `RingedChoice`'s ring, a help tag's,
   the shell's light rim (`rimLight`), which is the glass's edge lit, not a frame, and the notch island's card
   (white at 14%): black, over a black window it had no shape.

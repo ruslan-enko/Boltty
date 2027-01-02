@@ -157,10 +157,19 @@ enum AgentPaletteMetrics {
 
   static let screenSelectionDragThreshold: CGFloat = 4
   static let screenSelectionMinimumSide: CGFloat = 12
-  static let screenSelectionLineWidth: CGFloat = 4
-  static let screenSelectionCornerRadius: CGFloat = 18
+  static let screenSelectionCornerRadius: CGFloat = 10
   static let screenSelectionArm: CGFloat = 38
-  static let screenSelectionHintText = String(localized: "Drag to ask about an area")
+  static let pointerCapsuleHeight: CGFloat = 34
+  static let pointerCapsuleTrailing: CGFloat = 14
+  static let pointerCapsuleWidest: CGFloat = 220
+  static let pointerCapsuleOffset = CGSize(width: 18, height: 20)
+  static let pointerFaceSize: CGFloat = 26
+  static let pointerFaceTrip: TimeInterval = 0.42
+  static let pointerFaceLongest: TimeInterval = 1.4
+  static let pointerGlide: TimeInterval = 0.05
+  static let pointingHold: TimeInterval = 0.18
+  static let pointingScrollStep: CGFloat = 24
+  static let screenSelectionHintText = String(localized: "Drag an area, or hold ⌘ and click")
   static let screenSelectionChatHintText = String(localized: "Drag to add an area")
   static let regionHintUses = 3
   static let listsTaughtUses = 3

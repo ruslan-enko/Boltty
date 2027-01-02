@@ -2,7 +2,6 @@ import AppKit
 
 @MainActor
 struct ModelMenu {
-  static let submenuLimit = 14
   static let modelTitle = String(localized: "Model")
   static let searchTitle = String(localized: "actions.model", defaultValue: "Model…", comment: "Row of the composer's actions in the ⌘K list; opens a page or the file picker")
   static let continueInTitle = String(localized: "Continue In")
@@ -23,12 +22,12 @@ struct ModelMenu {
   }
 
   let model: Part?
+  let everyModel: Part?
   let effort: Part?
   let mode: Part?
   let continueIn: Part?
-  let searchesModels: Bool
 
-  var parts: [Part] { [model, effort, mode, continueIn].compactMap { $0 } }
+  var searchable: [Part] { [everyModel, effort, mode, continueIn].compactMap { $0 } }
 
   init(
     _ content: BolttyAIModelMenu,
@@ -38,7 +37,8 @@ struct ModelMenu {
     continueIn agents: [AgentId] = [],
     choose continueWith: @escaping (AgentId) -> Void = { _ in }
   ) {
-    model = Part(Self.modelTitle, value: content.modelName, rows: Self.models(content, choose: chooseModel))
+    model = Part(Self.modelTitle, value: content.modelName, rows: Self.modelsByProvider(content, choose: chooseModel))
+    everyModel = Part(Self.modelTitle, value: content.modelName, rows: Self.everyModel(content, choose: chooseModel))
     effort = Part(
       String(localized: "Effort"), value: content.effortName ?? String(localized: "Default"),
       rows: Self.efforts(content, choose: chooseEffort))
@@ -46,20 +46,16 @@ struct ModelMenu {
       String(localized: "Mode"), value: content.permissionMode?.title,
       rows: Self.modes(content, choose: setPermissionMode))
     continueIn = Part(Self.continueInTitle, rows: Self.agents(agents, choose: continueWith))
-    searchesModels = content.models.count > Self.submenuLimit
   }
 
-  func menu(search: @escaping () -> Void) -> NSMenu {
+  func menu() -> NSMenu {
     let menu = NSMenu(title: Self.modelTitle)
     menu.autoenablesItems = false
     let choices = [model, effort, mode].compactMap { $0 }
     let width = choices.map { Self.width($0.title) + Self.valueGap + Self.width(Self.value(of: $0)) }.max() ?? 0
     for part in choices {
-      let searches = searchesModels && part.menu === model?.menu
-      let row = searches
-        ? WorkingDirectoryMenuItem(title: Self.searchTitle, handler: search)
-        : NSMenuItem(title: part.title, action: nil, keyEquivalent: "")
-      if !searches { row.submenu = part.menu }
+      let row = NSMenuItem(title: part.title, action: nil, keyEquivalent: "")
+      row.submenu = part.menu
       let name = row.title, value = Self.value(of: part)
       row.attributedTitle = TrayRow.words(name, end: NSAttributedString(string: value), width: width)
       row.setAccessibilityLabel([name, value].filter { !$0.isEmpty }.joined(separator: ", "))
@@ -103,30 +99,66 @@ struct ModelMenu {
     return only
   }
 
-  private static func models(
+  private static func goneRow(_ content: BolttyAIModelMenu) -> [NSMenuItem] {
+    guard let gone = content.goneName else { return [] }
+    let row = NSMenuItem(title: gone, action: nil, keyEquivalent: "")
+    row.subtitle = String(localized: "No longer offered")
+    row.state = .on
+    row.isEnabled = false
+    return [row]
+  }
+
+  private static func everyModel(
     _ content: BolttyAIModelMenu, choose: @escaping (AgentModelOption) -> Void
   ) -> [NSMenuItem] {
-    var rows: [NSMenuItem] = []
-    if let gone = content.goneName {
-      let row = NSMenuItem(title: gone, action: nil, keyEquivalent: "")
-      row.subtitle = String(localized: "No longer offered")
-      row.state = .on
-      row.isEnabled = false
-      rows.append(row)
-    }
-    var providers: [String] = []
-    for option in content.models where !providers.contains(option.selection.providerID) {
-      providers.append(option.selection.providerID)
-    }
+    var rows = goneRow(content)
+    let providers = Self.providers(of: content)
     for provider in providers {
-      if providers.count > 1 { rows.append(.sectionHeader(title: provider)) }
-      for option in content.models where option.selection.providerID == provider {
-        let row = item(option.selection.displayName, isOn: option == content.current) { choose(option) }
+      if providers.count > 1 { rows.append(.sectionHeader(title: ModelSelection.providerName(provider))) }
+      rows += Self.rows(of: provider, in: content, choose: choose).map { option, row in
         if option.isDefault { row.subtitle = String(localized: "Default") }
-        rows.append(row)
+        return row
       }
     }
     return rows
+  }
+
+  private static func modelsByProvider(
+    _ content: BolttyAIModelMenu, choose: @escaping (AgentModelOption) -> Void
+  ) -> [NSMenuItem] {
+    let providers = Self.providers(of: content)
+    guard let own = providers.first else { return goneRow(content) }
+    var rows = goneRow(content)
+    if providers.count > 1 { rows.append(.sectionHeader(title: ModelSelection.providerName(own))) }
+    rows += Self.rows(of: own, in: content, choose: choose).map(\.1)
+    guard providers.count > 1 else { return rows }
+    rows.append(.separator())
+    return rows + providers.dropFirst().map { provider in
+      let row = NSMenuItem(title: ModelSelection.providerName(provider), action: nil, keyEquivalent: "")
+      let menu = NSMenu(title: row.title)
+      menu.autoenablesItems = false
+      menu.items = Self.rows(of: provider, in: content, choose: choose).map(\.1)
+      row.submenu = menu
+      return row
+    }
+  }
+
+  private static func providers(of content: BolttyAIModelMenu) -> [String] {
+    var providers: [String] = []
+    for option in [content.current].compactMap({ $0 }) + content.models
+    where !providers.contains(option.selection.providerID) {
+      providers.append(option.selection.providerID)
+    }
+    return providers
+  }
+
+  private static func rows(
+    of provider: String, in content: BolttyAIModelMenu, choose: @escaping (AgentModelOption) -> Void
+  ) -> [(AgentModelOption, NSMenuItem)] {
+    content.models.filter { $0.selection.providerID == provider }.map { option in
+      let image = ModelMaker.image(of: option.selection, size: iconSide)
+      return (option, item(option.selection.displayName, image: image, isOn: option == content.current) { choose(option) })
+    }
   }
 
   private static func efforts(

@@ -198,7 +198,7 @@ private extension PaletteAction {
 @MainActor
 enum MenuActions {
   static func actions(
-    from menu: NSMenu, section: String, icon: @escaping (NSMenuItem) -> BolttyIcon
+    from menu: NSMenu, section: String, wearsImages: Bool = false, icon: @escaping (NSMenuItem) -> BolttyIcon
   ) -> [PaletteAction] {
     menu.update()
     var current = section
@@ -212,10 +212,12 @@ enum MenuActions {
       var action = PaletteAction(
         item.title, icon: item.state == .on ? .check : icon(item), section: current,
         detail: item.subtitle ?? "", keys: keys(of: item), isEnabled: item.isEnabled)
-      if item.state != .on, let image = item.image, image.isTemplate == false { action.image = image }
+      if item.state != .on, let image = item.image, wearsImages || !image.isTemplate {
+        action.image = image.isTemplate ? small(image) : image
+      }
       if let submenu = item.submenu {
         let title = item.title
-        action.page = { Self.actions(from: submenu, section: title, icon: icon) }
+        action.page = { Self.actions(from: submenu, section: title, wearsImages: wearsImages, icon: icon) }
       } else {
         action.run = { [menu] in
           guard index < menu.items.count, menu.items[index] === item else { return }

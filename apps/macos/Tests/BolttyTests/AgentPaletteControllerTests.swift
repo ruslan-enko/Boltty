@@ -72,7 +72,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertTrue(view.isModelChipVisibleForTesting)
 
     let menu = try XCTUnwrap(controller.modelMenu())
-    XCTAssertEqual(menu.parts.map(\.value), ["Opus", "High", "Auto"])
+    XCTAssertEqual(menu.searchable.map(\.value), ["Opus", "High", "Auto"])
     XCTAssertEqual(menu.model?.menu.items.first?.title, "Opus")
     XCTAssertEqual(menu.model?.menu.items.first?.state, .on)
     let modes = try XCTUnwrap(menu.mode?.menu.items)
@@ -554,6 +554,34 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(view.addressedSessionIDForTesting, chat, "the chat stays beside the region")
   }
 
+  func testAClickWithCommandHeldAsksAboutWhatIsPointedAt() throws {
+    let (controller, conversations, view) = try makeSelectingController()
+    let asker = chatMaking(conversations)
+    controller.regionAsker = asker
+    controller.canReadScreen = { false }
+    let screen = try XCTUnwrap(controller.window?.screen)
+
+    view.pointForTesting(at: CGPoint(x: screen.frame.minX + 60, y: screen.frame.minY + 60))
+    XCTAssertTrue(view.clickPointedForTesting())
+
+    let opened = expectation(
+      for: NSPredicate { _, _ in asker.chat != nil && view.addressedSessionIDForTesting == asker.chat },
+      evaluatedWith: nil)
+    wait(for: [opened], timeout: 5)
+  }
+
+  func testLettingCommandGoEndsThePointing() throws {
+    let (controller, _, view) = try makeSelectingController()
+    controller.canReadScreen = { false }
+    let screen = try XCTUnwrap(controller.window?.screen)
+
+    view.pointForTesting(at: CGPoint(x: screen.frame.minX + 60, y: screen.frame.minY + 60))
+    view.modifiersChanged([])
+
+    XCTAssertFalse(view.clickPointedForTesting(), "a click outside is the panel's own again")
+    XCTAssertEqual(view.screenSelectionPhase, .idle)
+  }
+
   func testARegionNoAgentCanAnswerSaysSoAndLetsGo() throws {
     let (controller, conversations, view) = try makeSelectingController()
     controller.regionAsker = FakeRegionAsker()
@@ -581,7 +609,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     wait(for: [closed], timeout: 5)
 
     XCTAssertEqual(asker.dropped, 1)
-    XCTAssertEqual(view.screenOutlinesForTesting, [])
+    XCTAssertNil(view.litRegionForTesting)
     XCTAssertTrue(conversations.startedPrompts.isEmpty)
   }
 
@@ -621,11 +649,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     wait(for: [card], timeout: 5)
     XCTAssertEqual(view.addressedSessionIDForTesting, chat.id, "the chat stays open")
     XCTAssertEqual(view.screenSelectionPhase, .idle)
-    let origin = try XCTUnwrap(view.window?.frame.origin)
-    XCTAssertEqual(
-      view.screenOutlinesForTesting,
-      [CGRect(x: 40, y: 60, width: 200, height: 120).offsetBy(dx: -origin.x, dy: -origin.y)],
-      "its place stays outlined as long as the card is there")
+    XCTAssertNil(view.litRegionForTesting, "the card says what was taken")
   }
 
   func testARegionWithoutScreenRecordingSaysWhereToAllowIt() throws {
@@ -643,7 +667,7 @@ final class AgentPaletteControllerTests: XCTestCase {
     XCTAssertEqual(freezes, 0)
     XCTAssertEqual(view.visibleErrorForTesting, AgentPaletteController.screenRecordingNeeded)
     XCTAssertEqual(view.screenSelectionPhase, .idle)
-    XCTAssertEqual(view.screenOutlinesForTesting, [])
+    XCTAssertNil(view.litRegionForTesting)
   }
 
   func testAFileSentFromARestoredDraftKeepsItsOwnName() throws {
