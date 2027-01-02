@@ -2,7 +2,7 @@
 
 What changed from release to release. The newest is at the top.
 
-## Unreleased
+## 0.32.0
 
 - Ask about something on the screen with one click: open Boltty AI, hold ⌘ and point. What a click will take stands out,
   a row, a list, an image or a whole window, and the agent's face beside the pointer names it. Scroll up to take more.
