@@ -6,9 +6,11 @@ final class KeyablePanel: NSPanel {
 
   var onKeyDown: ((NSEvent) -> Bool)?
   var onPressEnded: (() -> Void)?
+  var onModifiers: ((NSEvent.ModifierFlags) -> Void)?
 
   override func sendEvent(_ event: NSEvent) {
     if event.type == .keyDown, onKeyDown?(event) == true { return }
+    if event.type == .flagsChanged { onModifiers?(event.modifierFlags) }
     super.sendEvent(event)
     if event.type == .leftMouseDown || event.type == .rightMouseDown { onPressEnded?() }
   }

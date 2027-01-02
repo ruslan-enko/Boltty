@@ -234,6 +234,10 @@ enum BuiltInKeyCatalog {
             ?? String(localized: "Open Boltty AI, drag across an area, and speak")
         ),
         BuiltInKey(
+          id: "askPoint", title: String(localized: "Ask about what the pointer is on"), keys: "⌘",
+          detail: String(localized: "Hold it over the screen and click. Scroll up to take more")
+        ),
+        BuiltInKey(
           id: "askKeys", title: String(localized: "Ask about a window without the mouse"), keys: ChatChord.actions.display,
           detail: String(localized: "Choose Ask About the Screen…, then the window")
         ),

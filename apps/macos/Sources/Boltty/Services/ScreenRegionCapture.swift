@@ -129,7 +129,7 @@ enum ScreenRegionCapture {
     FrozenScreen.Window.askable(windowList(), on: display)
   }
 
-  private static func windowList() -> [FrozenScreen.Window] {
+  static func windowList() -> [FrozenScreen.Window] {
     let pid = ProcessInfo.processInfo.processIdentifier
     guard
       let windows = CGWindowListCopyWindowInfo(

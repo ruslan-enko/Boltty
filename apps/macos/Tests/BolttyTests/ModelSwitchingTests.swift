@@ -133,7 +133,7 @@ final class ModelSwitchingTests: XCTestCase {
   }
 
   func testEachRowOfTheModelMenuSaysWhatIsChosenAndOpensItsList() throws {
-    let menu = modelMenu(models: 3, effort: "high", agents: [.codex, .grok]).menu {}
+    let menu = modelMenu(models: 3, effort: "high", agents: [.codex, .grok]).menu()
     XCTAssertEqual(menu.items.prefix(3).map { $0.accessibilityLabel() }, ["Model, Model 0", "Effort, High", "Mode, Ask"])
     XCTAssertEqual(menu.items.count, 5)
     XCTAssertEqual(menu.items[4].title, "Continue In")
@@ -143,21 +143,47 @@ final class ModelSwitchingTests: XCTestCase {
     XCTAssertEqual(menu.items[4].submenu?.items.map(\.title), ["Codex", "Grok"])
   }
 
-  func testMoreModelsThanAMenuHoldsAreSearchedInTheList() throws {
-    var searches = 0
-    func row(_ count: Int) throws -> NSMenuItem {
-      try XCTUnwrap(modelMenu(models: count).menu { searches += 1 }.items.first)
+  func testTheChosenModelsProviderComesFirstAndTheOthersOpenAtTheSide() throws {
+    var chosen: [String] = []
+    let models = [("openai", "gpt-6.3-astra"), ("opencode", "flint"), ("strata", "qwen3.8-flash"), ("opencode", "iceman")]
+      .map { AgentModelOption(selection: ModelSelection(providerID: $0.0, modelID: $0.1), isDefault: false) }
+    let built = ModelMenu(
+      BolttyAIModelMenu(agent: .opencode, models: models, current: models[3], goneName: nil, efforts: [], effort: nil),
+      chooseModel: { chosen.append($0.id) }, chooseEffort: { _ in }, setPermissionMode: { _ in })
+    let list = try XCTUnwrap(built.menu().items.first?.submenu)
+
+    XCTAssertEqual(list.items.map(\.title), ["OpenCode", "Flint", "Iceman", "", "OpenAI", "Strata"])
+    XCTAssertEqual(list.items.filter { $0.state == .on }.map(\.title), ["Iceman"])
+    let other = try XCTUnwrap(list.items[4].submenu?.items.first)
+    _ = other.target?.perform(other.action)
+    XCTAssertEqual(chosen, ["openai/gpt-6.3-astra"])
+
+    let found = built.searchable.flatMap { MenuActions.actions(from: $0.menu, section: $0.title, icon: { _ in .brain }) }
+    XCTAssertEqual(found.filter { $0.page == nil }.count, models.count, "⌘K finds a model of any provider by its name")
+  }
+
+  func testAModelWearsTheMarkOfWhoMadeIt() {
+    func maker(_ provider: String, _ id: String, _ name: String? = nil) -> ModelMaker? {
+      ModelMaker(ModelSelection(providerID: provider, modelID: id, displayName: name))
     }
-    XCTAssertEqual(try row(ModelMenu.submenuLimit).submenu?.items.count, ModelMenu.submenuLimit)
-    let searched = try row(ModelMenu.submenuLimit + 1)
-    XCTAssertNil(searched.submenu)
-    _ = searched.target?.perform(searched.action)
-    XCTAssertEqual(searches, 1)
+    XCTAssertEqual(maker("opencode", "deepseek-v4.1-flash-free"), .deepseek)
+    XCTAssertEqual(maker("opencode", "muse-ember-1.1-free"), .meta)
+    XCTAssertEqual(maker("opencode", "hy4-flash-free"), .hunyuan)
+    XCTAssertEqual(maker("opencode", "mimo-v2.6-flash-free"), .xiaomi)
+    XCTAssertEqual(maker("strata", "qwen3.8-flash-next-gyro-gyro-m"), .qwen)
+    XCTAssertEqual(maker("openrouter", "anthropic/claude-opus-5.6"), .claude)
+    XCTAssertEqual(maker("openrouter", "nvidia/unheard-of"), .nvidia)
+    XCTAssertEqual(maker("antigravity", "gpt-oss-120b-medium"), .openai)
+    XCTAssertEqual(maker("openai", "o4-mini"), .openai)
+    XCTAssertEqual(maker("claude", "default", "Default (recommended)"), .claude)
+    XCTAssertEqual(maker("opencode", "flint-v1.1-free"), .opencode, "whoever serves it, where its maker is not known")
+    XCTAssertNil(maker("strata", "flint"))
+    for maker in ModelMaker.allCases { XCTAssertNotNil(maker.image(size: 16), maker.rawValue) }
   }
 
   func testTheOnlyOtherAgentIsOnePressAway() throws {
     var went: [AgentId] = []
-    let row = try XCTUnwrap(modelMenu(models: 1, agents: [.codex]) { went.append($0) }.menu {}.items.last)
+    let row = try XCTUnwrap(modelMenu(models: 1, agents: [.codex]) { went.append($0) }.menu().items.last)
     XCTAssertEqual(row.title, "Continue in Codex")
     XCTAssertNil(row.submenu)
     _ = row.target?.perform(row.action)

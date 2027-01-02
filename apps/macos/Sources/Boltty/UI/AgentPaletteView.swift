@@ -111,10 +111,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   var onOpenSettings: (() -> Void)?
   var onChooseAttachments: (() -> Void)?
   var onRegionEvent: ((RegionQuestion.Event) -> Void)?
+  var onPointing: (() -> ScreenPointing?)?
   var onDeleteChat: ((UUID) -> Bool)?
   var onDeleteToDo: ((UUID) -> Void)?
-  private let screenOutlines = ScreenSelectionOverlay()
+  private let selectionOverlay = ScreenSelectionOverlay()
   private let selectionPointerHint = ScreenSelectionPointerHint()
+  private let screenPointer = ScreenPointer()
   private let hearingEnvelope = VoiceLevelEnvelope()
   private var selectionPointerHintTimer: Timer?
   var onWillShowSessions: (() -> Void)?
@@ -430,7 +432,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     didSet {
       if regionChat != nil { opensRegionChat = false }
       guard regionChat != oldValue else { return }
-      screenOutlines.isDimmed = regionChat?.dimsScreen == true
+      selectionOverlay.isDimmed = regionChat?.dimsScreen == true
       guard regionChat?.region != oldValue?.region else { return }
       if regionChat != nil { placedPhase = .idle }
       if oldValue == nil, regionChat != nil { growsRegionChat = true }
@@ -439,7 +441,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
         fadeInChatContent()
       }
       previewCard.isMinimal = regionChat != nil
-      screenOutlines.showsHandles = regionChat != nil
+      selectionOverlay.showsHandles = regionChat != nil
       syncFoot()
       syncSelectionOverlay()
       needsLayout = true
@@ -1319,6 +1321,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   func routeKeyFromReadingText(_ event: NSEvent) -> Bool {
     if takeKeyForLightbox(event) { return true }
+    if takeKeyForPointing(event) { return true }
     let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
     if modifiers == [.command], event.latinCharactersIgnoringModifiers == "c" {
       guard window?.firstResponder === field, field.selectedRange().length == 0,
@@ -2923,9 +2926,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     surface.wantsLayer = true
     surfaceContainer.wantsLayer = true
     surfaceContainer.addSubview(surface)
-    screenOutlines.frame = bounds
-    screenOutlines.autoresizingMask = [.width, .height]
-    addSubview(screenOutlines)
+    selectionOverlay.frame = bounds
+    selectionOverlay.autoresizingMask = [.width, .height]
+    addSubview(selectionOverlay)
     voiceGlow.translatesAutoresizingMaskIntoConstraints = true
     addSubview(voiceGlow)
     addSubview(surfaceContainer)
@@ -3009,6 +3012,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     scrollIndicator.frame = bounds
     addSubview(scrollIndicator)
     addSubview(selectionPointerHint)
+    installScreenPointer()
   }
 
   override func setFrameSize(_ newSize: NSSize) {
@@ -3032,7 +3036,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     if !selectsOnDrag { hideSelectionPointerHint() }
     applyPlacement()
     super.layout()
-    if window?.frame != outlinedWindowFrame { syncScreenOutlines() }
+    if window?.frame != overlayWindowFrame { syncSelectionOverlay() }
     updateUnifiedSurface()
     syncPointerWhereItIs()
     for capsule in [promptCapsule, resultsCapsule, previewCapsule] {
@@ -3587,6 +3591,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   override func mouseMoved(with event: NSEvent) {
     super.mouseMoved(with: event)
+    syncPointing()
     syncPointer(at: convert(event.locationInWindow, from: nil))
   }
 
@@ -3614,7 +3619,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func syncSelectionPointerHint(at point: NSPoint?) {
-    guard let point, resizeDrag == nil, selectsOnDrag, regionHintIsNeeded, !showsRegionChat,
+    guard let point, resizeDrag == nil, selectsOnDrag, pointing == nil, regionHintIsNeeded, !showsRegionChat,
           isEmptyGlass(point), !isNearShellEdge(point) else {
       hideSelectionPointerHint()
       return
@@ -3682,7 +3687,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       return NSCursor.frameResize(position: region.cursor, directions: .all)
     }
     if isNearShellEdge(point) || !isEmptyGlass(point) { return nil }
-    if screenSelectionPhase == .editing || showsRegionChat, let handle = screenOutlines.handle(at: point) {
+    if screenPointer.isOut { return screenPointer.cursor }
+    if screenSelectionPhase == .editing || showsRegionChat, let handle = selectionOverlay.handle(at: point) {
       return NSCursor.frameResize(position: handle.resizePosition, directions: .all)
     }
     return nil
@@ -3783,7 +3789,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
     if isNearShellEdge(point) { return }
     if showsRegionChat, !regionChatFace.isHidden, regionChatFace.frame.contains(point) { return }
-    if showsRegionChat, let handle = screenOutlines.handle(at: point) {
+    if showsRegionChat, let handle = selectionOverlay.handle(at: point) {
       resizeRegionChat(by: handle)
       return
     }
@@ -3845,6 +3851,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       if !isDrag, hypot(here.x - origin.x, here.y - origin.y)
         >= AgentPaletteMetrics.screenSelectionDragThreshold {
         isDrag = true
+        stopPointing(.dropped)
         beginScreenDrawing()
       }
       if isDrag, regionQuestion.phase == .drawing {
@@ -3854,6 +3861,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
       if event.type == .leftMouseUp { break }
     }
     guard isDrag else {
+      if !replacing, takePointed() { return }
       if replacing { letGoOfRegion() } else { onCancel?() }
       return
     }
@@ -3876,7 +3884,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   private func editScreenSelection(from point: CGPoint) {
     guard let window, let region = regionQuestion.region else { return }
-    let handle = screenOutlines.handle(at: point)
+    let handle = selectionOverlay.handle(at: point)
     let inside = convert(window.convertFromScreen(region), from: nil).contains(point)
     guard handle != nil || inside else {
       trackScreenSelection(from: point, replacing: true)
@@ -3927,8 +3935,8 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     PaletteHelpPresenter.shared.dismiss()
     hideNotice()
     regionQuestion.beginDrawing()
-    screenOutlines.showsHandles = false
-    screenOutlines.isDimmed = true
+    selectionOverlay.showsHandles = false
+    selectionOverlay.isDimmed = true
     onRegionEvent?(.began)
   }
 
@@ -3950,7 +3958,7 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     case .redrawn:
       break
     }
-    screenOutlines.showsHandles = true
+    selectionOverlay.showsHandles = true
     syncSelectionOverlay()
     syncPointerWhereItIs()
     _ = focusField()
@@ -4008,13 +4016,12 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
 
   func endScreenSelection() {
     regionQuestion.end()
-    screenOutlines.alphaValue = 1
+    selectionOverlay.alphaValue = 1
     frozenScreenGlobal = nil
-    screenOutlines.showsHandles = false
-    screenOutlines.isDimmed = false
-    screenOutlines.selection = nil
-    screenOutlines.frozen = nil
-    syncScreenOutlines()
+    selectionOverlay.showsHandles = false
+    selectionOverlay.isDimmed = false
+    selectionOverlay.selection = nil
+    selectionOverlay.frozen = nil
     syncPointerWhereItIs()
   }
 
@@ -4025,11 +4032,11 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
   }
 
   private func syncSelectionOverlay() {
+    overlayWindowFrame = window?.frame
     guard let window else { return }
     func local(_ rect: CGRect) -> CGRect { convert(window.convertFromScreen(rect), from: nil) }
-    screenOutlines.palette = selectionPalette
-    screenOutlines.selection = (regionQuestion.region ?? regionChat?.region).map(local)
-    screenOutlines.frozen = frozenScreenGlobal.map { (image: $0.image, frame: local($0.frame)) }
+    selectionOverlay.selection = (regionQuestion.region ?? regionChat?.region).map(local) ?? pointedFrame
+    selectionOverlay.frozen = frozenScreenGlobal.map { (image: $0.image, frame: local($0.frame)) }
   }
 
   private func regionSeed(for rect: CGRect) -> CGRect {
@@ -4062,7 +4069,137 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     regionChatFace.reduceMotion = MotionPreferences.reduceMotion
     regionChatFace.frame = CGRect(
       x: rect.minX - side * 0.3, y: rect.maxY - side * 0.7, width: side, height: side)
+    if screenPointer.isGoingToChat {
+      regionChatFace.alphaValue = 0
+      screenPointer.chatFaceStands(at: regionChatFace.frame)
+    }
   }
+
+  private enum PointingEnd { case taken, letGo, dropped }
+
+  private var pointing: ScreenPointing?
+  private var pointedFrame: CGRect?
+  private var pointingHold: Timer?
+  private var pointingScroll: CGFloat = 0
+
+  private func installScreenPointer() {
+    screenPointer.view.frame = bounds
+    screenPointer.view.autoresizingMask = [.width, .height]
+    addSubview(screenPointer.view)
+    screenPointer.onFrame = { [weak self] frame in
+      guard let self, self.pointedFrame != frame else { return }
+      self.pointedFrame = frame
+      if self.screenSelectionPhase == .idle { self.selectionOverlay.isDimmed = frame != nil || self.regionChat?.dimsScreen == true }
+      self.syncSelectionOverlay()
+    }
+    screenPointer.onFaceHome = { [weak self] in self?.selectedAgentImage.alphaValue = 1 }
+    screenPointer.onFaceInChat = { [weak self] in self?.regionChatFace.alphaValue = 1 }
+  }
+
+  func modifiersChanged(_ modifiers: NSEvent.ModifierFlags) {
+    pointingHold?.invalidate()
+    pointingHold = nil
+    guard modifiers.intersection([.command, .shift, .option, .control]) == .command else { return stopPointing(.letGo) }
+    guard pointing == nil, canAskAboutScreen else { return }
+    pointingHold = Timer.scheduledTimer(withTimeInterval: AgentPaletteMetrics.pointingHold, repeats: false) { [weak self] _ in
+      MainActor.assumeIsolated { self?.startPointing() }
+    }
+  }
+
+  private func startPointing() {
+    guard pointing == nil, canAskAboutScreen, window?.isVisible == true, NSEvent.pressedMouseButtons == 0 else { return }
+    pointing = onPointing?()
+    hideSelectionPointerHint()
+    syncPointing()
+    syncPointerWhereItIs()
+  }
+
+  func showBlocks(_ blocks: ScreenBlocks) {
+    guard pointing != nil else { return }
+    pointing?.show(blocks)
+    syncPointing()
+  }
+
+  private func stopPointing(_ end: PointingEnd) {
+    pointingHold?.invalidate()
+    pointingHold = nil
+    guard pointing != nil else { return }
+    pointing = nil
+    pointingScroll = 0
+    switch end {
+    case .taken: screenPointer.goToChat()
+    case .letGo: screenPointer.goHome()
+    case .dropped: screenPointer.vanish()
+    }
+    syncPointerWhereItIs()
+  }
+
+  private func syncPointing(at given: CGPoint? = nil) {
+    guard pointing != nil, let window, let screen = window.screen else { return }
+    let global = given ?? NSEvent.mouseLocation
+    let point = convert(window.convertPoint(fromScreen: global), from: nil)
+    guard screen.frame.contains(global), isEmptyGlass(point), !isNearShellEdge(point) else { return screenPointer.goHome() }
+    pointing?.point(at: CGPoint(x: global.x - screen.frame.minX, y: screen.frame.maxY - global.y))
+    guard let target = pointing?.target else { return }
+    if !screenPointer.isOut {
+      let look = selectedAgentImage.mascotLook ?? MascotLook.face(for: addressedPreview?.agent ?? agentForNewPrompt)
+      screenPointer.wear(look, identity: selectedAgentImage.mascotIdentity, colours: selectionPalette)
+      addSubview(screenPointer.view, positioned: .above, relativeTo: nil)
+      let leaves = addressedPreview == nil && !selectedAgentImage.isHidden
+      screenPointer.comeOut(from: leaves ? selectedAgentImage.convert(selectedAgentImage.bounds, to: self) : nil, at: point)
+      if leaves { selectedAgentImage.alphaValue = 0 }
+    }
+    let frame = convert(window.convertFromScreen(onScreen(target.frame, screen)), from: nil)
+    screenPointer.move(to: point, target: frame, name: target.name.words)
+  }
+
+  private func onScreen(_ frame: CGRect, _ screen: NSScreen) -> CGRect {
+    CGRect(x: screen.frame.minX + frame.minX, y: screen.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
+  }
+
+  private func takePointed() -> Bool {
+    guard screenPointer.isOut, let target = pointing?.target, let screen = window?.screen else { return false }
+    let goesOn = addressedPreview != nil
+    stopPointing(goesOn ? .dropped : .taken)
+    askAbout(onScreen(target.frame, screen))
+    return true
+  }
+
+  override func scrollWheel(with event: NSEvent) {
+    guard pointing != nil, screenPointer.isOut else { return super.scrollWheel(with: event) }
+    guard event.momentumPhase.isEmpty else { return }
+    pointingScroll += event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * AgentPaletteMetrics.pointingScrollStep
+    guard abs(pointingScroll) >= AgentPaletteMetrics.pointingScrollStep else { return }
+    stepPointing(wider: pointingScroll > 0)
+    pointingScroll = 0
+  }
+
+  private func stepPointing(wider: Bool) {
+    pointing?.step(wider: wider)
+    syncPointing()
+  }
+
+  private func takeKeyForPointing(_ event: NSEvent) -> Bool {
+    pointingHold?.invalidate()
+    guard pointing != nil else { return false }
+    guard screenPointer.isOut, event.keyCode == UInt16(kVK_UpArrow) || event.keyCode == UInt16(kVK_DownArrow) else {
+      stopPointing(.letGo)
+      return event.keyCode == UInt16(kVK_Escape)
+    }
+    stepPointing(wider: event.keyCode == UInt16(kVK_UpArrow))
+    return true
+  }
+
+  func letGoOfPointing() { stopPointing(.dropped) }
+
+  func pointForTesting(at global: CGPoint, wider steps: Int = 0) {
+    startPointing()
+    syncPointing(at: global)
+    for _ in 0..<steps { pointing?.step(wider: true) }
+    syncPointing(at: global)
+  }
+
+  func clickPointedForTesting() -> Bool { takePointed() }
 
   private func syncRegionChatFace(_ preview: BolttyAISessionPreview) {
     guard regionChat != nil else { return }
@@ -4131,23 +4268,9 @@ final class AgentPaletteView: NSView, PaletteHelpRoomProviding, LightboxHosting,
     }
   }
 
-  private func syncScreenOutlines() {
-    outlinedWindowFrame = window?.frame
-    guard let window else {
-      screenOutlines.outlines = []
-      return
-    }
-    screenOutlines.palette = selectionPalette
-    screenOutlines.outlines = field.draft.attachments.compactMap { attachment in
-      guard case let .screen(selection) = attachment.payload else { return nil }
-      return convert(window.convertFromScreen(selection.frame), from: nil)
-    }
-    syncSelectionOverlay()
-  }
+  private var overlayWindowFrame: CGRect?
 
-  private var outlinedWindowFrame: CGRect?
-
-  var screenOutlinesForTesting: [CGRect] { screenOutlines.drawnRectsForTesting }
+  var litRegionForTesting: CGRect? { selectionOverlay.selection }
 
   func screenChromeFrames() -> [CGRect] {
     guard let window else { return [] }
@@ -4991,7 +5114,6 @@ extension AgentPaletteView: NSTextViewDelegate {
     needsLayout = true
     syncMentions()
     syncFoot()
-    syncScreenOutlines()
     if mode == .picking, !isRestoringChatDraft, !field.isEmptyPrompt {
       keyPlaces.leave()
       mode = .search
@@ -5201,7 +5323,7 @@ extension AgentPaletteView: NSTextViewDelegate {
   }
 }
 
-private final class PassThroughView: NSView {
+final class PassThroughView: NSView {
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 

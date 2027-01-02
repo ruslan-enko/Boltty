@@ -2,6 +2,15 @@
 
 What changed from release to release. The newest is at the top.
 
+## 0.32.0
+
+- Ask about something on the screen with one click: open Boltty AI, hold ⌘ and point. What a click will take stands out,
+  a row, a list, an image or a whole window, and the agent's face beside the pointer names it. Scroll up to take more.
+  Dragging across an area works as before.
+- A chat's model is chosen in the menu itself, however many there are: the models of the provider in use come first, and
+  the other providers open at the side. Each model wears the mark of the company that made it.
+- What is selected on the screen has no frame: it stays lit while the rest dims. The marks at its corners are gone.
+
 ## 0.31.0
 
 - The film at the first launch shows the glowing faces and the new colours, and its music plays through as one piece.
